@@ -86,13 +86,14 @@ const Contracts := preload("res://core/economy/contracts.gd")
 const MirrorScript := preload("res://core/visual/mirror.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
 
-const APPS := ["contacts", "messages", "invites", "news", "racing", "servers", "notes", "mirror", "settings", "report",
+const APPS := ["contacts", "messages", "invites", "news", "servers", "mirror", "notes", "settings", "racing", "report",
 		"console"]  # DEV MODE: "console"
 const APP_NAMES := {"contacts": "Contacts", "messages": "Messages", "invites": "Invites",
 		"news": "News", "racing": "Racing", "servers": "Servers", "notes": "Notes", "mirror": "Mirror",
 		"settings": "Settings", "report": "Report a bug", "console": "Dev console"}
-## The names under the home screen's icons.
-const NAV_NAMES := {"contacts": "People", "messages": "Chat", "invites": "Invites",
+## The names under the home screen's icons, in the order they stand there:
+## people first, then going online, then the rest.
+const NAV_NAMES := {"contacts": "Contacts", "messages": "Messages", "invites": "Invites",
 		"news": "News", "racing": "Racing", "servers": "Servers", "notes": "Notes", "mirror": "Mirror",
 		"settings": "Settings", "report": "Report", "console": "Console"}
 ## The screen's colours: the dark glass, the panels on it, and the dimmer
@@ -330,6 +331,15 @@ var mouse_in_world := false
 var chat_with := ""
 ## The contact whose card shows the report reasons ("" for none).
 var reporting := ""
+## The person whose row is open on everything you can do with them, in
+## Contacts ("" for none): a row shut shows one button (`_person`).
+var person_open := ""
+## The row just opened is to be scrolled into view, once.
+var _show_open := false
+## The update opened in News, by title: the others show only their headline.
+var news_open := ""
+## The faces this phone has seen (`Faces`), for the portraits in its lists.
+var faces := Faces.new()
 ## Contact id -> newest message id (in your own log) you have seen.
 var read_upto := {}
 ## News titles seen, so new ones get a badge.
@@ -404,8 +414,10 @@ var _follow: Control
 ## How much of the rows round the followed one stays in view, in pixels.
 const FOLLOW_MARGIN := 40.0
 var _icons := {}
-## The home screen's live readings ("link", "inbox", "news").
+## The home screen's live readings ("link", who is about; "news", the one
+## thing most worth a look, and where a tap on it goes).
 var _readouts := {}
+var _top_opens := Callable()
 ## The Settings app's open tab (`SETTINGS_TABS`) and the row of tabs.
 var settings_tab := "view"
 ## The News app's open tab (`NEWS_TABS`): the updates, or the roadmap.
@@ -1128,6 +1140,7 @@ func _mark_read(other: String) -> void:
 func _on_social_changed(_snapshot: Dictionary) -> void:
 	if is_open and app == "messages" and chat_with != "":
 		_mark_read(chat_with)
+	_learn_faces()
 	refresh(app != "settings" and app != "news")
 
 
@@ -1135,6 +1148,7 @@ func _on_social_error(reason: String) -> void:
 	show_notice(reason)
 	if _error:
 		_error.text = reason
+		_error.visible = true
 
 
 # --------------------------------------------------------------- actions ----
@@ -1185,8 +1199,10 @@ func _set_open(open_now: bool) -> void:
 	is_open = open_now
 	_screen.render_target_update_mode = SubViewport.UPDATE_ALWAYS if open_now else SubViewport.UPDATE_WHEN_VISIBLE
 	if open_now:
+		_learn_faces()
 		refresh()
 	else:
+		faces.save()
 		# Whatever was hovered or typed in lets go.
 		var focused := _screen.gui_get_focus_owner()
 		if focused:
@@ -1223,6 +1239,8 @@ func open_app(p_app: String) -> void:
 	app = p_app
 	chat_with = ""
 	note_open = ""
+	person_open = ""
+	reporting = ""
 	mirror_picking = false
 	rebinding = ""
 	swap_note = ""
@@ -1232,6 +1250,7 @@ func open_app(p_app: String) -> void:
 	if app == "news":
 		for entry: Dictionary in news():
 			news_seen[entry.title] = true
+		news_open = str(news()[0].title) if not news().is_empty() else ""
 	refresh()
 	_sync_mirror()
 
@@ -1242,8 +1261,13 @@ func open_chat(other: String) -> void:
 	_mark_read(other)
 	refresh()
 	_sync_mirror()
-	if _compose:
-		_compose.grab_focus.call_deferred()
+	_type_here.call_deferred()
+
+
+## Puts the keys in a chat's typing box, if it is still the one on show.
+func _type_here() -> void:
+	if _compose != null and is_instance_valid(_compose) and _compose.is_inside_tree():
+		_compose.grab_focus()
 
 
 func send_message(to: String, text: String) -> void:
@@ -1272,10 +1296,45 @@ func change_contact(action: String, other: String) -> void:
 		net.change_contact(action, other)
 
 
-## Shows (or, for "", hides) the report reasons on a contact's card.
 func start_report(other: String) -> void:
 	reporting = other
+	if other != "":
+		person_open = other
+		_show_open = true
 	refresh()
+
+
+## Opens Contacts' row for `other` on everything you can do with them, or
+## shuts it again.
+func open_person(other: String) -> void:
+	person_open = "" if person_open == other else other
+	_show_open = person_open != ""
+	reporting = ""
+	# Deferred: the row that was clicked is freed by the redraw.
+	refresh.call_deferred()
+
+
+## Contacts, with this person's row open.
+func show_person(other: String) -> void:
+	contacts_tab = "people"
+	open_app("contacts")
+	open_person(other)
+
+
+## Remembers how someone looks, for their portrait.
+func remember_face(id: String, look: Dictionary) -> void:
+	faces.remember(id, look)
+
+
+## Takes note of everyone in sight in this world: their bodies already carry
+## whose they are and the look they chose, so nothing is asked of the server.
+func _learn_faces() -> void:
+	if net == null or not is_instance_valid(net) or net.raid == null or not is_instance_valid(net.raid):
+		return
+	for state: Raid.PlayerState in net.raid.players:
+		var body: Variant = state.actor
+		if is_instance_valid(body) and body.has_meta("account") and body.has_meta("appearance"):
+			faces.remember(str(body.get_meta("account")), body.get_meta("appearance"))
 
 
 ## Reports `other` for `reason` (a key of `SocialService.REPORT_REASONS`).
@@ -1470,30 +1529,20 @@ func _build_screen() -> void:
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(rule)
 
-	# The home screen: the clock, three live readouts and the apps.
+	# The home screen: who is about, the one thing most worth a look, and
+	# the apps. The time, the link and your name are in the status bar above,
+	# said once.
 	_home = VBoxContainer.new()
 	_home.name = "Home"
 	_home.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_home.add_theme_constant_override("separation", 10)
 	column.add_child(_home)
-	# The time, the link and your name are in the status bar above, said once.
-	# The link and the inbox side by side, then the newest headline across
-	# the whole glass so it reads whole.
-	var pair := HBoxContainer.new()
-	pair.add_theme_constant_override("separation", 8)
-	_home.add_child(pair)
-	for spec: Array in [["link", "LINK", "servers"], ["inbox", "INBOX", "messages"], ["news", "LATEST", "news"]]:
-		var widget := Readout.new(spec[1])
+	for spec: Array in [["link", func() -> void: open_app("contacts" if online() else "servers")],
+			["news", func() -> void: _top_opens.call()]]:
+		var widget := Readout.new()
 		widget.heading.add_theme_font_override("font", display_font())
-		widget.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		widget.custom_minimum_size.x = 10.0
-		widget.value.add_theme_font_size_override("font_size", 24)
-		widget.detail.add_theme_font_size_override("font_size", 18)
-		widget.tapped.connect(open_app.bind(spec[2]))
-		if spec[0] == "news":
-			_home.add_child(widget)
-		else:
-			pair.add_child(widget)
+		widget.tapped.connect(spec[1])
+		_home.add_child(widget)
 		_readouts[spec[0]] = widget
 
 	var grid := GridContainer.new()
@@ -1537,6 +1586,7 @@ func _build_screen() -> void:
 	_tabs.add_theme_constant_override("separation", 4)
 	_page.add_child(_tabs)
 	_error = _label("", 12, WARN)
+	_error.visible = false
 	_page.add_child(_error)
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1892,27 +1942,63 @@ func _update_status() -> void:
 	_who.text = str(net.account.get("name", "")).left(16) if online() else "Solo"
 
 
-## The home screen's readings: the link (who is about), the inbox and the
-## newest headline.
+## The home screen's two readings. Who is about: your friends and squad on
+## this server by face (a tap on one opens them in Contacts), or that you
+## are playing solo. Under it the one thing most worth a look, the first of
+## an invite, the newest unread message and the news; a tap goes there.
 func _update_readouts() -> void:
 	if _readouts.is_empty():
 		return
+	var link: Readout = _readouts["link"]
+	var top: Readout = _readouts["news"]
+	link.clear_people()
+	top.clear_people()
 	if online():
-		var here := contacts().filter(func(c: Dictionary) -> bool: return c.online and not c.blocked).size()
-		_readouts["link"].show_reading("ONLINE", "%d %s here" % [here, "player" if here == 1 else "players"])
-		var unread := unread_count()
-		_readouts["inbox"].show_reading("%d new" % unread if unread > 0 else "Clear",
-				"%d %s" % [invites().size(), "invite" if invites().size() == 1 else "invites"])
+		var here := contacts().filter(func(c: Dictionary) -> bool: return c.online and not c.blocked)
+		var close := here.filter(_is_close)
+		link.show_reading("", "%d %s here" % [here.size(), "player" if here.size() == 1 else "players"],
+				"" if not close.is_empty() else "No friends on")
+		for entry: Dictionary in close.slice(0, HOME_FACES):
+			var face := _portrait(entry.id, entry.name, HOME_FACE, true)
+			face.mouse_filter = Control.MOUSE_FILTER_STOP
+			face.gui_input.connect(func(event: InputEvent) -> void:
+				var press := event as InputEventMouseButton
+				if press != null and press.pressed and press.button_index == MOUSE_BUTTON_LEFT:
+					face.accept_event()
+					show_person(entry.id))
+			link.people.add_child(face)
 	else:
-		_readouts["link"].show_reading("SOLO", "No server link")
-		_readouts["inbox"].show_reading("Offline", "Join a server")
-	var latest := news()
-	if latest.is_empty():
-		_readouts["news"].show_reading("No news", "")
+		link.show_reading("", "Playing solo", "Tap to go online")
+	var waiting := invites()
+	var chats := conversations().filter(func(other: String) -> bool: return unread_from(other) > 0)
+	if not waiting.is_empty():
+		var invite: Dictionary = waiting[0]
+		top.show_reading("INVITE", str(invite.from_name), invite_words(invite))
+		top.lead.add_child(_portrait(str(invite.from), str(invite.from_name), HOME_FACE, true))
+		_top_opens = open_app.bind("invites")
+	elif not chats.is_empty():
+		var other: String = chats[0]
+		var thread := conversation_with(other)
+		top.show_reading("MESSAGE", chat_name(other), str(thread[thread.size() - 1].text))
+		top.lead.add_child(_chat_portrait(other, HOME_FACE))
+		_top_opens = open_chat.bind(other)
 	else:
-		var top: Dictionary = latest[0]
-		var fresh := unseen_news()
-		_readouts["news"].show_reading(str(top.title), ("%d unread" % fresh) if fresh > 0 else str(top.get("date", "")))
+		_top_opens = open_app.bind("news")
+		if news().is_empty():
+			top.show_reading("NEWS", "No news", "")
+		else:
+			var latest: Dictionary = news()[0]
+			top.show_reading("NEWS", str(latest.title), "New" if unseen_news() > 0 else str(latest.get("date", "")))
+
+
+## The most faces on the home screen, and their size.
+const HOME_FACES := 6
+const HOME_FACE := 52.0
+
+
+## Whether a contact is a friend or in your squad.
+static func _is_close(entry: Dictionary) -> bool:
+	return entry.get("friend", false) or entry.get("squad", false)
 
 
 ## Redraws the badges, and the open app unless `redraw` is false (so a
@@ -1941,6 +2027,7 @@ func refresh(redraw := true) -> void:
 	_title.text = "" if home else APP_NAMES[app]
 	_build_tabs()
 	_error.text = ""
+	_error.visible = false
 	if app != "messages" or chat_with == "":
 		_compose = null
 	var keep_draft := _compose.text if _compose != null and is_instance_valid(_compose) else ""
@@ -2017,10 +2104,15 @@ static func _fit_beside(label: Label) -> void:
 
 
 func _offline_note() -> void:
-	_body.add_child(_label("You are offline. Join a server from the Servers app to reach other players. "
-			+ "Everyone signed in to the same server shows up here.", 15, Color(0.75, 0.75, 0.75)))
+	var card := _card()
+	var box: VBoxContainer = card.get_child(0)
+	box.add_child(_label("Go online to reach other players.", 16, UiTheme.INK))
+	box.add_child(_button("Open Servers", open_app.bind("servers")))
+	_body.add_child(card)
 
 
+## Contacts: your squad, who is waiting at a gate, then everyone by how
+## near they are to you, each a row with a face and one button (`_person`).
 func _draw_contacts() -> void:
 	if not online():
 		_offline_note()
@@ -2030,69 +2122,171 @@ func _draw_contacts() -> void:
 		return
 	_draw_squad()
 	_draw_heading_out()
-	var list := contacts()
-	if list.is_empty():
-		_body.add_child(_label("Nobody else is on this server yet. Players appear here as they sign in.",
-				15, Color(0.75, 0.75, 0.75)))
-	for entry: Dictionary in list:
-		var card := _card()
-		var box: VBoxContainer = card.get_child(0)
-		var head := HBoxContainer.new()
-		var name_label := _label(entry.name, 19, UiTheme.INK if entry.online else Color(0.6, 0.6, 0.6))
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(name_label)
-		var place: String = "Blocked" if entry.blocked else (
-				_place_text(entry) if entry.online else "Offline")
-		if entry.get("friend", false) and not entry.blocked:
-			place = "Friend · " + place
-		if entry.get("muted", false) and not entry.blocked:
-			place = "Muted · " + place
-		var place_label := _label(place, 13, WARN if entry.blocked else (SYS if entry.online else Color(0.6, 0.6, 0.6)))
-		_fit_beside(place_label)
-		head.add_child(place_label)
-		box.add_child(head)
-		var row := HFlowContainer.new()
-		row.add_theme_constant_override("h_separation", 4)
-		row.add_theme_constant_override("v_separation", 4)
-		if not entry.blocked:
-			if entry.online or entry.saved:
-				row.add_child(_button("Message", open_chat.bind(entry.id)))
-			if entry.online:
-				row.add_child(_button("Invite to raid", send_invite.bind(entry.id, "world")))
-				if not LaunchScope.holds("base_visits"):
-					row.add_child(_button("Invite to base", send_invite.bind(entry.id, "base")))
-		box.add_child(row)
-		if not entry.blocked and entry.online:
-			# Playing together: a squad, and a friend's world to go to.
-			var row3 := HFlowContainer.new()
-			row3.add_theme_constant_override("h_separation", 4)
-			row3.add_theme_constant_override("v_separation", 4)
+	var groups := {"FRIENDS": [], "ON THIS SERVER": [], "OFFLINE": [], "BLOCKED": []}
+	for entry: Dictionary in contacts():
+		if entry.blocked:
+			groups["BLOCKED"].append(entry)
+		elif entry.get("squad", false):
+			continue  # In the squad's own list.
+		elif not entry.online:
+			groups["OFFLINE"].append(entry)
+		else:
+			groups["FRIENDS" if entry.get("friend", false) else "ON THIS SERVER"].append(entry)
+	for title: String in groups:
+		if groups[title].is_empty():
+			continue
+		_body.add_child(_section(title))
+		for entry: Dictionary in groups[title]:
+			_body.add_child(_person(entry))
+	if contacts().is_empty():
+		_body.add_child(_label("Nobody else is here yet.", 15, DIM_INK))
+	if (social().get("heading_out", []) as Array).is_empty():
+		_body.add_child(_label("To find a squad, use a gate's console in the Concourse.", 13, DIM_INK))
+
+
+## One person's row: their face, their name, where they are and the one
+## button that fits best (Join a friend out in a world, else Message). A tap
+## anywhere else on the row opens it on the rest of what you can do.
+## `met` is how you met them, on the Recent tab.
+func _person(entry: Dictionary, met := "") -> PanelContainer:
+	var id: String = entry.id
+	var blocked: bool = entry.get("blocked", false)
+	var online_now: bool = entry.online and not blocked
+	var saved: bool = entry.get("saved", false)
+	var row := TapRow.new()
+	row.name = "Person_" + id.validate_node_name()
+	row.tapped.connect(open_person.bind(id))
+	var place := "Blocked" if blocked else (_place_text(entry) if online_now else "Offline")
+	if entry.get("muted", false) and not blocked:
+		place = "Muted, " + place.left(1).to_lower() + place.substr(1)
+	var head := _face_line(row, _portrait(id, entry.name, 64.0, online_now), entry.name, place,
+			WARN if blocked else (SYS if online_now else DIM_INK), online_now)
+	# What the button does, and what is left for the open row.
+	var world := str(entry.get("world", ""))
+	var acts: Array = []
+	if blocked:
+		acts.append(["Unblock", change_contact.bind("unblock", id)])
+	else:
+		if met != "" and not saved:
+			acts.append(["Add friend", change_contact.bind("add", id)])
+		if online_now and world != "":
+			acts.append(["Join", join_world.bind(world)])
+		if online_now or saved:
+			acts.append(["Message", open_chat.bind(id)])
+		if online_now:
 			if not entry.get("squad", false):
-				row3.add_child(_button("Invite to squad", send_invite.bind(entry.id, "squad")))
-			elif not LaunchScope.holds("base_visits"):
-				row3.add_child(_button("Visit base", visit_base.bind(entry.id)))
-			if str(entry.get("world", "")) != "":
-				row3.add_child(_button("Join", join_world.bind(str(entry.world))))
-			if row3.get_child_count() > 0:
-				box.add_child(row3)
-		var row2 := HFlowContainer.new()
-		row2.add_theme_constant_override("h_separation", 4)
-		row2.add_theme_constant_override("v_separation", 4)
-		if not entry.blocked:
-			row2.add_child(_button("Remove contact" if entry.saved else "Save contact",
-					change_contact.bind("remove" if entry.saved else "add", entry.id)))
-		if not entry.blocked:
-			var muted: bool = entry.get("muted", false)
-			row2.add_child(_button("Unmute" if muted else "Mute",
-					change_contact.bind("unmute" if muted else "mute", entry.id)))
-		row2.add_child(_button("Unblock" if entry.blocked else "Block",
-				change_contact.bind("unblock" if entry.blocked else "block", entry.id)))
-		if reporting != entry.id:
-			row2.add_child(_button("Report", start_report.bind(entry.id)))
-		box.add_child(row2)
-		if reporting == entry.id:
+				acts.append(["Invite to squad", send_invite.bind(id, "squad")])
+			if met == "":
+				acts.append(["Invite to raid", send_invite.bind(id, "world")])
+				if not LaunchScope.holds("base_visits"):
+					acts.append(["Invite to base", send_invite.bind(id, "base")])
+			if entry.get("squad", false) and not LaunchScope.holds("base_visits"):
+				acts.append(["Visit base", visit_base.bind(id)])
+		if saved:
+			acts.append(["Remove contact", change_contact.bind("remove", id)])
+		elif met == "":
+			acts.append(["Save contact", change_contact.bind("add", id)])
+		if entry.get("muted", false):
+			acts.append(["Unmute", change_contact.bind("unmute", id)])
+		else:
+			acts.append(["Mute", change_contact.bind("mute", id)])
+		acts.append(["Block", change_contact.bind("block", id)])
+	if reporting != id:
+		acts.append(["Report", start_report.bind(id)])
+	head.add_child(_button(acts[0][0], acts[0][1]))
+	var fold := Fold.new()
+	fold.open = person_open == id
+	head.add_child(fold)
+	var box: VBoxContainer = row.get_child(0)
+	if met != "":
+		box.add_child(_label(met, 13, DIM_INK))
+	if person_open == id:
+		var more := HFlowContainer.new()
+		more.name = "More"
+		more.add_theme_constant_override("h_separation", 4)
+		more.add_theme_constant_override("v_separation", 4)
+		for act: Array in acts.slice(1):
+			more.add_child(_button(act[0], act[1]))
+		box.add_child(more)
+		if _show_open:
+			_show_open = false
+			_follow = row
+		if reporting == id:
 			_add_report_reasons(box, entry)
-		_body.add_child(card)
+	return row
+
+
+## Fills `row` with a face, a name and a line under it, and returns the
+## line of them, for a button or a count at its end.
+func _face_line(row: PanelContainer, face: Control, shown: String, under: String, ink: Color, lit := true) -> HBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(box)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(line)
+	line.add_child(face)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", -4)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(words)
+	for spec: Array in [[shown, 16, UiTheme.INK if lit else DIM_INK], [under, 12, ink]]:
+		var label := _label(spec[0], spec[1], spec[2])
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.visible = spec[0] != ""
+		words.add_child(label)
+	return line
+
+
+## Someone's portrait: their face if this phone has seen them, else their
+## initials. Edged in the system's cyan while they are here.
+func _portrait(id: String, shown: String, side: float, here: bool) -> FacePictures.Portrait:
+	var look := faces.of(id)
+	if id == my_id() and wardrobe != null and is_instance_valid(wardrobe):
+		look = wardrobe.appearance
+	var face := FacePictures.Portrait.new(shown, look, side)
+	face.font = display_font()
+	face.tint = Color(SYS, 0.8) if here else Color(1, 1, 1, 0.2)
+	face.faded = not here
+	return face
+
+
+## A conversation's picture: the person's portrait, or the glyph of a chat
+## that is not one person.
+func _chat_portrait(other: String, side: float) -> Control:
+	if other == SocialService.SQUAD_CHAT or other == NEARBY_CHAT:
+		var glyph := AppIcon.new()
+		glyph.app = "contacts" if other == SocialService.SQUAD_CHAT else "messages"
+		glyph.plain = true
+		glyph.tile = side
+		glyph.custom_minimum_size = Vector2(side, side)
+		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return glyph
+	return _portrait(other, chat_name(other), side, bool(contact(other).get("online", local_names.has(other))))
+
+
+## Who a conversation is with, as it is shown.
+func chat_name(other: String) -> String:
+	if other == SocialService.SQUAD_CHAT:
+		return "Squad"
+	if other == NEARBY_CHAT:
+		return "Nearby"
+	var known := contact(other)
+	if not known.is_empty():
+		return known.name
+	if local_names.has(other):
+		return local_names[other]
+	var thread := conversation_with(other)
+	if thread.is_empty():
+		return other
+	var last: Dictionary = thread[thread.size() - 1]
+	return last.from_name if last.from == other else last.to_name
 
 
 ## The report reasons on a card. What they did; the server adds the last
@@ -2110,46 +2304,15 @@ func _add_report_reasons(box: VBoxContainer, entry: Dictionary) -> void:
 
 ## Contacts' Recent tab: the people you fought beside, were helped by,
 ## squadded with or were killed by in your last few lives, newest first,
-## each with Add friend, Invite to squad, Block and Report, so a stranger
-## worth keeping is one tap away (docs/solo-and-community.md 2.4).
+## each with Add friend on their row and Invite to squad, Block and Report
+## under it, so a stranger worth keeping is one tap away
+## (docs/solo-and-community.md 2.4).
 func _draw_recent() -> void:
 	var list := recent_people()
 	if list.is_empty():
-		_body.add_child(_label("Nobody yet. Players you fight beside, who help you, who squad with you "
-				+ "or who kill you show up here for your next few lives.", 15, Color(0.75, 0.75, 0.75)))
-		return
+		_body.add_child(_label("Nobody yet. People you fight beside or against show up here.", 15, DIM_INK))
 	for entry: Dictionary in list:
-		var card := _card()
-		card.name = "Recent_" + str(entry.id).validate_node_name()
-		var box: VBoxContainer = card.get_child(0)
-		var head := HBoxContainer.new()
-		var name_label := _label(entry.name, 19, UiTheme.INK if entry.online else Color(0.6, 0.6, 0.6))
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(name_label)
-		var place := _place_text(entry) if entry.online else "Offline"
-		if entry.get("friend", false):
-			place = "Friend · " + place
-		var place_label := _label(place, 13, SYS if entry.online else Color(0.6, 0.6, 0.6))
-		_fit_beside(place_label)
-		head.add_child(place_label)
-		box.add_child(head)
-		box.add_child(_label(met_text(entry), 13, DIM_INK))
-		var row := HFlowContainer.new()
-		row.add_theme_constant_override("h_separation", 4)
-		row.add_theme_constant_override("v_separation", 4)
-		if entry.get("saved", false):
-			row.add_child(_button("Remove contact", change_contact.bind("remove", entry.id)))
-		else:
-			row.add_child(_button("Add friend", change_contact.bind("add", entry.id)))
-		if entry.online and not entry.get("squad", false):
-			row.add_child(_button("Invite to squad", send_invite.bind(entry.id, "squad")))
-		row.add_child(_button("Block", change_contact.bind("block", entry.id)))
-		if reporting != entry.id:
-			row.add_child(_button("Report", start_report.bind(entry.id)))
-		box.add_child(row)
-		if reporting == entry.id:
-			_add_report_reasons(box, entry)
-		_body.add_child(card)
+		_body.add_child(_person(entry, met_text(entry)))
 
 
 ## How you met someone on the Recent tab, e.g. "Fought beside you · Killed you".
@@ -2170,50 +2333,37 @@ func _place_text(entry: Dictionary) -> String:
 	return place
 
 
-## Your squad at the top of Contacts: who is in it and where, with the squad
-## chat, a Join for a squadmate's world and a way out.
+## Your squad at the top of Contacts: the others in it, each a row, with the
+## squad chat and a way out.
 func _draw_squad() -> void:
 	var mine := squad()
 	if mine.is_empty():
 		return
-	var card := _card()
-	var box: VBoxContainer = card.get_child(0)
-	box.add_child(_label("Your squad", 19, UiTheme.INK))
+	_body.add_child(_section("YOUR SQUAD"))
 	for member: Dictionary in mine.get("members", []):
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
-		var you: bool = member.id == my_id()
-		var shown := _label("%s%s" % [member.name, " (you)" if you else ""], 15,
-				UiTheme.INK if member.online else Color(0.6, 0.6, 0.6))
-		shown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(shown)
-		var where := _label(_place_text(member) if member.online else "Offline", 12, SYS if member.online else Color(0.6, 0.6, 0.6))
-		_fit_beside(where)
-		row.add_child(where)
-		if not you and str(member.get("world", "")) != "":
-			row.add_child(_button("Join", join_world.bind(str(member.world))))
-		box.add_child(row)
+		if member.id == my_id():
+			continue
+		var known := contact(member.id)
+		_body.add_child(_person(known if not known.is_empty() else member.merged({"squad": true})))
 	var actions := HFlowContainer.new()
 	actions.add_theme_constant_override("h_separation", 4)
 	actions.add_theme_constant_override("v_separation", 4)
 	actions.add_child(_button("Squad chat", open_chat.bind(SocialService.SQUAD_CHAT)))
 	actions.add_child(_button("Leave squad", leave_squad))
-	box.add_child(actions)
-	_body.add_child(card)
+	_body.add_child(actions)
 
 
 ## Contacts' "Heading out now": who is listed at each gate's console in
 ## the Concourse (the snapshot's "heading_out"), with a Join that walks you
 ## to that console (`muster_walk_requested`).
 func _draw_heading_out() -> void:
-	var card := _card()
-	var box: VBoxContainer = card.get_child(0)
-	box.add_child(_label("Heading out now", 19, UiTheme.INK))
 	var heading: Array = social().get("heading_out", [])
 	var mine := str(social().get("muster", {}).get("world", ""))
 	if heading.is_empty():
-		box.add_child(_label("Nobody is waiting at a gate. Use a gate's console in the Concourse to find a squad.",
-				13, Color(0.6, 0.6, 0.6)))
+		return
+	_body.add_child(_section("HEADING OUT NOW"))
+	var card := _card()
+	var box: VBoxContainer = card.get_child(0)
 	for entry: Variant in heading:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
@@ -2247,35 +2397,23 @@ func _draw_messages(draft: String) -> void:
 	if chat_with == "":
 		var others := conversations()
 		if not squad().is_empty() and SocialService.SQUAD_CHAT not in others:
-			_body.add_child(_button("Squad chat\nTalk to everyone in your squad", open_chat.bind(SocialService.SQUAD_CHAT)))
-		if others.is_empty():
-			_body.add_child(_label("No messages yet. Open Contacts and tap Message.", 15, Color(0.75, 0.75, 0.75)))
-		if not online():
-			_body.add_child(_label("You are offline: other players' messages reach you on a server.",
-					13, Color(0.6, 0.6, 0.6)))
+			_body.add_child(_chat_row(SocialService.SQUAD_CHAT, "Talk to your squad", 0))
 		for other in others:
 			var thread := conversation_with(other)
-			var last: Dictionary = thread[thread.size() - 1]
-			var unread := unread_from(other)
-			var shown: String = last.from_name if last.from == other else last.to_name
-			if other == SocialService.SQUAD_CHAT:
-				shown = "Squad"
-			elif other == NEARBY_CHAT:
-				shown = "Nearby"
-			var button := _button("%s%s\n%s" % [shown, "  (%d new)" % unread if unread > 0 else "",
-					_preview(last.text)], open_chat.bind(other))
-			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			button.custom_minimum_size = Vector2(0, 58)
-			_body.add_child(button)
+			_body.add_child(_chat_row(other, str(thread[thread.size() - 1].text), unread_from(other)))
+		if _body.get_child_count() == 0:
+			_body.add_child(_label("No messages yet.", 15, DIM_INK))
+			_body.add_child(_button("Find someone", open_app.bind("contacts")))
+		if not online():
+			_body.add_child(_label("Players' messages reach you online.", 13, DIM_INK))
 		return
 	var info := contact(chat_with)
-	var head := HBoxContainer.new()
-	head.add_child(_button("< Back", open_app.bind("messages")))
 	var squad_chat := chat_with == SocialService.SQUAD_CHAT
-	var who := _label("Squad" if squad_chat else info.get("name", local_names.get(chat_with, chat_with)), 19, UiTheme.INK)
-	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(who)
-	_body.add_child(head)
+	var who := PanelContainer.new()
+	who.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_face_line(who, _chat_portrait(chat_with, 52.0), chat_name(chat_with),
+			_place_text(info) if info.get("online", false) else "", SYS)
+	_body.add_child(who)
 	var last_from := ""
 	for message: Dictionary in conversation_with(chat_with):
 		var mine: bool = message.from == my_id()
@@ -2292,7 +2430,7 @@ func _draw_messages(draft: String) -> void:
 	if local_names.has(chat_with):
 		# Someone who lives on this phone only does not read replies.
 		_compose = null
-		_scroll.set_deferred("scroll_vertical", 1 << 20)
+		_show_newest()
 		return
 	var row := HBoxContainer.new()
 	_compose = LineEdit.new()
@@ -2313,7 +2451,16 @@ func _draw_messages(draft: String) -> void:
 	elif not squad_chat and not info.get("online", false):
 		_dock.add_child(_label("They are offline. They will see it when they next sign in here.", 12, DIM_INK))
 	_dock.add_child(row)
-	_scroll.set_deferred("scroll_vertical", 1 << 20)
+	_show_newest()
+
+
+## Scrolls a chat to its newest line once the page is laid out: before that
+## the page is as short as it was, and the newest line was left cut off.
+func _show_newest() -> void:
+	for i in 2:
+		await get_tree().process_frame
+		if app == "messages" and chat_with != "":
+			_scroll.scroll_vertical = 1 << 20
 
 
 ## The widest a chat bubble grows, pixels on the glass.
@@ -2344,26 +2491,37 @@ func _bubble(text: String, mine: bool) -> Control:
 	return row
 
 
+## A conversation in the list: a face, who, the last line and how many new.
+func _chat_row(other: String, last: String, unread: int) -> PanelContainer:
+	var row := TapRow.new()
+	row.name = "Chat_" + other.validate_node_name()
+	row.tapped.connect(open_chat.bind(other))
+	var line := _face_line(row, _chat_portrait(other, 64.0), chat_name(other), last, UiTheme.INK if unread > 0 else DIM_INK)
+	if unread > 0:
+		var count := _label(str(unread), 13, SCREEN_BG)
+		count.autowrap_mode = TextServer.AUTOWRAP_OFF
+		count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var tag := StyleBoxFlat.new()
+		tag.bg_color = MARK
+		tag.content_margin_left = 9
+		tag.content_margin_right = 9
+		count.add_theme_stylebox_override("normal", tag)
+		line.add_child(count)
+	return row
+
+
 func _draw_invites() -> void:
 	if not online():
 		_offline_note()
 		return
 	var list := invites()
 	if list.is_empty():
-		_body.add_child(_label("No invites right now. When someone invites you to their raid, base or squad, it shows up here.",
-				15, Color(0.75, 0.75, 0.75)))
-	var now := Time.get_unix_time_from_system()
+		_body.add_child(_label("No invites right now.", 15, DIM_INK))
 	for invite: Dictionary in list:
-		var card := _card()
+		var card := PanelContainer.new()
+		_face_line(card, _portrait(str(invite.from), str(invite.from_name), 64.0, true), str(invite.from_name),
+				invite_words(invite), SYS)
 		var box: VBoxContainer = card.get_child(0)
-		var where := "their home base"
-		if invite.kind == "squad":
-			where = "their squad"
-		elif invite.kind == "world":
-			var world := Worlds.get_world(invite.get("world_id", ""))
-			where = "the raid in %s" % world.display_name if world else "their raid"
-		box.add_child(_label("%s invites you to %s." % [invite.from_name, where], 17, UiTheme.INK))
-		box.add_child(_label("Open for %d more seconds." % maxi(0, int(float(invite.expires) - now)), 12, Color(0.6, 0.6, 0.6)))
 		var row := HFlowContainer.new()
 		row.add_child(_button("Accept", answer_invite.bind(int(invite.id), true)))
 		row.add_child(_button("Decline", answer_invite.bind(int(invite.id), false)))
@@ -2371,18 +2529,38 @@ func _draw_invites() -> void:
 		_body.add_child(card)
 
 
-## News, in two tabs: the updates (patch notes, newest first) and the
+## What an invite asks, in a few words: "Join them in Frostline, until 21:04".
+static func invite_words(invite: Dictionary) -> String:
+	var ask := "Visit their base"
+	if invite.kind == "squad":
+		ask = "Join their squad"
+	elif invite.kind == "world":
+		var world := Worlds.get_world(invite.get("world_id", ""))
+		ask = "Raid %s" % world.display_name if world else "Join their raid"
+	return "%s, until %s" % [ask, _local_time(float(invite.expires))]
+
+
+## News, in two tabs: the updates (patch notes, newest first, the newest one
+## open and the rest a headline to tap) and the
 ## roadmap (`SocialService.GAME_ROADMAP`: now, next, later).
 func _draw_news() -> void:
 	if news_tab == "roadmap":
 		_draw_roadmap()
 		return
 	for entry: Dictionary in news():
-		var card := _card()
-		var box: VBoxContainer = card.get_child(0)
-		box.add_child(_label(str(entry.get("date", "")), 12, Color(0.6, 0.6, 0.6)))
-		box.add_child(_label(str(entry.title), 19, SYS))
-		box.add_child(_label(str(entry.get("body", "")), 15, UiTheme.INK))
+		var title := str(entry.title)
+		var card := TapRow.new()
+		card.tapped.connect(func() -> void:
+			news_open = "" if news_open == title else title
+			refresh.call_deferred())
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 2)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(box)
+		for spec: Array in [[title, 17, SYS], [str(entry.get("date", "")), 12, DIM_INK],
+				[str(entry.get("body", "")) if news_open == title else "", 15, UiTheme.INK]]:
+			if spec[0] != "":
+				box.add_child(_label(spec[0], spec[1], spec[2]))
 		_body.add_child(card)
 
 
@@ -2622,8 +2800,7 @@ func forget_home_server() -> void:
 ## The Report app: a line about what went wrong, sent with the game's log,
 ## the build and where you are (`Main`, `BugReport`).
 func _draw_report() -> void:
-	_body.add_child(_label("Something broke or felt wrong? Say what happened and what you expected. "
-			+ "The game's log, its build and where you are go with it.", 15, Color(0.75, 0.75, 0.75)))
+	_body.add_child(_label("Say what happened and what you expected. The game's log and where you are go with it.", 15, Color(0.75, 0.75, 0.75)))
 	var card := _card()
 	var box: VBoxContainer = card.get_child(0)
 	var edit := LineEdit.new()
@@ -2773,8 +2950,7 @@ func _draw_servers() -> void:
 			box.add_child(_label(("You are in %s." % world.display_name) if world.safe_zone
 					else "Open a portal from your watch's Mission tab to deploy to %s." % world.display_name,
 					14, DIM_INK))
-		box.add_child(_label("The gear in your base here is the stash this server keeps for you. "
-				+ "It is separate from your solo stash.", 13, DIM_INK))
+		box.add_child(_label("Your stash here is separate from your solo one.", 13, DIM_INK))
 		_body.add_child(card)
 		if link_status != "":
 			_body.add_child(_label(link_status, 14, SYS))
@@ -2785,12 +2961,8 @@ func _draw_servers() -> void:
 		return
 
 	var official := NetSession.ServerTrust.default_host()
-	_body.add_child(_label(("Play online: the official server is where everyone meets. You can also host "
-			+ "a server here for your friends, or join theirs by its address.") if official != ""
-			else "Play online: host a server here for your friends, or join theirs by its address.",
-			15, Color(0.75, 0.75, 0.75)))
-	_body.add_child(_label("Right now you are playing offline. Your solo stash, jobs and standing stay on this "
-			+ "computer and never move to an online account.", 13, DIM_INK))
+	_body.add_child(_label("You are playing solo. Your solo stash stays on this computer and never moves online.",
+			13, DIM_INK))
 	if link_status != "":
 		_body.add_child(_label(link_status, 14, SYS))
 	if update_needed:
@@ -2836,8 +3008,7 @@ func _draw_servers() -> void:
 		var official_card := _card()
 		var official_box: VBoxContainer = official_card.get_child(0)
 		official_box.add_child(_label("The official server", 17, UiTheme.INK))
-		official_box.add_child(_label("One account in every world, kept on the server. It starts fresh and is "
-				+ "separate from your solo stash.", 13, DIM_INK))
+		official_box.add_child(_label("Where everyone meets. Your account there starts fresh.", 13, DIM_INK))
 		var join_button := _button("Join the official server", join_official)
 		join_button.name = "JoinOfficial"
 		official_box.add_child(join_button)
@@ -2846,7 +3017,7 @@ func _draw_servers() -> void:
 	var host_card := _card()
 	var host_box: VBoxContainer = host_card.get_child(0)
 	host_box.add_child(_label("Your own server", 17, UiTheme.INK))
-	host_box.add_child(_label("Runs every world on this computer. Friends join it by your computer's address.",
+	host_box.add_child(_label("Runs on this computer. Friends join by its address.",
 			13, DIM_INK))
 	host_box.add_child(_button("Host here and head out", host_server))
 	_body.add_child(host_card)
@@ -2869,8 +3040,8 @@ func _draw_servers() -> void:
 	var move_card := _card()
 	var move_box: VBoxContainer = move_card.get_child(0)
 	move_box.add_child(_label("Move your account here", 17, UiTheme.INK))
-	move_box.add_child(_label("Played on another computer? Put that account's name above, the server's address, "
-			+ "and the recovery code you made there. The other computer stops signing in to it.", 13, DIM_INK))
+	move_box.add_child(_label("Fill in that account's name and server address above, then the recovery code you made "
+			+ "there. The other computer stops signing in to it.", 13, DIM_INK))
 	_recovery_edit = LineEdit.new()
 	_recovery_edit.name = "RecoveryEdit"
 	_recovery_edit.text = _recovery_draft
@@ -3813,6 +3984,8 @@ class AppIcon extends Control:
 				badge = value
 				queue_redraw()
 	var tile := 78.0
+	## Only the picture in its tile, for a row in a list.
+	var plain := false
 	var _hover := false
 
 	func _init() -> void:
@@ -3832,8 +4005,8 @@ class AppIcon extends Control:
 			tapped.emit()
 
 	func _draw() -> void:
-		var box := Rect2(Vector2((size.x - tile) * 0.5, 4.0), Vector2(tile, tile))
-		var cut := 14.0
+		var box := Rect2(Vector2((size.x - tile) * 0.5, 0.0 if plain else 4.0), Vector2(tile, tile))
+		var cut := tile * 0.18
 		var outline := PackedVector2Array([box.position + Vector2(cut, 0), Vector2(box.end.x, box.position.y),
 				Vector2(box.end.x, box.end.y - cut), box.end - Vector2(cut, 0), Vector2(box.position.x, box.end.y),
 				box.position + Vector2(0, cut)])
@@ -3842,12 +4015,14 @@ class AppIcon extends Control:
 		edge.append(outline[0])
 		draw_polyline(edge, Color(SYS, 0.9 if _hover else 0.4), 2.0, true)
 		_draw_glyph(box.get_center() + Vector2(0, 2), tile / 70.0)
+		if plain:
+			return
 		var font := get_theme_default_font()
-		var text := title.to_upper()
+		var text := title
 		var font_size := 21
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		draw_string(font, Vector2((size.x - width) * 0.5, box.end.y + 22.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-				font_size, UiTheme.INK if _hover else DIM_INK)
+				font_size, Color.WHITE if _hover else UiTheme.INK)
 		if badge > 0:
 			var shown := str(badge) if badge < 100 else "99+"
 			var text_w := font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
@@ -4191,36 +4366,101 @@ void fragment() {
 		_rule_mat.set_shader_parameter("alpha", alpha)
 
 
-## A live reading on the home screen (the link, the inbox, the latest
-## news): a small heading over a line or two. Tap it to open its app.
-class Readout extends PanelContainer:
+## A row in a list that opens something when tapped, its buttons aside.
+class TapRow extends PanelContainer:
 	signal tapped
-	var heading: Label
-	var value: Label
-	var detail: Label
 
-	func _init(title: String) -> void:
+	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", -2)
-		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(box)
-		heading = _line(title, 18, SYS)
-		value = _line("", 28, UiTheme.INK)
-		detail = _line("", 20, DIM_INK)
-		for label: Label in [heading, value, detail]:
-			box.add_child(label)
+		mouse_entered.connect(_light.bind(true))
+		mouse_exited.connect(_light.bind(false))
 
-	func show_reading(main: String, more: String) -> void:
-		value.text = main
-		detail.text = more
-		detail.visible = more != ""
+	func _light(on: bool) -> void:
+		if on:
+			var lit := get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+			lit.bg_color = SYS_HOVER
+			lit.border_color = Color(SYS, 0.5)
+			add_theme_stylebox_override("panel", lit)
+		else:
+			remove_theme_stylebox_override("panel")
 
 	func _gui_input(event: InputEvent) -> void:
 		var button := event as InputEventMouseButton
 		if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
 			accept_event()
 			tapped.emit()
+
+
+## The small arrow at the end of a row that opens: down shut, up open.
+class Fold extends Control:
+	var open := false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(16, 16)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var tip := -4.0 if open else 4.0
+		draw_polyline(PackedVector2Array([c + Vector2(-7, -tip), c + Vector2(0, tip), c + Vector2(7, -tip)]),
+				DIM_INK, 2.5, true)
+
+
+## A live reading on the home screen (who is about, what is waiting): a line
+## or two under a small heading, a face before them (`lead`) and a line of
+## faces under them (`people`). Tap it to open what it tells of.
+class Readout extends TapRow:
+	var heading: Label
+	var value: Label
+	var detail: Label
+	var lead: HBoxContainer
+	var people: HBoxContainer
+
+	func _init() -> void:
+		super()
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(line)
+		lead = HBoxContainer.new()
+		var box := VBoxContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_theme_constant_override("separation", -2)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(lead)
+		line.add_child(box)
+		heading = _line("", 18, SYS)
+		value = _line("", 26, UiTheme.INK)
+		detail = _line("", 20, DIM_INK)
+		for label: Label in [heading, value, detail]:
+			box.add_child(label)
+		people = HBoxContainer.new()
+		people.add_theme_constant_override("separation", 8)
+		# A little air over the faces.
+		var air := MarginContainer.new()
+		air.add_theme_constant_override("margin_top", 6)
+		air.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		air.add_child(people)
+		box.add_child(air)
+		for row: HBoxContainer in [lead, people]:
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.visible = false
+			row.child_entered_tree.connect(func(_child: Node) -> void: row.visible = true)
+
+	func show_reading(kind: String, main: String, more: String) -> void:
+		heading.text = kind
+		heading.visible = kind != ""
+		value.text = main
+		detail.text = more
+		detail.visible = more != ""
+
+	func clear_people() -> void:
+		for row: HBoxContainer in [lead, people]:
+			row.visible = false
+			for child in row.get_children():
+				row.remove_child(child)
+				child.queue_free()
 
 	static func _line(text: String, font_size: int, color: Color) -> Label:
 		var label := Label.new()
@@ -4401,3 +4641,50 @@ class ChinKey extends Control:
 			draw_polyline(PackedVector2Array([c + Vector2(5, -9), c + Vector2(-5, 0), c + Vector2(5, 9)]), ink, 3.0, true)
 		else:
 			draw_arc(c, 9.0, 0.0, TAU, 20, ink, 3.0, true)
+
+
+## The faces this phone has seen: account id -> the look they wore last,
+## kept in a file of its own so a friend who is offline still has a face.
+## View only. Nothing is asked of a server for it.
+class Faces:
+	## The most it remembers; past it the one seen longest ago goes.
+	const KEPT := 80
+	const SafeFile := preload("res://core/account/safe_file.gd")
+
+	## Where they are kept; "" keeps them for this run only (a test).
+	var path := "":
+		set(value):
+			path = value
+			_load()
+	var _looks := {}
+	var _changed := false
+
+	func of(id: String) -> Dictionary:
+		return _looks.get(id, {})
+
+	func remember(id: String, look: Variant) -> void:
+		if id == "" or typeof(look) != TYPE_DICTIONARY or look.is_empty():
+			return
+		var clean := FacePictures.Human.sanitize(look)
+		if _looks.get(id, {}) == clean:
+			return
+		_looks.erase(id)
+		_looks[id] = clean
+		_changed = true
+		while _looks.size() > KEPT:
+			_looks.erase(_looks.keys()[0])
+
+	func save() -> void:
+		if path != "" and _changed:
+			_changed = false
+			SafeFile.write(path, JSON.stringify(_looks))
+
+	func _load() -> void:
+		if path == "":
+			return
+		var text := SafeFile.read(path)
+		var kept: Variant = JSON.parse_string(text) if text != "" else null
+		if typeof(kept) == TYPE_DICTIONARY:
+			for id: Variant in kept:
+				remember(str(id), kept[id])
+		_changed = false

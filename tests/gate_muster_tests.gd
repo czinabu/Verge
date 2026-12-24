@@ -248,7 +248,7 @@ static func _phone(t: Node) -> void:
 	var heading := false
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
-		if node is Label and (node as Label).text == "Heading out now":
+		if node is Label and (node as Label).text == "HEADING OUT NOW":
 			heading = true
 		if node is Button and (node as Button).text == "Join":
 			join = node

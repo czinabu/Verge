@@ -2254,6 +2254,8 @@ func _setup_phone() -> void:
 	phone = PhoneScript.new()
 	phone.name = "Phone"
 	add_child(phone)
+	if DisplayServer.get_name() != "headless":
+		phone.faces.path = "user://phone_faces.json"
 	phone.opened_changed.connect(_on_phone_opened)
 	phone.settings_changed.connect(_apply_settings)
 	phone.dev_mode_changed.connect(_on_dev_mode_changed)  # DEV MODE

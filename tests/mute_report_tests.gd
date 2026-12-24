@@ -14,7 +14,7 @@ static func run(t: Node) -> void:
 	_mute_squad(t)
 	_report(t)
 	_saved(t)
-	_phone(t)
+	await _phone(t)
 
 
 static func _service() -> SocialService:
@@ -148,8 +148,10 @@ static func _phone(t: Node) -> void:
 			"squad": false, "saved": false, "blocked": false, "muted": true}]}
 	t.check(net.has_muted("ana") and not net.has_muted("cy"), "a client can ask whether it muted someone")
 	phone.open("contacts")
+	phone.open_person("ana")
+	await t.frames(1)
 	var texts := _buttons(phone)
-	t.check("Unmute" in texts and "Report" in texts and "Block" in texts, "a contact's card has Mute and Report beside Block")
+	t.check("Unmute" in texts and "Report" in texts and "Block" in texts, "a contact's open row has Mute and Report beside Block")
 	phone.start_report("ana")
 	texts = _buttons(phone)
 	t.check(phone.reporting == "ana" and SocialService.REPORT_REASONS.values().all(func(r: String) -> bool: return r in texts),

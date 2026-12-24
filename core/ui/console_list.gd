@@ -260,7 +260,7 @@ class Row:
 
 	## The item pictured, or "".
 	func item() -> String:
-		return _picture.item_id if _picture != null else ""
+		return _picture.id if _picture != null else ""
 
 	## "up", "down", "same", "empty" or "": how it compares with what you wear.
 	func verdict() -> String:
