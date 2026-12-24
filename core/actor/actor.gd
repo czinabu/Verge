@@ -188,9 +188,10 @@ var air_bloom_mult := 1.5
 var dash_time := 0.18
 var dash_cooldown := 0.8
 ## The dash is the evade (Caleb's call, DESIGN.md "Melee"): on the ground
-## it is always a roll (`dodge_style`, whatever rig is worn), `roll_speed`
-## or the run's pace if faster (up to `sprint_speed`) for `roll_time`, the
-## hit body low through it (`roll_low`). In the air a rig with an air dash
+## it is a roll whatever rig is worn (`dodge_style`), `roll_speed` or the
+## run's pace if faster (up to `sprint_speed`) for `roll_time`, the hit body
+## low through it (`roll_low`); and backing off, or with no way held, a quick
+## step back that keeps facing the foe (`_steps_back`, the `step_*` values). In the air a rig with an air dash
 ## dashes (`_air_dash`); otherwise each rig dodges its own way: boots a jet
 ## sidestep (the dash, with its graze window), a jetpack a thrust burst
 ## (`thrust_dodge_mult` of the dash's speed) and wings a flap hop. Swings pass
@@ -199,7 +200,7 @@ var dash_cooldown := 0.8
 ## needs `dodge_recover` seconds before its weapon answers again, so a
 ## dodge spent is a moment given away. A blade or a fist answers sooner out of
 ## a roll (`roll_recover`): the body comes up into the blow.
-var roll_speed := 6.0
+var roll_speed := 5.2
 var roll_time := 0.8
 ## A roll bursts away and slows as the feet come under the body: this many
 ## times its speed as it starts and as it ends, straight between, so it goes
@@ -212,6 +213,20 @@ var roll_burst := Vector2(1.2, 0.8)
 var roll_evade := 0.48
 var roll_rest := 0.35
 var roll_recover := 0.05
+## The step back: its speed (or the run's, up to `walk_speed`), its length
+## (s), its pace as it starts and ends, how long swings pass through it, how
+## long the body rests after it, and how far round from straight ahead
+## (radians) a dodge has to go to be one.
+var step_speed := 5.4
+var step_time := 0.5
+var step_burst := Vector2(1.35, 0.45)
+var step_evade := 0.34
+var step_rest := 0.35
+var step_from := deg_to_rad(112.0)
+## A dodge out of a run bends the run's path into its own over this long (s),
+## for a body faster than `turn_in_from` (m/s); a standing one goes at once.
+var turn_in_time := 0.12
+var turn_in_from := 2.0
 ## A dodge pressed this long (s) before the body can take it (the last one
 ## still resting, a stagger ending) is kept and goes then, the way the keys
 ## point then; an attack pressed this long before the weapon answers out of a
@@ -230,13 +245,18 @@ var dodge_recover := 0.2
 var evade_left := 0.0
 ## Seconds left of the last dodge (rolling, stepping), for views.
 var dodge_left := 0.0
-## The style of the dodge under way ("" when none).
+## The style of the dodge under way ("" when none), how long it is, and how
+## fast the body was going into it (m/s).
 var dodge_shown := ""
-## The way the last roll went, level, in world space: the move keys' way
-## when it began (any of eight), straight ahead with none held. Views turn
+var dodge_time := 0.0
+var dodge_entry := 0.0
+## The way the last roll or step back went, level, in world space: the move keys'
+## way when it began (any of eight); with none held the way the body was still
+## going, or straight back from a stand. Views turn
 ## the body to it (`roll_heading`).
 var roll_dir := Vector3.ZERO
 var _dodge_rest := 0.0
+var _dodge_from := Vector3.ZERO
 var _dodge_ask := 0.0
 var _roll_press := 0.0
 ## Landing faster than this (m/s, about a 6 m drop) hurts: `fall_damage`
@@ -1147,8 +1167,8 @@ func knock_down(duration: float) -> void:
 	notice.emit("Knocked down")
 
 
-## How this body dodges now: always "roll" on the ground, whatever rig is
-## worn (Caleb's call); in the air "jet_step" in boots, "thrust" in a
+## How this body dodges now: "roll" on the ground, whatever rig is worn
+## (Caleb's call; "backstep" when it goes back, `_steps_back`); in the air "jet_step" in boots, "thrust" in a
 ## jetpack, "flap" in wings, and a plain "dash" with no rig.
 func dodge_style(on_floor := true) -> String:
 	if on_floor:
@@ -1160,6 +1180,12 @@ func dodge_style(on_floor := true) -> String:
 	if flight.graze_window > 0.0:
 		return "jet_step"
 	return "thrust"
+
+
+## True when the dodge just begun goes back from the way the body aims: a step
+## back that keeps facing the foe, as Souls-likes do it, not a somersault.
+func _steps_back(yaw_basis: Basis) -> bool:
+	return (yaw_basis * Vector3.FORWARD).dot(_dash_dir) < cos(step_from)
 
 
 ## Where the roll goes from the way the body faces now (radians, positive
@@ -1177,7 +1203,7 @@ func roll_heading() -> float:
 func roll_low() -> float:
 	if dodge_left <= 0.0 or dodge_shown != "roll":
 		return 0.0
-	var done := 1.0 - dodge_left / maxf(roll_time, 0.001)
+	var done := 1.0 - dodge_left / maxf(dodge_time, 0.001)
 	return clampf(minf((done - ROLL_DOWN.x) / (ROLL_DOWN.y - ROLL_DOWN.x), (1.0 - done) / (1.0 - ROLL_UP)), 0.0, 1.0)
 
 
@@ -1411,33 +1437,57 @@ func _simulate_movement(delta: float) -> void:
 	if (cmd.dash or (_dodge_ask > 0.0 and on_floor)) and _dash_cd <= 0.0 and not staggered \
 			and not _rig_dashes(on_floor) and spend_stamina(dash_stamina):
 		_dodge_ask = 0.0
-		_dash_dir = wish.normalized() if wish.length() > 0.1 else yaw_basis * Vector3.FORWARD
+		var entry := Vector3(horizontal.x, 0.0, horizontal.z)
 		var style := dodge_style(on_floor)
-		_dash_left = roll_time if style == "roll" else dash_time
-		_dash_cd = _dash_left + roll_rest if style == "roll" else dash_cooldown
+		_dash_dir = yaw_basis * Vector3.FORWARD
+		if wish.length() > 0.1:
+			_dash_dir = wish.normalized()
+		elif style == "roll":
+			_dash_dir = entry.normalized() if entry.length() > turn_in_from else yaw_basis * Vector3.BACK
+		if style == "roll" and _steps_back(yaw_basis):
+			style = "backstep"
+		dodge_entry = entry.length()
+		_dodge_from = entry
+		match style:
+			"roll":
+				_dash_left = roll_time
+				_dash_cd = roll_time + roll_rest
+			"backstep":
+				_dash_left = step_time
+				_dash_cd = step_time + step_rest
+			_:
+				_dash_left = dash_time
+				_dash_cd = dash_cooldown
 		_dash_keep = maxf(horizontal.length(), speed)
 		if style == "roll":
 			# A roll out of a run keeps the run's pace, up to a sprint.
-			_dash_speed_now = clampf(Vector2(horizontal.x, horizontal.z).length(), roll_speed, maxf(roll_speed, sprint_speed))
+			_dash_speed_now = clampf(dodge_entry, roll_speed, maxf(roll_speed, sprint_speed))
+		elif style == "backstep":
+			_dash_speed_now = clampf(dodge_entry, step_speed, maxf(step_speed, walk_speed))
 		else:
 			_dash_speed_now = dash_speed * (thrust_dodge_mult if style == "thrust" else 1.0)
-		graze_left = flight.graze_window if flight.working() and style != "roll" else 0.0
-		evade_left = roll_evade if style == "roll" else _dash_left * evade_share
+		graze_left = flight.graze_window if flight.working() and not style in ["roll", "backstep"] else 0.0
+		evade_left = roll_evade if style == "roll" else (step_evade if style == "backstep" else _dash_left * evade_share)
 		dodge_left = _dash_left
+		dodge_time = _dash_left
 		dodge_shown = style
 		roll_dir = _dash_dir
 		var melee := get_active_weapon() as MeleeWeapon
-		_dodge_rest = _dash_left + (roll_recover if style == "roll" and melee != null else dodge_recover)
+		_dodge_rest = _dash_left + (roll_recover if style in ["roll", "backstep"] and melee != null else dodge_recover)
 		_roll_press = 0.0
 		if melee != null:
 			melee.on_dodge()
 	if _dash_left > 0.0:
 		var pace := 1.0
-		if dodge_shown == "roll":
+		var turned := 1.0
+		if dodge_shown in ["roll", "backstep"]:
 			# The middle of this tick's stretch, so it goes as far at any step.
-			pace = lerpf(roll_burst.y, roll_burst.x, clampf((_dash_left - delta * 0.5) / maxf(roll_time, 0.001), 0.0, 1.0))
+			var burst := roll_burst if dodge_shown == "roll" else step_burst
+			pace = lerpf(burst.y, burst.x, clampf((_dash_left - delta * 0.5) / maxf(dodge_time, 0.001), 0.0, 1.0))
+			if dodge_entry > turn_in_from:
+				turned = smoothstep(0.0, turn_in_time, dodge_time - _dash_left + delta)
 		_dash_left -= delta
-		horizontal = _dash_dir * _dash_speed_now * pace
+		horizontal = _dodge_from.lerp(_dash_dir * _dash_speed_now * pace, turned)
 		slide_left = 0.0
 		_dash_spent = true
 	horizontal = _simulate_slide(horizontal, on_floor, staggered, delta)

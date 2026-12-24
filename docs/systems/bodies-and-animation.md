@@ -1321,18 +1321,24 @@ out long and low with a hand reaching for the ground, then a diagonal over one s
 opposite hip, chin tucked to the other side, the feet landing one at a time
 so the body comes up into a stride.
 
-- Three clips: over the left shoulder, over the right (the legs and trunk
-  mirrored, the weapon hand always the right one) and a true roll backward,
-  which keeps the face to the foe. `ActorSkin._roll_side` picks the shoulder
-  by the way it goes and which foot is forward; a way more than
-  `roll_back_from` off the aim plays the backward one. So the body never
-  turns more than that, where a forward roll straight back had to whip
-  round twice (`roll_turn_in`, `roll_turn_out`).
+- Two rolls, each over the left shoulder and over the right (legs and trunk
+  mirrored, the weapon hand always the right one): `Verge_Roll`, a tuck out
+  of a stand, and `Verge_Dive`, long and flat out of a sprint. They share
+  their times and everything after the shoulder touches, so
+  `Look.mixed_clip` makes the ones between, by how fast the body goes in
+  (`ActorSkin.roll_dive`). A new clip that must follow a speed can do the
+  same: key the two ends on the same times and mix them.
+- The foot further along the way, about to come down, pushes off
+  (`_foot_ahead`), and the shoulder on that side goes over. The dive has no
+  squat before it: a squat in the middle of a stride read as a stumble.
+- Back from the aim it is `Verge_Backstep`: the front foot shoves off, the
+  back one catches the body, the chest and the weapon's own hold stay to
+  the foe. It turns the body only `step_turn` of the way it goes off
+  straight back.
 - The clip builder solves the hips' height from the lowest point of the
   body's own mesh, so shoulder, back and foot touch the floor in turn on all
   four builds. In the leap (`air` in the spec) they rise in an arc between
-  where the foot leaves the ground and where the shoulder meets it; the roll
-  backward has a small hop. Never key the hips' height by hand: the old clip dived at
+  where the foot leaves the ground and where the shoulder meets it. Never key the hips' height by hand: the old clip dived at
   waist height and came down on the crown of the head.
 - In it blends fast (`roll_blend`), since an evade has to answer at once;
   out of it slower (`roll_out_blend`), and the gait starts on the foot the

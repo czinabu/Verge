@@ -16,13 +16,19 @@ const FootPlant := preload("res://tests/visual/foot_plant.gd")
 ## {frame: what is pressed}, the stick from the roll on, frames filmed]. The
 ## roll is always pressed on frame 6.
 const ROWS := [
-	["stand", "rifle_carbine", Vector2.ZERO, false, {}, Vector2.ZERO, 90],
+	["stand", "rifle_carbine", Vector2.ZERO, false, {}, Vector2(0, 1), 90],
+	["neutral", "rifle_carbine", Vector2.ZERO, false, {}, Vector2.ZERO, 70],
+	["neutral_blade", "blade_scrap", Vector2.ZERO, false, {30: "primary_pressed"}, Vector2.ZERO, 70],
 	["jog", "rifle_carbine", Vector2(0, 1), false, {}, Vector2(0, 1), 90],
 	["sprint", "rifle_carbine", Vector2(0, 1), true, {}, Vector2(0, 1), 90],
 	["bare_sprint", "", Vector2(0, 1), true, {}, Vector2(0, 1), 90],
 	["left", "rifle_carbine", Vector2(-1, 0), false, {}, Vector2(-1, 0), 90],
 	["right", "rifle_carbine", Vector2(1, 0), false, {}, Vector2(1, 0), 90],
 	["back", "rifle_carbine", Vector2(0, -1), false, {}, Vector2(0, -1), 90],
+	["walk", "rifle_carbine", Vector2(0, 0.35), false, {}, Vector2(0, 0.35), 90],
+	["diagonal", "rifle_carbine", Vector2(-0.7, 0.7), false, {}, Vector2(-0.7, 0.7), 90],
+	["diagonal_back", "rifle_carbine", Vector2(0.7, -0.7), false, {}, Vector2(0.7, -0.7), 90],
+	["cut_across", "rifle_carbine", Vector2(0, 1), true, {}, Vector2(-1, 0), 90],
 	["twice", "", Vector2(0, 1), false, {70: "dash"}, Vector2(0, 1), 150],
 	["into_punch", "", Vector2(0, 1), false, {50: "primary_pressed", 80: "primary_pressed"}, Vector2(0, 1), 110],
 	["into_cut", "blade_scrap", Vector2(0, 1), false, {50: "primary_pressed", 84: "primary_pressed"}, Vector2(0, 1), 110],

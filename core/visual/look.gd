@@ -100,7 +100,7 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"stand_legs": "Idle_Neutral", "walk": "Walk", "walk_gun": "Walk_Gun", "jog": "Jog", "jog_gun": "Jog_Gun",
 	"run": "Run", "death": "Death", "idle_melee": "Idle_Sword", "attack": "Sword_Slash", "move_gun": "Run_Shoot",
 	"run_back": "Run_Back", "run_back_gun": "Run_Back_Gun", "jog_back": "Jog_Back", "jog_back_gun": "Jog_Back_Gun",
-	"run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll", "roll_right": "Roll_Right", "roll_back": "Roll_Back",
+	"run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll", "roll_right": "Roll_Right", "backstep": "Backstep", "backstep_right": "Backstep_Right",
 	"kick": "Kick_Right", "slide": "Slide_L", "slide_start": "Slide_Start_L",
 	"slide_exit": "Slide_Exit_L", "air_legs": "Jump", "fist": "Sword_Idle",
 	"knock_fall": "Hit_Knockback", "knock_rise": "LayToIdle",
@@ -5897,9 +5897,11 @@ const GAIT_CLIPS := {"Walk": "Verge_Walk", "Walk_Gun": "Verge_Walk_Gun", "Jog": 
 const CROUCH_CLIPS := {"Crouch_Idle": "Verge_Crouch_Idle", "Crouch_Fwd": "Verge_Crouch_Fwd", "Crouch_Bwd": "Verge_Crouch_Back",
 	"Crouch_Left": "Verge_Crouch_Left", "Crouch_Right": "Verge_Crouch_Right",
 	"Slide_Start_L": "Verge_Slide_In", "Slide_L": "Verge_Slide", "Slide_Exit_L": "Verge_Slide_Out"}
-## The ground roll over the left shoulder, over the right, and backward
-## (`tools/blender/clips/roll.py`, the "roll" set).
-const ROLL_CLIPS := {"Roll": "Verge_Roll_L", "Roll_Right": "Verge_Roll_R", "Roll_Back": "Verge_Roll_Back"}
+## The ground roll over the left shoulder and over the right, out of a stand
+## and out of a sprint ("Dive"), and the step back off the left foot and off the
+## right (`tools/blender/clips/roll.py`, the "roll" set).
+const ROLL_CLIPS := {"Roll": "Verge_Roll_L", "Roll_Right": "Verge_Roll_R", "Dive": "Verge_Dive_L",
+		"Dive_Right": "Verge_Dive_R", "Backstep": "Verge_Backstep_L", "Backstep_Right": "Verge_Backstep_R"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest
 ## and shoulders rising with each breath and a barely seen drift over an
@@ -5930,6 +5932,46 @@ func use_gait(rig: Node, build: String) -> void:
 	_use_clips(library, "gait", GAIT_CLIPS, build)
 	_use_clips(library, "crouch", CROUCH_CLIPS, build)
 	_use_clips(library, "roll", ROLL_CLIPS, build)
+
+
+## The name of a clip `share` of the way from `a` to `b`, two clips in
+## `library` keyed on the same times, made once and kept there: every body of
+## a build shares it.
+static func mixed_clip(library: AnimationLibrary, a: String, b: String, share: float) -> String:
+	const STEPS := 6
+	var step := clampi(roundi(share * STEPS), 0, STEPS)
+	if step == 0 or not library.has_animation(b):
+		return a
+	if step == STEPS:
+		return b
+	var made := "%s_%s_%d" % [a, b, step]
+	if library.has_animation(made):
+		return made
+	var from := library.get_animation(a)
+	var to := library.get_animation(b)
+	var mixed := Animation.new()
+	mixed.length = from.length
+	for key in from.get_meta_list():
+		mixed.set_meta(key, from.get_meta(key))
+	var weight := float(step) / STEPS
+	var frames := maxi(roundi(from.length * 60.0), 1)
+	for track in from.get_track_count():
+		var type := from.track_get_type(track)
+		var other := to.find_track(from.track_get_path(track), type)
+		if other < 0:
+			continue
+		var into := mixed.add_track(type)
+		mixed.track_set_path(into, from.track_get_path(track))
+		for frame in frames + 1:
+			var at := from.length * frame / frames
+			if type == Animation.TYPE_ROTATION_3D:
+				mixed.rotation_track_insert_key(into, at, from.rotation_track_interpolate(track, at) \
+						.slerp(to.rotation_track_interpolate(other, at), weight))
+			elif type == Animation.TYPE_POSITION_3D:
+				mixed.position_track_insert_key(into, at, from.position_track_interpolate(track, at) \
+						.lerp(to.position_track_interpolate(other, at), weight))
+	library.add_animation(made, mixed)
+	return made
 
 
 ## Puts the clips of the set `set_name` in a body's library, by `clips`: the

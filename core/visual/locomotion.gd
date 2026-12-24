@@ -2353,7 +2353,7 @@ func _update_look(delta: float) -> void:
 
 ## True through the part of a ground roll that is over the ground.
 func _tumbling() -> bool:
-	return actor.dodge_left > actor.roll_time * tumble_out and actor.dodge_shown == "roll"
+	return actor.dodge_left > actor.dodge_time * tumble_out and actor.dodge_shown in ["roll", "backstep"]
 
 
 ## The way `bone` faces now, in the skeleton's space, from the way it faces

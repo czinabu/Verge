@@ -1988,7 +1988,7 @@ func _process(delta: float) -> void:
 		offset += ahead * (down * look_down_lean - pull)
 		_roll_eyes_w = 0.0
 		if actor.dodge_left > 0.0 and actor.dodge_shown == "roll":
-			var done := 1.0 - actor.dodge_left / maxf(actor.roll_time, 0.001)
+			var done := 1.0 - actor.dodge_left / maxf(actor.dodge_time, 0.001)
 			_roll_eyes_w = smoothstep(roll_eyes_in.x, roll_eyes_in.y, done) * (1.0 - smoothstep(roll_eyes_out.x, roll_eyes_out.y, done))
 			var low := actor.global_position + Vector3.UP * roll_eyes_up
 			var reach := lerpf(roll_eyes_ahead.x, roll_eyes_ahead.y, smoothstep(0.36, 0.6, done))

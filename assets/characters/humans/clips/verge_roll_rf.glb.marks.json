@@ -1,6 +1,18 @@
 {
 	"clips": {
-		"Verge_Roll_Back": {
+		"Verge_Backstep_L": {
+			"pace": 9.0,
+			"rate": 2
+		},
+		"Verge_Backstep_R": {
+			"pace": 9.0,
+			"rate": 2
+		},
+		"Verge_Dive_L": {
+			"pace": 9.0,
+			"rate": 2
+		},
+		"Verge_Dive_R": {
 			"pace": 9.0,
 			"rate": 2
 		},

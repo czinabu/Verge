@@ -21,10 +21,16 @@ chest's frame). What makes it a roll and not a dive:
   `Actor.roll_time`) is two low running steps for the game to fade the run
   in over.
 
-`ROLL_L` goes over the left shoulder and `ROLL_R` over the right, legs and
-trunk mirrored, but the weapon is in the right hand in both: it is held in
-against the chest, and the left hand is the one that takes the floor.
-`ROLL_BACK` sits down and goes over backward, still facing the way it faced.
+The `_L` clips go over the left shoulder and the `_R` ones over the right,
+legs and trunk mirrored, but the weapon is in the right hand in both: it is
+held in against the chest, and the left hand is the one that takes the floor.
+`Verge_Roll` is the roll out of a stand and `Verge_Dive` the one out of a
+sprint; they differ only until the shoulder touches, on the same times, so the
+game mixes the two by the pace it is begun at (`Look.mixed_clip`).
+
+`Verge_Backstep` is the dodge backward: nobody somersaults away from a foe
+they cannot see. The front foot (`_L`: the left) shoves off, the back one
+catches the body, and the chest stays to the foe.
 
 Times are seconds in the game; the clip is keyed `RATE` times finer than the
 30 frames a second Blender writes, and the game plays it that much faster.
@@ -50,12 +56,8 @@ ANGLES = ("pitch", "curl", "yaw", "twist", "tilt", "chin", "look",
 
 # (time, the angles above; `along` is how far the hips are behind the
 # actor's own place, m)
-FORWARD = [
-	(0.00, 10, 8, 0, 0, 0, 0, 0, 35, 3, 40, 0, -10, 3, 35, 15, 0.00),
-	(0.07, 30, 28, 4, 4, 0, 4, 0, 74, 4, 92, -22, 20, 4, 60, 10, -0.02),
-	(0.16, 54, 14, 10, 8, 0, 0, 4, 16, 3, 12, 40, 46, 4, 74, 24, -0.08),
-	(0.24, 88, 18, 18, 14, 0, 14, 10, 14, 4, 22, 40, 36, 5, 50, 36, -0.10),
-	(0.31, 116, 46, 30, 18, 0, 38, 20, 44, 5, 36, 34, 48, 6, 46, 34, -0.07),
+# From the shoulder's touch on, the same out of every pace.
+TUMBLE = [
 	(0.36, 136, 70, 38, 18, 0, 50, 24, 82, 6, 66, 30, 58, 6, 48, 30, -0.02),
 	(0.43, 200, 70, 36, 14, 0, 48, 22, 112, 8, 108, 20, 92, 8, 86, 20, 0.04),
 	(0.49, 258, 62, 26, 8, 0, 36, 14, 122, 14, 134, 10, 108, 6, 92, 0, 0.10),
@@ -67,22 +69,34 @@ FORWARD = [
 	(0.92, 378, 12, 0, 0, 0, -10, 0, 34, 3, 40, -6, 36, 3, 98, 14, 0.00),
 	(1.02, 375, 8, 0, 0, 0, -8, 0, -4, 3, 34, 14, 66, 3, 70, -4, 0.00),
 ]
-# The backward roll: the near leg is the one it sits back over and lands on.
-BACKWARD = [
-	(0.00, 4, 8, 0, 0, 0, 0, 0, 10, 3, 20, 0, 10, 3, 20, 0, 0.00),
-	(0.07, 2, 34, -6, 0, 0, 14, 0, 74, 6, 96, -16, 66, 6, 70, -4, 0.04),
-	(0.16, -18, 36, -6, 0, 0, 20, 0, 24, 5, 34, 30, 44, 5, 58, 24, 0.10),
-	(0.28, -22, 58, -14, -6, 0, 30, -8, 112, 10, 124, -8, 88, 8, 84, 0, 0.10),
-	(0.36, -76, 70, -32, -16, 0, 46, -24, 122, 12, 118, 10, 104, 8, 80, 15, 0.08),
-	(0.43, -138, 72, -46, -20, 0, 52, -34, 122, 10, 96, 25, 116, 8, 62, 30, 0.00),
-	(0.49, -198, 64, -44, -18, 0, 48, -32, 118, 6, 70, 10, 104, 6, 48, 20, -0.06),
-	(0.55, -250, 54, -26, -8, 0, 30, -14, 110, 5, 76, -20, 78, 5, 44, -20, -0.08),
-	(0.61, -292, 46, -8, 0, 0, 10, 0, 104, 5, 98, -26, 52, 5, 48, -26, -0.06),
-	(0.68, -318, 40, -2, 0, 0, -4, 0, 84, 5, 92, -20, 48, 5, 70, -10, -0.02),
-	(0.75, -334, 32, 0, 0, 0, -10, 0, 50, 5, 68, -12, 60, 5, 88, 0, 0.00),
-	(0.83, -344, 24, 0, 0, 0, -10, 0, 18, 5, 40, 0, 62, 5, 74, 0, 0.00),
-	(0.92, -350, 16, 0, 0, 0, -8, 0, 2, 4, 26, 10, 38, 4, 52, 4, 0.00),
-	(1.02, -353, 10, 0, 0, 0, -5, 0, 24, 3, 60, 10, 12, 3, 26, 0, 0.00),
+# From a stand or a walk: down over the front foot and round, a short hop.
+SHORT = [
+	(0.00, 10, 8, 0, 0, 0, 0, 0, 35, 3, 40, 0, -10, 3, 35, 15, 0.00),
+	(0.07, 34, 36, 6, 4, 0, 14, 0, 82, 4, 98, -24, 34, 4, 78, 10, -0.02),
+	(0.16, 66, 48, 16, 10, 0, 28, 8, 42, 4, 34, 34, 66, 5, 88, 20, -0.06),
+	(0.24, 94, 60, 28, 16, 0, 42, 18, 48, 5, 40, 36, 60, 5, 66, 30, -0.07),
+	(0.31, 116, 68, 34, 18, 0, 50, 24, 68, 6, 54, 34, 56, 6, 52, 32, -0.05),
+] + TUMBLE
+# Out of a sprint: no squat, the stride's own foot throws the body out long
+# and flat, the other thigh driving through.
+LONG = [
+	(0.00, 16, 8, 0, 0, 0, 0, 0, 46, 3, 26, 0, 4, 3, 62, 15, 0.00),
+	(0.07, 34, 16, 4, 6, 0, 0, 0, 38, 4, 38, -6, 52, 4, 92, 8, -0.04),
+	(0.16, 60, 8, 8, 8, 0, -6, 4, 12, 3, 8, 40, 62, 4, 70, 24, -0.10),
+	(0.24, 90, 8, 18, 14, 0, 4, 10, 8, 4, 16, 42, 30, 5, 40, 38, -0.12),
+	(0.31, 116, 42, 30, 18, 0, 38, 20, 40, 5, 32, 36, 44, 6, 42, 36, -0.08),
+] + TUMBLE
+# The step back: the near leg is the front one, which shoves the body off
+# backward; the other reaches behind and catches it. The chest stays to the foe.
+BACKSTEP = [
+	(0.00, 6, 6, 0, 0, 0, 0, 0, 26, 4, 34, -10, -6, 4, 28, 0, 0.00),
+	(0.05, 16, 18, 0, 0, 0, -8, 0, 58, 5, 72, -28, 34, 5, 74, -20, 0.00),
+	(0.12, 4, 12, 0, 0, 0, -4, 0, 32, 5, 14, 22, -14, 5, 36, 20, 0.02),
+	(0.22, 12, 22, 0, 0, 0, -10, 0, 62, 6, 62, 14, 0, 6, 34, 24, 0.02),
+	(0.31, 16, 24, 0, 0, 0, -12, 0, 62, 6, 48, 0, -12, 6, 22, 0, 0.00),
+	(0.39, 24, 28, 0, 0, 0, -14, 0, 74, 6, 62, -10, 38, 6, 96, -36, 0.00),
+	(0.50, 18, 20, 0, 0, 0, -10, 0, 54, 5, 54, -16, 18, 5, 66, -32, 0.00),
+	(0.68, 8, 8, 0, 0, 0, -4, 0, 30, 4, 34, -12, -4, 4, 30, -22, 0.00),
 ]
 
 ## Where the hands are, from their own shoulder in the chest's frame (m, for
@@ -124,30 +138,15 @@ FREE_R = [
 	(0.75, (0.12, -0.12, -0.42), (-0.6, -0.8, 0.1)),
 	(1.02, (0.10, -0.16, -0.38), (-0.6, -0.8, 0.2)),
 ]
-# Backward the free hand goes down behind the hip, then by the ear to push.
-HELD_BACK = [
-	(0.00, (-0.05, -0.28, -0.26), (0.6, -0.7, 0.4)),
-	(0.20, (-0.13, -0.17, -0.27), (0.8, -0.6, 0.1)),
-	(0.53, (-0.14, -0.20, -0.25), (0.8, -0.6, 0.1)),
-	(0.65, (-0.08, -0.27, -0.24), (0.7, -0.7, 0.1)),
-	(0.75, (-0.06, -0.24, -0.28), (0.6, -0.8, 0.1)),
-	(1.02, (-0.06, -0.17, -0.33), (0.6, -0.8, 0.2)),
-]
-FREE_BACK = [
-	(0.00, (0.02, -0.34, -0.22), (-0.5, -0.6, 0.6)),
-	(0.11, (-0.08, -0.40, 0.02), (-0.4, -0.2, 0.9)),
-	(0.31, (-0.04, -0.20, -0.26), (-0.9, -0.4, 0.0)),
-	(0.43, (0.00, 0.18, -0.16), (-0.7, 0.2, -0.7)),
-	(0.50, (0.00, 0.26, -0.24), (-0.7, 0.2, -0.7)),
-	(0.57, (0.02, 0.02, -0.42), (-0.9, -0.2, 0.0)),
-	(0.67, (0.08, -0.24, -0.34), (-0.7, -0.7, 0.2)),
-	(0.75, (0.12, -0.20, -0.38), (-0.6, -0.8, 0.1)),
-	(1.02, (0.10, -0.14, -0.40), (-0.6, -0.8, 0.2)),
-]
+# Stepping back both hands stay up in front (a weapon's own hold is laid
+# over them by the game).
+HELD_STEP = [(0.00, (-0.06, -0.16, -0.33), (0.6, -0.8, 0.2)), (0.68, (-0.06, -0.16, -0.33), (0.6, -0.8, 0.2))]
+FREE_STEP = [(0.00, (0.10, -0.16, -0.38), (-0.6, -0.8, 0.2)), (0.68, (0.10, -0.16, -0.38), (-0.6, -0.8, 0.2))]
 
 
-LEAP = (0.16, 0.36, 0.14)
-HOP = (0.15, 0.28, 0.16)
+HOP = (0.16, 0.34, 0.05)
+LEAP = (0.16, 0.36, 0.17)
+STEP = (0.12, 0.31, 0.07)
 
 
 def _clip(name: str, body: list, near: str, held: list, free: list, air: tuple) -> dict:
@@ -156,10 +155,14 @@ def _clip(name: str, body: list, near: str, held: list, free: list, air: tuple) 
 			"base": "Idle_Stand", "marks": {"pace": 9.0, "rate": RATE}}
 
 
-ROLL_L = _clip("Verge_Roll_L", FORWARD, "L", HELD, FREE_L, LEAP)
-ROLL_R = _clip("Verge_Roll_R", FORWARD, "R", HELD, FREE_R, LEAP)
-ROLL_BACK = _clip("Verge_Roll_Back", BACKWARD, "R", HELD_BACK, FREE_BACK, HOP)
-CLIPS = [ROLL_L, ROLL_R, ROLL_BACK]
+CLIPS = [
+	_clip("Verge_Roll_L", SHORT, "L", HELD, FREE_L, HOP),
+	_clip("Verge_Roll_R", SHORT, "R", HELD, FREE_R, HOP),
+	_clip("Verge_Dive_L", LONG, "L", HELD, FREE_L, LEAP),
+	_clip("Verge_Dive_R", LONG, "R", HELD, FREE_R, LEAP),
+	_clip("Verge_Backstep_L", BACKSTEP, "L", HELD_STEP, FREE_STEP, STEP),
+	_clip("Verge_Backstep_R", BACKSTEP, "R", HELD_STEP, FREE_STEP, STEP),
+]
 
 ## The spine's share of the curl and the twist, from the pelvis up.
 SPINE = (("Abdomen", 0.3), ("Torso", 0.35), ("Chest", 0.35))

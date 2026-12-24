@@ -697,24 +697,33 @@ date in the same PR.
   carries on, and its lead leg is the kick, so no kick clip plays over it
   (`tests/gun_kick_tests.gd`; see it with `visual_check.tscn -- <dir>
   --moves-only only=kick,slide_kick gun`). Aim early in a heavy's windup feints it (`_try_feint`). The
-  dodge is the dash (Alt, `Actor.dodge_style`: always a roll on the
-  ground, rig or none, at `roll_speed` or the run's pace up to a sprint,
-  its hit body low through it, `Actor.roll_low` in `HitBody.zones`; the
-  rig's own dodge only in the air): swings pass through it (`evade_left`),
-  rounds do not. The roll goes
-  the way the move keys point as it starts, any of eight, straight ahead
-  with none (`Actor.roll_dir`), and is jumped into and unhurried (Caleb's call): a leap, then the
-  somersault, `roll_time` 0.8 s for about 5 m, a little quicker off the line
-  than coming up (`roll_burst`). Swings pass through it for its first
-  `roll_evade` (0.48 s), and it rests `roll_rest` before the next, so the
-  body is safe no greater share of the time than with the old quick roll. A
-  blade or a fist answers `roll_recover` (0.05 s) after a roll; a gun, and
+  dodge is the dash (Alt, `Actor.dodge_style`; the rig's own dodge only in
+  the air). Swings pass through it (`evade_left`), rounds do not. On the
+  ground, rig or none, it follows the way the body moves, as Souls-likes do
+  (Caleb's call):
+  - Any way ahead or to a side it is a roll, a leap and then a somersault
+    (`roll_time`, 0.8 s), its hit body low once it is down
+    (`Actor.roll_low` in `HitBody.zones`). It goes at `roll_speed` out of a
+    stand (about 4 m) or at the run's pace up to a sprint, a little quicker
+    off the line than coming up (`roll_burst`). Swings pass through its first
+    `roll_evade`, and it rests `roll_rest` before the next, so a body is safe
+    no greater share of the time than with the old quick roll.
+  - Further round than `step_from` from straight ahead, or from a stand with
+    no way held, it is a step back (`_steps_back`, the `step_*` values):
+    0.5 s, about 2.5 m, still facing the foe with the weapon up and the hit
+    body standing, safe from swings as long as the old quick roll
+    was (`step_evade`, 0.34 s), so backing off in time still beats a heavy. Nobody somersaults
+    away from a foe they cannot see.
+  - Out of a run the path bends into the dodge's over `turn_in_time`
+    instead of turning in a tick; from a stand it goes at once.
+
+  A blade or a fist answers `roll_recover` (0.05 s) after either; a gun, and
   any weapon after another dodge, waits out `dodge_recover` (0.2 s). It
   chains: a dodge pressed up to `dodge_keep` early (the last still resting,
   a stagger ending) goes as soon as it can, the way the keys point then,
   and an attack pressed in the roll's last `roll_press_keep` is thrown as
   the weapon answers. Presses kept longer feel like the game acting on its
-  own, so keep both windows short. The view shows one of three clips
+  own, so keep both windows short. The view picks the clip
   (`ActorSkin._show_roll`; how they are made and blended is in
   `bodies-and-animation.md` "The roll"). The camera never turns
   with it, and both views show the same body. See the roll in first
