@@ -115,7 +115,8 @@ static func _built(t: Node) -> void:
 		node.free()
 
 
-## True if `root` has a surface in `color`.
+## True if `root` has a part in `color`: a worn piece's paint is in its
+## vertices (`GearShapes.surface`).
 static func _wears(root: Node, color: Color) -> bool:
 	var meshes := root.find_children("*", "MeshInstance3D", true, false)
 	if root is MeshInstance3D:
@@ -123,11 +124,12 @@ static func _wears(root: Node, color: Color) -> bool:
 	for node in meshes:
 		var mesh := (node as MeshInstance3D).mesh
 		for i in mesh.get_surface_count():
-			var mat := mesh.surface_get_material(i) as StandardMaterial3D
-			if mat == null:
-				mat = (node as MeshInstance3D).get_surface_override_material(i) as StandardMaterial3D
-			if mat != null and mat.albedo_color.is_equal_approx(color):
-				return true
+			var arrays := mesh.surface_get_arrays(i)
+			if arrays[Mesh.ARRAY_COLOR] == null:
+				continue
+			for c: Color in arrays[Mesh.ARRAY_COLOR]:
+				if absf(c.r - color.r) < 0.005 and absf(c.g - color.g) < 0.005 and absf(c.b - color.b) < 0.005:
+					return true
 	return false
 
 

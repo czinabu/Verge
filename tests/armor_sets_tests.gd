@@ -59,25 +59,25 @@ static func _close(t: Node) -> void:
 			"both lie closer to the chest than a plate carrier (%.0f and %.0f mm at most)" % [worst["frame_ronin"] * 1000.0, worst["frame_apex"] * 1000.0])
 
 
-## Lacquer and ceramic are smooth while whole, and wear as plate once hit.
+## Lacquer and ceramic are smooth and little worn beside a field carrier.
 static func _finish(t: Node) -> void:
 	for id: String in ["frame_ronin", "frame_apex"]:
 		var torso := ArmorModel.torso(SkinScript.frame_weight(id), SkinScript.frame_style(id))
-		var plates := 0
-		var textured := 0
-		var edges := false
-		for mi: MeshInstance3D in torso.find_children("*", "MeshInstance3D", true, false):
-			for s in mi.mesh.get_surface_count():
-				var mat := mi.get_active_material(s) as StandardMaterial3D
-				if mat == null or not mat.has_meta("finish") or (mat.get_meta("finish") as Array)[0] != "plate":
-					continue
-				plates += 1
-				textured += 1 if mat.albedo_texture != null else 0
-				var colors: Variant = mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_COLOR]
-				edges = edges or (colors is PackedColorArray and (colors as PackedColorArray).has(GearShapes.ON_EDGE))
+		var stuff := _stuff(torso)
 		torso.free()
-		t.check(plates > 0 and textured == 0, "%s: smooth plate, no chipped paint while whole" % id)
-		t.check(edges, "%s: its plate edges are marked, so hits wear them first" % id)
+		t.check(stuff.has("lacquer") and not stuff.has("plate") and stuff["lacquer"].roughness < 0.45,
+				"%s: smooth lacquer, no field paint (%s)" % [id, stuff.keys()])
+		t.check(SkinScript.frame_style(id)["wear"] < GearShapes.WEAR_USUAL, "%s: less worn than field armor" % id)
+
+
+## What a merged piece is made of: a material for each kind in it.
+static func _stuff(root: Node) -> Dictionary:
+	var out := {}
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for group: Array in mi.mesh.get_meta("groups", []):
+			var kind := GearShapes.KINDS[GearShapes.kind_of(group[3])]
+			out.get_or_add(kind, group[3])
+	return out
 
 
 ## Each set's helmet has its picked look's parts, the armor's smooth finish
@@ -91,11 +91,11 @@ static func _helmets(t: Node) -> void:
 		var rough := 1.0
 		var gold := false
 		for mi: MeshInstance3D in helmet.find_children("*", "MeshInstance3D", true, false):
-			for s in mi.mesh.get_surface_count():
-				var mat := mi.get_active_material(s) as StandardMaterial3D
-				if mat != null and mat.has_meta("finish") and (mat.get_meta("finish") as Array)[0] == "plate":
-					rough = minf(rough, mat.roughness if mat.albedo_texture == null else 1.0)
-				gold = gold or (mat != null and mat.metallic > 0.8 and mat.albedo_color.r > mat.albedo_color.b * 1.8)
+			for group: Array in mi.mesh.get_meta("groups", []):
+				var mat: StandardMaterial3D = group[3]
+				if GearShapes.KINDS[GearShapes.kind_of(mat)] == "lacquer":
+					rough = minf(rough, mat.roughness)
+				gold = gold or (mat.metallic > 0.8 and mat.albedo_color.r > mat.albedo_color.b * 1.8)
 		helmet.free()
 		t.check(rough < 0.4, "the %s helmet is smooth as its armor (roughness %.2f)" % [mode, rough])
 		t.check(gold == (mode == "ronin"), "only the Ronin's helmet is trimmed in gold (%s)" % mode)

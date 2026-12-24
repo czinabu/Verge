@@ -1,29 +1,20 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-// Armor that has been hit (`GearShapes.worn_mat`, `plate_wear.gd`): the
-// finish drawn exactly as its own StandardMaterial3D draws it, so the change
+// Armor that has been hit (`GearShapes.hit_surface`, `plate_wear.gd`): the
+// surface drawn exactly as `armor_surface.gdshader` draws it, so the change
 // to this one is not seen, with the damage over it. `hurt` is how much of
 // the armor is gone and `mark0` to `mark3` where the last rounds landed,
-// each set by the mesh, so every body shares one material per finish.
+// each set by the mesh, so every body shares one material. Apart from the
+// whole one because each mesh drawn with it takes room among the
+// renderer's per-instance values, which a full battle would run out of.
 
-uniform vec4 base_color : source_color = vec4(1.0);
-uniform float rough = 0.7;
-uniform float metal = 0.0;
-uniform bool finish_on = false;
-uniform float finish_scale = 2.0;
-uniform sampler2D finish_albedo : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform sampler2D finish_normal : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D finish_orm : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform sampler2D chip_mask : hint_default_black, filter_linear_mipmap, repeat_enable;
-// Bare metal, and how much of it a chip in the finish shows.
-uniform vec4 chip : source_color = vec4(0.5, 0.51, 0.52, 0.0);
-// Skinned: the place at rest is in CUSTOM0, VERTEX is posed already.
-uniform bool rest_on = false;
-// Woven, not plate: it tears and scorches instead of chipping.
-uniform bool cloth = false;
+#include "res://assets/shaders/armor_surface.gdshaderinc"
+#include "res://assets/shaders/plate_wear.gdshaderinc"
 
 // 0 whole to 1 no armor left.
 instance uniform float hurt = 0.0;
+// Its lit parts are out.
+instance uniform float dark = 0.0;
 // A round's mark: its middle in the piece's own space (at rest), and its
 // radius in metres (0 none).
 instance uniform vec4 mark0 = vec4(0.0);
@@ -32,29 +23,15 @@ instance uniform vec4 mark2 = vec4(0.0);
 instance uniform vec4 mark3 = vec4(0.0);
 
 varying vec3 at;
-varying vec3 tri_at;
-varying vec3 tri_w;
-varying float rim;
-
-#include "res://assets/shaders/plate_wear.gdshaderinc"
-
-// The three-way projection exactly as StandardMaterial3D makes it.
-vec4 three(sampler2D tex) {
-	return texture(tex, tri_at.xy) * tri_w.z + texture(tex, tri_at.xz) * tri_w.y
-			+ texture(tex, tri_at.zy * vec2(-1.0, 1.0)) * tri_w.x;
-}
 
 void vertex() {
-	at = rest_on ? CUSTOM0.xyz : VERTEX;
-	// Red is how near an edge it is; white is a mesh with no colours.
-	rim = COLOR.r * (1.0 - COLOR.g);
-	TANGENT = vec3(0.0, 0.0, -1.0) * abs(NORMAL.x) + vec3(1.0, 0.0, 0.0) * abs(NORMAL.y) + vec3(1.0, 0.0, 0.0) * abs(NORMAL.z);
-	TANGENT = normalize(TANGENT);
-	BINORMAL = vec3(0.0, 1.0, 0.0) * abs(NORMAL.x) + vec3(0.0, 0.0, -1.0) * abs(NORMAL.y) + vec3(0.0, 1.0, 0.0) * abs(NORMAL.z);
-	BINORMAL = normalize(BINORMAL);
-	tri_w = pow(abs(NORMAL), vec3(10.0));
-	tri_w /= dot(tri_w, vec3(1.0));
-	tri_at = VERTEX * finish_scale * vec3(1.0, -1.0, 1.0);
+	// The place at rest: a piece laid on a body is posed already.
+	at = CUSTOM0.xyz;
+	kind = gear_kind(COLOR);
+	worn = gear_worn(COLOR);
+	paint = gear_paint(COLOR);
+	part = CUSTOM1;
+	creases = CUSTOM2.xyz;
 }
 
 // What the mark `m` does here: x its bare middle, y the scorch round it,
@@ -69,19 +46,13 @@ vec3 struck(vec4 m, float n, float n2) {
 }
 
 void fragment() {
-	vec3 col = base_color.rgb;
-	float r = rough;
-	float m = metal;
-	if (finish_on) {
-		col *= three(finish_albedo).rgb;
-		vec3 orm = three(finish_orm).rgb;
-		r *= orm.g;
-		m *= orm.b;
-		AO = orm.r;
-		float worn = three(chip_mask).r;
-		NORMAL_MAP = mix(three(finish_normal).rgb, vec3(0.5, 0.5, 1.0), worn);
-		col = mix(col, chip.rgb, worn * chip.a);
-	}
+	Gear g = gear_surface(UV);
+	vec3 col = g.col;
+	float r = g.rough;
+	float m = g.metal;
+	float rim = g.edge;
+	// Woven, not plate: it tears and scorches instead of chipping.
+	bool cloth = kind == 3 || kind == 4 || kind == 5;
 	float fine = grain(at * 190.0);
 	float n = grain(at * 70.0) * 0.6 + fine * 0.4;
 	float n2 = grain(at * 34.0 + 7.0) * 0.8 + fine * 0.2;
@@ -122,4 +93,7 @@ void fragment() {
 	ROUGHNESS = r;
 	METALLIC = m;
 	SPECULAR = 0.5;
+	AO = g.ao;
+	NORMAL = gear_normal(NORMAL, VERTEX, UV, g.lean, g.deep);
+	EMISSION = g.light * (1.0 - dark);
 }

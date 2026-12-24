@@ -35,6 +35,14 @@ scrap, side by side and read as a texture array by
 `assets/shaders/gun_surface.gdshader`. What is worn, dirty or marked is not
 here: that is each model's own atlas, baked by `tools/blender/gunskin.py`.
 
+## Armor's grain
+
+`armor_detail.py` writes `assets/textures/gear/armor_detail.png` the same
+way, five grains for armor, helmets and packs: painted plate, bare metal,
+woven nylon, webbing and rubber, read by
+`assets/shaders/armor_surface.gdshaderinc`. Where it is worn and dirty is in
+each mesh (`GearShapes.surface`).
+
 ## World surfaces
 
 More graphs make tileable sets for built world surfaces, read by

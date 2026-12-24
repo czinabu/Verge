@@ -5000,11 +5000,13 @@ const FRAME_BULK := {
 ## Scrap one oversized pad on the left and a bare strapped right arm, the
 ## Runner a narrow chest plate with slim armbands and no thigh plates, the
 ## Trooper padded cloth shoulders and thighs, the Thermal quilted sleeves,
-## the Bulwark a ridge standing up along each pauldron.
+## the Bulwark a ridge standing up along each pauldron. "wear" is how worn it
+## is (`GearShapes.WEAR_USUAL` without one): the scrap plate battered, the
+## lacquer and ceramic sets looked after.
 const FRAME_STYLES := {
 	"scrap": {"plate": Color(0.45, 0.28, 0.17), "plate2": Color(0.3, 0.2, 0.14), "fabric": Color(0.3, 0.27, 0.22),
 			"strap": Color(0.14, 0.12, 0.1), "suit": Color(0.11, 0.1, 0.09), "accent": Color(0.85, 0.55, 0.25),
-			"metal": Color(0.45, 0.44, 0.42), "rough": 0.9, "glow": 0.8, "details": ["patches"],
+			"metal": Color(0.45, 0.44, 0.42), "rough": 0.9, "wear": 0.75, "glow": 0.8, "details": ["patches"],
 			"cut": {"pad_L": "big", "pad_R": "strap", "tasset_R": "none"}},
 	"runner": {"plate": Color(0.48, 0.52, 0.58), "plate2": Color(0.26, 0.29, 0.33), "fabric": Color(0.3, 0.32, 0.35),
 			"strap": Color(0.14, 0.15, 0.17), "suit": Color(0.13, 0.14, 0.16), "accent": Color(0.3, 0.85, 1.0),
@@ -5027,10 +5029,10 @@ const FRAME_STYLES := {
 	# "sleek": bare lacquer and ceramic, not chipped paint, until hit.
 	"ronin": {"plate": Color(0.46, 0.07, 0.06), "plate2": Color(0.05, 0.05, 0.06), "fabric": Color(0.11, 0.12, 0.22),
 			"strap": Color(0.07, 0.07, 0.12), "suit": Color(0.04, 0.04, 0.05), "accent": Color(1.0, 0.68, 0.25),
-			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "metal_finish": 0.1, "glow": 2.2, "sleek": true, "details": [], "cut": {"set": "ronin", "yoke_neck": -0.02, "yoke_dip": 0.03, "strap_half": 0.03}},
+			"metal": Color(0.78, 0.62, 0.34), "rough": 0.32, "wear": 0.35, "metal_finish": 0.1, "glow": 2.2, "sleek": true, "details": [], "cut": {"set": "ronin", "yoke_neck": -0.02, "yoke_dip": 0.03, "strap_half": 0.03}},
 	"apex": {"plate": Color(0.8, 0.81, 0.8), "plate2": Color(0.78, 0.3, 0.08), "fabric": Color(0.26, 0.27, 0.29),
 			"strap": Color(0.06, 0.06, 0.065), "suit": Color(0.2, 0.21, 0.23), "accent": Color(1.0, 0.36, 0.1),
-			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "metal_finish": 0.05, "sleek": true, "details": [], "cut": {"set": "apex", "yoke_neck": -0.01, "yoke_dip": 0.03}},
+			"metal": Color(0.95, 0.42, 0.08), "rough": 0.3, "wear": 0.35, "metal_finish": 0.05, "sleek": true, "details": [], "cut": {"set": "apex", "yoke_neck": -0.01, "yoke_dip": 0.03}},
 	# The launch worlds' own frames: blue enamel riveted plate with no
 	# thigh plates; soot-dark crucible weave with lit vents and
 	# a ridge; a dark quilted parka with puffed sleeves and slim bands; and
@@ -5041,7 +5043,7 @@ const FRAME_STYLES := {
 			"cut": {"tasset": "none"}},
 	"slag_guard": {"plate": Color(0.22, 0.18, 0.15), "plate2": Color(0.12, 0.1, 0.09), "fabric": Color(0.25, 0.2, 0.16),
 			"strap": Color(0.09, 0.08, 0.07), "suit": Color(0.05, 0.045, 0.04), "accent": Color(1.0, 0.5, 0.1),
-			"metal": Color(0.5, 0.44, 0.38), "rough": 0.85, "glow": 1.4, "details": ["vents", "patches"],
+			"metal": Color(0.5, 0.44, 0.38), "rough": 0.85, "wear": 0.5, "glow": 1.4, "details": ["vents", "patches"],
 			"cut": {"ridge": true}},
 	"parka": {"plate": Color(0.2, 0.21, 0.23), "plate2": Color(0.13, 0.14, 0.15), "fabric": Color(0.28, 0.3, 0.32),
 			"strap": Color(0.12, 0.12, 0.13), "suit": Color(0.16, 0.17, 0.18), "accent": Color(1.0, 0.62, 0.2),
@@ -5271,7 +5273,6 @@ func _finish_laying() -> void:
 			yoke.skeleton = yoke.get_path_to(_skeleton)
 			yoke.skin = body.skin
 			_frame_laid.append(yoke)
-			look._weather_model(yoke, 0.5, 0.6)
 			continue
 		var mi := instance_from_id(each[1]) as MeshInstance3D
 		if mi == null or not is_instance_valid(mi):

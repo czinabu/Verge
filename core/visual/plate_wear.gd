@@ -76,20 +76,17 @@ func learn(parts: Array, laid: Array) -> void:
 	_warm(not laid.is_empty())
 
 
-## Whether the worn finishes have been drawn yet, on hung pieces and on laid
-## ones.
+## Whether the damage has been drawn yet, on hung pieces and on laid ones.
 static var _warmed := {}
 
 
-## The first armor of a session is drawn in its worn finish for one pose,
+## The first armor of a session is drawn in its hit surface for one pose,
 ## which with no damage looks just the same (`step` puts it back), so the
 ## renderer has its shaders ready before the first hit, not at it.
 func _warm(laid: bool) -> void:
 	if _pieces.is_empty() or _warmed.has(laid):
 		return
 	_warmed[laid] = true
-	GearShapes.soot()
-	GearShapes.dead_glow()
 	_draw()
 
 
@@ -176,14 +173,12 @@ func step(delta: float) -> void:
 	_lights(_hurt >= 1.0 and (_dying <= 0.0 or fmod(_dying, 0.23) < 0.12))
 
 
-## Back in the finishes it was built in (whole again, or cloaked, which has
+## Back in the surface it was built in (whole again, or cloaked, which has
 ## its own look for every piece).
 func rest() -> void:
 	_on = false
 	_dark = false
 	_hurt_drawn = -1.0
-	if is_instance_valid(_yoke):
-		_yoke.material_overlay = null
 	for mesh in _drawn():
 		for s in mesh.mesh.get_surface_count():
 			if mesh.has_meta("worn"):
@@ -198,6 +193,8 @@ func _drawn() -> Array[MeshInstance3D]:
 		var mesh: Variant = piece[1] if is_instance_valid(piece[1]) else piece[0]
 		if is_instance_valid(mesh) and (mesh as MeshInstance3D).mesh != null:
 			out.append(mesh)
+	if is_instance_valid(_yoke) and _yoke.mesh != null:
+		out.append(_yoke)
 	return out
 
 
@@ -235,7 +232,7 @@ func _add_mark() -> void:
 	_hurt_drawn = -1.0
 
 
-## Draws the damage: each piece in its worn finish, told how much armor is
+## Draws the damage: each piece in the hit surface, told how much armor is
 ## gone and which marks are its own.
 func _draw() -> void:
 	for piece: Array in _pieces:
@@ -245,13 +242,7 @@ func _draw() -> void:
 		var mesh: MeshInstance3D = piece[1] if laid else piece[0]
 		if mesh.mesh == null:
 			continue
-		if not mesh.has_meta("worn"):
-			mesh.set_meta("worn", true)
-			for s in mesh.mesh.get_surface_count():
-				var worn := GearShapes.worn_mat(mesh.mesh.surface_get_material(s), laid)
-				if worn != null:
-					mesh.set_surface_override_material(s, worn)
-		mesh.set_instance_shader_parameter("hurt", _hurt)
+		_wear(mesh)
 		var k := 0
 		for mark: Array in _marks:
 			if is_instance_valid(mark[0]) and mark[0] == piece[0]:
@@ -262,10 +253,20 @@ func _draw() -> void:
 				k += 1
 		for left in range(k, MARKS):
 			mesh.set_instance_shader_parameter("mark%d" % left, Vector4.ZERO)
-	if is_instance_valid(_yoke):
-		_yoke.material_overlay = GearShapes.soot() if _hurt >= 1.0 else null
+	if is_instance_valid(_yoke) and _yoke.mesh != null:
+		_wear(_yoke)
 	_on = true
 	_hurt_drawn = _hurt
+
+
+func _wear(mesh: MeshInstance3D) -> void:
+	if not mesh.has_meta("worn"):
+		mesh.set_meta("worn", true)
+		mesh.set_instance_shader_parameter("dark", 1.0 if _dark else 0.0)
+		for s in mesh.mesh.get_surface_count():
+			if mesh.mesh.surface_get_material(s) == GearShapes.worn_surface():
+				mesh.set_surface_override_material(s, GearShapes.hit_surface())
+	mesh.set_instance_shader_parameter("hurt", _hurt)
 
 
 ## The frame's lit parts, out or burning.
@@ -274,10 +275,7 @@ func _lights(out: bool) -> void:
 		return
 	_dark = out
 	for mesh in _drawn():
-		for s in mesh.mesh.get_surface_count():
-			var plain := mesh.mesh.surface_get_material(s) as StandardMaterial3D
-			if plain != null and plain.emission_enabled:
-				mesh.set_surface_override_material(s, GearShapes.dead_glow() if out else null)
+		mesh.set_instance_shader_parameter("dark", 1.0 if out else 0.0)
 
 
 ## The armor gives way: a burst of pieces and the crack of it, for everyone
@@ -303,8 +301,8 @@ func _break() -> void:
 ## The colour its pieces fly in: the first plate's own paint.
 func _paint() -> Color:
 	for mesh in _drawn():
-		for s in mesh.mesh.get_surface_count():
-			var m := mesh.mesh.surface_get_material(s)
-			if m != null and m.has_meta("finish") and str((m.get_meta("finish") as Array)[0]) == "plate":
+		for group: Array in mesh.mesh.get_meta("groups", []):
+			var m: Material = group[3]
+			if m.has_meta("finish") and str((m.get_meta("finish") as Array)[0]) == "plate":
 				return (m.get_meta("finish") as Array)[1]
 	return Color(0.3, 0.31, 0.33)

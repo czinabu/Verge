@@ -13,6 +13,8 @@ extends RefCounted
 ## Entries for meshes that are gone are swept out as the cache grows, so an
 ## endless session that keeps building bodies does not keep every one.
 
+const GearShapes := preload("res://core/visual/gear_shapes.gd")
+
 ## "instance id:surface" -> [WeakRef to the mesh, arrays].
 static var _cache := {}
 ## Meshes already watched for changes, by instance id.
@@ -28,6 +30,8 @@ static func of(mesh: Mesh, s: int) -> Array:
 	var entry: Variant = _cache.get(key)
 	if entry != null and (entry[0] as WeakRef).get_ref() == mesh:
 		return entry[1]
+	# What is kept is the finished surface, not the one drawn till a worker has it.
+	GearShapes.settle(mesh)
 	var arrays := mesh.surface_get_arrays(s)
 	_keep(mesh, s, arrays)
 	return arrays
