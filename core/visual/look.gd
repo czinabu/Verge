@@ -1889,6 +1889,15 @@ func surface(kind: String, opts := {}) -> Material:
 			var other: Dictionary = SURFACES.get(opts["blend"], def)
 			_set_textures(sm, "blend_", other["tex"])
 			sm.set_shader_parameter("blend_amount", opts.get("blend_amount", 0.5))
+		if opts.get("masked", false):
+			# Masks painted in the model's vertices (`weathered.py`), "under"
+			# the surface that shows where its coat has come off.
+			sm.set_shader_parameter("masked", true)
+			if opts.has("under"):
+				var bare: Dictionary = SURFACES.get(opts["under"], def)
+				_set_textures(sm, "blend_", bare["tex"])
+				sm.set_shader_parameter("has_under", true)
+				sm.set_shader_parameter("under_scale", bare["scale"])
 		mat = sm
 	# So a round striking it knows what it is made of (`StruckGround`).
 	mat.set_meta(StruckGround.SURFACE_META, kind)

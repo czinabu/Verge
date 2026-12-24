@@ -23,6 +23,10 @@ const NOTCH_FROM := 10.0
 const BUILDINGS := "res://assets/buildings/ashfront/"
 ## The Works' chimney stacks, all alike, as `building_models` lists them.
 const STACK_MODEL := {"kind": "stack", "file": "stack_22x140", "width": 2.2, "height": 14.0}
+## The Works' catwalks, gantries, stairs and crane (`_works_steel`).
+const STEEL_MODEL := "works_steel"
+## The stacks' and the steel's shade, as a building's (`_building_looks`).
+const STACK_LOOK := {"tint": Color(0.45, 0.4, 0.38), "kind": "concrete", "works": false, "center": Vector3.ZERO}
 ## Metres between ground samples, and how many there are along each edge.
 const CELL := 2.0
 const SIDE := 321
@@ -423,6 +427,9 @@ var _screens: Array = []
 var _buildings: Array[Dictionary] = []
 ## The Works' chimney stacks: [box, model entry] each.
 var _stacks: Array = []
+## The Works' catwalks, gantries, stairs and crane: their solid boxes, drawn
+## together by one model (`_works_steel`).
+var _steel: Array[StaticBody3D] = []
 var _wrecks: Array[Dictionary] = []
 var _cover_spots: Array[Vector3] = []
 ## Barricade pieces (jersey barriers, sandbag walls, plates, tank traps): the
@@ -2120,7 +2127,7 @@ func _build_works() -> void:
 			if hall["side"] == side:
 				from = maxf(from, hall["from"])
 				to = minf(to, hall["to"])
-		_box(Vector3(WORKS_WALK, 0.4, from - to), Vector3(side * (WORKS_STREET - WORKS_WALK * 0.5), deck_y, (from + to) * 0.5), WORKS_METAL)
+		_steel.append(_box(Vector3(WORKS_WALK, 0.4, from - to), Vector3(side * (WORKS_STREET - WORKS_WALK * 0.5), deck_y, (from + to) * 0.5), WORKS_METAL))
 	# The stairs, running out from the street up the alleys so they never
 	# narrow it.
 	for stair_at: Vector2 in WORKS_STAIRS:
@@ -2129,10 +2136,12 @@ func _build_works() -> void:
 				Vector3(stair_at.x * (WORKS_STREET + run * 0.5), level + WORKS_DECK * 0.5 - 0.1, stair_at.y), WORKS_METAL)
 		stair.rotation.z = -stair_at.x * atan2(WORKS_DECK, run)
 		stair.set_meta("works_stair", true)
+		_steel.append(stair)
 	# The gantries across the street, joining the two sides' catwalks.
 	for z: float in WORKS_GANTRIES:
 		var gantry := _box(Vector3(WORKS_STREET * 2.0 - WORKS_WALK * 2.0 + 0.2, 0.4, 3.0), Vector3(0, deck_y, z), WORKS_METAL)
 		gantry.set_meta("works_gantry", true)
+		_steel.append(gantry)
 	_add_marker("spawn_cache", Vector3(0, deck_y + 0.2, WORKS_GANTRIES[1]))
 	# The crossroads' landmark: a gantry crane astride the street, its legs
 	# out in the cross street, seen over the roofs from across the field.
@@ -2140,14 +2149,17 @@ func _build_works() -> void:
 	var span := WORKS_STREET + 3.0
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			_box(Vector3(1.2, 21.0, 1.2), Vector3(sx * span, level + 10.0, cross_z + sz * 3.5), WORKS_METAL)
+			_steel.append(_box(Vector3(1.2, 21.0, 1.2), Vector3(sx * span, level + 10.0, cross_z + sz * 3.5), WORKS_METAL))
 	for sz: float in [-1.0, 1.0]:
-		_box(Vector3(span * 2.0 + 1.2, 1.6, 1.4), Vector3(0, level + 20.4, cross_z + sz * 3.5), WORKS_METAL).set_meta("works_crane", true)
-	_box(Vector3(3.0, 2.2, 8.4), Vector3(-2.5, level + 18.5, cross_z), WORKS_METAL)
+		var beam := _box(Vector3(span * 2.0 + 1.2, 1.6, 1.4), Vector3(0, level + 20.4, cross_z + sz * 3.5), WORKS_METAL)
+		beam.set_meta("works_crane", true)
+		_steel.append(beam)
+	_steel.append(_box(Vector3(3.0, 2.2, 8.4), Vector3(-2.5, level + 18.5, cross_z), WORKS_METAL))
 	# The crane that came down across the street: cover, and a break in the
 	# long sight line from the mouth to the Forge.
 	var girder := _box(Vector3(1.8, 1.8, 17.0), Vector3(-1.0, level + 0.6, 138.0), WORKS_METAL)
 	girder.rotation.y = 0.65
+	_steel.append(girder)
 	# Where the district was held: a barricade at each end of the street.
 	_add_cover(Vector3(3.0, level, 178.0))
 	_add_cover(Vector3(-3.0, level, 112.0))
@@ -2227,6 +2239,8 @@ func building_models() -> Array[Dictionary]:
 			entries.append(b["model"])
 	for stack: Array in _stacks:
 		entries.append(stack[1])
+	if not _steel.is_empty():
+		entries.append(_works_steel())
 	for entry: Dictionary in entries:
 		if not seen.has(entry["file"]):
 			seen[entry["file"]] = true
@@ -2543,42 +2557,12 @@ func _dress_works(art: Node3D) -> void:
 			var corner := base + Vector3(side * (depth * 0.5 - 2.0), height, (length * 0.5 - 2.5) * (1.0 if k == 0 else -1.0))
 			art.add_child(_slab(Vector3(2.4, 0.4, 2.4), corner + Vector3(0, 11.5, 0), teal))
 			art.add_child(_smoke(corner + Vector3(0, 14.5, 0), 0.8))
-	# Kick plates and railings: down the street edge of both catwalks and
-	# along both sides of each gantry.
+	# The catwalks, gantries, stairs and crane: one model, or their boxes
+	# with kick plates and railings.
 	var deck := level + WORKS_DECK
-	var rails: Array[PackedVector3Array] = []
-	for side: float in [-1.0, 1.0]:
-		var from := -INF
-		var to := INF
-		for hall: Dictionary in WORKS_HALLS:
-			if hall["side"] == side:
-				from = maxf(from, hall["from"])
-				to = minf(to, hall["to"])
-		var x := side * (WORKS_STREET - WORKS_WALK) - side * 0.05
-		# The rail breaks where a gantry joins.
-		var cuts: Array[float] = [to]
-		for z: float in WORKS_GANTRIES:
-			cuts.append(z - 1.5)
-			cuts.append(z + 1.5)
-		cuts.append(from)
-		for k in range(0, cuts.size(), 2):
-			rails.append(PackedVector3Array([Vector3(x, deck, cuts[k]), Vector3(x, deck, cuts[k + 1])]))
-	for z: float in WORKS_GANTRIES:
-		for sz: float in [-1.0, 1.0]:
-			var w := WORKS_STREET - WORKS_WALK
-			rails.append(PackedVector3Array([Vector3(-w, deck, z + sz * 1.45), Vector3(w, deck, z + sz * 1.45)]))
-	for rail in rails:
-		var a := rail[0]
-		var b := rail[1]
-		var along := b - a
-		var mid := (a + b) * 0.5
-		var span := Vector3(absf(along.x), 0, absf(along.z))
-		var thin := Vector3(0.06, 0, 0.06)
-		art.add_child(_slab(Vector3(maxf(span.x, 0.06), 0.3, maxf(span.z, 0.06)), mid + Vector3(0, 0.15, 0), hazard))
-		art.add_child(_slab(Vector3(maxf(span.x, thin.x), 0.07, maxf(span.z, thin.z)), mid + Vector3(0, 1.05, 0), WORKS_METAL))
-		var posts := maxi(int(along.length() / 2.5), 1)
-		for k in posts + 1:
-			art.add_child(_slab(Vector3(0.07, 1.05, 0.07), a.lerp(b, float(k) / posts) + Vector3(0, 0.52, 0), WORKS_METAL))
+	var steel := _dress_steel(art)
+	if not steel:
+		_rail_works(art, deck, hazard)
 	# Work lamps under the catwalks and gantries, so the street under them
 	# is lit, not a black band: a glowing fixture and a warm light each, no
 	# shadows, faded out with distance.
@@ -2619,15 +2603,112 @@ func _dress_works(art: Node3D) -> void:
 	# the crossroads and a warning lamp that can be seen across the field.
 	var cross_z := (WORKS_CROSS.x + WORKS_CROSS.y) * 0.5
 	var span_x := WORKS_STREET + 3.0
-	for sz: float in [-1.0, 1.0]:
+	for sz: float in [] if steel else [-1.0, 1.0]:
 		art.add_child(_slab(Vector3(span_x * 2.0, 0.5, 1.45), Vector3(0, level + 21.0, cross_z + sz * 3.5), hazard))
 		for sx: float in [-1.0, 1.0]:
 			art.add_child(_slab(Vector3(1.35, 0.3, 1.35), Vector3(sx * span_x, level + 7.0, cross_z + sz * 3.5), teal))
-	art.add_child(_slab(Vector3(0.08, 9.0, 0.08), Vector3(-2.5, level + 13.0, cross_z), WORKS_METAL))
-	art.add_child(_slab(Vector3(1.0, 0.9, 0.7), Vector3(-2.5, level + 8.2, cross_z), hazard, true))
+	if not steel:
+		art.add_child(_slab(Vector3(0.08, 9.0, 0.08), Vector3(-2.5, level + 13.0, cross_z), WORKS_METAL))
+		art.add_child(_slab(Vector3(1.0, 0.9, 0.7), Vector3(-2.5, level + 8.2, cross_z), hazard, true))
 	var warn := _slab(Vector3(0.5, 0.5, 0.5), Vector3(span_x, level + 21.6, cross_z), Look.trim("beacon"))
 	art.add_child(warn)
 
+
+
+## The railed edges of the Works' second storey at height `deck`, each from
+## one end to the other: the street edge of both catwalks and both sides of
+## each gantry.
+func _works_rails(deck: float) -> Array[PackedVector3Array]:
+	var rails: Array[PackedVector3Array] = []
+	for side: float in [-1.0, 1.0]:
+		var from := -INF
+		var to := INF
+		for hall: Dictionary in WORKS_HALLS:
+			if hall["side"] == side:
+				from = maxf(from, hall["from"])
+				to = minf(to, hall["to"])
+		var x := side * (WORKS_STREET - WORKS_WALK) - side * 0.05
+		# The rail breaks where a gantry joins.
+		var cuts: Array[float] = [to]
+		for z: float in WORKS_GANTRIES:
+			cuts.append(z - 1.5)
+			cuts.append(z + 1.5)
+		cuts.append(from)
+		cuts.sort()
+		for k in range(0, cuts.size(), 2):
+			rails.append(PackedVector3Array([Vector3(x, deck, cuts[k]), Vector3(x, deck, cuts[k + 1])]))
+	for z: float in WORKS_GANTRIES:
+		for sz: float in [-1.0, 1.0]:
+			var w := WORKS_STREET - WORKS_WALK
+			rails.append(PackedVector3Array([Vector3(-w, deck, z + sz * 1.45), Vector3(w, deck, z + sz * 1.45)]))
+	return rails
+
+
+## Kick plates and railings as plain slabs, where the steel has no model.
+func _rail_works(art: Node3D, deck: float, hazard: Material) -> void:
+	for rail in _works_rails(deck):
+		var a := rail[0]
+		var b := rail[1]
+		var along := b - a
+		var mid := (a + b) * 0.5
+		var span := Vector3(absf(along.x), 0, absf(along.z))
+		var thin := Vector3(0.06, 0, 0.06)
+		art.add_child(_slab(Vector3(maxf(span.x, 0.06), 0.3, maxf(span.z, 0.06)), mid + Vector3(0, 0.15, 0), hazard))
+		art.add_child(_slab(Vector3(maxf(span.x, thin.x), 0.07, maxf(span.z, thin.z)), mid + Vector3(0, 1.05, 0), WORKS_METAL))
+		var posts := maxi(int(along.length() / 2.5), 1)
+		for k in posts + 1:
+			art.add_child(_slab(Vector3(0.07, 1.05, 0.07), a.lerp(b, float(k) / posts) + Vector3(0, 0.52, 0), WORKS_METAL))
+
+
+## The Works' steel as Blender models it (`steel.py`): every solid box it
+## stands in for, in metres from the crossroads at the street's level.
+func _works_steel() -> Dictionary:
+	var level := _works_level()
+	var cross_z := (WORKS_CROSS.x + WORKS_CROSS.y) * 0.5
+	var from_here := Vector3(0, level, cross_z)
+	var entry := {"kind": "steel", "file": STEEL_MODEL, "deck": WORKS_DECK, "decks": [], "rails": [], "stairs": [], "legs": [], "beams": []}
+	var reach := AABB()
+	for body in _steel:
+		var size := _box_size(body)
+		var at := body.position - from_here
+		var lo := at - size * 0.5
+		var hi := at + size * 0.5
+		var box := [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
+		reach = reach.merge(AABB(at, Vector3.ZERO).grow(0.01)).merge((Transform3D(body.basis, at) * AABB(-size * 0.5, size)))
+		if body.has_meta("works_stair"):
+			var side := signf(at.x)
+			entry["stairs"].append([side, side * (WORKS_STREET + 12.0), side * WORKS_STREET, at.z, WORKS_WALK])
+		elif body.has_meta("works_crane"):
+			entry["beams"].append(box)
+		elif body.basis != Basis.IDENTITY:
+			entry["girder"] = [at.x, at.y, at.z, size.x, size.y, size.z, body.rotation.y]
+		elif size.y > 10.0:
+			entry["legs"].append(box)
+		elif size.y > 1.0:
+			entry["trolley"] = box
+		else:
+			entry["decks"].append([lo.x, hi.x, lo.z, hi.z])
+	for rail in _works_rails(WORKS_DECK):
+		entry["rails"].append([rail[0].x, rail[0].z - cross_z, rail[1].x, rail[1].z - cross_z])
+	# Its solids' reach, for the model's test: evened up about the middle.
+	entry["w"] = maxf(-reach.position.x, reach.end.x) * 2.0
+	entry["d"] = maxf(-reach.position.z, reach.end.z) * 2.0
+	entry["h"] = reach.end.y
+	return entry
+
+
+## Draws the Works' steel by its model, its boxes left only as its shadow.
+## False when there is no model, so the boxes are dressed instead.
+func _dress_steel(art: Node3D) -> bool:
+	var looks := _building_looks(STACK_LOOK)
+	var model := Look.building_model(BUILDINGS + STEEL_MODEL + ".glb", looks)
+	if model == null:
+		return false
+	model.position = Vector3(0, _works_level(), (WORKS_CROSS.x + WORKS_CROSS.y) * 0.5)
+	art.add_child(model)
+	for body in _steel:
+		(body.get_child(1) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	return true
 
 
 ## The buildings Blender modelled (`BUILDINGS`): each drawn by its model,
@@ -2665,7 +2746,7 @@ func _dress_buildings(art: Node3D) -> void:
 	var placed: Array[Transform3D] = []
 	for stack: Array in _stacks:
 		placed.append(Transform3D(Basis.IDENTITY, (stack[0] as Node3D).position - Vector3(0, 7.0, 0)))
-	var stacks := Look.building_field(BUILDINGS + str(STACK_MODEL["file"]) + ".glb", placed) if not placed.is_empty() else null
+	var stacks := Look.building_field(BUILDINGS + str(STACK_MODEL["file"]) + ".glb", placed, _building_looks(STACK_LOOK)) if not placed.is_empty() else null
 	if stacks != null:
 		art.add_child(stacks)
 		for stack: Array in _stacks:
@@ -2679,12 +2760,18 @@ func _building_looks(b: Dictionary) -> Dictionary:
 	# leaned on lightly: a darker or paler wall, never a painted one.
 	var shade: float = (b["tint"] as Color).v
 	var tint := Color(0.86, 0.79, 0.7) * Color.WHITE.lerp(Color(shade, shade, shade), 0.35)
+	var facade := _facade(b)
+	var walls := {"tint": tint, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH, "masked": true}
+	if facade != "brick_old":
+		walls["under"] = "brick_old"
 	return {
-		"concrete": Look.surface(_facade(b), {"tint": tint, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH}),
-		"concrete_dark": Look.surface("concrete_weathered", {"tint": tint * 0.6, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH}),
+		# Its wear is painted in the model's vertices (`weathered.py`): the
+		# render has come off old brick in patches, brick only gone dirty.
+		"concrete": Look.surface(facade, walls),
+		"concrete_dark": Look.surface("concrete_weathered", {"tint": tint * 0.6, "grime": 1.0, "snow": 0.85, "snow_color": ROOF_ASH, "masked": true}),
 		# A hall's steel is mostly its roller shutters: ribbed cladding.
 		"metal": Look.surface("cladding" if b.get("works", false) else "steel_rust",
-				{"tint": Color(0.75, 0.7, 0.66), "grime": 0.6, "snow": 0.8, "snow_color": ROOF_ASH}),
+				{"tint": Color(0.75, 0.7, 0.66), "grime": 0.6, "snow": 0.8, "snow_color": ROOF_ASH, "masked": true}),
 		"trim": Look.trim("band"),
 	}
 

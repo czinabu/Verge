@@ -164,7 +164,7 @@ A world's buildings are built from code in `buildings/` with the kit in
 `bkit.py` (faces built straight into one mesh: walls cut round their
 windows, recesses, ledges, parapets, soot, joints, lamps, pipes), one
 module an archetype (Ashfront's `block.py`, `hall.py`, `shed.py`,
-`stack.py`; the Concourse's `civic.py`, `residence.py`, `shopfront.py` and `tower.py`, from its own
+`stack.py` and `steel.py`, the Works' catwalks and gantries; the Concourse's `civic.py`, `residence.py`, `shopfront.py` and `tower.py`, from its own
 clean glass-and-alloy parts in `concourse.py`). Each
 is modelled round its footprint's middle on the ground its solid box
 stands on, at that box's exact size; the faces only name a kit material (concrete,
@@ -181,6 +181,9 @@ godot --headless --path . --import                                            # 
 
 The Concourse's the same way, with `plaza` for `ashfront`
 (`tools/blender/buildings/plaza.json`, `assets/buildings/plaza`).
+
+Ashfront's are all built from the close-up kit, `weathered.py` (recessed
+walls, chipped edges, broken panes, wear painted in the vertices).
 
 Each building's wear (lit and burnt-out windows, where the parapet fell)
 is seeded by its file name, so a rebuild makes the same model.

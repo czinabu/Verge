@@ -104,6 +104,10 @@ static func _check_fits(t: Node, models: Array[Dictionary], dir: String, styled 
 				and box.end.y <= solid.end.y + OVER_ROOF and box.end.y >= size.y - 0.1 and box.position.y <= 0.0
 		# Each wall reaches its box's side, so nothing shoots through thin air.
 		var fills := box.size.x >= size.x - 0.05 and box.size.z >= size.z - 0.05
+		if str(entry["kind"]) == "steel":
+			# Its reach is evened up about its middle, so it fills one side,
+			# short of it by the end of a slanted stair's solid slab.
+			fills = maxf(-box.position.x, box.end.x) >= size.x * 0.5 - 0.35 and maxf(-box.position.z, box.end.z) >= size.z * 0.5 - 0.35
 		if not (fits and fills):
 			off.append("%s (%s against %s)" % [entry["file"], box, size])
 	t.check(missing.is_empty(), "every building has its model (missing: %s)" % ", ".join(missing))
