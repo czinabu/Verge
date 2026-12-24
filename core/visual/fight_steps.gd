@@ -40,10 +40,10 @@ var swing_most := 11.0
 ## they never cross.
 var length_quick := 0.75
 var short_ahead := 0.08
-var short_aside := 0.2
+var short_aside := 0.24
 ## Going ahead at `quick` the feet come down this much further back under the
 ## body, metres, so it drives over them instead of sitting back.
-var drive := 0.2
+var drive := 0.23
 ## How high a foot is lifted, metres, creeping and at `quick`.
 var lift_slow := 0.03
 var lift_quick := 0.075
@@ -152,7 +152,7 @@ func advance(delta: float, homes: Array[Vector3], body: Vector3, velocity: Vecto
 		if not up[i] and here > 0.8:
 			# Set down a touch early: its next step is not begun yet.
 			here = 0.0
-		var strained := here > 0.1 and behind.dot(way) > 0.0 and behind.length() > trail_most
+		var strained := here > 0.04 and behind.dot(way) > 0.0 and behind.length() > trail_most
 		if here < down and not (strained or (up[i] and _off[i] < here)):
 			up[i] = false
 			_through[i] = 0.0
@@ -184,11 +184,11 @@ func height() -> float:
 
 
 ## How much of its way a foot has gone, `through` (0..1) its time in the air:
-## off the ground at once, or it trailed the body further yet, and set down
-## softly.
+## off the ground at once, or it trailed the body further yet, and still going
+## as it is set down, or it hung out in front of the body before that.
 static func _gone(through: float) -> float:
-	var left := 1.0 - clampf(through, 0.0, 1.0)
-	return 1.0 - left * left * (1.6 - 0.6 * left)
+	var t := clampf(through, 0.0, 1.0)
+	return t * (1.25 + t * (0.05 - 0.3 * t))
 
 
 func _down(speed: float) -> float:
