@@ -8,12 +8,17 @@ extends RefCounted
 ## `fit` returns a `Fit`; the map (`map.gd _place_fit`) makes its solids
 ## everywhere and draws it only where `Look` is on. Every piece goes in
 ## through `block`, which draws it and makes it solid from the same numbers.
-## Only the Armory has one so far; a shop without keeps the map's plain room.
+## The Armory's is here; every other shop's is a file of its own,
+## `worlds/plaza/shops/<id>.gd`, with a `static func build(f, accent)`. A shop
+## without one (the Exchange, shut at launch) keeps the map's plain room.
 
 const ROOM_SHADER := preload("res://assets/shaders/shop_room.gdshader")
 
+const SHOPS := "res://worlds/plaza/shops/%s.gd"
+const FITTED: Array[String] = ["armory", "outfitter", "garage", "furnisher", "tailor"]
+
 ## What a face is made of (`shop_room.gdshader`).
-enum { PAINT, TIMBER, SLATS, STONE, PANEL, CLOTH, BRUSHED }
+enum { PAINT, TIMBER, SLATS, STONE, PANEL, CLOTH, BRUSHED, PARQUET, RIBBED, DRAPE }
 
 const CHARCOAL := Color(0.17, 0.18, 0.19, 0.2)
 const GRAPHITE := Color(0.27, 0.28, 0.30, 0.5)
@@ -68,6 +73,14 @@ class Fit:
 	var strips: Array[Array] = []
 	## The scene's own lights, for people and goods: [at, energy, reach].
 	var lamps: Array[Array] = []
+	## The colour of all its light.
+	var light := Color(1.0, 0.85, 0.68)
+	## Dressed dummies: [`ShowForm`'s spec, where].
+	var forms: Array[Array] = []
+	## Models of the base's kit (`Look.base_kit`): file -> where each stands.
+	var pieces := {}
+	## Machines on show: [item id, where, yaw]; solid as they stand.
+	var rides: Array[Array] = []
 
 	func quad(a: Vector3, u: Vector3, v: Vector3, n: Vector3, kind: int, color: Color, glow: float,
 			uv: Vector2, u_grain: bool) -> void:
@@ -116,8 +129,9 @@ class Fit:
 	func bulk(size: Vector3, at: Vector3) -> void:
 		solids.append([size, at, Basis.IDENTITY])
 
-	## A round bar from `a` to `b`.
-	func bar(a: Vector3, b: Vector3, radius: float, color: Color, sides := 10, glow := 0.0) -> void:
+	## A round bar from `a` to `b`; `back` false leaves out `a`'s end, against
+	## a wall.
+	func bar(a: Vector3, b: Vector3, radius: float, color: Color, sides := 10, glow := 0.0, back := true) -> void:
 		var along := (b - a).normalized()
 		var x := along.cross(Vector3.RIGHT if absf(along.x) < 0.8 else Vector3.FORWARD).normalized()
 		var y := along.cross(x)
@@ -127,13 +141,96 @@ class Fit:
 			var p0 := (x * cos(t0) + y * sin(t0)) * radius
 			var p1 := (x * cos(t1) + y * sin(t1)) * radius
 			quad(a + p0, p1 - p0, b - a, (p0 + p1).normalized(), BRUSHED, color, glow, Vector2(i * 0.05, 0), false)
-		for end: Array in [[a, -along], [b, along]]:
-			quad((end[0] as Vector3) - (x + y) * radius * 0.7, x * radius * 1.4, y * radius * 1.4, end[1], BRUSHED, color,
-					glow, Vector2.ZERO, true)
+		for end: Array in [[a, -along], [b, along]] if back else [[b, along]]:
+			if radius < 0.03:
+				quad((end[0] as Vector3) - (x + y) * radius * 0.7, x * radius * 1.4, y * radius * 1.4, end[1], BRUSHED, color,
+						glow, Vector2.ZERO, true)
+				continue
+			# One wide enough to see gets a round face.
+			var o := verts.size()
+			var ring: Array[int] = []
+			for i in sides:
+				var t := TAU * i / sides
+				verts.append((end[0] as Vector3) + (x * cos(t) + y * sin(t)) * radius)
+				norms.append(end[1])
+				colors.append(color)
+				uvs.append(Vector2(BRUSHED, glow))
+				uv2s.append(Vector2(cos(t), sin(t)) * radius)
+				ring.append(o + i)
+			_face(ring)
+
+	## A box with its edges rounded off by `soft`, shaded smooth: a cushion,
+	## a folded shirt.
+	func pad(size: Vector3, at: Vector3, soft: float, kind: int, color: Color, solid := false, turn := Basis.IDENTITY) -> void:
+		if solid:
+			solids.append([size, at, turn])
+		var h := size * 0.5
+		soft = minf(soft, minf(h.x, minf(h.y, h.z)) * 0.98)
+		var o := verts.size()
+		# Each corner is three points, one on each face that meets there.
+		for c in 8:
+			var s := Vector3(1.0 if c & 1 else -1.0, 1.0 if c & 2 else -1.0, 1.0 if c & 4 else -1.0)
+			for axis in 3:
+				var p := h - Vector3.ONE * soft
+				p[axis] = h[axis]
+				p *= s
+				var lean := Vector3.ONE * 0.38
+				lean[axis] = 1.0
+				verts.append(at + turn * p)
+				norms.append(turn * (lean * s).normalized())
+				colors.append(color)
+				uvs.append(Vector2(kind, 0.0))
+				uv2s.append(Vector2(p[(axis + 1) % 3], p[(axis + 2) % 3]) + Vector2(at.x + at.z, at.y))
+		for axis in 3:
+			var b := 1 << ((axis + 1) % 3)
+			var d := 1 << ((axis + 2) % 3)
+			for side in 2:
+				var c := (1 << axis) * side
+				_face([o + c * 3 + axis, o + (c | b) * 3 + axis, o + (c | b | d) * 3 + axis, o + (c | d) * 3 + axis])
+				# The four edges along this axis.
+			for corner: int in [0, b, d, b | d]:
+				var e := corner | (1 << axis)
+				var one := (axis + 1) % 3
+				var two := (axis + 2) % 3
+				_face([o + corner * 3 + one, o + e * 3 + one, o + e * 3 + two, o + corner * 3 + two])
+		for c in 8:
+			_face([o + c * 3, o + c * 3 + 1, o + c * 3 + 2])
+
+	## Points already in the mesh as a flat face, wound to face the way
+	## their normals do.
+	func _face(points: Array) -> void:
+		var n := norms[points[0]] + norms[points[1]] + norms[points[2]]
+		var out := (verts[points[1]] - verts[points[0]]).cross(verts[points[2]] - verts[points[0]]).dot(n) > 0.0
+		for k in range(1, points.size() - 1):
+			index.append_array([points[0], points[k + 1], points[k]] if out else [points[0], points[k], points[k + 1]])
+
+	## A round thing standing at `at`: `profile` its outline from the foot
+	## up, (radius, height) at each step.
+	func turned(profile: Array[Vector2], at: Vector3, kind: int, color: Color, sides := 14, glow_by := 0.0) -> void:
+		for k in profile.size() - 1:
+			var a := profile[k]
+			var b := profile[k + 1]
+			var o := verts.size()
+			var out := Vector2(b.y - a.y, a.x - b.x).normalized()
+			for i in sides + 1:
+				var t := TAU * i / sides
+				var dir := Vector3(cos(t), 0, sin(t))
+				for p: Vector2 in [a, b]:
+					verts.append(at + dir * p.x + Vector3(0, p.y, 0))
+					norms.append((dir * out.x + Vector3(0, out.y, 0)).normalized())
+					colors.append(color)
+					uvs.append(Vector2(kind, glow_by))
+					uv2s.append(Vector2(p.y + absf(out.y) * p.x, t * maxf(a.x, b.x)))
+			for i in sides:
+				var q := o + i * 2
+				if a.x > 0.0001:
+					_face([q, q + 2, q + 1])
+				if b.x > 0.0001:
+					_face([q + 1, q + 2, q + 3])
 
 	## A lit strip and the light it gives.
 	func strip(from: Vector3, to: Vector3, reach: float, energy: float, thick := 0.05, drop := Vector3.ZERO) -> void:
-		trim((to - from).abs() + Vector3.ONE * thick, (from + to) * 0.5, LIGHT, 2.2)
+		trim((to - from).abs() + Vector3.ONE * thick, (from + to) * 0.5, Color(light, 0.0), 2.2)
 		strips.append([from + drop, to + drop, reach, energy])
 
 	## A pane of glass, seen from both sides; solid if asked.
@@ -157,6 +254,19 @@ class Fit:
 			goods[id] = [] as Array[Transform3D]
 		(goods[id] as Array[Transform3D]).append(Transform3D(turn, at))
 
+	## A dressed dummy, facing `turn`'s +Z, as solid as a person.
+	func form(spec: Dictionary, at: Vector3, yaw := 0.0) -> void:
+		forms.append([spec, Transform3D(Basis(Vector3.UP, yaw), at)])
+		bulk(Vector3(0.6, 1.8, 0.6), at + Vector3(0, 0.9, 0))
+
+	## A model of the base's kit; `solid` its box, standing on `at`.
+	func piece(file: String, at: Vector3, yaw := 0.0, solid := Vector3.ZERO) -> void:
+		if not pieces.has(file):
+			pieces[file] = [] as Array[Transform3D]
+		(pieces[file] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, yaw), at))
+		if solid != Vector3.ZERO:
+			solids.append([solid, at + Vector3(0, solid.y * 0.5, 0), Basis(Vector3.UP, yaw)])
+
 	func mesh() -> ArrayMesh:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -171,7 +281,10 @@ class Fit:
 		MeshArrays.keep(out, 0, arrays)
 		return out
 
+	## Its glass, or null where the front has none.
 	func glass_mesh() -> ArrayMesh:
+		if panes.is_empty():
+			return null
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = panes
@@ -182,15 +295,16 @@ class Fit:
 
 
 static func has(id: String) -> bool:
-	return id == "armory"
+	return id in FITTED
 
 
 static func fit(id: String, accent: Color) -> Fit:
 	if not _fits.has(id):
 		var f := Fit.new()
-		match id:
-			"armory":
-				_armory(f, accent)
+		if id == "armory":
+			_armory(f, accent)
+		else:
+			(load(SHOPS % id) as GDScript).build(f, accent)
 		_fits[id] = f
 	return _fits[id]
 
@@ -208,6 +322,7 @@ static func material(id: String, f: Fit) -> ShaderMaterial:
 		var b: Vector3 = s[1]
 		from.append(Vector4(a.x, a.y, a.z, s[2]))
 		to.append(Vector4(b.x, b.y, b.z, s[3]))
+	mat.set_shader_parameter("lamp_color", f.light)
 	mat.set_shader_parameter("lamps", from.size())
 	mat.set_shader_parameter("lamp_from", from)
 	mat.set_shader_parameter("lamp_to", to)
@@ -225,6 +340,49 @@ static func glass() -> StandardMaterial3D:
 		_glass.metallic_specular = 0.35
 		_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return _glass
+
+
+## What the base kit's models are made of in a shop.
+static func piece_surfaces() -> Dictionary:
+	return {"seal": Color(0.45, 0.45, 0.44), "beam": Color(0.2, 0.21, 0.22), "rib": Color(0.36, 0.37, 0.38),
+			"kick": Color(0.1, 0.105, 0.11), "warm": Color(1.0, 0.72, 0.4), "glow": Color(0.3, 0.32, 0.34),
+			"accent": Color(1.0, 0.7, 0.3), "hazard": Color(0.85, 0.62, 0.12), "rubber": Color(0.05, 0.055, 0.06),
+			"red": Color(0.58, 0.2, 0.15), "wood": Color(0.4, 0.27, 0.17), "leaf": Color(0.16, 0.34, 0.15),
+			"leather": Color(0.35, 0.2, 0.12), "glass": Color(0.06, 0.08, 0.1)}
+
+
+## The board the map hangs a shop's name on, out over the street, framed in
+## `edge`.
+static func board(f: Fit, accent: Color, face := CHARCOAL, edge := BRONZE) -> void:
+	f.trim(Vector3(0.06, 1.2, 1.8), Vector3(7.4, 6.2, 1.5), face)
+	for y: float in [5.58, 6.82]:
+		f.trim(Vector3(0.09, 0.05, 1.9), Vector3(7.4, y, 1.5), edge, 0.0, Basis.IDENTITY, BRUSHED)
+	for z: float in [0.57, 2.43]:
+		f.trim(Vector3(0.09, 1.2, 0.05), Vector3(7.4, 6.2, z), edge, 0.0, Basis.IDENTITY, BRUSHED)
+	for y: float in [5.7, 6.7]:
+		f.trim(Vector3(0.075, 0.03, 1.6), Vector3(7.4, y, 1.5), accent, 1.6)
+
+
+## The plain shell of a room: its floor, walls and ceiling, each [kind,
+## colour].
+static func shell(f: Fit, floor_as: Array, wall_as: Array, top_as: Array) -> void:
+	var deep := -BACK
+	f.block(Vector3(HALF * 2.0, 0.05, deep - 0.15), Vector3(0, 0.02, BACK * 0.5 - 0.075), floor_as[0], floor_as[1], false, 0.0, 0)
+	for s: float in [-1.0, 1.0]:
+		f.block(Vector3(0.04, TOP, deep), Vector3(s * HALF, TOP * 0.5, BACK * 0.5), wall_as[0], wall_as[1], false, 0.0,
+				1 if wall_as[0] in [SLATS, RIBBED, DRAPE] else 2)
+	f.block(Vector3(HALF * 2.0, TOP, 0.04), Vector3(0, TOP * 0.5, BACK), wall_as[0], wall_as[1], false, 0.0,
+			1 if wall_as[0] in [SLATS, RIBBED, DRAPE] else 0)
+	f.block(Vector3(HALF * 2.0, 0.04, deep), Vector3(0, TOP, BACK * 0.5), top_as[0], top_as[1], false)
+
+
+## The counter (the map keeps the till and the keeper).
+static func counter(f: Fit, accent: Color, body: Array, top_as: Array, at := Vector3(0, 0, -6.4), wide := 6.0) -> void:
+	f.block(Vector3(wide, 0.94, 0.74), at + Vector3(0, 0.55, 0), body[0], body[1], true, 0.0,
+			1 if body[0] in [SLATS, RIBBED, DRAPE] else 0)
+	f.block(Vector3(wide + 0.1, 0.12, 0.66), at + Vector3(0, 0.08, 0), PAINT, CHARCOAL)
+	f.block(Vector3(wide + 0.2, 0.06, 0.92), at + Vector3(0, 1.03, 0), top_as[0], top_as[1], true, 0.0, 0)
+	f.trim(Vector3(wide + 0.2, 0.02, 0.01), at + Vector3(0, 0.985, 0.455), accent, 1.5)
 
 
 # --- The Armory -----------------------------------------------------------------
@@ -317,14 +475,7 @@ static func _front(f: Fit, accent: Color) -> void:
 	f.trim(Vector3(4.64, 0.05, 1.32), Vector3(0, HEAD + 0.13, 0.66), BRONZE, 0.0, Basis.IDENTITY, BRUSHED)
 	f.trim(Vector3(4.6, 0.03, 0.02), Vector3(0, HEAD + 0.02, 1.32), accent, 1.5)
 	f.strip(Vector3(-1.6, HEAD - 0.04, 0.7), Vector3(1.6, HEAD - 0.04, 0.7), 5.0, 2.4, 0.04)
-	# The board the map hangs the shop's name on, out over the street.
-	f.trim(Vector3(0.06, 1.2, 1.8), Vector3(7.4, 6.2, 1.5), CHARCOAL)
-	for y: float in [5.58, 6.82]:
-		f.trim(Vector3(0.09, 0.05, 1.9), Vector3(7.4, y, 1.5), BRONZE, 0.0, Basis.IDENTITY, BRUSHED)
-	for z: float in [0.57, 2.43]:
-		f.trim(Vector3(0.09, 1.2, 0.05), Vector3(7.4, 6.2, z), BRONZE, 0.0, Basis.IDENTITY, BRUSHED)
-	for y: float in [5.7, 6.7]:
-		f.trim(Vector3(0.075, 0.03, 1.6), Vector3(7.4, y, 1.5), accent, 1.6)
+	board(f, accent)
 	for s: float in [-1.0, 1.0]:
 		f.bar(Vector3(s * 2.0, HEAD + 0.1, 1.2), Vector3(s * 2.0, HEAD + 1.2, 0.2), 0.018, BRONZE, 6)
 

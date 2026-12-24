@@ -16,8 +16,8 @@ const VIEWS := [
 	["window", Vector3(3.2, 1.65, 3.2), Vector3(5.2, 1.5, -1.5)],
 	["door", Vector3(0, 1.7, 0.4), Vector3(0, 1.9, -10)],
 	["counter", Vector3(-0.6, 1.7, -3.6), Vector3(0.2, 1.75, -10)],
-	["left", Vector3(4.2, 1.7, -2.6), Vector3(-7.0, 1.6, -6.0)],
-	["right", Vector3(-4.2, 1.7, -2.6), Vector3(7.0, 1.6, -6.0)],
+	["left", Vector3(2.2, 1.7, -2.0), Vector3(-7.0, 1.6, -6.0)],
+	["right", Vector3(-2.2, 1.7, -2.0), Vector3(7.0, 1.6, -6.0)],
 	["out", Vector3(4.6, 1.7, -9.0), Vector3(-2.5, 1.7, 0)],
 ]
 

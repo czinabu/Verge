@@ -98,6 +98,38 @@ void fragment() {
 		// Brushed steel and bronze.
 		shade = 0.92 + 0.16 * mix(0.5, noise(vec2(p.x * 3.0, p.y * 240.0)), near);
 		rough = 0.4;
+	} else if (kind == 7) {
+		// Parquet: short boards laid in a herringbone.
+		vec2 q = vec2(p.x + p.y, p.y - p.x) * 0.7071 / 0.14;
+		vec2 cell = floor(q);
+		float way = mod(cell.x - cell.y, 8.0);
+		bool flat_way = way < 4.0;
+		// Which board: four squares long, along x or along y.
+		vec2 id = flat_way ? vec2(cell.x - way, cell.y) : vec2(cell.x, cell.y + way - 7.0);
+		vec2 in_board = q - id;
+		vec2 g = flat_way ? in_board : in_board.yx;
+		float tone = hash(id + (flat_way ? 0.0 : 57.0));
+		float grain = noise(vec2(g.x * 0.5 + tone * 40.0, g.y * 6.0 + tone * 9.0));
+		float w = px / 0.14 * 0.7;
+		float edge = min(min(g.y, 1.0 - g.y), min(g.x, 4.0 - g.x));
+		float seam = (1.0 - smoothstep(0.02, 0.02 + max(w, 0.02), edge)) * (1.0 - smoothstep(0.1, 0.5, w));
+		shade = (0.82 + 0.3 * tone) * mix(1.0, 0.8 + 0.4 * grain, near) * (1.0 - 0.5 * seam);
+		rough = 0.42 + 0.15 * grain;
+	} else if (kind == 8) {
+		// Ribbed sheet steel, round ribs by their shading alone.
+		float show = 1.0 - smoothstep(0.02, 0.06, px);
+		float s = p.y / 0.13 * TAU;
+		shade = 0.86 + show * (0.2 * sin(s) + 0.12 * sin(s * 2.0 + 0.8));
+		shade *= 0.92 + 0.16 * noise(p * vec2(0.7, 2.2));
+		rough = 0.5;
+	} else if (kind == 9) {
+		// Hanging cloth in deep folds.
+		float show = 1.0 - smoothstep(0.03, 0.1, px);
+		float bend = noise(vec2(p.x * 0.5, p.y * 1.5)) * 0.12;
+		float s = (p.y + bend) / 0.21 * TAU;
+		float fold = 0.5 + 0.5 * sin(s + 0.9 * sin(s * 0.37));
+		shade = mix(0.7, 0.32 + 0.85 * fold * sqrt(fold), show);
+		rough = 0.95;
 	}
 	col *= shade;
 

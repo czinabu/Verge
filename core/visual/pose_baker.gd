@@ -56,6 +56,9 @@ var triangles := FAR_TRIANGLES
 ## Whether vertices are marked as suit or skin (`SKIN_MARK`); off, every
 ## vertex carries its own colour, ready to draw as it is.
 var marks := false
+## How much darker full metal is coloured: a copy drawn with one plain
+## material has no sheen to show for it (`Look._far_still`).
+var metal_dark := 0.0
 var key := ""
 var _actor: Actor
 var _skin: Node
@@ -503,7 +506,7 @@ func _colours(material: Material, arrays: Array, mark := SUIT_MARK) -> PackedCol
 	var uv_list: PackedVector2Array = uvs if uvs is PackedVector2Array and (uvs as PackedVector2Array).size() == v.size() \
 			else PackedVector2Array()
 	if material is BaseMaterial3D:
-		var colour := (material as BaseMaterial3D).albedo_color
+		var colour := (material as BaseMaterial3D).albedo_color.darkened((material as BaseMaterial3D).metallic * metal_dark)
 		colour.a = 0.0 if marks else 1.0
 		out.fill(colour)
 		var image := _image((material as BaseMaterial3D).albedo_texture)

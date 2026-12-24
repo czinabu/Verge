@@ -124,6 +124,12 @@ const KEEPERS := {
 ## alley between the first two fronts on the west side of Market Row.
 ## How far a shop's goods on show are drawn (`_display`).
 const STILL_REACH := 45.0
+## How near a shop's goods are drawn in full (`Look._far_still`): from inside
+## the shop or at its window. Across the street they are light copies.
+const STILL_NEAR := 13.0
+## A dressed dummy is a body, clothes and armor: its light copy keeps more
+## (triangles a metre) than a gun's.
+const FORM_DETAIL := 4500.0
 const STALL_AT := Vector3(-STREET_HALF, 0, 92.0)
 
 ## The civic square, east of the spire: the clan hall on its far side, the
@@ -1268,11 +1274,17 @@ func _place_fit(id: String, f: Transform3D) -> void:
 	var yaw := f.basis.get_euler().y
 	for solid: Array in fit.solids:
 		_solid(solid[0], f * (solid[1] as Vector3), STEEL, yaw, true, false)
+	for ride: Array in fit.rides:
+		_display_vehicle(ride[0], f * (ride[1] as Vector3), yaw + float(ride[2]))
 	if not Look.enabled:
 		return
 	_fits.append([id, f, fit])
 	for item: String in fit.goods:
 		_display_all(item, f, fit.goods[item])
+	for k in fit.forms.size():
+		_display_all("form", f, [fit.forms[k][1]], {"form": fit.forms[k][0], "still_detail": FORM_DETAIL}, "Form_%s_%d" % [id, k])
+	for piece: String in fit.pieces:
+		_display_all(piece, f, fit.pieces[piece], {"piece": [piece, SHOP_KIT.piece_surfaces()]}, "Piece_%s_%s" % [id, piece])
 
 
 ## Draws the fitted shops (`_place_fit`): one mesh of everything in it, one
@@ -1281,6 +1293,8 @@ func _dress_fits(art: Node3D) -> void:
 	for entry: Array in _fits:
 		var fit: SHOP_KIT.Fit = entry[2]
 		for layer: Array in [[fit.mesh(), SHOP_KIT.material(entry[0], fit)], [fit.glass_mesh(), SHOP_KIT.glass()]]:
+			if layer[0] == null:
+				continue
 			var node := MeshInstance3D.new()
 			node.name = "ShopFit"
 			node.mesh = layer[0]
@@ -1289,7 +1303,7 @@ func _dress_fits(art: Node3D) -> void:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			art.add_child(node)
 		for spot: Array in fit.lamps:
-			var lamp := Look.lamp(Color(1.0, 0.85, 0.68), spot[1], spot[2])
+			var lamp := Look.lamp(fit.light, spot[1], spot[2])
 			lamp.position = (entry[1] as Transform3D) * (spot[0] as Vector3)
 			art.add_child(lamp)
 
@@ -1432,6 +1446,7 @@ func _display(id: String, at: Vector3, yaw: float, turn := Basis.IDENTITY, size 
 	# Goods on a shelf never move: baked to a few draws, no shadow, and
 	# drawn only from the street (`Look.bake_still`).
 	display.set_meta("still", STILL_REACH)
+	display.set_meta("still_near", STILL_NEAR)
 	display.transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	var model := Node3D.new()
 	model.name = "Model"
@@ -1444,16 +1459,23 @@ func _display(id: String, at: Vector3, yaw: float, turn := Basis.IDENTITY, size 
 
 ## Many of one item on show, each at one of `places` in the shop's `frame`:
 ## dressed and baked once, every copy drawn with the first (`Look`'s
-## "copies").
-func _display_all(id: String, frame: Transform3D, places: Array[Transform3D]) -> void:
-	if not Look.enabled or not ItemDB.has_item(id):
+## "copies"). `shown` puts something else out in place of the item: a
+## dressed dummy ("form") or a model of the base's kit ("piece").
+func _display_all(id: String, frame: Transform3D, places: Array[Transform3D], shown := {}, called := "") -> void:
+	if not Look.enabled or (shown.is_empty() and not ItemDB.has_item(id)):
 		return
 	var display := Node3D.new()
-	display.name = "Stock_%s" % id
+	display.name = called if called != "" else "Stock_%s" % id
 	display.set_meta("display_item", id)
 	display.set_meta("still", STILL_REACH)
-	display.set_meta("copies", places)
-	display.transform = frame
+	display.set_meta("still_near", STILL_NEAR)
+	for key: String in shown:
+		display.set_meta(key, shown[key])
+	if places.size() == 1:
+		display.transform = frame * places[0]
+	else:
+		display.set_meta("copies", places)
+		display.transform = frame
 	var model := Node3D.new()
 	model.name = "Model"
 	model.add_child(Node3D.new())
@@ -1494,6 +1516,7 @@ func _show_vehicle(id: String, at: Vector3, yaw: float) -> void:
 	# Parked for good: baked like the goods on a shelf, seen from further,
 	# and big enough that its shadow grounds it.
 	display.set_meta("still", STILL_REACH * 2.0)
+	display.set_meta("still_near", STILL_NEAR * 1.5)
 	display.set_meta("still_shadow", true)
 	display.transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	var model := Node3D.new()

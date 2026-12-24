@@ -38,6 +38,8 @@ const GateLook := preload("res://core/visual/gate_look.gd")
 const PortalVeil := preload("res://core/visual/portal_veil.gd")
 const PortalOpening := preload("res://core/visual/portal_opening.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
+const ShowForm := preload("res://core/visual/show_form.gd")
+const PackModel := preload("res://core/visual/pack_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
 
@@ -919,9 +921,10 @@ func breathe(art: Node) -> bool:
 ## decoration is spread under the lane (`spread_dressing`), the frames going
 ## on meanwhile, else at once. For plain data only (mesh arrays, numbers):
 ## `job` may read the map but never touch the scene tree. Null if `art` went
-## meanwhile, and the caller must stop.
-func off_thread(art: Node, job: Callable) -> Variant:
-	if not spread_dressing:
+## meanwhile, and the caller must stop. `spread` is for work that began while
+## decoration was spread and goes on after it (`_dress_display`).
+func off_thread(art: Node, job: Callable, spread := spread_dressing) -> Variant:
+	if not spread:
 		return job.call()
 	var out := []
 	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), false, "Dressing off the frame")
@@ -1003,13 +1006,18 @@ func _dress_when_ready(dress: Callable, id: int) -> void:
 	# A place built a slice at a time (`spread_dressing`) dresses its bodies,
 	# displays and props within the frame's slice too: a plaza's shop
 	# displays all dressed on its first frame were a long one.
-	while spread_dressing and (Time.get_ticks_usec() - _frame_began >= int(dress_slice_ms * 1000.0)
+	# What began to wait goes on waiting its turn once the spreading ends, or
+	# all that was left of it would land in that one frame.
+	var spread := spread_dressing
+	while spread and (Time.get_ticks_usec() - _frame_began >= int(dress_slice_ms * 1000.0)
 			or _dressed_in_frame >= dress_per_frame):
 		await get_tree().process_frame
 	_dressed_in_frame += 1
 	var node := instance_from_id(id)
 	if node != null:
 		var began := Time.get_ticks_usec()
+		if spread and node.has_meta("display_item"):
+			node.set_meta("dress_spread", true)
 		dress.call(node)
 		if report_slow and (Time.get_ticks_usec() - began) / 1000.0 >= slow_ms:
 			print("  slow: dressing %s (%s) %.0f ms" % [node.name, dress.get_method(), (Time.get_ticks_usec() - began) / 1000.0])
@@ -7047,16 +7055,246 @@ func _dress_depot(zone: Depot) -> void:
 ## vehicles get the worn paint they have in a raid. One that will never be
 ## picked up or moved (a shop's goods, the meta "still": how far it is
 ## drawn, 0 for as far as the map draws it; "still_shadow" for one big
-## enough to cast a shadow) is then baked (`bake_still`).
+## enough to cast a shadow) is then baked (`bake_still`), and with the meta
+## "still_near" (metres) is drawn in full only that close, past it as one
+## light copy in one draw (`_far_still`). A "form" (`ShowForm`'s spec) shows
+## a dummy dressed in it instead of the item, and a "piece" ([file,
+## surfaces], `base_kit`) one of the base kit's models.
+##
+## While decoration is spread (`spread_dressing`) the heavy half (merging and
+## simplifying, plain arrays) runs off the frame, and dummies, the dearest
+## of them, are dressed one after another, a piece a frame, never holding up
+## an arrival. Else it is all done at once.
 func _dress_display(display: Node3D) -> void:
 	if not is_instance_valid(display):
 		return
-	_dress_display_model(display)
-	if is_instance_valid(display) and display.has_meta("still"):
-		bake_still(display.get_node_or_null("Model") as Node3D, float(display.get_meta("still")),
-				bool(display.get_meta("still_shadow", false)))
-		if display.has_meta("copies"):
-			_copy_still(display.get_node_or_null("Model") as Node3D, display.get_meta("copies"))
+	var spread := spread_dressing or display.has_meta("dress_spread")
+	if spread and display.has_meta("form"):
+		_forms_waiting.append(display.get_instance_id())
+		if not _forming:
+			_dress_forms()
+		return
+	_dress_shown(display, spread)
+
+
+## Dummies still to dress (`_dress_display`), by id, and whether one is
+## being dressed.
+var _forms_waiting: Array[int] = []
+var _forming := false
+
+
+func _dress_forms() -> void:
+	_forming = true
+	while not _forms_waiting.is_empty():
+		await get_tree().process_frame
+		var display := instance_from_id(_forms_waiting.pop_front()) as Node3D
+		if display != null:
+			await _dress_shown(display, true)
+	ShowForm.let_go()
+	_forming = false
+
+
+## Waits a frame if `spread`; false if `node` went meanwhile.
+func _rest(node: Variant, spread: bool) -> bool:
+	if spread:
+		await get_tree().process_frame
+	return is_instance_valid(node)
+
+
+func _dress_shown(display: Node3D, spread: bool) -> void:
+	await _dress_display_model(display, spread)
+	if not is_instance_valid(display) or not display.has_meta("still"):
+		return
+	var model := display.get_node_or_null("Model") as Node3D
+	if display.has_meta("form") and not await _rest(display, spread):
+		return
+	bake_still(model, float(display.get_meta("still")), bool(display.get_meta("still_shadow", false)))
+	if display.has_meta("still_near"):
+		if display.has_meta("form") and not await _rest(display, spread):
+			return
+		await _far_still(model, float(display.get_meta("still_near")), float(display.get_meta("still")),
+				float(display.get_meta("still_detail", FAR_STILL_DETAIL)), spread)
+	if is_instance_valid(display) and display.has_meta("copies"):
+		_copy_still(model, display.get_meta("copies"))
+
+
+## Triangles a far copy (`_far_still`) keeps for each metre the thing is
+## long (a display's meta "still_detail" asks for more), and the most and fewest it keeps.
+const FAR_STILL_DETAIL := 900.0
+const FAR_STILL_LIMITS := Vector2(700, 2200)
+## Anything lighter than this is drawn as it is at any distance.
+const FAR_STILL_LEAST := 2000
+## A baked piece this heavy gets steps of its own close by (`_steps`).
+const STEP_LEAST := 500
+static var _far_still_mat: StandardMaterial3D
+
+
+## Gives a baked display (`bake_still`) a light copy for far off: every
+## piece merged into one mesh coloured in its vertices, simplified, drawn
+## from `near` metres out to `reach` where the full ones stop. A rifle of
+## 12,000 triangles in four materials is one draw of 800 across the street.
+## Both keep these distances whatever the View distance setting
+## (`OWN_LODS`), so there is never a gap between them. View only.
+func _far_still(model: Node3D, near: float, reach: float, detail := FAR_STILL_DETAIL, spread := false) -> void:
+	if model == null or not model.is_inside_tree():
+		return
+	var pieces: Array[MeshInstance3D] = []
+	var plans := []
+	var box := AABB()
+	var full := 0
+	for found in model.find_children("*", "MeshInstance3D", true, false):
+		var piece := found as MeshInstance3D
+		if piece.mesh == null or not piece.visible:
+			continue
+		var own := _relative(model, piece) * piece.get_aabb()
+		box = own if pieces.is_empty() else box.merge(own)
+		pieces.append(piece)
+		plans.append(_step_plan(piece.mesh as ArrayMesh) if piece.mesh is ArrayMesh else [])
+		for s in piece.mesh.get_surface_count():
+			var arrays := MeshArrays.of(piece.mesh, s)
+			var index: Variant = arrays[Mesh.ARRAY_INDEX]
+			full += (index.size() if index is PackedInt32Array and not index.is_empty() else arrays[Mesh.ARRAY_VERTEX].size()) / 3
+	if full < FAR_STILL_LEAST:
+		return
+	var baker := PoseBaker.new()
+	baker.metal_dark = 0.6
+	# What `PoseBaker.snapshot` would gather, its colours (the slow part,
+	# worked out vertex by vertex) left to the other thread.
+	var parts := []
+	var painted: Array[Material] = []
+	for piece in pieces:
+		var place := _relative(model, piece)
+		for s in piece.mesh.get_surface_count():
+			var mat := piece.get_active_material(s)
+			if mat is BaseMaterial3D:
+				baker._image((mat as BaseMaterial3D).albedo_texture)
+			elif mat is ShaderMaterial:
+				baker._image((mat as ShaderMaterial).get_shader_parameter("base_tex") as Texture2D)
+			parts.append([MeshArrays.of(piece.mesh, s), null, place, null])
+			painted.append(mat)
+	var most := int(clampf(box.get_longest_axis_size() * detail, FAR_STILL_LIMITS.x, FAR_STILL_LIMITS.y * detail / FAR_STILL_DETAIL))
+	var made: Variant = await off_thread(model, func() -> Array:
+		for i in parts.size():
+			parts[i][3] = baker._colours(painted[i], parts[i][0])
+		return [_light_arrays(PoseBaker.build(parts), most), plans.map(_steps)], spread)
+	baker.free()
+	if made == null:
+		return
+	for i in pieces.size():
+		var piece := pieces[i]
+		if made[1][i] != null:
+			piece.mesh = (made[1][i] as ImporterMesh).get_mesh()
+		piece.visibility_range_end = near
+		piece.visibility_range_end_margin = 0.0
+		piece.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		piece.set_meta(OWN_LODS, true)
+	var far := MeshInstance3D.new()
+	far.name = "StillFar"
+	far.mesh = _light_mesh(made[0])
+	far.cast_shadow = pieces[0].cast_shadow
+	far.visibility_range_begin = near
+	far.visibility_range_end = reach
+	far.visibility_range_end_margin = reach * 0.1
+	far.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	far.set_meta(OWN_LODS, true)
+	model.add_child(far)
+	# All of it is measured from one middle, or a piece off to a side would
+	# go before the copy came.
+	for piece in pieces:
+		piece.custom_aabb = _relative(model, piece).affine_inverse() * box
+	far.custom_aabb = box
+
+
+## What `_steps` needs of a baked piece's mesh, a surface at a time: its
+## arrays, material and format. Empty for one too light to need steps.
+static func _step_plan(mesh: ArrayMesh) -> Array:
+	var plan := []
+	for s in mesh.get_surface_count():
+		if mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+			return []
+		var arrays := MeshArrays.of(mesh, s)
+		var index: Variant = arrays[Mesh.ARRAY_INDEX]
+		if not index is PackedInt32Array or (index as PackedInt32Array).size() / 3 < STEP_LEAST:
+			return []
+		var customs := 0
+		for c in 4:
+			customs |= mesh.surface_get_format(s) & (Mesh.ARRAY_FORMAT_CUSTOM_MASK << (Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+					+ c * Mesh.ARRAY_FORMAT_CUSTOM_BITS))
+		plan.append([arrays, mesh.surface_get_material(s), customs])
+	return plan
+
+
+## A baked piece's mesh with the level-of-detail steps an imported model
+## has, which the renderer picks from by its size on screen: a dummy's armor
+## of 30,000 triangles needs a fraction of them from the shop's door. Null
+## for an empty plan. Runs on any thread.
+static func _steps(plan: Array) -> ImporterMesh:
+	if plan.is_empty():
+		return null
+	var importer := ImporterMesh.new()
+	for surface: Array in plan:
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, surface[0], [], {}, surface[1], "", surface[2])
+	importer.generate_lods(60.0, 25.0, [])
+	return importer
+
+
+## `arrays` (coloured in its vertices) cut to about `most` triangles, or as
+## near as it simplifies to well. Runs on any thread.
+static func _light_arrays(arrays: Array, most: int) -> Array:
+	if (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3 <= most:
+		return arrays
+	var light := arrays.duplicate()
+	var importer := ImporterMesh.new()
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	importer.generate_lods(60.0, 0.0, [])
+	for l in importer.get_surface_lod_count(0):
+		var fewer := importer.get_surface_lod_indices(0, l)
+		var had := (light[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		# The last steps come in leaps, where a dummy loses its head: rather a
+		# little over than far under.
+		if fewer.size() / 3 < most * 0.35 and had < most * 2.5:
+			break
+		light[Mesh.ARRAY_INDEX] = fewer
+		if fewer.size() / 3 <= most:
+			break
+	return _used_only(light)
+
+
+static func _light_mesh(light: Array) -> ArrayMesh:
+	if _far_still_mat == null:
+		_far_still_mat = StandardMaterial3D.new()
+		_far_still_mat.vertex_color_use_as_albedo = true
+		_far_still_mat.vertex_color_is_srgb = true
+		_far_still_mat.roughness = 0.6
+		_far_still_mat.metallic = 0.1
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, light)
+	MeshArrays.keep(mesh, 0, light)
+	mesh.surface_set_material(0, _far_still_mat)
+	return mesh
+
+
+## `arrays` (points, normals, colours) with only the points its triangles use.
+static func _used_only(arrays: Array) -> Array:
+	var moved := {}
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var index := PackedInt32Array()
+	for i: int in arrays[Mesh.ARRAY_INDEX]:
+		if not moved.has(i):
+			moved[i] = verts.size()
+			verts.append(arrays[Mesh.ARRAY_VERTEX][i])
+			normals.append(arrays[Mesh.ARRAY_NORMAL][i])
+			colors.append(arrays[Mesh.ARRAY_COLOR][i])
+		index.append(moved[i])
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_COLOR] = colors
+	out[Mesh.ARRAY_INDEX] = index
+	return out
 
 
 ## A baked display put out many times over (the meta "copies": where each
@@ -7065,6 +7303,11 @@ func _dress_display(display: Node3D) -> void:
 static func _copy_still(model: Node3D, places: Array) -> void:
 	if model == null:
 		return
+	var box := AABB()
+	for i in places.size():
+		for found in model.find_children("*", "MeshInstance3D", false, false):
+			var one: AABB = (places[i] as Transform3D) * (found as MeshInstance3D).get_aabb()
+			box = one if box.size == Vector3.ZERO else box.merge(one)
 	for found in model.find_children("Still*", "MeshInstance3D", false, false):
 		var piece := found as MeshInstance3D
 		var many := MultiMesh.new()
@@ -7077,19 +7320,49 @@ static func _copy_still(model: Node3D, places: Array) -> void:
 		node.name = "Copies"
 		node.multimesh = many
 		node.cast_shadow = piece.cast_shadow
+		node.visibility_range_begin = piece.visibility_range_begin
 		node.visibility_range_end = piece.visibility_range_end
 		node.visibility_range_end_margin = piece.visibility_range_end_margin
 		node.visibility_range_fade_mode = piece.visibility_range_fade_mode
+		if piece.has_meta(OWN_LODS):
+			node.set_meta(OWN_LODS, true)
+			node.custom_aabb = box
 		model.remove_child(piece)
 		piece.free()
 		model.add_child(node, true)
 
 
-func _dress_display_model(display: Node3D) -> void:
+func _dress_display_model(display: Node3D, spread := false) -> void:
 	var model := display.get_node_or_null("Model") as Node3D
 	if model == null or model.has_meta("dressed"):
 		return
 	var id: String = display.get_meta("display_item")
+	if display.has_meta("form") or display.has_meta("piece"):
+		model.set_meta("dressed", true)
+		for child in model.get_children():
+			child.free()
+		var made: Node3D = null
+		if display.has_meta("form"):
+			made = await ShowForm.build(self, display.get_meta("form"), _rest.bind(spread))
+			if not spread:
+				ShowForm.let_go()
+			if not is_instance_valid(display):
+				made.free()
+				return
+		else:
+			var piece: Array = display.get_meta("piece")
+			made = base_kit(piece[0], piece[1])
+		if made != null:
+			model.add_child(made)
+		return
+	if display.has_meta("still") and (ItemDB.has_tag(id, "helmet") or ItemDB.has_tag(id, "backpack")):
+		# On a shop's shelf or hook, front to the room.
+		model.set_meta("dressed", true)
+		var gear: Node3D = ShowForm.helmet_model(id, ShowForm.HELMET_SIZE * 1.15) if ItemDB.has_tag(id, "helmet") \
+				else PackModel.display(int(ItemDB.item_stats(id).get("pack_size", 1)), ActorSkin.FRAME_STYLES["trooper"])
+		gear.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO) * gear.transform
+		model.add_child(gear)
+		return
 	var weapon: Weapon = null
 	if ItemDB.has_tag(id, "firearm"):
 		weapon = Gun.new()
