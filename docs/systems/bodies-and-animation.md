@@ -95,20 +95,22 @@ date in the same PR.
   shotgun strafing, 0.3 rad a frame; 0.06 now), and the steadier roll
   also halved the plates' clipping on the move (`--hold-clip-only`). A slide (`Actor.slide_left`, `Actor.slide_low`)
   is simulated from `ActorCommand.slide` like a dash, so it predicts and
-  replicates; the skin lays the pack's feet-first slide, mirrored to lead with the left leg ("Slide_L",
-  `HUMAN_ANIMS["slide"]`) over the hips, legs and spine up to the chest
+  replicates; the skin lays our own hip slide ("Slide_L",
+  `HUMAN_ANIMS["slide"]`; see "The crouch's and the slide's key poses" below)
+  over the hips, legs and spine up to the chest
   (`Locomotion._slide_clip`, before the legs turn to travel, so it slides
   the way the body moves); the shoulders, arms and head stay the stand's,
-  so a weapon keeps its hold. It plays through the pack's own drop into
-  it and rise out of it, mirrored the same way ("Slide_Start_L",
-  "Slide_Exit_L", `HUMAN_ANIMS["slide_start"]` and `["slide_exit"]`): the
-  drop blended in from the run (`slide_in_rate`, `slide_in_blend`), the
-  held slide looped while `slide_left` lasts, then the rise
-  (`slide_out_rate`), its last `slide_out_fade` fading into whatever plays
-  next so the legs pick up their run without a snap (`_advance_slide`,
-  `slide_weight`). Leaving the ground cuts the rise. A body with only the
-  held clip lays it on by `slide_low`; one without a slide clip is bent
-  into a slide pose instead (`_slide_pose`). Off the ground on foot the
+  so a weapon keeps its hold. It plays through a drop into it
+  ("Slide_Start_L") blended in from the run (`slide_in_blend`), the held
+  slide looped while `slide_left` lasts, then a way out (`_advance_slide`,
+  `slide_weight`). Still moving, that is a pop-up into the run
+  ("Slide_Exit_L"), its last `slide_out_fade` fading into the stride, which
+  is set off (`first_step`) so that it reaches the left foot's push just
+  then. Stopping or crouching, there is no run to come out into: it plays
+  the same rise only as far as `slide_settle_to` and eases off into the
+  stand or the crouch (`SLIDE_SETTLE`). Leaving the ground cuts it short. A
+  body without a slide clip is bent into a slide pose instead
+  (`_slide_pose`). Off the ground on foot the
   legs take the pack's jump ("Jump", `HUMAN_ANIMS["air_legs"]`, leg
   rotations below the hips only) over the stand that plays in the air,
   eased in and out at `Locomotion.air_legs_rate`, so a running jump does
@@ -138,18 +140,17 @@ date in the same PR.
   landing squat's `_sink`, heels up onto the balls of the feet, a short step,
   the chest leant in) under the stand or walk, so gun carries, ADS and
   melee holds come down with the chest, in both views. A person's body
-  (one whose clips include the pack's crouch) instead lays the pack's
+  (one whose clips include a crouch) instead lays its own
   crouched walk under the hips while crouched on the ground
   (`Locomotion.crouch_legs`, set by the skin; `_crouch_legs_clip`): a
   clip each way ("Crouch_Fwd", "Crouch_Bwd", "Crouch_Left",
   "Crouch_Right", `CROUCH_KEYS`) picked and timed from velocity the way a
   run is (`_advance_crouch`, `crouch_gaits`, its own lower-body turn
   `crouch_twist`), crossing over in `crouch_cross`, and the crouched
-  stand ("Crouch_Idle") standing still. The pack's crouch is far deeper
-  than the game's (its hips come down by half), so the hips are put
-  `crouch_drop` below the stand and the legs reach the clip's feet from
-  there (`_lift_hips`), and the bottom of the spine is turned back to the
-  stand's (`_keep_trunk`) so the upper body and whatever it holds only
+  stand ("Crouch_Idle") standing still. The clips are keyed at the
+  game's own crouch, the hips `crouch_drop` below the stand, and the spine
+  gives the hips' turn back a share a bone (`_keep_trunk`, `TRUNK_BACK`) so
+  the chest and whatever it holds only
   come down with the hips; `_crouch_pose` then adds only the lean. The
   head comes down with the eyes as before, so the baked crouched hit
   zones still fit.
@@ -815,6 +816,29 @@ date in the same PR.
   Sprinting, a long gun's pull toward the off shoulder
   (`WeaponArm._reach_pull`) is taken up softer (`reach_pull_gain_sprint`):
   at the full gain the gun and both arms hitched once a stride.
+  The crouch's and the slide's key poses (`tools/blender/clips/crouch.py`,
+  exported as `verge_crouch_<build>.glb`, put in place of the library's by
+  `Look.CROUCH_CLIPS`). The library's crouched walk was a creep with the hips
+  half way to the floor, lifted and played over twice as fast: short
+  scuttling steps. Ours is keyed at `Actor.crouch_speed` (3 m/s) at the
+  height the game crouches: long low steps on a level pelvis, the heel coming
+  up early because no ankle folds flat under a knee that bent. Sideways it is
+  the same walk with the hips turned 50 degrees into the travel, as the
+  running strafes are. The library's slide lay flat on its back, the head at
+  knee height and well under the player's own eyes. Ours sits on the right
+  hip, that leg folded with its knee out, the left reaching ahead on its
+  heel and the chest curled forward, so the head is where the eyes are
+  (`slide_eye_drop`). The pelvis rolls onto the hip it sits on: without that
+  the folded thigh turned out 110 degrees, past what `JointLimits` lets a hip
+  do (50), and the game bent it back. The arms in these clips are never used.
+  Easing any of them on or off, each foot goes straight from where it was to
+  where the clip has it, stepping over the ground (`_lay_move`): blended by
+  the joints' turns alone, the feet swung through the floor. A slide into a
+  crouch keeps the slide's legs until the crouch's are all the way in, or the
+  taller stand showed through between them and the body bobbed.
+  `tests/crouch_slide_tests.gd` holds all this; `visual_check.tscn -- <dir>
+  --gait-change-only --moves crouch_walk,slide,slide_stop,slide_crouch,...`
+  films it.
   Running backward and on the diagonals. The library's run back was keyed at
   3.9 m/s and played at 6: bolt upright, the legs split wide fore and aft.
   `Verge_Back` (6 m/s) and `Verge_Back_Slow` (3.3 m/s, a gun aimed down its

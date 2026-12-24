@@ -1378,7 +1378,7 @@ func _play(key: String, speed := 1.0, blend_in := -1.0) -> void:
 	if phase >= 0.0:
 		_player.seek((locomotion.matched_phase(previous, key, phase) if locomotion else phase) * _player.current_animation_length)
 	elif key in GAITS and previous in STANDS and locomotion:
-		_player.seek(locomotion.first_step(key) * _player.current_animation_length)
+		_player.seek(locomotion.first_step(key, _player.current_animation_length) * _player.current_animation_length)
 
 
 func _process(delta: float) -> void:

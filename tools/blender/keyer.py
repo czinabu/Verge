@@ -439,6 +439,13 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 							knees[s].location = Vector(((hip.x + m.translation.x) * 0.5 + out, knee_rest[s].y, knee_rest[s].z))
 					else:
 						knees[s].location = knee_rest[s] + Vector((off.x * 2.0 + out, off.y, 0.0))
+				# "knee_L" / "knee_R" keys: the way that knee points off the line
+				# from the hip to the ankle (a leg folded flat in a slide opens
+				# out to its side, never ahead over its foot).
+				if "knee_" + s in keys:
+					hip = vb.bone_world(arm, "UpperLeg." + s).translation
+					way = to_blender(sample_point(keys["knee_" + s], frame)).normalized()
+					knees[s].location = (hip + m.translation) * 0.5 + way * 1.2
 				if fk + "_turn" in keys:
 					# (yaw, heel up): the foot pivots on its ball as the hips
 					# turn and the heel lifts as the weight leaves it.
@@ -447,6 +454,12 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 					at = m.translation.copy()
 					m = Matrix.Translation(at) @ r @ Matrix.Translation(-at) @ m
 					m.translation.z += heel * 0.06
+				if fk + "_way" in keys:
+					# (toes, instep): which way the foot points and which way its
+					# top faces, for one lying on its side or up on its heel.
+					way = sample_frame(keys[fk + "_way"], frame) @ frame_from((0, 0, -1), (0, 1, 0)).inverted()
+					at = m.translation.copy()
+					m = Matrix.Translation(at) @ way.to_4x4() @ Matrix.Translation(-at) @ m
 				feet[s].matrix_world = _tail_goal(arm, "Foot." + s, m)
 		bpy.context.view_layer.update()
 		if "arm" in keys:
