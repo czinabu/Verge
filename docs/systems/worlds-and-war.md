@@ -90,7 +90,8 @@ date in the same PR.
   (`PlanetTerrain`, thread safe) reach the simulation, the rest is view
   only through `Planet` and a no-op headless. Each ground layer wears a
   CC0 scan named in `PlanetType.surfaces` (detail only: the recipe's
-  colours keep the hue). A type's `smoke` lays low battle smoke over the
+  colours keep the hue; its gloss and how its repeats are broken up:
+  `surface-detail.md`). A type's `smoke` lays low battle smoke over the
   ground (`Planet.GroundSmoke`, a volumetric fog box that follows the
   camera, thicker with the war and in a storm), off with
   `GameSettings.ground_smoke`; its "scatter", "sun" and "glow" make it

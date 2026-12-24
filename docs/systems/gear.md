@@ -1053,7 +1053,7 @@ date in the same PR.
   paint's tint, so they read bright on any paint, and wear about half as
   much on near-black paints (`GearShapes.chip_strength`). Finishes are view only:
   a headless server loads none (`GearShapes.drawn`). The "Fine surface
-  detail on gear" setting (`GameSettings.surface_detail`, off on the Low and
+  detail" setting (`GameSettings.surface_detail`, off on the Low and
   Lowest picks) switches them on every material at once
   (`GearShapes.set_detail`); off, gear is its old flat colours at no cost.
   Pack guns wear two more, through `gear.gdshader` (`Look.GUN_FINISHES`,

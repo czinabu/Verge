@@ -2570,11 +2570,73 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`), each step in turn, so `_art_rng` runs in order.
 	var art := Look.dressing(self)
-	for step: Callable in [_dress_buildings, _dress_rooftops, _dress_field, _dress_fires, _dress_screens, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_drifts, _dress_works, _dress_patches, _dress_horizon, _dress_lights]:
+	for step: Callable in [_dress_buildings, _dress_rooftops, _dress_field, _dress_fires, _dress_screens, _dress_core, _dress_forge, _dress_wrecks, _dress_cover, _dress_walls, _dress_clutter, _dress_scrap, _dress_scars, _dress_cracks, _dress_roads, _dress_outposts, _dress_drifts, _dress_works, _dress_patches, _dress_horizon, _dress_lights, _dress_stains]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
 	Look.dressed(art)
+
+
+## What use and war left on the hard surfaces: oil, tyre marks and blast burns
+## down the Works' street, rust and soot run down the halls' and the field
+## buildings' walls, burns where they were hit, and oil in the gate yards.
+## Decals, so they bend over whatever is there and cost no draw. Its own RNG.
+func _dress_stains(art: Node3D) -> void:
+	SurfaceDetail.mark(self)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = LAYOUT_SEED + 131
+	var level := _works_level()
+	var street := func(kind: String, size: Vector2, turn: float, strength: float) -> void:
+		var at := Vector3(rng.randf_range(-WORKS_STREET + 2.0, WORKS_STREET - 2.0), level, rng.randf_range(WORKS_TO + 3.0, WORKS_FROM - 3.0))
+		SurfaceDetail.stain(art, kind, at, Vector3.UP, size, turn, strength)
+	for i in 5:
+		street.call("oil", Vector2.ONE * rng.randf_range(2.0, 4.0), rng.randf() * TAU, 0.95)
+	# Most of it where the lamps under the walks and gantries catch its gloss.
+	for z: float in range(int(WORKS_TO) + 7, int(WORKS_FROM), 14):
+		var spot := Vector3((WORKS_STREET - 2.5) * (1.0 if rng.randf() < 0.5 else -1.0), level, z + rng.randf_range(-2.0, 2.0))
+		SurfaceDetail.stain(art, "oil", spot, Vector3.UP, Vector2.ONE * rng.randf_range(3.0, 5.0), rng.randf() * TAU, 0.95)
+	for i in 6:
+		street.call("skid", Vector2(rng.randf_range(2.6, 3.2), rng.randf_range(7.0, 10.0)), rng.randf_range(-0.3, 0.3), 0.8)
+	for i in 6:
+		street.call("scorch", Vector2.ONE * rng.randf_range(4.0, 7.5), rng.randf() * TAU, 0.95)
+	for b: Dictionary in _buildings:
+		if not await Look.breathe(art):
+			return
+		_stain_building(art, b, rng)
+	for i in PLAYER_SPAWNS:
+		var out := Vector2.from_angle(TAU * (i + 0.5) / PLAYER_SPAWNS)
+		for k in 3:
+			var spot := out * (SPAWN_RING + rng.randf_range(-6.0, 6.0)) + out.orthogonal() * rng.randf_range(-7.0, 7.0)
+			SurfaceDetail.stain(art, "oil", terrain.on_ground(spot.x, spot.y), Vector3.UP, Vector2.ONE * rng.randf_range(1.6, 2.8), rng.randf() * TAU, 0.85)
+
+
+## A building's stains: on the street face of a hall, on two faces of a block.
+func _stain_building(art: Node3D, b: Dictionary, rng: RandomNumberGenerator) -> void:
+	var size: Vector3 = b["size"]
+	var middle: Vector3 = b["center"]
+	var faces: Array[Vector3] = [Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.FORWARD]
+	if b.get("shed", false):
+		# Open to the street: what is on its floor shows.
+		SurfaceDetail.stain(art, "oil", middle, Vector3.UP, Vector2.ONE * 3.2, rng.randf() * TAU, 0.95)
+		return
+	if b.get("works", false):
+		faces = [Vector3(-signf(middle.x), 0, 0)]
+	else:
+		var first := rng.randi() % 4
+		faces = [faces[first], faces[(first + 1 + rng.randi() % 3) % 4]]
+	for face in faces:
+		var along := Vector3(absf(face.z), 0, absf(face.x))
+		var wide := size.dot(along)
+		var front := middle + face * (size.dot(face.abs()) * 0.5)
+		var works: bool = b.get("works", false)
+		for k in maxi(1, roundi(wide / (6.0 if works else 9.0))):
+			var tall := minf(rng.randf_range(3.5, 6.0), size.y * 0.7)
+			var at := front + along * rng.randf_range(-0.38, 0.38) * wide + Vector3(0, size.y - 1.0 - tall * 0.5, 0)
+			SurfaceDetail.stain(art, "rust" if rng.randf() < 0.45 else "soot", at, face, Vector2(rng.randf_range(2.8, 5.0), tall), 0.0, 0.9)
+		for k in maxi(1, roundi(wide / 14.0)) if works else 1:
+			var burn := minf(rng.randf_range(3.0, 5.5), size.y * 0.8)
+			SurfaceDetail.stain(art, "scorch", front + along * rng.randf_range(-0.4, 0.4) * wide + Vector3(0, burn * rng.randf_range(0.4, 0.6), 0),
+					face, Vector2(burn, burn), rng.randf() * TAU, 0.95)
 
 
 ## The Works dressed as a working district gone dark: a worn teal stripe under each
