@@ -217,9 +217,11 @@ static func _check_rigid_armor(t: Node, skel: Skeleton3D, part_body: MeshInstanc
 	var conformed := ArmorModel.conform(mi.mesh, to_body, part_body.mesh, keep)
 	var plate_uniform := false
 	for s in conformed.get_surface_count():
-		if ArmorModel._is_rigid_surface(conformed.surface_get_material(s)):
+		var rigid := ArmorModel.rigid_groups(mi.mesh.get_meta("groups", []))
+		if not rigid.is_empty():
 			var arr := conformed.surface_get_arrays(s)
-			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			var idx: PackedInt32Array = (arr[Mesh.ARRAY_INDEX] as PackedInt32Array)
+			idx = idx.slice(idx.find(rigid[0][0]))
 			var b: PackedInt32Array = arr[Mesh.ARRAY_BONES]
 			var w: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
 			if idx.size() >= 3:

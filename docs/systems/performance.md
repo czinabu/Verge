@@ -675,3 +675,14 @@ The view (each frame, on the main thread):
   The battles do not play out quite the same twice: a copy of the same
   code read 25% apart at 120 bots, so time such a change on several seeds
   and beside an unchanged copy. Not timed on the reference PC.
+- Dec 2026, one worn surface for all armor, helmets and packs, cloud,
+  against main c7acf57. One fighter in armor and a helmet, sun shadow
+  included, on the Test Range: 88 to 31 draws in the Trooper frame, the same
+  triangles. The game's own frame, headless, Ashfront, 24 bots, seed 7, four
+  runs each in turn: medians 9.9, 10.2, 10.4 and 11.9 ms on main, 9.7, 10.8,
+  11.1 and 14.3 with it, which is this machine's own spread; 120 bots, 32.5
+  and 28.5 ms. The drawing time of that one fighter in software (no graphics
+  card): 312 ms on main; 243 with the new grain stored plain, 482 as shipped,
+  because unpacking the compressed grain, free on a card, is done by the
+  processor there. A frame's gear holds more corners (45k from 31k for the
+  Trooper). Not timed on the reference PC.
