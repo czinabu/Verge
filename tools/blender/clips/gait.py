@@ -1,5 +1,5 @@
-"""The run cycles (the jog, the sprint and the strafes), for
-`keyer.py`. The run and the sprint are posed from scratch (`keyposes.py`);
+"""The walk and run cycles (the walk, the slow run, the run, the sprint and the strafes), for
+`keyer.py`. All but the strafes are posed from scratch (`keyposes.py`);
 the strafes are taken from motion capture of real runners.
 
 Hand-keyed cycles never looked like running (Caleb: the arms stayed up at
@@ -522,6 +522,42 @@ RUN = cycle("Verge_Run", **_RUN)
 # under a gun that has to stay on its aim; here the chest and the arms keep
 # where they stand in it on average and `sway` of their swing.
 RUN_GUN = dict(cycle("Verge_Run_Gun", **_RUN), upper_from={"clip": "Run_Shoot", "lands": 0.43, "sway": 0.25})
+# The slow run, at 3.3 m/s: a gun aimed down its sights, a crate in the arms
+# and most patrols go about this fast. Before it the 6 m/s run played at half
+# its speed, bounding along in slow motion. A runner this slow takes 2.7 steps
+# a second and has a foot down a third of the stride; the thigh drives half
+# as high as at 6 m/s, the heel stays under the knee and the arms only rock.
+_JOG = dict(frames=22, pace=3.3, down=0.33, land_ahead=0.36, steps=8,
+		hips=[(0.0, 0.927), (0.12, 0.906), (0.30, 0.900), (0.42, 0.942)],
+		heel=[(0.0, -4.0), (0.05, 0.0), (0.14, 1.0), (0.23, 16.0), (0.33, 52.0)],
+		thigh=[(0.40, -19.0), (0.50, -4.0), (0.60, 14.0), (0.71, 31.0), (0.81, 39.0), (0.91, 34.0)],
+		knee=[(0.40, 54.0), (0.48, 78.0), (0.56, 92.0), (0.64, 90.0), (0.74, 72.0), (0.84, 43.0), (0.93, 22.0)],
+		ankle=[(0.40, 10.0), (0.55, 3.0), (0.75, 0.0), (0.88, 1.0)],
+		arm=[(0.31, -36.0), (0.56, -11.0), (0.81, 12.0), (0.06, -11.0)],
+		elbow=[(0.31, 86.0), (0.56, 87.0), (0.81, 99.0), (0.06, 92.0)],
+		arm_out=[(0.31, 15.0), (0.81, 12.0)],
+		hand_in=[(0.31, 3.0), (0.56, 6.0), (0.81, 11.0), (0.06, 6.0)],
+		lean=7.0, hips_turn=5.0, hips_drop=3.0, chest_turn=3.0, turn_at=0.83, feet_apart=0.08)
+JOG = cycle("Verge_Jog", **_JOG)
+JOG_GUN = dict(cycle("Verge_Jog_Gun", **_JOG), upper_from={"clip": "Run_Shoot", "lands": 0.43, "sway": 0.2})
+# The walk, at 1.5 m/s: two steps a second, each foot down three fifths of the
+# stride, so there is always one on the ground and for a moment both. It lands
+# on its heel with the toes up and the leg nearly straight, the body rides
+# highest over the standing leg, and the arms hang and swing from the
+# shoulder with the elbows barely bent. The library's was keyed at under 1 m/s.
+_WALK = dict(frames=30, pace=1.5, down=0.60, land_ahead=0.485, steps=12,
+		hips=[(0.05, 0.917), (0.15, 0.942), (0.29, 0.960), (0.42, 0.940)],
+		heel=[(0.0, -18.0), (0.04, -8.0), (0.08, 0.0), (0.32, 0.0), (0.42, 12.0), (0.52, 38.0), (0.60, 64.0)],
+		thigh=[(0.67, 3.0), (0.75, 17.0), (0.84, 26.0), (0.93, 27.0)],
+		knee=[(0.67, 58.0), (0.74, 61.0), (0.82, 43.0), (0.90, 18.0), (0.96, 9.0)],
+		ankle=[(0.68, 8.0), (0.76, 1.0), (0.86, -2.0), (0.95, -1.0)],
+		arm=[(0.47, -23.0), (0.72, -4.0), (0.97, 17.0), (0.22, -4.0)],
+		elbow=[(0.47, 18.0), (0.72, 25.0), (0.97, 36.0), (0.22, 28.0)],
+		arm_out=[(0.47, 11.0), (0.97, 9.0)],
+		hand_in=[(0.47, 0.0), (0.72, 3.0), (0.97, 9.0), (0.22, 3.0)],
+		lean=3.0, hips_turn=5.0, hips_drop=3.5, chest_turn=3.0, turn_at=0.97, feet_apart=0.07, closed=0.3)
+WALK = cycle("Verge_Walk", **_WALK)
+WALK_GUN = dict(cycle("Verge_Walk_Gun", **_WALK), upper_from={"clip": "Run_Shoot", "lands": 0.43, "sway": 0.12})
 # The sprint, at 9.5 m/s, posed from scratch (Caleb: strip it and make our
 # own so it looks normal). The one before it was the run's capture (a 4.2 m/s
 # runner) bent to this speed: hunched 23 degrees over, its elbows never came
@@ -565,4 +601,4 @@ def _strafe(name: str, way: float) -> dict:
 			bounce=0.8, pelvis=0.8, sway=0.5, ahead_share=0.5, trail=0.15), way)
 
 
-CLIPS = [RUN, RUN_GUN, SPRINT, _strafe("Verge_Strafe_L", 1.0), _strafe("Verge_Strafe_R", -1.0)]
+CLIPS = [RUN, RUN_GUN, JOG, JOG_GUN, WALK, WALK_GUN, SPRINT, _strafe("Verge_Strafe_L", 1.0), _strafe("Verge_Strafe_R", -1.0)]

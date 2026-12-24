@@ -673,8 +673,8 @@ date in the same PR.
   are keyed in Blender (`tools/blender/clips/gait.py`, exported per build
   as `verge_gait_<build>.glb` beside the melee clips) and put in place of
   "Run" and "Sprint" in each body's library as it is built
-  (`Look.use_gait`, `GAIT_CLIPS`). The run and the sprint are posed from
-  scratch (see "The run's key poses" and "The sprint's key poses" below).
+  (`Look.use_gait`, `GAIT_CLIPS`). The walk, the slow run, the run and the sprint are posed from
+  scratch (see "The walk's and the slow run's key poses", "The run's key poses" and "The sprint's key poses" below).
   The run came from motion capture before that and the strafes still do
   (CMU's free database, `assets/LICENSES.md`): Caleb wanted it symmetrical,
   with the limbs swinging as a real runner's and never a speed walk, which
@@ -765,6 +765,29 @@ date in the same PR.
   cycles for it. The sprint keeps `SPRINT_LEG`, the older guess it was
   approved with, whose hip joints sit 8 cm too low: its clip's legs come out
   straighter than its poses say and the settle bends them back in the game.
+  The walk's and the slow run's key poses. Between about 1.5 and 6 m/s there
+  was no clip: a gun aimed down its sights (3.3 m/s), a crate in the arms
+  and most patrols played the 6 m/s run in slow motion, and a stroll the
+  library's walk, keyed under 1 m/s, its knees bent all the way through. Now
+  `Verge_Walk` (1.5 m/s) and `Verge_Jog` (3.3 m/s) are keyed the same way as
+  the run, each with a twin for a gun up (`Verge_Walk_Gun`, `Verge_Jog_Gun`:
+  the same legs under the gun run's hold). In the game
+  (`tests/run_form_tests.gd`) the walk always has a foot down, lands on its
+  heel with the toes up (`cycle`'s `heel` below 0) and the knee nearly
+  straight, and the arms hang and swing; the slow run's thigh drives to
+  about 38 degrees, its knee folds to 93, and it leaves the ground each step.
+  `Locomotion.choose` picks by speed: a clip gives way to the next where both
+  are as far off their own speed (`_pace_top`, about 2.2 and 4.4 m/s), so none
+  plays further than 1.5 times off it (`tests/gait_pace_tests.gd`). The slow
+  run stands in for the run going ahead only; the side and back clips stay.
+  Speeding up to a run or stopping from one never passes through the slower
+  clips. A gun up takes the twin clip, never the overlay
+  (`_overlay_upper`), which costs every body it is laid on. A new pace needs
+  its key in `JOG_KEYS` or `WALK_KEYS`, its twin in `GUN_KEYS`, and both in
+  `Look.HUMAN_ANIMS`, `Look.GAIT_CLIPS` and `ActorSkin.GAITS`.
+  Sprinting, a long gun's pull toward the off shoulder
+  (`WeaponArm._reach_pull`) is taken up softer (`reach_pull_gain_sprint`):
+  at the full gain the gun and both arms hitched once a stride.
   The sprint's key poses. Caleb asked to strip the old sprint and make our
   own so it looks normal: it was the run's capture (a 4.2 m/s runner) bent
   to 9.5 m/s, hunched 23 degrees over, its elbows never ahead of the body

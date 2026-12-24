@@ -37,6 +37,7 @@ static func run(t: Node) -> void:
 			t.check(ResourceLoader.exists(Look.CHARACTERS + scene), "skin '%s' has its model %s" % [skin, scene])
 	for build in Look.Human.BUILDS:
 		var human: Node3D = Look._instance(Look.Human.rig_path(build))
+		Look.use_gait(human, build)
 		var human_anims := human.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		var has_all := human_anims != null
 		for key: String in Look.HUMAN_ANIMS:

@@ -24,9 +24,7 @@ const BENT := {
 	"pistol_service, strafe in the sights": "Wrist.R",
 }
 const SETTLE := 45
-## Three whole strides of the sprint (28 ticks each): a sidearm's off hand
-## swings free there, and its average over part of a stride depends on where
-## in the swing the count began.
+## Three whole strides of the sprint (28 ticks each).
 const FRAMES := 84
 
 
@@ -63,6 +61,7 @@ static func _check(t: Node, id: String) -> void:
 		var arm = skin.arm
 		var hand := skeleton.global_transform * skeleton.get_bone_global_pose(arm._off_wrist)
 		seen["fist"] = gun.visual.global_transform.affine_inverse() * (hand * (arm._off_hold_point as Vector3))
+		seen["held"] = arm.off_hand_on_gun()
 		seen["aim"] = p.global_basis.inverse() * -gun.visual.global_basis.z.normalized()
 		var up: Array = []
 		for bones: Array in [[arm._upper, arm._forearm], [arm._off_upper, arm._off_forearm]]:
@@ -83,8 +82,11 @@ static func _check(t: Node, id: String) -> void:
 		for wrist: String in ["Wrist.L", "Wrist.R"]:
 			t.check(float(on[wrist]) < 4.0, "%s: %s stays in a person's range (%.1f deg past it, %.1f without the easing)"
 					% [key, wrist, on[wrist], off[wrist]])
-		var slid := (on["fist"] as Vector3).distance_to(off["fist"])
-		t.check(slid < 0.03, "%s: the off hand holds the gun in the same place (%.1f cm off)" % [key, slid * 100.0])
+		# A sprinting sidearm's off hand swings free of the gun: there is no
+		# hold to keep, and where it is on average depends on the stride.
+		if on["held"]:
+			var slid := (on["fist"] as Vector3).distance_to(off["fist"])
+			t.check(slid < 0.03, "%s: the off hand holds the gun in the same place (%.1f cm off)" % [key, slid * 100.0])
 		var turned := rad_to_deg((on["aim"] as Vector3).angle_to(off["aim"]))
 		t.check(turned < 2.0, "%s: the gun points the same way (%.1f deg off)" % [key, turned])
 		if move[3]:
@@ -128,7 +130,7 @@ static func _hold(t: Node, p: Actor, gun: Gun, skin: Node, limits: JointLimits, 
 		aim += seen["aim"]
 		elbow += float(seen["elbow"]) / FRAMES
 		hang += float(seen["hang"]) / FRAMES
-	var out := {"fist": fist, "aim": aim.normalized(), "elbow": elbow, "hang": hang}
+	var out := {"fist": fist, "aim": aim.normalized(), "elbow": elbow, "hang": hang, "held": seen["held"]}
 	for wrist: String in past:
 		(past[wrist] as Array).sort()
 		out[wrist] = past[wrist][FRAMES / 2]

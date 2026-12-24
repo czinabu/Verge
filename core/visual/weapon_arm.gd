@@ -229,6 +229,10 @@ var _unpulled_from := Vector3.ZERO
 var _unpulled_len := 0.0
 var reach_pull_gain := 0.6
 var reach_pull_return := 0.2
+## The gain sprinting, where the chest's swing asks for a pull every stride:
+## taken at `reach_pull_gain` the gun and both arms hitched each time
+## (`tests/hold_steady_tests.gd`, the shotgun).
+var reach_pull_gain_sprint := 0.3
 var reach_pull_limit := 0.26
 ## How far the pull may lift a long gun (a heavy weapon, held low at the
 ## hips, and a sidearm, with no stock, may come up the whole way).
@@ -1963,7 +1967,8 @@ func _steady_gun() -> void:
 			var spot := fore_at if staged else fore_at - back * room
 			var goal := _pull_goal(gun, to_body * (spot - hand_at), to_body * reach_from, to_body * shoulder,
 					length * (off_gun_reach / ads_reach if staged else 1.0), lift)
-			_reach_pull = _ease_shift(_reach_pull, goal, reach_pull_gain, reach_pull_return * dt)
+			_reach_pull = _ease_shift(_reach_pull, goal, lerpf(reach_pull_gain, reach_pull_gain_sprint, _pose().sprint),
+					reach_pull_return * dt)
 	_off_target.global_position = _off_goal(at.lerp(watch_point(), _watch))
 
 

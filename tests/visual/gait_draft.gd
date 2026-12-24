@@ -1,20 +1,23 @@
 extends RefCounted
-## `--gait-draft-only`, a mode `visual_check.gd` finds by itself: the jog and
-## the sprint on the Test Range, from the side, the front and the player's own
+## `--gait-draft-only`, a mode `visual_check.gd` finds by itself: the walk,
+## the slow run, the jog and the sprint on the Test Range, from the side, the front and the player's own
 ## eyes, empty-handed and with a weapon out, frame by frame for a review GIF
 ## of the run cycles (`tools/blender/clips/gait.py`,
 ## docs/systems/bodies-and-animation.md).
 ##
 ##   visual_check.tscn -- <dir> --gait-draft-only [--tag now]
-##       [--kits bare,rifle,rifle_up,pistol,blade] [--gaits jog,sprint]
+##       [--kits bare,rifle,rifle_up,pistol,blade] [--gaits walk,slow,jog,sprint]
 ##       [--views side,front,quarter,first,third] [--frames 36]
 ##
 ## "rifle_up" and "pistol_up" hold the gun raised, as in a fight; the rest
 ## carry it. Saves `<dir>/gait_draft/<tag>/<kit>_<gait>_<view>_<nn>.png`, a frame every
-## other tick at 60 a second. The sprint's cycle is 14 of them, the jog's 18.
+## other tick at 60 a second. The sprint's cycle is 14 of them, the jog's 18,
+## the slow run's 22, the walk's 30.
 
 const KITS := {"bare": [], "rifle": ["rifle_carbine"], "rifle_up": ["rifle_carbine"],
 	"pistol": ["pistol_service"], "pistol_up": ["pistol_service"], "blade": ["blade_scrap"]}
+## How fast each gait goes (m/s); the jog and the sprint are the player's own.
+const PACES := {"walk": 1.5, "slow": 3.3}
 const SIZE := Vector2i(400, 440)
 ## Where a camera beside the player stands: right, up, ahead (m).
 const PLACES := {"side": Vector3(4.6, 1.0, 0.0), "front": Vector3(0.4, 1.0, 4.6), "quarter": Vector3(3.2, 1.3, 3.2)}
@@ -58,7 +61,7 @@ static func _shoot_kit(v: Node, dir: String, kit: String, gaits: PackedStringArr
 		# How long the skin keeps a gun raised after its last shot.
 		p.get_node("Skin").set("_aim_left", 1000.0)
 	for gait: String in gaits:
-		p.velocity = -p.global_basis.z * (p.walk_speed if gait == "jog" else p.sprint_speed)
+		p.velocity = -p.global_basis.z * float(PACES.get(gait, p.sprint_speed if gait == "sprint" else p.walk_speed))
 		for view: String in views:
 			if PLACES.has(view):
 				cam.make_current()

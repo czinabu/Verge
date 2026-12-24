@@ -13,9 +13,9 @@ source, and every clip file is rebuilt from it.
   melee rules (the weapon arm's reach, the zone in front of the eyes) and exports
   it with its timing marks.
 - `clips/<set>.py`: the specs, one file per weapon or set.
-- `clips/keyposes.py`: builds a running cycle from a few key poses given as joint
+- `clips/keyposes.py`: builds a walking or running cycle from a few key poses given as joint
   angles, with the planted foot solved to the ground at the clip's speed. The
-  run and the sprint in `clips/gait.py` are made with it; make the next movement cycles so too.
+  walk, the slow run, the run and the sprint in `clips/gait.py` are made with it; make the next movement cycles so too.
 - `mocap/`: motion capture into a spec (plain Python, no Blender): `bvh.py`
   reads a BVH, `gait_cycle.py` turns runs into one even, mirrored, looping cycle
   table in `clips/mocap/` that `clips/gait.py` keys from

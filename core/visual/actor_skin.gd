@@ -28,7 +28,7 @@ const Handheld := preload("res://core/phone/handheld.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 ## Clips that loop and are cut between in step, keeping the stride's phase.
-const GAITS: Array[String] = ["walk", "run", "run_back", "run_left", "run_right", "move_gun", "sprint"]
+const GAITS: Array[String] = ["walk", "walk_gun", "jog", "jog_gun", "run", "run_back", "run_left", "run_right", "move_gun", "sprint"]
 ## Standing clips. Cuts into and out of them blend for longer, so stopping
 ## settles into the stand instead of snapping.
 const STANDS: Array[String] = ["idle", "idle_gun", "aim_gun", "idle_melee"]
@@ -1923,7 +1923,7 @@ func _update(delta: float) -> void:
 		_play(gait["key"], gait["speed"])
 		locomotion.twist_target = locomotion.crouch_twist if locomotion.crouch_legs else gait["twist"]
 		locomotion.stride_target = gait["stride"]
-		locomotion.overlay = armed and gait["key"] != "move_gun"
+		locomotion.overlay = armed and gait["key"] not in Locomotion.GUN_KEYS
 		if _player and _player.current_animation_length > 0.0:
 			locomotion.overlay_phase = _player.current_animation_position / _player.current_animation_length
 	elif melee and _anims.has("idle_melee"):
