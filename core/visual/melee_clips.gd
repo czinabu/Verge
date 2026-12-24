@@ -62,6 +62,11 @@ const SETS := {
 		"parry": "Verge_Sword_Parry",
 		"backhands": ["Verge_Sword_Light_L", "Verge_Sword_Opener"],
 		"thrusts": ["Verge_Sword_Heavy"],
+		# The stance the cuts start and end in, kept only for a while after
+		# one (seconds): then the blade goes back to being carried ready.
+		"ready": "Verge_Sword_Ready",
+		"ready_for": 1.6,
+		"steps": true,
 	},
 	"fists": {
 		"swings": {
@@ -105,6 +110,12 @@ var give_rate := 7.0
 ## The most clip frames a second the recovery plays: a short recovery is
 ## blended into what comes next rather than rushed through.
 var recover_rate := 66.0
+## The most frames a second of it runs once the weapon is free again: nothing
+## waits for it any more, so the arm comes home at the pace it was keyed.
+var home_rate := 36.0
+## How quickly the stance after a cut is given up for the carry (a second's
+## share), slower than a clip that something else takes over from.
+var relax_rate := 3.0
 ## Snappy between the blows of a combo, relaxed back into the stance.
 var blend_time := 0.06
 var settle_time := 0.22
@@ -113,6 +124,9 @@ var settle_time := 0.22
 ## from light-windup preview to the heavy clip (eliminates tap-to-charge snap).
 var charge_share := 0.6
 var charge_heavy_from := 0.35
+## The most of a blow's windup that may be skipped by coming into it part way
+## (`_entry`).
+var entry_most := 0.7
 ## Below this speed (m/s) the clip has the legs; above it the gait has them.
 var still_speed := 0.6
 var legs_give_time := 0.14
@@ -198,9 +212,17 @@ var _way := {}
 ## clip it was for, and how long the guard or the parry has been held.
 var _windup_from := 0.0
 var _windup_clip := ""
+## Where the clip now charged or wound up was come into (`_entry`), and which.
+var _entry_at := 0.0
+var _entry_clip := ""
+## The clip of the last blow wound up.
+var _struck := ""
 var _guard_clock := 0.0
 ## How long the stance between blows has been stood in (its loop's clock).
 var _ready_clock := 0.0
+## How long ago the last blow or guard was shown.
+var _since_blow := INF
+var _relaxing := false
 var _steps: Array[Step] = [Step.new(), Step.new()]
 var _step_delta := 0.0
 var _walk := FightSteps.new()
@@ -345,7 +367,8 @@ func step(delta: float) -> void:
 		clip = want[0]
 		frame = want[1]
 	_blend = minf(_blend + delta / maxf(_blend_len, 0.001), 1.0)
-	weight = move_toward(weight, 0.0 if want.is_empty() else 1.0, delta * (give_rate if want.is_empty() else take_rate))
+	var give := relax_rate if _relaxing else give_rate
+	weight = move_toward(weight, 0.0 if want.is_empty() else 1.0, delta * (give if want.is_empty() else take_rate))
 	if weight <= 0.0:
 		clip = ""
 		_way.clear()
@@ -428,6 +451,8 @@ func _carried_by_blow(melee: MeleeWeapon) -> bool:
 ## when the clips do not show it (the arm and the old poses do).
 func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	_set = set_for(melee)
+	_since_blow += delta
+	_relaxing = false
 	if _set == "" or actor.is_dead \
 			or actor.knocked_left > 0.0 or actor.stagger_left > 0.0 or actor.vehicle != null:
 		return []
@@ -440,18 +465,27 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	var ends := ActionPose.shown_ending(melee)
 	var key: Variant = swings.get(ends if swings.has(ends) else pose.technique_key(melee, melee.attack_dir), "")
 	var arc := melee.swing_arc()
+	if melee.is_winding_up():
+		_struck = str(key)
+	elif arc >= 0.0 and _marks.has(_struck):
+		# The blow that landed, whatever is asked for next: with the button
+		# down again before its follow-through was done, the string's ending
+		# it would bring was shown from its hit on, and the hand jumped 58 cm.
+		key = _struck
 	if arc >= 0.0 and _marks.has(key):
 		_guard_clock = 0.0
+		_since_blow = 0.0
 		_recover_clip = ""
 		return [key, swing_frame(_marks[key], arc)]
 	if melee.is_winding_up() and _marks.has(key):
 		_guard_clock = 0.0
+		_since_blow = 0.0
 		var m: Dictionary = _marks[key]
 		if _windup_clip != key:
 			# Drawn on from where a charge left it, else from the start.
 			# (Not from the same blow's end: run back through its hit, the arm
 			# shot out and in again before each jab of a strafe.)
-			_windup_from = frame if clip == key and frame <= float(m["lead"]) else 0.0
+			_windup_from = frame if clip == key and frame <= float(m["lead"]) else _entry(key)
 			_windup_clip = key
 		return [key, lerpf(_windup_from, float(m["lead"]), melee.windup_coil())]
 	_windup_clip = ""
@@ -459,6 +493,7 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	if _parry_left > 0.0 and _anims.has(parry):
 		return [parry, (_anims[parry].length - _parry_left) * _fps]
 	if melee.is_guard_shown():
+		_since_blow = 0.0
 		var guard: String = (clips["guards"] as Dictionary).get(melee.guard_dir, "")
 		if _marks.has(guard):
 			_guard_clock += delta
@@ -472,12 +507,14 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 		# frame, 80 ms into every held heavy.
 		var light: String = swings.get(MeleeWeapon.swing_from(melee.next_stance(actor.cmd.move.x)), "")
 		if charge < charge_heavy_from and _marks.has(light):
-			return [light, float(_marks[light]["lead"]) * 0.45 * charge / maxf(charge_heavy_from, 0.01)]
+			var drawn := float(_marks[light]["lead"]) * 0.45 * charge / maxf(charge_heavy_from, 0.01)
+			return [light, maxf(_come_into(light), drawn)]
 		# Drawn toward the heavy it would be: a string's ending, or the plain one.
 		var heavy: String = swings.get(ends, swings["heavy"])
 		if _marks.has(heavy):
 			var hc := clampf((charge - charge_heavy_from) / maxf(1.0 - charge_heavy_from, 0.01), 0.0, 1.0)
-			return [heavy, float(_marks[heavy]["lead"]) * charge_share * hc]
+			return [heavy, lerpf(_come_into(heavy), float(_marks[heavy]["lead"]) * charge_share, hc)]
+	_entry_clip = ""
 	var back := ActionPose.recover_left(melee)
 	if melee.recover_progress() >= 0.0 and _marks.has(key):
 		# On from the frame the swing got to, never a jump to the end of the
@@ -489,20 +526,57 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 			_recover_at = 1.0 - back
 		var done := clampf((1.0 - back - _recover_at) / maxf(1.0 - _recover_at, 0.01), 0.0, 1.0)
 		var to := lerpf(_recover_from, float(m["ready"]), done)
+		if clips.has("ready_for") and clip == key:
+			# A blade keeps moving at the pace it was keyed: held to the
+			# weapon's own recovery it hung at the end of its cut, then hurried.
+			return [key, maxf(frame, minf(float(m["ready"]), frame + home_rate * delta))]
 		return [key, minf(to, maxf(frame, _recover_from) + recover_rate * delta) if clip == key else to]
 	if _recover_clip != "":
 		# A recovery shorter than its clip plays out, back to where the
 		# clip meets the stance: let go of part way, the hand turned over.
 		var end := float(_marks[_recover_clip]["ready"])
 		if clip == _recover_clip and frame < end - 0.01:
-			return [clip, minf(end, frame + recover_rate * delta)]
+			_since_blow = 0.0
+			var pace := home_rate if clips.has("ready_for") else recover_rate
+			return [clip, minf(end, frame + pace * delta)]
 		_recover_clip = ""
 	var ready: String = clips.get("ready", "")
+	if _since_blow > float(clips.get("ready_for", INF)) and is_finite(float(clips.get("ready_for", INF))):
+		_relaxing = true
+		return []
 	if ready != "" and _anims.has(ready) and not actor.cmd.sprint and not actor.crouched \
 			and not actor.is_sliding() and actor.airborne_time <= 0.0:
 		_ready_clock = _ready_clock + delta if clip == ready else 0.0
 		return [ready, fposmod(_ready_clock * _fps, maxf(float(_marks[ready].get("loop", 1)), 1.0))]
 	return []
+
+
+## Where a blow's clip is come into: the frame of its windup whose weapon arm
+## is nearest the one shown, so a cut goes on from where the last one ended
+## (the forehand's end is nearly the backhand's load) instead of by way of the
+## stance. At most `entry_most` of the windup is skipped: some is always seen.
+func _entry(to: String) -> float:
+	var track: Array = _reach.get(to, [])
+	var shown := _places_of(clip, frame) if clip != "" and weight > 0.5 else []
+	if track.is_empty() or shown.is_empty() or not SETS[_set].has("ready_for"):
+		return 0.0
+	var best := INF
+	var at := 0.0
+	for f in range(0, int(float(_marks[to]["lead"]) * entry_most) + 1):
+		var there := _places_of(to, f)
+		var off: float = (there[0] as Vector3).distance_to(shown[0]) + (there[1] as Vector3).distance_to(shown[1])
+		if off < best - 0.005:
+			best = off
+			at = f
+	return at
+
+
+## `_entry` of a clip charged, kept for as long as it is.
+func _come_into(to: String) -> float:
+	if _entry_clip != to:
+		_entry_at = _entry(to)
+		_entry_clip = to
+	return _entry_at
 
 
 ## The frame of a swing's clip `arc` (`MeleeWeapon.swing_arc`) of the way
