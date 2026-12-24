@@ -1027,6 +1027,17 @@ date in the same PR.
   its edges will not wear. A cloaked body drops the damage while cloaked and
   a far baked copy never shows it. Pictures: `visual_check.tscn -- <dir>
   --plate-wear-only`. `tests/plate_wear_tests.gd`.
+- A frame going on (`core/visual/frame_draw_in.gd`, one `FrameDrawIn` for
+  each `ActorSkin`, view only). When `Actor.frame_id` changes on a body that
+  has been in view a second (`dressed_after`, so a deploy or an arrival is
+  silent), the new pieces digitize in under a summoned weapon's light, chest,
+  belt, arms, then legs (`STARTS`), in under 0.7 s, and "armor_on_<weight>"
+  latches with them; the latches in the sound are timed to `STARTS`, so
+  change both. Taking armor off with none in its place is only heard
+  ("armor_off"). It delays nothing: the armor counts at once, as before, and
+  every machine works it out from the frame it is told of, so nothing is
+  sent. It costs nothing but while it runs. Pictures: `visual_check.tscn --
+  <dir> --frame-on-only`. `tests/frame_sound_tests.gd`.
 - Gear finishes. Armor frames, helmets and packs are built from flat
   materials (`GearShapes.mat`); a material asked for with a finish ("plate",
   "fabric", "webbing", "rubber", `GearShapes.FINISHES`) gets that surface's

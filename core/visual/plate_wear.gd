@@ -129,6 +129,12 @@ func struck(at: Vector3, dir: Vector3) -> String:
 	return kind
 
 
+## Something else drew over the pieces (`FrameDrawIn`): the damage is drawn
+## anew at the next pose.
+func redraw() -> void:
+	_hurt_drawn = -1.0
+
+
 ## Each time the body is posed: what has happened to its armor since.
 func step(delta: float) -> void:
 	var health := _actor.health
