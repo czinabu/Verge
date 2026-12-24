@@ -24,6 +24,10 @@ static func deal(target: Object, info: DamageInfo) -> bool:
 	var world := Worlds.of(actor)
 	if world and (world.safe_zone or not world.can_damage(info.source, actor, info)):
 		return false
+	# At home nobody hurts anyone, but in the sparring room (`HomeBase.can_damage`).
+	var home := HomeBase.of(actor) if world == null else null
+	if home != null and not home.can_damage(info.source, actor):
+		return false
 	if info.source is Node and Raid.of(info.source) != null and not Raid.together(info.source, actor):
 		return false
 	# Clanmates stand together: no friendly fire.
