@@ -84,6 +84,27 @@ date in the same PR.
   swung out at the hip, so the legs never tangle under a punch
   (`_feet_apart`); a strafe's legs run along the travel and pass each other
   clear, as a runner's do.
+- How the one-handed blade moves (view only; the sword, the hookblade and
+  every enemy that carries one). Keyed as whole-body poses in
+  `tools/blender/clips/sword.py`, on what the bare hands' set shares with it
+  (`clips/blocking.py`). What the poses keep to: each cut is the load of the
+  next (the forehand ends low past the left hip, where the backhand starts;
+  that ends high on the right, where the overhead and the big finish start);
+  the hips go before the chest, the chest before the hand and the point
+  comes last; the arm lands out but never locked; and nothing stops at the
+  end of a cut, "follow_end" is short of the furthest pose. In the game a
+  clip is come into at the frame of its windup whose weapon arm is nearest
+  the one shown, at most `entry_most` of the way (`MeleeClips._entry`), so a
+  string never goes home between cuts; the clip shown after a hit is the
+  blow that landed whatever is held next (`_struck`: the string's ending
+  shown from its hit on threw the hand 58 cm); and the recovery runs at the
+  pace it was keyed (`home_rate`), not held to the weapon's, which hung the
+  arm at the end of its cut. A set with "ready_for" stands in its stance that
+  long (1.6 s) after a blow, then goes back to the ready carry
+  (`relax_rate`). It "steps" like the bare hands. The strafe picks each
+  cut's side, so both the forehand and the backhand must also hold up
+  repeated. Checks: `tests/sword_flow_tests.gd`; by eye with
+  `--melee-flow-only held=blade_scrap`.
 - The bare hands in front of the eyes. The guard is keyed with the fists at
   the chin in both views, never a first-person offset, and the arms frame
   the first-person view rather than fill it (Caleb, backing up through a
@@ -271,7 +292,8 @@ date in the same PR.
   `--fixed-fps 60`).
 - A blow flows into the next pose. A recovery starts from the frame the clip
   is showing, whichever way the swing ended, runs on to `ready` no faster
-  than `recover_rate` clip frames a second, and plays out even when the
+  than `recover_rate` clip frames a second (a one-handed blade's at
+  `home_rate`), and plays out even when the
   weapon is free again first; a new blow takes over at once. What fades is
   how far the old pose was from the new clip's (`_leave`), while the new
   clip already runs, so the first frame after a press is the blow's own; the
