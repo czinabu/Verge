@@ -40,7 +40,12 @@ date in the same PR.
   drawn that means nothing: no grid, emblem or vents (Caleb's call). A
   button set in a row keeps its words on one line (`Phone.fit_to_glass`),
   and a row of several buttons is a flow that wraps inside the glass.
-  The home screen shows the time once, in the status bar. A chat is
+  The home screen shows the time once, in the status bar. Over the apps it
+  has two readings only (`Phone._update_readouts`): who is about, with the
+  faces of friends and squad (a tap on one opens them), and the one thing
+  most worth a look, an invite before an unread message before the news.
+  An app has one name, on its icon and its page. See "People on the phone"
+  below for the rows. A chat is
   bubbles, yours on the right, over a typing box held under the page
   (`Phone._dock`). The phone
   is a thing in the hand, never an overlay, and every view shows the same
@@ -169,6 +174,27 @@ date in the same PR.
   label, default and range or choices) plus its typed var, and the phone
   draws every tab's settings from that table (`Phone._draw_setting_rows`),
   so a new setting never touches the phone.
+- People on the phone (the interface review's "portraits, one main action
+  per row, the rest behind a tap"): a person is one row wherever they are
+  listed (`Phone._person`): portrait, name, where they are, one button
+  (Join a friend out in a world, else Message; Unblock; on Recent, Add
+  friend) and an arrow. A tap on the row opens it on everything else, one
+  row at a time (`person_open`); a new thing to do with someone goes in
+  that list, never as a second button on the shut row. Contacts is in
+  groups (squad, heading out, friends, on this server, offline, blocked)
+  and nobody is in two. Keep a page's words short: a line, not a
+  paragraph, and nothing drawn for an empty list but one line.
+  A portrait (`FacePictures.Portrait`) is the person's own body in the look
+  they wear, bare headed, or their initials if this phone has never seen
+  them. Looks are learned from bodies in your world (`Phone._learn_faces`:
+  their "account" and "appearance" metas, when the phone opens and when the
+  social state changes) and kept in `user://phone_faces.json`
+  (`Phone.Faces`), so nothing is asked of a server and the snapshot stays
+  small. Portraits and the lists' item pictures are both a `PictureSheet`
+  (`core/ui/picture_sheet.gd`): one texture, each picture made once when a
+  row in view asks for it. See the pages with
+  `visual_check.tscn -- <dir> --phone-people-only`;
+  `tests/phone_people_tests.gd` checks them.
 - The Notes app holds what you have read out in the worlds; its rules are in
   `lore.md`. With the phone in hand no prompt offers
   anything to use (`Hud`), since no key reaches out then.

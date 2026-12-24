@@ -40,7 +40,7 @@ static func build(look: Node, spec: Dictionary, rest: Callable) -> Node3D:
 	var model: Node3D = made["model"]
 	var build_name: String = made["chosen"]["build"]
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
-	_pose(model, skeleton)
+	pose(model, skeleton)
 	await rest.call(look)
 	var frame: String = spec.get("frame", "")
 	var pack: String = spec.get("pack", "")
@@ -127,7 +127,7 @@ static func helmet_model(id: String, size: Vector3, style := {}) -> Node3D:
 
 ## Stands the skeleton in the first frame of the stand, read straight from
 ## the clip: nothing has to be in the tree or to play.
-static func _pose(model: Node3D, skeleton: Skeleton3D) -> void:
+static func pose(model: Node3D, skeleton: Skeleton3D) -> void:
 	var player := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if player == null or not player.has_animation(STAND):
 		return

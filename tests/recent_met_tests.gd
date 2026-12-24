@@ -155,6 +155,7 @@ static func _phone(t: Node) -> void:
 	phone.open("contacts")
 	t.check(phone.contacts_tab == "people", "Contacts opens on everyone")
 	phone.open_contacts_tab("recent")
+	phone.open_person("ben")
 	await t.frames(1)
 	var texts := _buttons(phone)
 	t.check("RECENT" in texts and "PEOPLE" in texts, "with a Recent tab beside People")

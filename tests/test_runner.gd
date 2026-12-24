@@ -2187,7 +2187,7 @@ func _test_phone_home(phone: CanvasLayer) -> void:
 	check(phone.app == PhoneScript.HOME, "it opens where it was left")
 	check(phone._status.text.length() == 5 and phone._who.text == "Solo" and phone._bars.strength == 0,
 			"the status bar has the time, no signal and Solo while offline")
-	check(phone._readouts["link"].value.text == "SOLO" and phone._readouts["news"].value.text == str(SocialService.GAME_NEWS[0].title),
+	check(phone._readouts["link"].value.text == "Playing solo" and phone._readouts["news"].value.text == str(SocialService.GAME_NEWS[0].title),
 			"the home screen reads out the link and the latest news")
 	phone._readouts["news"].tapped.emit()
 	check(phone.app == "news", "a readout opens its app")
