@@ -199,13 +199,18 @@ var dash_cooldown := 0.8
 ## needs `dodge_recover` seconds before its weapon answers again, so a
 ## dodge spent is a moment given away. A blade or a fist answers sooner out of
 ## a roll (`roll_recover`): the body comes up into the blow.
-var roll_speed := 9.0
-var roll_time := 0.45
+var roll_speed := 6.0
+var roll_time := 0.8
 ## A roll bursts away and slows as the feet come under the body: this many
 ## times its speed as it starts and as it ends, straight between, so it goes
 ## as far as at one speed, is off the line at once, and comes up at about a
 ## run's pace.
-var roll_burst := Vector2(1.3, 0.7)
+var roll_burst := Vector2(1.2, 0.8)
+## Swings pass through a roll for this long (s) from its start, the leap and
+## most of the tumble, and the body needs `roll_rest` on its feet after one
+## before it can dodge again.
+var roll_evade := 0.48
+var roll_rest := 0.35
 var roll_recover := 0.05
 ## A dodge pressed this long (s) before the body can take it (the last one
 ## still resting, a stagger ending) is kept and goes then, the way the keys
@@ -213,8 +218,10 @@ var roll_recover := 0.05
 ## roll is thrown as it does.
 var dodge_keep := 0.15
 var roll_press_keep := 0.3
-## The share of a roll at each end spent going down and coming up.
-const ROLL_TUCK := 0.2
+## The shares of a roll: it leaps until the first with the hit body up, is
+## down by the second, and comes up from the third to its end.
+const ROLL_DOWN := Vector2(0.2, 0.42)
+const ROLL_UP := 0.8
 var thrust_dodge_mult := 1.25
 var evade_share := 0.75
 var dodge_recover := 0.2
@@ -1164,14 +1171,14 @@ func roll_heading() -> float:
 	return atan2(-local.x, -local.z)
 
 
-## How far down a roll has the body, 0 to 1: down within its first
-## `ROLL_TUCK` of the roll, up again over its last, so the hit body
+## How far down a roll has the body, 0 to 1: up through the leap, down for
+## the tumble (`ROLL_DOWN`), up again from `ROLL_UP`, so the hit body
 ## (`HitBody.zones`) is as low as the tumbling model.
 func roll_low() -> float:
 	if dodge_left <= 0.0 or dodge_shown != "roll":
 		return 0.0
 	var done := 1.0 - dodge_left / maxf(roll_time, 0.001)
-	return clampf(minf(done, 1.0 - done) / ROLL_TUCK, 0.0, 1.0)
+	return clampf(minf((done - ROLL_DOWN.x) / (ROLL_DOWN.y - ROLL_DOWN.x), (1.0 - done) / (1.0 - ROLL_UP)), 0.0, 1.0)
 
 
 ## True while a dodge and its recovery keep the weapon from answering.
@@ -1407,7 +1414,7 @@ func _simulate_movement(delta: float) -> void:
 		_dash_dir = wish.normalized() if wish.length() > 0.1 else yaw_basis * Vector3.FORWARD
 		var style := dodge_style(on_floor)
 		_dash_left = roll_time if style == "roll" else dash_time
-		_dash_cd = dash_cooldown
+		_dash_cd = _dash_left + roll_rest if style == "roll" else dash_cooldown
 		_dash_keep = maxf(horizontal.length(), speed)
 		if style == "roll":
 			# A roll out of a run keeps the run's pace, up to a sprint.
@@ -1415,7 +1422,7 @@ func _simulate_movement(delta: float) -> void:
 		else:
 			_dash_speed_now = dash_speed * (thrust_dodge_mult if style == "thrust" else 1.0)
 		graze_left = flight.graze_window if flight.working() and style != "roll" else 0.0
-		evade_left = _dash_left * evade_share
+		evade_left = roll_evade if style == "roll" else _dash_left * evade_share
 		dodge_left = _dash_left
 		dodge_shown = style
 		roll_dir = _dash_dir

@@ -16,19 +16,19 @@ const FootPlant := preload("res://tests/visual/foot_plant.gd")
 ## {frame: what is pressed}, the stick from the roll on, frames filmed]. The
 ## roll is always pressed on frame 6.
 const ROWS := [
-	["stand", "rifle_carbine", Vector2.ZERO, false, {}, Vector2.ZERO, 66],
-	["jog", "rifle_carbine", Vector2(0, 1), false, {}, Vector2(0, 1), 66],
-	["sprint", "rifle_carbine", Vector2(0, 1), true, {}, Vector2(0, 1), 66],
-	["bare_sprint", "", Vector2(0, 1), true, {}, Vector2(0, 1), 66],
-	["left", "rifle_carbine", Vector2(-1, 0), false, {}, Vector2(-1, 0), 66],
-	["right", "rifle_carbine", Vector2(1, 0), false, {}, Vector2(1, 0), 66],
-	["back", "rifle_carbine", Vector2(0, -1), false, {}, Vector2(0, -1), 66],
-	["twice", "", Vector2(0, 1), false, {56: "dash"}, Vector2(0, 1), 110],
-	["into_punch", "", Vector2(0, 1), false, {30: "primary_pressed", 58: "primary_pressed"}, Vector2(0, 1), 90],
-	["into_cut", "blade_scrap", Vector2(0, 1), false, {30: "primary_pressed", 62: "primary_pressed"}, Vector2(0, 1), 90],
-	["out_of_cut", "blade_scrap", Vector2.ZERO, false, {-20: "primary_pressed"}, Vector2(-1, 0), 66],
-	["into_shot", "rifle_carbine", Vector2(1, 0), false, {30: "aim"}, Vector2(1, 0), 80],
-	["into_crouch", "rifle_carbine", Vector2(0, 1), false, {20: "crouch"}, Vector2.ZERO, 80],
+	["stand", "rifle_carbine", Vector2.ZERO, false, {}, Vector2.ZERO, 90],
+	["jog", "rifle_carbine", Vector2(0, 1), false, {}, Vector2(0, 1), 90],
+	["sprint", "rifle_carbine", Vector2(0, 1), true, {}, Vector2(0, 1), 90],
+	["bare_sprint", "", Vector2(0, 1), true, {}, Vector2(0, 1), 90],
+	["left", "rifle_carbine", Vector2(-1, 0), false, {}, Vector2(-1, 0), 90],
+	["right", "rifle_carbine", Vector2(1, 0), false, {}, Vector2(1, 0), 90],
+	["back", "rifle_carbine", Vector2(0, -1), false, {}, Vector2(0, -1), 90],
+	["twice", "", Vector2(0, 1), false, {70: "dash"}, Vector2(0, 1), 150],
+	["into_punch", "", Vector2(0, 1), false, {50: "primary_pressed", 80: "primary_pressed"}, Vector2(0, 1), 110],
+	["into_cut", "blade_scrap", Vector2(0, 1), false, {50: "primary_pressed", 84: "primary_pressed"}, Vector2(0, 1), 110],
+	["out_of_cut", "blade_scrap", Vector2.ZERO, false, {-20: "primary_pressed"}, Vector2(-1, 0), 90],
+	["into_shot", "rifle_carbine", Vector2(1, 0), false, {50: "aim"}, Vector2(1, 0), 100],
+	["into_crouch", "rifle_carbine", Vector2(0, 1), false, {40: "crouch"}, Vector2.ZERO, 100],
 ]
 const PRESS := 6
 

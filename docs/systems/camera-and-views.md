@@ -82,10 +82,13 @@ date in the same PR.
   to none.
 - A ground roll in first person: the view stays level and never tumbles,
   but the eyes cannot ride the drawn head, which goes through the body. They
-  duck to `PlayerController.roll_eyes_up` and move ahead of the body
-  (`roll_eyes_ahead`), easing in and out over the roll (`roll_eyes_in`,
-  `roll_eyes_out`), and a ray against the world stops them short of a wall
-  (`_open_way`). View only: shots and blows still come from the actor.
+  go ahead of the body through the leap (`PlayerController.roll_eyes_in`),
+  duck to `roll_eyes_up` for the tumble (`roll_eyes_duck`), rise again
+  before the body does (`roll_eyes_rise`) and only then draw back into the
+  head (`roll_eyes_out`). That order matters: moved ahead or back while low,
+  they pass through the gun held at the chest. They stay `roll_eyes_clear`
+  ahead of the drawn head, and a ray against the world stops them short of a
+  wall (`_open_way`). View only: shots and blows still come from the actor.
 - Pace feel (`tests/camera_pace_tests.gd`): the third-person camera eases
   back `sprint_pullback` m in a ground sprint and `boost_pullback` m in a
   boosted flight (`_update_pullback`, none aimed, riding or down); first

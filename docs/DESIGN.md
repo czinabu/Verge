@@ -3171,13 +3171,13 @@ movement keys are for moving and dodging.
   the guard, for stamina (`feint_stamina`), to bait an early parry.
 - **Strings.** A heavy thrown straight off a light comes quicker and from
   the side the next cut would (`combo_heavy_speed`).
-- **The dodge (Alt).** On the ground it is always a low shoulder
-  roll, whatever rig is worn (Caleb's call, so Alt is the dash in the air
+- **The dodge (Alt).** On the ground it is always a leap into a
+  shoulder roll, whatever rig is worn (Caleb's call, so Alt is the dash in the air
   and the roll on the ground for everyone), any way the move keys point
   (the body turns to roll that way, and rolls backward with its face to the
-  foe when it goes back): about 4 m, keeping a run's pace
+  foe when it goes back): about 5 m in 0.8 s, keeping a run's pace
   up to a sprint, and the body is hit as low as it tumbles (crouched hit
-  zones through the middle of the roll). In the air a rig with an air dash
+  zones once it is down from the leap). In the air a rig with an air dash
   dashes; otherwise boots jet sidestep (with their graze window against
   rounds), a jetpack bursts and wings flap. Swings pass through a dodging
   body; rounds do not (except the boots' graze), so melee players do not

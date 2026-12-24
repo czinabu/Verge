@@ -1316,7 +1316,8 @@ roll. Tests: `tests/vault_tests.gd`; renders: `visual_check.tscn -- <dir>
 ## The roll
 
 The ground roll (`tools/blender/clips/roll.py`, `verge_roll_*`) is a
-parkour shoulder roll: a low step in, a diagonal over one shoulder to the
+dive into a parkour shoulder roll: the knees load, one leg drives the body
+out long and low with a hand reaching for the ground, then a diagonal over one shoulder to the
 opposite hip, chin tucked to the other side, the feet landing one at a time
 so the body comes up into a stride.
 
@@ -1329,7 +1330,9 @@ so the body comes up into a stride.
   round twice (`roll_turn_in`, `roll_turn_out`).
 - The clip builder solves the hips' height from the lowest point of the
   body's own mesh, so shoulder, back and foot touch the floor in turn on all
-  four builds. Never key the hips' height by hand: the old clip dived at
+  four builds. In the leap (`air` in the spec) they rise in an arc between
+  where the foot leaves the ground and where the shoulder meets it; the roll
+  backward has a small hop. Never key the hips' height by hand: the old clip dived at
   waist height and came down on the crown of the head.
 - In it blends fast (`roll_blend`), since an evade has to answer at once;
   out of it slower (`roll_out_blend`), and the gait starts on the foot the

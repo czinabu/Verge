@@ -658,8 +658,11 @@ date in the same PR.
   rig's own dodge only in the air): swings pass through it (`evade_left`),
   rounds do not. The roll goes
   the way the move keys point as it starts, any of eight, straight ahead
-  with none (`Actor.roll_dir`), and bursts away and slows as the feet come
-  under the body (`roll_burst`, the same distance as at one speed). A
+  with none (`Actor.roll_dir`), and is jumped into and unhurried (Caleb's call): a leap, then the
+  somersault, `roll_time` 0.8 s for about 5 m, a little quicker off the line
+  than coming up (`roll_burst`). Swings pass through it for its first
+  `roll_evade` (0.48 s), and it rests `roll_rest` before the next, so the
+  body is safe no greater share of the time than with the old quick roll. A
   blade or a fist answers `roll_recover` (0.05 s) after a roll; a gun, and
   any weapon after another dodge, waits out `dodge_recover` (0.2 s). It
   chains: a dodge pressed up to `dodge_keep` early (the last still resting,

@@ -154,7 +154,7 @@ static func chains(t: Node) -> void:
 	while p.dodge_left > 0.0:
 		await t.get_tree().physics_frame
 	var up := Vector2(p.velocity.x, p.velocity.z).length()
-	t.check(up < p.roll_speed * 0.85, "it comes up at about a run (%.1f m/s)" % up)
+	t.check(up < off * 0.85, "it comes up at about a run (%.1f m/s)" % up)
 	var threw := false
 	for i in 8:
 		await t.get_tree().physics_frame
@@ -179,7 +179,7 @@ static func chains(t: Node) -> void:
 	await t.frames(2)
 
 
-## The model through each roll: on the ground all the way, over a shoulder and
+## The model through each roll: a leap into it, then on the ground, over a shoulder and
 ## never on the crown of the head, and no bone thrown about on the way out.
 static func shown(t: Node) -> void:
 	print("Ground roll: the body")
@@ -212,6 +212,7 @@ static func shown(t: Node) -> void:
 		var key: String = skin._current
 		t.check(key in skin.ROLLS and (way[2] == "" or key == way[2]), "rolling %s goes over the right way (%s)" % [way[1], key])
 		var slid := 0.0
+		var leapt := 0.0
 		var high := 0.0
 		var crown := -1.0
 		var last := {}
@@ -226,12 +227,16 @@ static func shown(t: Node) -> void:
 						and (last[bone] as Transform3D).origin.y - floor_y < 0.13:
 					var by := pose.origin - (last[bone] as Transform3D).origin
 					slid += Vector2(by.x, by.z).length()
-			high = maxf(high, lowest)
+			if p.dodge_left > p.roll_time * 0.52:
+				leapt = maxf(leapt, lowest)
+			else:
+				high = maxf(high, lowest)
 			var head: Transform3D = at["Head"]
 			if head.origin.y - floor_y < 0.25:
 				crown = maxf(crown, -head.basis.orthonormalized().y.y)
 			last = at.duplicate()
-		t.check(high < 0.32, "it never leaves the ground (its lowest joint %.2f m up at most)" % high)
+		t.check(leapt > (0.4 if way[2] != "roll_back" else 0.15), "it is jumped into (its lowest joint %.2f m up)" % leapt)
+		t.check(high < 0.32, "and tumbles along the ground (its lowest joint %.2f m up at most)" % high)
 		t.check(crown < 0.9, "it goes over a shoulder, not the crown of the head (%.2f)" % crown)
 		t.check(slid < 1.6, "planted feet slide little (%.2f m)" % slid)
 		p.cmd.move = Vector2.ZERO

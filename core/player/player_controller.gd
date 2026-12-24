@@ -330,12 +330,19 @@ var pullback_fade_tilt := 0.35
 ## body and round behind it (a metre back and forth, with the chest and the legs
 ## across the view): the eyes duck to this height and this far ahead of the
 ## body (first as it reaches for the ground, then as it goes over), the way the
-## view looks, never through a wall, over the first `roll_eyes_in` of the roll,
-## and are back in the head as it comes up (from and to these shares of it).
+## view looks, never through a wall. In order, each from and to these shares of
+## the roll: they go ahead through the leap (`roll_eyes_in`), duck as the
+## hands go down (`roll_eyes_duck`), rise again before the body does
+## (`roll_eyes_rise`) and only then draw back into the head (`roll_eyes_out`).
+## Moved ahead or back while low, they went through the gun held at the chest.
+## They keep `roll_eyes_clear` (m) ahead of the head.
 var roll_eyes_up := 0.62
-var roll_eyes_ahead := Vector2(0.62, 0.38)
-var roll_eyes_in := 0.2
-var roll_eyes_out := Vector2(0.62, 0.95)
+var roll_eyes_ahead := Vector2(0.62, 0.5)
+var roll_eyes_in := Vector2(0.04, 0.24)
+var roll_eyes_duck := Vector2(0.18, 0.4)
+var roll_eyes_clear := 0.2
+var roll_eyes_rise := Vector2(0.5, 0.72)
+var roll_eyes_out := Vector2(0.74, 1.0)
 var _roll_eyes_w := 0.0
 ## First person: how far the eyes move ahead, level, looking straight down,
 ## as a head bowing forward does, so the chest is seen from the front and
@@ -1982,10 +1989,15 @@ func _process(delta: float) -> void:
 		_roll_eyes_w = 0.0
 		if actor.dodge_left > 0.0 and actor.dodge_shown == "roll":
 			var done := 1.0 - actor.dodge_left / maxf(actor.roll_time, 0.001)
-			_roll_eyes_w = smoothstep(0.0, roll_eyes_in, done) * (1.0 - smoothstep(roll_eyes_out.x, roll_eyes_out.y, done))
+			_roll_eyes_w = smoothstep(roll_eyes_in.x, roll_eyes_in.y, done) * (1.0 - smoothstep(roll_eyes_out.x, roll_eyes_out.y, done))
 			var low := actor.global_position + Vector3.UP * roll_eyes_up
-			var reach := lerpf(roll_eyes_ahead.x, roll_eyes_ahead.y, smoothstep(0.2, 0.5, done))
-			offset = offset.lerp(low + ahead * _open_way(low, ahead, reach) - pivot, _roll_eyes_w)
+			var reach := lerpf(roll_eyes_ahead.x, roll_eyes_ahead.y, smoothstep(0.36, 0.6, done))
+			# Never behind the drawn head, which leans out over the hands.
+			reach = maxf(reach, (pivot + offset - low).dot(ahead) + roll_eyes_clear)
+			var to := low + ahead * _open_way(low, ahead, reach) - pivot
+			var ducked := smoothstep(roll_eyes_duck.x, roll_eyes_duck.y, done) * (1.0 - smoothstep(roll_eyes_rise.x, roll_eyes_rise.y, done))
+			to.y = lerpf(maxf(offset.y, to.y), to.y, ducked)
+			offset = offset.lerp(to, _roll_eyes_w)
 	_eye_offset = _eye_offset.lerp(offset, 1.0 - exp(-18.0 * delta)) if first_person and not settling else offset
 	# The easing may only trail the eyes so far: a quick move of the head (a
 	# hard landing, springing up from it, a dive pulled out of, the view
