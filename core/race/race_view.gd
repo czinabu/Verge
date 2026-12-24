@@ -67,7 +67,7 @@ var words_step := 20
 var words_range := 60.0
 var _words_job := ViewBudget.job("race")
 var _hud: CanvasLayer
-var _prompt: Label
+var world_prompt: WorldPrompt
 var _caption: Label
 var _camera: Camera3D
 var _previous: Camera3D
@@ -170,7 +170,8 @@ func _make_hud() -> void:
 	_hud = CanvasLayer.new()
 	_hud.layer = 2
 	add_child(_hud)
-	_prompt = _label(22, Color(1.0, 0.8, 0.45), 110.0)
+	world_prompt = WorldPrompt.new()
+	_hud.add_child(world_prompt)
 	_caption = _label(24, Color(0.75, 0.95, 1.0), -160.0, 1.0)
 
 
@@ -318,11 +319,11 @@ func _update_desks() -> void:
 	var desk := desk_here() if watching == "" else null
 	var bench := bench_here() if watching == "" and desk == null else null
 	if desk != null:
-		_prompt.text = desk_prompt(str(desk.get_meta("machine", "")), race.heat_view(str(desk.get_meta("track", ""))))
+		world_prompt.offer(desk, desk_prompt(str(desk.get_meta("machine", "")), race.heat_view(str(desk.get_meta("track", "")))))
 	elif bench != null:
-		_prompt.text = bench_prompt(str(bench.get_meta("machine", "")), my_league())
+		world_prompt.offer(bench, bench_prompt(str(bench.get_meta("machine", "")), my_league()))
 	else:
-		_prompt.text = ""
+		world_prompt.clear()
 	if (desk != null or bench != null) and Input.is_action_just_pressed("interact") \
 			and not get_viewport().gui_get_focus_owner() and Engine.get_process_frames() != _stopped_frame:
 		if desk != null:

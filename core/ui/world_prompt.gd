@@ -8,19 +8,41 @@ extends Node3D
 ## DRAFT: "tag" stands over the thing, "light" lies on its face.
 static var style := "tag"
 
+const MirrorScript := preload("res://core/visual/mirror.gd")
 const GameSettings := preload("res://core/settings/game_settings.gd")
 ## Everything is laid out in these pixels, `pixel` metres each at 1 m away.
 const FONT := 64
 const CAP := 84.0
 const GAP := 22.0
 const PAD := Vector2(26.0, 16.0)
+## The smaller line under the first, as a share of its size, and its height.
+const MORE := 0.72
+const MORE_LINE := 56.0
+## What a marker you stand at is taken to be: about a person's size.
+const MARKER_BOX := AABB(Vector3(-0.4, 0.0, -0.4), Vector3(0.8, 1.6, 0.8))
+## A marker's "Screen" child, a terminal's face (`WorldDef`).
+const SCREEN_BOX := AABB(Vector3(-0.8, -0.45, -0.02), Vector3(1.6, 0.9, 0.04))
 ## Metres a layout pixel at 1 m from the eye.
 var pixel := 0.00058
 ## The most it stands off the middle of the view, at 1 m.
 var reach_up := 0.45
 var reach_side := 0.35
 
+## What it says now, "" when nothing is offered.
 var text := ""
+## Off while the middle of the view must stay clear (`Hud.show_aim`).
+var shown := true
+## Untyped: what is looked at can be freed at any time.
+var _target: Variant = null
+## What it stands on: the target, or the target's screen, and its box there.
+var _place: Variant = null
+var _box := AABB()
+var _keep_in_view := false
+var _lettered := []
+## How far it has come down to the middle of the view (0 to 1) because its
+## thing is taller than the view, or -1 before it has first been placed.
+var _low := -1.0
+var _more: Label3D
 var _key: Label3D
 var _words: Label3D
 var _cap: MeshInstance3D
@@ -33,30 +55,76 @@ static var _shader: Shader
 func _init() -> void:
 	name = "WorldPrompt"
 	top_level = true
+	# After the camera has moved this frame, or it would trail behind it.
+	process_priority = 1000
 	visible = false
 	_plate = _quad(10)
 	_stem = _quad(10)
 	_cap = _quad(11)
 	_key = _label(12)
 	_words = _label(12)
+	_more = _label(12)
 
 
-## Stands on `box` (in `frame`) as `camera` sees it, saying `line` ("[F] Do").
-func show_on(camera: Camera3D, frame: Transform3D, box: AABB, line: String) -> void:
-	if line == "" or camera == null or not box.has_volume():
-		visible = false
+## What is offered now: `line` ("[F] Ride", or words alone when there is
+## nothing to press) on `target`, with a smaller line `below`. An
+## `Interactable` says how big it is (`prompt_box`). A marker you stand at says
+## where its thing is: the top of it in the meta "prompt_at" (in the marker's
+## frame), else its "Screen", else `MARKER_BOX` about itself; and its prompt stays in view whichever way you face. Called
+## every frame; null or "" puts it away.
+func offer(target: Node3D, line: String, below := "") -> void:
+	if target == null or line == "":
+		clear()
 		return
-	if line != text:
-		_letter(line)
-	visible = true
+	if target != _target:
+		var thing := target as Interactable
+		_place = target
+		if thing != null:
+			_box = thing.prompt_box()
+		elif target.has_meta("prompt_at"):
+			_box = AABB((target.get_meta("prompt_at") as Vector3) - Vector3.ONE * 0.05, Vector3.ONE * 0.1)
+		elif target.has_node("Screen"):
+			_place = target.get_node("Screen")
+			_box = SCREEN_BOX
+		else:
+			_box = MARKER_BOX
+		_keep_in_view = thing == null
+		_low = -1.0
+	_target = target
+	line = Hud.with_keys(line)
+	var want := [line, below, GameSettings.high_contrast, GameSettings.holo_opacity]
+	if want != _lettered:
+		_lettered = want
+		_letter(line, below)
+
+
+func clear() -> void:
+	_target = null
+	text = ""
+	_lettered = []
+	visible = false
+
+
+func _process(delta: float) -> void:
+	var layer := get_parent() as CanvasLayer
+	var camera := get_viewport().get_camera_3d()
+	if not is_instance_valid(_target) or not is_instance_valid(_place):
+		_target = null
+	visible = _target != null and shown and camera != null and (layer == null or layer.visible) \
+			and (_place as Node3D).is_inside_tree()
+	if visible:
+		_stand(camera, (_place as Node3D).global_transform, delta)
+
+
+func _stand(camera: Camera3D, frame: Transform3D, delta: float) -> void:
 	if style == "light":
-		_lie_on(camera, frame, box)
+		_lie_on(camera, frame, _box)
 	else:
-		_stand_over(camera, frame, box)
+		_stand_over(camera, frame, _box, delta)
 
 
-func _letter(line: String) -> void:
-	text = line
+func _letter(line: String, below := "") -> void:
+	text = line if below == "" else line + "\n" + below
 	var key := ""
 	var words := line
 	if line.begins_with("[") and line.contains("]"):
@@ -69,13 +137,19 @@ func _letter(line: String) -> void:
 	var words_w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
 	var cap_w := maxf(CAP, font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x + 40.0) if key != "" else 0.0
 	var inner := words_w + (cap_w + GAP if key != "" else 0.0)
-	_size = Vector2(inner, CAP) + PAD * 2.0
+	var more_w := font.get_string_size(below, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x * MORE
+	var row := MORE_LINE * 0.5 if below != "" else 0.0
+	inner = maxf(inner, more_w)
+	_size = Vector2(inner, CAP + row * 2.0) + PAD * 2.0
 	var left := -inner * 0.5
 	_cap.visible = key != ""
 	_key.visible = key != ""
-	_set_quad(_cap, Vector2(cap_w, CAP), Vector2(left + cap_w * 0.5, 0))
-	_key.position = Vector3(left + cap_w * 0.5, 0, 0.0)
-	_words.position = Vector3(left + inner - words_w, 0, 0.0)
+	_set_quad(_cap, Vector2(cap_w, CAP), Vector2(left + cap_w * 0.5, row))
+	_key.position = Vector3(left + cap_w * 0.5, row, 0.0)
+	_words.position = Vector3(left + (cap_w + GAP if key != "" else 0.0), row, 0.0)
+	_more.text = below
+	_more.scale = Vector3.ONE * MORE
+	_more.position = Vector3(left, -CAP * 0.5, 0.0)
 	_set_quad(_plate, _size, Vector2.ZERO)
 	_plate.visible = not light
 	_stem.visible = not light
@@ -88,23 +162,33 @@ func _letter(line: String) -> void:
 		_key.modulate = Color(0.02, 0.05, 0.07)
 		_key.outline_size = 0
 	_words.modulate = Color(0.8, 1.15, 1.25) if light else Color(0.95, 1.0, 1.0)
+	_more.modulate = Color(0.78, 0.86, 0.9)
+	_more.outline_size = _words.outline_size
 	_words.outline_modulate = Color(0.0, 0.05, 0.08, 0.9)
 	_words.outline_size = 8 if light else 3
+	_more.outline_modulate = _words.outline_modulate
 	_key.outline_modulate = _words.outline_modulate
 	_key.outline_size = 8 if light else 0
 
 
 ## Over the thing, facing you, on a thin stem down to it.
-func _stand_over(camera: Camera3D, frame: Transform3D, box: AABB) -> void:
+func _stand_over(camera: Camera3D, frame: Transform3D, box: AABB, delta: float) -> void:
 	var seen := seen_box(camera, frame, box)
 	var k := pixel * GameSettings.text_share()
 	var half := _size * k * 0.5
 	var top := seen.end.y
-	var at := Vector2(clampf(seen.get_center().x, -reach_side, reach_side), top + 0.05 + half.y)
-	# Something taller than the view: just over the middle, clear of the
-	# words on its own screen.
-	at.y = maxf(at.y, 0.06 + half.y) if at.y <= reach_up else 0.07 + half.y
-	var away := maxf(-(camera.global_transform.affine_inverse() * (frame * box.get_center())).z, 0.5)
+	var at := Vector2(seen.get_center().x, top + 0.05 + half.y)
+	var middle := camera.global_transform.affine_inverse() * (frame * box.get_center())
+	if _keep_in_view and middle.z > -0.3:
+		# Beside or behind you: at the edge of the view it is past.
+		at = Vector2(reach_side * (1.0 if middle.x >= 0.0 else -1.0), 0.0)
+	at.x = clampf(at.x, -reach_side, reach_side)
+	# Something taller than the view has it just over the middle instead,
+	# clear of the words on its own screen.
+	var want := 1.0 if at.y > reach_up + (0.0 if _low < 0.5 else -0.05) else 0.0
+	_low = want if _low < 0.0 else move_toward(_low, want, delta * 7.0)
+	at.y = lerpf(clampf(at.y, 0.06 + half.y, reach_up), 0.07 + half.y, smoothstep(0.0, 1.0, _low))
+	var away := clampf(-middle.z, 0.5, 6.0)
 	global_transform = Transform3D(camera.global_basis.orthonormalized().scaled(Vector3.ONE * k * away),
 			camera.global_transform * (Vector3(at.x, at.y, -1.0) * away))
 	var down := maxf(at.y - half.y - top, 0.0) / k
@@ -164,6 +248,8 @@ static func seen_box(camera: Camera3D, frame: Transform3D, box: AABB) -> Rect2:
 func _label(priority: int) -> Label3D:
 	var label := Label3D.new()
 	label.set_meta("holo", false)
+	# Yours to read, not a thing in the room: a mirror leaves it out.
+	label.layers = 1 << (MirrorScript.HELD_LAYER - 1)
 	# Lettered near the size it is drawn at, so it is never shrunk ragged.
 	label.font_size = FONT / 2
 	label.pixel_size = 2.0
@@ -174,7 +260,7 @@ func _label(priority: int) -> Label3D:
 	label.outline_render_priority = priority
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	if priority == 12 and _key != null:
+	if _key != null:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_child(label)
 	return label
@@ -186,6 +272,7 @@ func _quad(priority: int) -> MeshInstance3D:
 		_shader.code = SHADER
 	var part := MeshInstance3D.new()
 	part.mesh = QuadMesh.new()
+	part.layers = 1 << (MirrorScript.HELD_LAYER - 1)
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader

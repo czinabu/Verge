@@ -123,8 +123,8 @@ static func run(t: Node) -> void:
 	var aim_was := base.player.cmd.aim_dir
 	base.player.cmd.aim_dir = Vector3(0.0, -1.0, -0.2)
 	await t.frames(3)
-	t.check(base.player.find_interactable() != null and hud.get("_prompt").text == "",
-			"riding in the base, the vehicle under you is not offered on the screen")
+	t.check(base.player.find_interactable() != null and hud.world_prompt.text == "",
+			"riding in the base, the vehicle under you is not offered")
 	base.player.cmd.aim_dir = aim_was
 	ride.dismount()
 	ride.queue_free()

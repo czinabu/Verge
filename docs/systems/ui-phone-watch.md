@@ -170,8 +170,8 @@ date in the same PR.
   draws every tab's settings from that table (`Phone._draw_setting_rows`),
   so a new setting never touches the phone.
 - The Notes app holds what you have read out in the worlds; its rules are in
-  `lore.md`. With the phone in hand the line under the crosshair offers
-  nothing to use (`Hud`), since no key reaches out then.
+  `lore.md`. With the phone in hand no prompt offers
+  anything to use (`Hud`), since no key reaches out then.
 - Emotes (DESIGN.md "Emotes", `core/visual/emotes.gd`): picked on the
   emote key's quick wheel (below; they left the watch, Caleb's call), played by the
   controller as the held `ActorCommand.emote` (in the stance's byte,
@@ -361,7 +361,8 @@ date in the same PR.
   in `hub_screen` and mounts it on the used station's `Station.screen`. Do not
   add full-screen panels or overlays; information about a thing goes on or
   next to the thing (a `Label3D` tag, a sign) or into the phone. The HUD is
-  for the crosshair, prompts, hit feedback and brief notices.
+  for the crosshair, hit feedback and brief notices; a prompt stands on its
+  thing (`world-text.md` "Prompts").
   Every screen you walk up to wears one frame, the console
   (`ConsoleScreen`, `core/ui/console_screen.gd`; Caleb picked this "ops
   console" look over a tile grid): where you are and the console's name at
