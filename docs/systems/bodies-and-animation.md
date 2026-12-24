@@ -1001,7 +1001,9 @@ date in the same PR.
   (the stand-off comes in as far as the reach has: taken in whole, a
   jogging guard's hand jumped by it the frame the reach began), and the
   elbow's swing round out of the trunk (`_swivel_clear`) speeds up and
-  slows (`clear_swivel_accel`) rather than starting at full pace. Held in
+  slows (`clear_swivel_accel`) rather than starting at full pace, goes out
+  from the body first, and lets go only once clear for `clear_swivel_wait`,
+  longer than half a stride. Held in
   tight, a hand is eased out to at least `fold_least` of the arm (from
   `fold_from`): folded right in, the elbow swung wide for every
   centimetre the hand moved. No arm

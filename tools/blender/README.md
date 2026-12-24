@@ -12,7 +12,7 @@ source, and every clip file is rebuilt from it.
   keys, the trunk turning from the hips up), bakes it, checks it against the
   melee rules (the weapon arm's reach, the zone in front of the eyes) and exports
   it with its timing marks. What a set blocked from whole-body poses
-  (`clips/fists.py`) turns on in its spec, each explained where `keyer.py`
+  (`clips/fists.py`, `clips/sword.py`) turns on in its spec, each explained where `keyer.py`
   reads it: "feet_flat" (soles on the floor, which the library's stands
   float over), "by_head" (how much of the head's way a resting fist goes
   with it), "knee_L_way" and "knee_R_way" (which way each knee points),
@@ -20,6 +20,9 @@ source, and every clip file is rebuilt from it.
   "fit_body" (hands and elbows moved in and down to a smaller body's head
   and shoulders, so one set of keys fits all four builds).
 - `clips/<set>.py`: the specs, one file per weapon or set.
+- `clips/blocking.py`: what sets blocked from whole-body poses share (the bare
+  hands' and the one-handed blade's): the fighting stance, a pose written as
+  what differs from another, and the spec made from a list of them.
 - `clips/keyposes.py`: builds a walking or running cycle from a few key poses given as joint
   angles, with the planted foot solved to the ground at the clip's speed. The
   walk, the slow run, the run, the runs back and the sprint in `clips/gait.py` are made with it, and the crouched walks and the slide in `clips/crouch.py`; make the next movement cycles so too.

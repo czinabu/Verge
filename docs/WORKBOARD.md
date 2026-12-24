@@ -8,7 +8,8 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-24: Movement rebuild, piece 7 (the last): jumps and landings.
+- 2026-12-24: Movement rebuild, piece 7 (the last): jumps and landings (#787).
+- 2026-12-24: Melee footwork on the move, and the ground roll (#788).
 - 2026-12-24: Worn surfaces on armor plates.
 - 2026-12-24: Ground and surface detail.
 
@@ -39,8 +40,8 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-24: #786 the one-handed sword and hookblade's cuts: whole-body poses, real steps, linked cuts (melee rework, piece 2); #783 bare hands that flow: new punches, real steps, a tighter guard (melee rework, piece 1) (Claude).
 - 2026-12-24: #778 saved looks, locked rows and try-ons in the Mirror app (sharing a look not built); #775 phone polish: portraits, one button a person, clearer home screen (Claude).
-- 2026-12-24: #783 bare hands' swings, steps and guard (melee rework, piece 1) (Claude).
 - 2026-12-24: #784 crouch and slide, #782 starts, stops and turns, #776 running backward and diagonals, #763 walk and slow run (movement rebuild, pieces 6, 5, 4 and 3) (Claude).
 - 2026-12-24: #774 Frostline's beacon run, a reason to push deeper; #766 notes to find in Ashfront and Frostline and a Notes app on the phone (Claude).
 - 2026-12-24: #769, #773 Ashfront remembers its war, with a weekly winner who holds the Foundry and hangs banners (Claude).
@@ -57,7 +58,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Melee rework, after the bare hands: the one-handed sword and hookblade; the two-handers; fighting footwork; hit reactions that follow the blow.
+1. Melee rework, after the one-handed blades: the two-handers; hit reactions that follow the blow.
 2. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
 3. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
 4. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.

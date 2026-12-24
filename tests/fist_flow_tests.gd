@@ -9,7 +9,7 @@ extends RefCounted
 ## down never jumps, and a run or a strafe changes none of it.
 
 const BONES := ["UpperArm.L", "LowerArm.L", "Wrist.L", "Middle1.L", "UpperArm.R", "LowerArm.R", "Wrist.R", "Middle1.R",
-		"Head", "Foot.L", "Foot.R", "Toe.L", "Toe.R"]
+		"Head", "UpperLeg.L", "UpperLeg.R", "LowerLeg.L", "LowerLeg.R", "Foot.L", "Foot.R", "Toe.L", "Toe.R"]
 
 static var _seen := {}
 
