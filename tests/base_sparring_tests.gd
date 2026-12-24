@@ -29,6 +29,7 @@ static func run(t: Node) -> void:
 	await _heavy(t, room, me)
 	await _kick(t, room, me)
 	await _feint(t, room, me)
+	await _driven_back(t, room, me)
 	await _whole_set(t, room, me)
 	await _nobody_else(t, base)
 	await _leaving(t, base)
@@ -268,6 +269,24 @@ static func _feint(t: Node, room: SparRoom, me: Actor) -> void:
 			break
 	t.check(called.has("fooled") and called.has("held") and called.has("hit"),
 			"some heavies are let go and some are not: guard at one and you are fooled, wait and you are not (%s)" % [called])
+	await _put_away(t, room, me)
+
+
+## Blow after blow drives you back to the wall: the partner follows
+## wherever that is in the room, and never just stands there.
+static func _driven_back(t: Node, room: SparRoom, me: Actor) -> void:
+	var spar := await _start(t, room, me, "heavy")
+	var thrown := 0
+	for i in 8:
+		var before := spar.answers
+		await _try(t, spar, -1.0)
+		thrown += int(spar.answers > before)
+	var back := me.global_position.distance_to(spar.mark)
+	t.check(thrown == 8 and back > 3.0, "driven back to the wall, it keeps coming (%d of 8, %.1f m from its mark)" % [thrown, back])
+	me.global_position = room.base.to_global(room.base.spar_middle() + Vector3(4.5, 0.05, -5.2))
+	await t.frames(60)
+	var got := await _try(t, spar, -1.0)
+	t.check(got == "hit" and spar.answers == 9, "and into a far corner (%s, %d answers)" % [got, spar.answers])
 	await _put_away(t, room, me)
 
 

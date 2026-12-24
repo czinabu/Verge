@@ -185,7 +185,7 @@ static func _kept_results(t: Node) -> void:
 		await a.equip(id, "primary", "rifle_carbine")
 		t.check((await a.deploy(id, ashfront)).get("ok", false), "%s deploys" % id)
 	var banked: Dictionary = await a.bank(ada, ["alloy_ingot"])
-	await t.frames(2)
+	await _until(t, func() -> bool: return not SafeFile.exists(kept_file))
 	t.check(banked.get("ok", false) and a.queued() == 0 and not SafeFile.exists(kept_file),
 			"a result the service answered leaves nothing kept on disk")
 
@@ -195,7 +195,9 @@ static func _kept_results(t: Node) -> void:
 	var late: Dictionary = await a.settle(ada, {"outcome": "left", "brought_home": ["rifle_carbine", "circuit_board"]})
 	await a.bank(bo, ["scrap_metal", "scrap_metal"])
 	a.change_scrip(bo, 40)
-	await t.frames(2)
+	# The link writes them down on its next `_process`. Two physics ticks can
+	# both come before one after a slow frame, so wait for the file itself.
+	await _until(t, func() -> bool: return SafeFile.exists(kept_file))
 	t.check(late.get("unanswered", false) and a.queued() == 3 and SafeFile.exists(kept_file),
 			"with the service away, results are queued and written to the server's own folder")
 
