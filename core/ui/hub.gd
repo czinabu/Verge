@@ -171,6 +171,7 @@ func _ready() -> void:
 
 	character = CharacterPanel.new()
 	character.appearance = Profile.appearance
+	character.saved = Profile.saved_looks.duplicate(true)
 	character.changed.connect(func(appearance: Dictionary) -> void: look_changed.emit(appearance))
 	_section(box, "character").add_child(character)
 
@@ -368,6 +369,7 @@ func _refresh_gear() -> void:
 	# Clothing in the stash unlocks its outfits in the customizer.
 	character.owned = Economy.unlocked_outfits(stash_items())
 	character.set_appearance(Profile.appearance)
+	character.saved = Profile.saved_looks.duplicate(true)
 
 
 ## Rebuilds every station page from the stash and account on show.

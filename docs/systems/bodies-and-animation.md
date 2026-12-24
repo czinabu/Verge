@@ -1099,7 +1099,8 @@ date in the same PR.
   your own first-person camera leaves out (`Mirror.HEAD_LAYER`).
   Players may only wear `Human.STARTER` clothes plus outfits they own:
   `Human.player_look(raw, owned)` enforces it on the profile, in the
-  customizer and on the server. Better outfits are bought or earned, never
+  customizer and on the server (clothes tried on in the mirror show on your
+  own screen only: "Saved looks" in `ui-phone-watch.md`). Better outfits are bought or earned, never
   added to the starter list. Bots use `Human.sanitize` and can wear anything.
 - Modelled clothes (`core/visual/clothes.gd`, December 2026). This
   replaces the earlier rule of one painted suit and no loose clothes: an
