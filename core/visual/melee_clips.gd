@@ -145,10 +145,10 @@ var frame := 0.0
 var _anims := {}
 ## The set shown now (a key of `SETS`), "" for none.
 var _set := ""
-## The hips and the spine bone over them, and each clip's track turning the
-## hips (`_lay_body`).
+## The hips and the spine's bones over them, and each clip's track turning
+## the hips (`_lay_body`).
 var _hips := -1
-var _spine_root := -1
+var _spine: Array[int] = []
 var _hips_track := {}
 ## The shoulders (the weapon arm's and the off arm's), which carry the fists'
 ## places on the move (`reach_places`).
@@ -159,8 +159,13 @@ var _marks := {}
 ## off ones, the hips and the two shoulders, in the skeleton's space; the
 ## first 15 only in a set not exported since the shoulders were added).
 var _reach := {}
-## The places last aimed at.
+## The places last aimed at, [] while standing, and what carried them then:
+## the hips' height and the middle of the shoulders, as posed. (Between two
+## poses the skeleton has the gait's own back, without the lean or the clip:
+## measured from that, a punch at a run began 5 cm out along its way and
+## the fists came home the same way.)
 var _places_shown := []
+var _carriers := [Vector3.ZERO, Vector3.ZERO]
 ## How long the blend now running takes (`blend_time` or `settle_time`).
 var _blend_len := 0.06
 var _fps := 30.0
@@ -221,7 +226,7 @@ func setup(build: String, look: Node) -> bool:
 		return false
 	var legs_root := skeleton.find_bone("Hips")
 	_hips = legs_root
-	_spine_root = skeleton.find_bone("Abdomen")
+	_spine = [skeleton.find_bone("Abdomen"), skeleton.find_bone("Torso"), skeleton.find_bone("Chest")]
 	_shoulders = [skeleton.find_bone("UpperArm.R"), skeleton.find_bone("UpperArm.L")]
 	for clip_name: String in _anims:
 		var anim: Animation = _anims[clip_name]
@@ -313,8 +318,10 @@ func step(delta: float) -> void:
 	var melee := actor.get_active_weapon() as MeleeWeapon if actor != null else null
 	var want := wanted(melee, delta)
 	if not want.is_empty():
-		if want[0] != clip and weight > 0.01:
-			# From whatever was shown, so a string of cuts flows into the next.
+		if weight > 0.01 and (want[0] != clip or want[1] < frame - 1.0):
+			# From whatever was shown, so a string of cuts flows into the
+			# next, the same one thrown again too (every light from one side
+			# in a strafe).
 			_leave(want[0], want[1])
 			_blend = 0.0
 			_blend_len = settle_time if _set != "" and want[0] == SETS[_set].get("ready", "") else blend_time
@@ -394,11 +401,13 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 		return [key, swing_frame(_marks[key], arc)]
 	if melee.is_winding_up() and _marks.has(key):
 		_guard_clock = 0.0
+		var m: Dictionary = _marks[key]
 		if _windup_clip != key:
 			# Drawn on from where a charge left it, else from the start.
-			_windup_from = frame if clip == key else 0.0
+			# (Not from the same blow's end: run back through its hit, the arm
+			# shot out and in again before each jab of a strafe.)
+			_windup_from = frame if clip == key and frame <= float(m["lead"]) else 0.0
 			_windup_clip = key
-		var m: Dictionary = _marks[key]
 		return [key, lerpf(_windup_from, float(m["lead"]), melee.windup_coil())]
 	_windup_clip = ""
 	var parry: String = clips["parry"]
@@ -469,7 +478,7 @@ static func swing_frame(m: Dictionary, arc: float) -> float:
 
 ## The trunk, and the legs while standing.
 func _lay_body() -> void:
-	if not _lay([0, 1]) or _hips < 0 or _spine_root < 0:
+	if not _lay([0, 1]) or _hips < 0 or _spine.has(-1):
 		return
 	# On the move the gait keeps the hips: the turn the clip has in them
 	# goes onto the spine instead, so the chest (and the arms and blade
@@ -480,9 +489,15 @@ func _lay_body() -> void:
 		return
 	var anim: Animation = _anims[clip]
 	var wanted := anim.rotation_track_interpolate(track, clampf(frame / _fps, 0.0, anim.length))
-	var fix := skeleton.get_bone_pose_rotation(_hips).inverse() * wanted
-	var spine := skeleton.get_bone_pose_rotation(_spine_root)
-	skeleton.set_bone_pose_rotation(_spine_root, spine.slerp(fix * spine, keep))
+	var above := skeleton.get_bone_global_pose(skeleton.get_bone_parent(_hips)).basis.get_rotation_quaternion()
+	var fix := above * wanted * (above * skeleton.get_bone_pose_rotation(_hips)).inverse()
+	# Shared by the spine's joints: one alone was turned further than a back
+	# goes, and `JointLimits` took it back after the arms had reached.
+	var part := Quaternion.IDENTITY.slerp(-fix if fix.w < 0.0 else fix, keep / _spine.size())
+	for bone in _spine:
+		var pose := skeleton.get_bone_global_pose(bone)
+		pose.basis = Basis(part) * pose.basis
+		skeleton.set_bone_global_pose(bone, pose)
 
 
 ## The feet under a set that "steps", standing still or carried by a blow:
@@ -616,6 +631,8 @@ func _lay_arms() -> void:
 		# On the move the gait has the hips and legs, so the arms are aimed
 		# at the clip's own wrists and elbows (`reach_places`).
 		var moving := 1.0 - smoothstep(0.0, 1.0, legs)
+		if moving <= 0.0:
+			_places_shown = []
 		arm.clip_reach(smoothstep(0.0, 1.0, weight), reach_places() if moving > 0.0 else [], moving)
 
 
@@ -623,6 +640,12 @@ func _lay_arms() -> void:
 ## (its hips and legs too) puts them, in the skeleton's space: [weapon
 ## wrist, elbow, off wrist, elbow], or [] when the clip has no track.
 func reach_places() -> Array:
+	_carriers = [Vector3.ZERO, Vector3.ZERO]
+	if _hips >= 0:
+		_carriers[0].y = skeleton.get_bone_global_pose(_hips).origin.y
+	for bone: int in _shoulders:
+		if bone >= 0:
+			_carriers[1] += skeleton.get_bone_global_pose(bone).origin * 0.5
 	var out := _places_of(clip, frame)
 	if _blend < 1.0 and _places_left.size() == out.size():
 		for i in out.size():
@@ -648,12 +671,11 @@ func _places_of(clip_name: String, on: float) -> Array:
 		# Both fists go with the shoulders they are thrown from, lean and
 		# all: left behind where the clip stood, the shoulders ran up on
 		# them, a punch at a run stopped half bent and the elbows winged.
-		for i in 2:
-			var from := Vector3(a[15 + i * 3], a[16 + i * 3], a[17 + i * 3])
-			var to := Vector3(b[15 + i * 3], b[16 + i * 3], b[17 + i * 3])
-			carry += (skeleton.get_bone_global_pose(_shoulders[i]).origin - from.lerp(to, t)) * 0.5
+		carry = _carriers[1]
+		for i in [15, 18]:
+			carry -= Vector3(a[i], a[i + 1], a[i + 2]).lerp(Vector3(b[i], b[i + 1], b[i + 2]), t) * 0.5
 	elif a.size() >= 15 and _hips >= 0:
-		carry.y = skeleton.get_bone_global_pose(_hips).origin.y - lerpf(float(a[13]), float(b[13]), t)
+		carry.y = _carriers[0].y - lerpf(float(a[13]), float(b[13]), t)
 	for i in 4:
 		var pa := Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2])
 		var pb := Vector3(b[i * 3], b[i * 3 + 1], b[i * 3 + 2])

@@ -19,6 +19,7 @@ const ROWS := [
 	["combo", Vector2.ZERO, [0, 14, 28], -1, 0, -1, 80],
 	["combo_jog", Vector2(0, 1), [0, 14, 28], -1, 0, -1, 80],
 	["combo_strafe", Vector2(1, 0), [0, 14, 28], -1, 0, -1, 80],
+	["combo_strafe_left", Vector2(-1, 0), [0, 14, 28], -1, 0, -1, 80],
 	["single", Vector2.ZERO, [0], -1, 0, -1, 50],
 	["heavy", Vector2.ZERO, [], 0, 40, -1, 90],
 	["finish", Vector2.ZERO, [0, 14], 28, 30, -1, 110],
