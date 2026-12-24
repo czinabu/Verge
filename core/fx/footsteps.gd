@@ -29,9 +29,23 @@ var ground_every := 0.4
 ## low, under the place's own sound.
 var emote_db := -15.0
 var dance_db := -20.0
+## What the armor frame worn adds to a step ("wear_<voice>", made by
+## `make_wear_sounds.py`), by the frame's look (`ActorSkin.FRAME_STYLES`), so
+## each sounds like what it is built of. A new look gets a row here.
+const FRAME_VOICES := {"scrap": "scrap", "runner": "webbing", "trooper": "plates", "thermal": "quilt",
+		"bulwark": "heavy", "ronin": "lacquer", "apex": "shell", "rivet": "plates",
+		"slag_guard": "heavy", "parka": "quilt", "beacon_warden": "plates"}
+## By the frame's weight (`ActorSkin.frame_weight`): how loud (dB) its voice
+## is over the step's own volume (the takes are about 8 dB hotter than the
+## steps), what it adds to the step itself (dB), and the step's pitch.
+const FRAME_STEP := {"light": [-16.0, 0.0, 1.0], "medium": [-12.0, 0.5, 0.96], "heavy": [-8.0, 2.0, 0.9]}
+## The armor is lost in the step past this share of `reach`.
+var frame_reach := 0.7
 
 var actor: Actor
 var _player: AudioStreamPlayer3D
+## The frame's own voice, made at the first step taken in one.
+var _frame_player: AudioStreamPlayer3D
 var _last := Vector3.INF
 var _travel := 0.0
 var _airborne := 0.0
@@ -180,8 +194,43 @@ func _step(at: Vector3, camera: Camera3D, speed: float, volume_db: float) -> voi
 		return
 	if _player.stream != stream:
 		_player.stream = stream
+	var worn := frame_worn(actor)
+	var weight: Array = FRAME_STEP.get(worn[1], [0.0, 0.0, 1.0])
+	volume_db += own_trim_db if own else 0.0
 	_player.max_distance = reach
-	_player.volume_db = volume_db + (own_trim_db if own else 0.0)
+	_player.volume_db = volume_db + float(weight[1])
 	# A heavier body (or a landing) is a touch lower.
-	_player.pitch_scale = 0.92 if speed > 8.0 else 1.0
+	_player.pitch_scale = (0.92 if speed > 8.0 else 1.0) * float(weight[2])
 	_player.play()
+	if worn[0] != "" and camera.global_position.distance_to(at) < reach * frame_reach:
+		_play_frame(worn[0], volume_db + float(weight[0]))
+
+
+## What a body's armor sounds like: [its voice (`FRAME_VOICES`), its weight],
+## or ["", ""] with none. Asked of its skin, which also knows the plates an
+## enemy's look comes in.
+static func frame_worn(body: Actor) -> Array:
+	var skin := body.get_node_or_null("Skin")
+	var id: String = skin.frame_shown() if skin != null and skin.has_method("frame_shown") else ""
+	if id == "":
+		return ["", ""]
+	return [str(FRAME_VOICES.get(skin.frame_look(id), "")), skin.frame_weight(id)]
+
+
+## The frame's plates, straps or cloth moving with the step.
+func _play_frame(voice: String, volume_db: float) -> void:
+	var stream := Sfx.get_stream("wear_" + voice)
+	if stream == null:
+		return
+	if _frame_player == null:
+		_frame_player = AudioStreamPlayer3D.new()
+		_frame_player.name = "Frame"
+		_frame_player.max_polyphony = 2
+		_frame_player.unit_size = 4.0
+		_frame_player.position = Vector3(0.0, 0.9, 0.0)
+		add_child(_frame_player)
+	if _frame_player.stream != stream:
+		_frame_player.stream = stream
+	_frame_player.max_distance = reach * frame_reach
+	_frame_player.volume_db = volume_db
+	_frame_player.play()

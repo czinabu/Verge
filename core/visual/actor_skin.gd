@@ -14,6 +14,7 @@ const FlightBody := preload("res://core/visual/flight_body.gd")
 const HelmetModel := preload("res://core/visual/helmet_model.gd")
 const ArmorModel := preload("res://core/visual/armor_model.gd")
 const PlateWear := preload("res://core/visual/plate_wear.gd")
+const FrameDrawIn := preload("res://core/visual/frame_draw_in.gd")
 const StrikeTell := preload("res://core/visual/strike_tell.gd")
 const BladeTrail := preload("res://core/visual/blade_trail.gd")
 const WornFit := preload("res://core/visual/worn_fit.gd")
@@ -774,6 +775,8 @@ var _frame_parts: Array[Node3D] = []
 var _frame_laid: Array = []
 ## What being shot has done to the frame (`PlateWear`).
 var plate_wear: PlateWear
+## A frame put on coming together on the body (`FrameDrawIn`).
+var frame_draw_in: FrameDrawIn
 ## The storage rig worn for the pack (`_update_pack`): its lumbar pack low
 ## on the back (null on the smaller tiers), moved clear of what is behind
 ## it by `_fit_worn`; its other pieces (belt pouches, chest rig, thigh rig),
@@ -1111,6 +1114,7 @@ func _ready() -> void:
 				child.visible = false
 	actor.health.damaged.connect(_on_damaged)
 	plate_wear = PlateWear.new(actor)
+	frame_draw_in = FrameDrawIn.new(actor)
 	actor.hit_confirmed.connect(_on_hit_confirmed)
 	actor.telegraphed.connect(_on_telegraphed)
 	actor.flight.burst_fired.connect(_on_burst)
@@ -1760,6 +1764,7 @@ func _update(delta: float) -> void:
 	_update_lamp()
 	_update_shadow_body()
 	_update_frame()
+	frame_draw_in.step(delta, _frame_parts, _frame_laid, plate_wear, not _cloaked)
 	if not _cloaked:
 		plate_wear.step(delta)
 	_update_pack()
@@ -5091,17 +5096,21 @@ func body_build() -> String:
 	return str(_appearance.get("build", "m"))
 
 
+## The armor this body is drawn in: the frame it wears, or with none the
+## plates its skin comes in ("skin:<weight>", an exo trooper's); "" for none.
+func frame_shown() -> String:
+	if actor.frame_id != "":
+		return actor.frame_id
+	var own: String = _def.get("frame", "")
+	return "skin:" + own if own != "" else ""
+
+
 ## Puts the worn armor frame on the body, rebuilt when another goes on: the
 ## carrier on the chest, the belt on the hips and a piece on each upper arm,
 ## forearm, thigh and shin, every one hung on the bone it moves with, over
 ## the undersuit.
 func _update_frame() -> void:
-	var id := actor.frame_id
-	# A skin that comes in its own armor (an exo trooper's) wears plates of
-	# that weight when no frame is worn.
-	var own: String = _def.get("frame", "") if id == "" else ""
-	if own != "":
-		id = "skin:" + own
+	var id := frame_shown()
 	var paint := frame_paint(id)
 	# A storage rig's chest rig carries the mags in place of the frame's row.
 	var size := _pack_size()
@@ -6538,6 +6547,14 @@ func materialized() -> float:
 ## thin out as it becomes solid. One material per body, since each is at
 ## its own point in the fade.
 func materialize_material() -> Material:
+	if _materialize_mat == null:
+		_materialize_mat = ShaderMaterial.new()
+		_materialize_mat.shader = materialize_shader()
+	return _materialize_mat
+
+
+## The shader of that light, shared by everything that digitizes in.
+static func materialize_shader() -> Shader:
 	if _materialize_shader == null:
 		_materialize_shader = Shader.new()
 		_materialize_shader.code = """shader_type spatial;
@@ -6552,10 +6569,7 @@ void fragment() {
 	ALPHA = clamp((0.25 + lines * 0.5 + edge * 0.5) * left, 0.0, 1.0);
 }
 """
-	if _materialize_mat == null:
-		_materialize_mat = ShaderMaterial.new()
-		_materialize_mat.shader = _materialize_shader
-	return _materialize_mat
+	return _materialize_shader
 
 
 ## True while the right hand is on a toy vehicle (held up or mid-throw):

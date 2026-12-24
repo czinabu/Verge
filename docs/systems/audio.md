@@ -34,6 +34,17 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   the world's `footsteps`, else its planet's (`PlanetType.footsteps`);
   anything else built is "hard". A map that wants metal or wood decks to
   sound so sets the meta on the body; `core/` never names a world.
+- Armor in a step. The frame worn is laid over the ground's sound
+  (`Footsteps.frame_worn`, `_play_frame`): a voice by its look
+  (`FRAME_VOICES`: webbing, plates, heavy, scrap, lacquer, quilt, shell), so
+  a Ronin clacks and a parka brushes, and by its weight (`FRAME_STEP`) how
+  loud that voice is, a little more of the step itself and a lower pitch.
+  An enemy whose look comes in plates sounds of those. It shares its step's
+  place in the budget, is lost past `frame_reach` of the step's reach, and
+  its player is made at the first step in a frame. A new frame look needs a
+  `FRAME_VOICES` row (a test checks it). Putting a frame on or taking it off
+  plays "armor_on_<weight>" or "armor_off" (`FrameDrawIn`, rules in
+  `gear.md`). All are made by `assets/sounds/world/make_wear_sounds.py`.
 - Engines (`EngineSound`, `core/fx/engine_sound.gd`). `Sfx` hangs one on
   every vehicle the same way, so `vehicle.gd` has no sound code. It runs
   only while the machine has a rider, pitched and louder with `speed`
@@ -152,4 +163,4 @@ broken; change this file in the same PR as the code. (Gun sounds are in
   own never ask), at most `Sfx.engines_at_once` engines run together (yours
   always does), and both reaches, far gunfire and accents shrink with the
   detail. A new per-body sound needs the same treatment.
-- Checks: `tests/audio_tests.gd`, `tests/portal_sound_tests.gd`.
+- Checks: `tests/audio_tests.gd`, `tests/frame_sound_tests.gd`, `tests/portal_sound_tests.gd`.

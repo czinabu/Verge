@@ -526,7 +526,9 @@ const WORLD_LOOPS := ["engine_ground", "engine_hover", "engine_air", "wind_cold"
 ## (the melee's, "hurt", "loot"); the rest are new: a body
 ## going down, rounds striking by surface (`impact`), a machine landing,
 ## banking and signing out, the phone's and the watch's taps, and the
-## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop).
+## cheer's claps (`Footsteps.emote_sound`; the dance's beat is a loop), what
+## each kind of armor adds to a step (`Footsteps.FRAME_VOICES`), and a frame
+## going on or coming off (`FrameDrawIn`).
 const WORLD_VOICES := ["swing", "swing_knife", "swing_blade", "swing_katana", "swing_axe", "swing_spear", "swing_hammer",
 		"dash", "block", "parry", "slam", "hurt", "death",
 		"dry_fire", "loot",
@@ -534,7 +536,9 @@ const WORLD_VOICES := ["swing", "swing_knife", "swing_blade", "swing_katana", "s
 		"melee_hit", "melee_heavy", "melee_armor", "plate_break", "armor_lost",
 		"vehicle_land", "bank", "sign_out_start", "sign_out_cancel", "sign_out_done",
 		"ui_tap", "phone_open", "phone_close", "watch_up", "watch_down", "watch_tick", "watch_open",
-		"emote_cheer"]
+		"emote_cheer",
+		"wear_webbing", "wear_plates", "wear_heavy", "wear_scrap", "wear_lacquer", "wear_quilt", "wear_shell",
+		"armor_on_light", "armor_on_medium", "armor_on_heavy", "armor_off"]
 ## What a round striking each ground sounds like (`StruckGround.KINDS`).
 const IMPACT_BY_GROUND := {"hard": "impact_hard", "dirt": "impact_soft", "snow": "impact_soft",
 		"soft": "impact_soft", "wood": "impact_wood", "metal": "impact_metal",
