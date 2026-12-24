@@ -8,19 +8,18 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-24: Armor you can hear, and an effect for putting it on.
-- 2026-12-24: Lore objects to find in the worlds (the text is already in each world's `lore.json`).
-- 2026-12-24: The other Market Row shops, after the Armory (#758).
-- 2026-12-24: The walk and slow run animations (movement rebuild, piece 3).
-- 2026-12-24: Cheaper posing of nearby bodies, to win back third-person frame time in Ashfront. The backpedal and diagonals wait for it.
-- 2026-12-24: #757 text size and comfort settings, open for Caleb to merge.
-- 2026-12-24: #761 fix for a toy vehicle check that counted too early, open for Caleb to merge. A `strongpoints` body heat check also failed once on main; cause not found.
+- 2026-12-24: Starts, stops and turns (movement rebuild, piece 5).
+- 2026-12-24: Worn surfaces on armor plates.
+- 2026-12-24: Ground and surface detail.
 
 ## Waiting on Caleb
 
+- Half an hour on the reference PC to time third-person Ashfront (after #772) and the Concourse's new sky, traffic and shops.
 - Playtest the ship flight prototype (#730): does it feel like Neon Trench? (DESIGN.md section 16.)
+- Playtest Frostline's beacon run (#774): its numbers are placeholders.
+- Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, new guns, shorter portal trips.
+- Six Concourse and base lore notes invent or contradict canon Caleb has not settled.
 - Official server: none is running; Caleb chose to wait (2026-12-23).
-- Six Concourse and base lore fragments are flagged for canon Caleb has not settled.
 
 ## Waiting on ChatGPT / Gemini
 
@@ -40,28 +39,29 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
-- 2026-12-24: #760 fuller explosions and smoke: filmed fireballs, lit smoke, thrown ground and scorches (Claude).
-- 2026-12-24: #758 the Concourse's Armory fitted out as a gunsmith's showroom, the pilot for Market Row (Claude).
-- 2026-12-24: #759 a new run, empty-handed and with a gun up (movement rebuild, piece 2) (Claude).
-- 2026-12-24: #755 item pictures and better-or-worse marks in shop and station lists; #754 the new player's tour teaches takeoff (Claude).
-- 2026-12-24: #753, #756 rising air in Frostline, the Dune Sea and Ashfront's burning wrecks, the last flight plan step (Claude).
-- 2026-12-24: #748 blades with weight (Caleb picked Steel first): worn steel, an edge trail, swings and sounds of their own; rules in `docs/systems/melee.md` and `audio.md`, pictures in the project folder `blades/` (Claude).
-- 2026-12-24: #750 a moonlit night sky and #752 real flying craft on lanes in the Concourse (Claude).
-- 2026-12-24: #749, #751 a sparring room beside the base's firing range, the last melee duel review item (Claude).
-- 2026-12-24: #746 Ashfront's buildings less blocky, every one but the Forge (Claude).
-- 2026-12-23: #743 believable Concourse background towers (Caleb's ask and pick): pale stone and neon on every tower within 900 m, rooms behind the glass, a matching monorail and skyways; rules in `docs/systems/social-and-plaza.md`, pictures in the project folder `concourse-skyline/` (Claude).
-- 2026-12-23: #745 a new sprint, the first piece of the movement rebuild (Claude).
-- 2026-12-23: Earlier that day: weapon, armor, melee and flight review work, base polish, sign-in security, the ship prototype and the Grey Matriarch (ChatGPT). Details in git history.
+- 2026-12-24: #778 saved looks, locked rows and try-ons in the Mirror app (sharing a look not built); #775 phone polish: portraits, one button a person, clearer home screen (Claude).
+- 2026-12-24: #776 running backward and diagonals, #763 walk and slow run (movement rebuild, pieces 4 and 3) (Claude).
+- 2026-12-24: #774 Frostline's beacon run, a reason to push deeper; #766 notes to find in Ashfront and Frostline and a Notes app on the phone (Claude).
+- 2026-12-24: #769, #773 Ashfront remembers its war, with a weekly winner who holds the Foundry and hangs banners (Claude).
+- 2026-12-24: #771 button prompts lie on their objects; #768 sign-outs leave through a portal; #757 text size and comfort settings (Claude).
+- 2026-12-24: #765 the Outfitter, Garage, Furnisher and Tailor rebuilt like the Armory (#758), collision fixed in #767 (Claude).
+- 2026-12-24: #764 armor you can hear and an effect for putting it on; #760 fuller explosions and smoke (Claude).
+- 2026-12-24: #772 cheaper posing of nearby bodies; #770 benchmarks and tests no longer touch the player's data; test fixes #761, #777 (Claude).
+- 2026-12-24: Rising air in Ashfront, Frostline and the Dune Sea (last step of the flight mastery plan), #753 and #756; rules in `docs/DESIGN.md` "Rising air" (Claude).
+- 2026-12-24: #748 blades with weight (Caleb picked Steel first); rules in `docs/systems/melee.md` and `audio.md`, pictures in the project folder `blades/` (Claude).
+- 2026-12-24: #759 new run; #755 item pictures and better-or-worse marks in shops; #754 the tour teaches takeoff; #750 night sky and #752 flying craft in the Concourse; #749, #751 sparring room; #746 less blocky Ashfront buildings (Claude).
+- 2026-12-23: #743 Concourse background towers, #745 new sprint, and earlier review, security, ship prototype and Grey Matriarch (ChatGPT) work. Details in git history.
 
 ## Next up
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Movement rebuild, after the walk: backpedal and diagonals; starts, stops and turns; crouch and slide; jump and landing.
-2. What is left in the December reviews, such as ground surfaces, phone polish and one shared interface style.
-3. Concourse crowd: the median frame is still over the 11 ms target (see `docs/systems/performance.md`).
-4. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
-5. After Early Access: ships and space travel.
+1. Movement rebuild, after starts and turns: crouch and slide; jump and landing.
+2. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
+3. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
+4. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.
+5. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
+6. After Early Access: ships and space travel.
 
 ## How to update this board
 
