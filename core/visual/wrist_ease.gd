@@ -137,6 +137,9 @@ func _find_goal(which: int, laid: Array) -> void:
 		# (Straight through none, never a hair either side of it.)
 		if absf(near) < swing_step * 0.5:
 			near = 0.0
+		# (It costs at least its swing.)
+		if absf(near) * swing_cost >= least:
+			continue
 		var cost := _cost(laid, near)
 		if cost < least - 0.0001:
 			least = cost
@@ -144,6 +147,8 @@ func _find_goal(which: int, laid: Array) -> void:
 	if (_poses + which * look_every / 2) % wide_every == 0:
 		var most := roundi(swing_most / swing_step)
 		for k in range(-most, most + 1, 2):
+			if absf(k * swing_step) * swing_cost >= least:
+				continue
 			var cost := _cost(laid, k * swing_step)
 			if cost < least - swing_switch:
 				least = cost
@@ -167,7 +172,7 @@ func _cost(laid: Array, swing: float) -> float:
 			hand.basis.get_rotation_quaternion(), line, swing, laid[6], limits.hinge_keep, 0.0)
 	if way.is_empty():
 		return PI + absf(swing)
-	var wrist := JointLimits._read(limb.end, way[3])
+	var wrist: Vector3 = way[6]
 	var past := maxf(JointLimits.past_reach(limb.end, wrist) + margin, 0.0)
 	var cost := past + absf(swing) * swing_cost + float(way[0]) - absf(swing) * limits.swivel_cost \
 			- JointLimits._excess(limb.end, wrist)
@@ -223,11 +228,11 @@ func _find_give(which: int, laid: Array, gun: Gun, delta: float) -> void:
 	var hand: Transform3D = laid[5]
 	var turn := hand.basis.get_rotation_quaternion()
 	var way := limits._lay(limb, laid[2], upper.origin, fore.origin, hand.origin, upper.basis.get_rotation_quaternion(),
-			turn, (hand.origin - upper.origin).normalized(), _swing[which], laid[6], limits.hinge_keep, 0.0)
+			turn, (hand.origin - upper.origin).normalized(), _swing[which], laid[6], limits.hinge_keep, 0.0, false)
 	var past := 0.0
 	var read := Vector3.ZERO
 	if not way.is_empty():
-		read = JointLimits._read(limb.end, way[3])
+		read = way[6]
 		past = JointLimits.past_reach(limb.end, read) + margin
 	if past <= 0.0:
 		# Back no further than the room there is.

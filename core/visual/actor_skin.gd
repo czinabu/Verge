@@ -5087,7 +5087,9 @@ func frame_paint(id: String) -> String:
 	if id == "":
 		return ""
 	var paints: Variant = _appearance.get("paints", {})
-	return str(paints.get(frame_look(id), "")) if typeof(paints) == TYPE_DICTIONARY else ""
+	if typeof(paints) != TYPE_DICTIONARY or paints.is_empty():
+		return ""
+	return str(paints.get(frame_look(id), ""))
 
 
 ## The build of this body (`Human.BUILDS`) its armor is fitted to: a
