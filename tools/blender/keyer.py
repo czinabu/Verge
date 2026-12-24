@@ -479,6 +479,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	if aims:
 		_turn_hands(arm, aims, goals["R"], grip_in_wrist["R"], spec["marks"].get("hit", 0))
 	_bake(arm, spec)
+	if "upper_from" in spec:
+		_upper_from(arm, spec, fist.keys())
 	for o in list(goals.values()) + list(poles.values()) + list(feet.values()):
 		bpy.data.objects.remove(o)
 	for o in [o for o in bpy.data.objects if o.name.startswith("knee_pole")]:
@@ -886,6 +888,60 @@ def _bake(arm, spec: dict) -> None:
 			clear_constraints=True, use_current_action=True, bake_types={"POSE"})
 	bpy.ops.object.mode_set(mode="OBJECT")
 	arm.animation_data.action.name = spec["name"]
+
+
+def _upper_from(arm, spec: dict, fingers) -> None:
+	"""Gives a baked cycle the upper body of a library cycle: a spec's
+	"upper_from" is {"clip", "lands" (the share of that clip where its left
+	foot lands, laid on this cycle's start), "sway"}. The chest stands and
+	the arms, the neck and the head hang on it as they do there on average,
+	moving only `sway` of what they move there; the hips and legs stay this
+	clip's own, the spine between taking up the difference evenly."""
+	given = spec["upper_from"]
+	names = ["Neck", "Head"] + list(fingers) + [b + s for s in (".R", ".L") for b in ("Shoulder", "UpperArm", "LowerArm", "Wrist")]
+	spine = ("Abdomen", "Torso", "Chest")
+	own = arm.animation_data.action
+	scene = bpy.context.scene
+	vb.play(arm, given["clip"])
+	first, last = arm.animation_data.action.frame_range
+	count = 40
+	chests, poses = [], []
+	for i in range(count):
+		at = first + (last - first) * ((i / count + given["lands"]) % 1.0)
+		scene.frame_set(int(at), subframe=at - int(at))
+		chests.append(vb.bone_world(arm, "Chest").to_quaternion())
+		poses.append({n: arm.pose.bones[n].matrix_basis.to_quaternion() for n in names})
+
+	def calm(turns: list) -> list:
+		mean = Quaternion((0.0, 0.0, 0.0, 0.0))
+		for q in turns:
+			mean += q if q.dot(turns[0]) >= 0.0 else -q
+		mean.normalize()
+		return [mean.slerp(q if q.dot(mean) >= 0.0 else -q, given["sway"]) for q in turns]
+
+	chests = calm(chests)
+	eased = {n: calm([p[n] for p in poses]) for n in names}
+
+	def at_share(turns: list, share: float) -> Quaternion:
+		x = (share % 1.0) * count
+		i = int(x) % count
+		return turns[i].slerp(turns[(i + 1) % count], x - int(x))
+
+	arm.animation_data.action = own
+	if hasattr(own, "slots") and len(own.slots):
+		arm.animation_data.action_slot = own.slots[0]
+	for frame in range(0, spec["frames"] + 1):
+		scene.frame_set(frame)
+		share = frame / spec["frames"]
+		for i, name in enumerate(spine):
+			now = vb.bone_world(arm, "Chest").to_quaternion()
+			want = at_share(chests, share)
+			back = want @ now.inverted()
+			_turn_bone_by(arm, name, Quaternion().slerp(back if back.w >= 0.0 else -back, 1.0 / (len(spine) - i)))
+			arm.pose.bones[name].keyframe_insert("rotation_quaternion", frame=frame)
+		for name in names:
+			arm.pose.bones[name].rotation_quaternion = at_share(eased[name], share)
+			arm.pose.bones[name].keyframe_insert("rotation_quaternion", frame=frame)
 
 
 def check(arm, spec: dict) -> dict:

@@ -673,9 +673,10 @@ date in the same PR.
   are keyed in Blender (`tools/blender/clips/gait.py`, exported per build
   as `verge_gait_<build>.glb` beside the melee clips) and put in place of
   "Run" and "Sprint" in each body's library as it is built
-  (`Look.use_gait`, `GAIT_CLIPS`). The sprint is posed from scratch (see
-  "The sprint's key poses" below). The run comes from motion capture (CMU's
-  free database, `assets/LICENSES.md`): Caleb wanted it symmetrical,
+  (`Look.use_gait`, `GAIT_CLIPS`). The run and the sprint are posed from
+  scratch (see "The run's key poses" and "The sprint's key poses" below).
+  The run came from motion capture before that and the strafes still do
+  (CMU's free database, `assets/LICENSES.md`): Caleb wanted it symmetrical,
   with the limbs swinging as a real runner's and never a speed walk, which
   hand-keyed curves did not give. `tools/blender/mocap/gait_cycle.py`
   cuts every stride out of the capture files, averages them, mirrors the
@@ -703,11 +704,11 @@ date in the same PR.
   not only its tempo: the first cycles were a jogger at 3.4 m/s and a
   runner at 4.2, played 1.6 and 1.7 times faster with the stride
   stretched up to 1.7 times to cover `Actor.walk_speed` (6 m/s) and
-  `sprint_speed` (9.5), which read as a jogger in a hurry. Now the run comes
+  `sprint_speed` (9.5), which read as a jogger in a hurry. The strafes come
   from the faster capture (`cmu_run.json`; `cmu_jog.json` is kept for a
   slower pace, should the game get one) and `_from_mocap`'s `pace` keys
   it for its own speed: the cycle's length is a runner's at that speed
-  (18 frames, 3.3 steps a second), `_table`'s `stance` bends the capture's time
+  (16 frames for a strafe), `_table`'s `stance` bends the capture's time
   so a foot is down only as long as it is at that speed (`_retime`, the
   same bend every half cycle so both feet, the hips and the arms stay in
   step), the planted foot goes back under the hips at exactly `pace`,
@@ -740,6 +741,30 @@ date in the same PR.
   `--views`, `--frames` pick which; add Godot's `--rendering-method
   gl_compatibility` on a machine with no graphics card, about ten times
   faster).
+  The run's key poses. The run is written the same way as the sprint
+  (below), at 6 m/s: 3.3 steps a second, each foot down a quarter of the
+  stride. The one before it (a 4.2 m/s runner's capture bent to 6) ran
+  sitting down: the thigh pushed only 13 degrees back and the knee was held
+  over 30 through the whole step. In the game (`tests/run_form_tests.gd`) the
+  thigh now drives to about 52 degrees and pushes 27 back, the knee folds to
+  112, and the trunk leans about 15 degrees with `jog_lean`, less than the
+  sprint. The thigh is held up late and comes down as the foot lands: left to
+  drop early, the foot skimmed in low over the ground and slid on the first
+  step off (`tests/foot_plant_tests.gd`). The chest turns only about 3 degrees
+  each way: more, and a long gun carried at a walk was pushed clear of the
+  trunk and let back in every stride, and the raised watch swayed in the
+  view of a crouched walk (`tests/camera_tests.gd`).
+  With a gun up the body plays `Verge_Run_Gun` (in place of "Run_Shoot"): the
+  same legs, with the library gun run's chest, arms and head laid on them
+  (`keyer.py`, a spec's "upper_from"), keeping its average hold and a quarter
+  (`sway`) of its swing. The library's was keyed at 2.8 m/s, played over
+  twice as fast with its stride stretched, and swung the chest 27 degrees each
+  way under the gun. Both start with the left foot landing, so the strafes,
+  which borrow its arms (`Locomotion.overlay_phase`), match its step.
+  `keyposes.py`'s `LEG` is the leg as the rig has it, measured; pose new
+  cycles for it. The sprint keeps `SPRINT_LEG`, the older guess it was
+  approved with, whose hip joints sit 8 cm too low: its clip's legs come out
+  straighter than its poses say and the settle bends them back in the game.
   The sprint's key poses. Caleb asked to strip the old sprint and make our
   own so it looks normal: it was the run's capture (a 4.2 m/s runner) bent
   to 9.5 m/s, hunched 23 degrees over, its elbows never ahead of the body
@@ -846,7 +871,8 @@ date in the same PR.
   something in both hands does), each eased back once not needed; held
   (out of a fight: no attack wound up, swung or just recovered from,
   `_quick`, `fight_linger`) each comes in slower (`clear_hold_turn_rate`,
-  `clear_hold_push_rate`, `clear_hold_forth_rate`), the ride and the
+  `clear_hold_push_rate`, `clear_hold_forth_rate`; of these a gun takes the
+  turn's, and the push's for its weapon hand), the ride and the
   armor's stand-off are the same whether the reach is easing in or not
   (the stand-off comes in as far as the reach has: taken in whole, a
   jogging guard's hand jumped by it the frame the reach began), and the
