@@ -3919,6 +3919,14 @@ them down); wings launch to about 5 m and go no
 higher on their own, and the first spread after a launch bites in about
 1 s at every tier.
 
+**The sparring room.** Off the firing range's lobby is a room of its own
+with a mat and a sparring partner (Caleb's call: a separate space by the
+shooting range). On its wall you pick the move to practice (light, heavy,
+kick, feint, or mixed) and the partner's weapon. The partner throws that
+move fifteen times at uneven moments and says after each how you did:
+parry, early or late and by how much, dodged, fooled. The hits are real but
+nobody dies, nothing is lost and nothing is earned.
+
 **The flight course.** Past the far end of the base's firing range is a
 tall hall (`HomeBase._build_course`) to time any rig on a climb (an
 8 m tower, with a ramp up its side for wings), a gap (14 m of open air to a
