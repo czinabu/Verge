@@ -65,11 +65,11 @@ var chased := PackedFloat32Array()
 var _racers := {}
 var _mine := Racer.new()
 var _mine_id := 0
-## Client: guesses the server has not answered, [course id, ring, clock],
-## oldest first, and the run as the server last told it.
+## Client: the run as the server last told it, and the guesses since that it
+## has not answered, [course, ring, when], oldest first. `_mine` is the one
+## with the other on top.
+var _told := Racer.new()
 var _ahead: Array[Array] = []
-var _told_course: RingCourse
-var _told_next := 0
 
 
 ## Someone's run: the course they are on (null for none), the ring they go
@@ -84,6 +84,12 @@ class Racer:
 	## The last closed lap, and when it closed.
 	var result := {}
 	var closed_at := -INF
+
+	func follow(other: Racer) -> void:
+		course = other.course
+		next = other.next
+		began = other.began
+		passed_at = other.passed_at
 
 
 ## Takes the courses out of the map: on every machine, once it stands.
@@ -174,7 +180,7 @@ func _judge(actor: Actor, owner: String, delta: float) -> void:
 	_go_through(racer, course, ring, when)
 	var what := {"course": course.id, "ring": ring}
 	if closed:
-		what.merge(boards.enter(course.id, owner if owner != "" else actor.display_name, actor.display_name, racer.item, secs))
+		what.merge(boards.enter(course.id, owner, actor.display_name, racer.item, secs))
 		racer.result = what
 		racer.closed_at = raid.clock
 	racer.item = RingCourse.item_of(actor)
@@ -236,8 +242,8 @@ func _guess(delta: float) -> void:
 		# A new body: whatever the last one was racing is over.
 		_mine_id = actor.get_instance_id()
 		_mine = Racer.new()
+		_told = Racer.new()
 		_ahead.clear()
-		_told_course = null
 		run_over.emit()
 	var from := _mine.at
 	var at := RingCourse.middle(actor)
@@ -245,16 +251,18 @@ func _guess(delta: float) -> void:
 	if not _ahead.is_empty() and raid.clock - float(_ahead[0][2]) > confirm_in:
 		# The server never saw that one: back to the run it knows of.
 		_ahead.clear()
-		_mine.course = _told_course
-		_mine.next = _told_next
+		_mine.follow(_told)
+		if _mine.course == null:
+			run_over.emit()
 	if from == Vector3.INF or from.distance_squared_to(at) > longest_step * longest_step:
 		return
 	var kind := RingCourse.kind_of(actor)
 	var hit := _crossing(_mine, kind, from, at, 0.0) if kind != "" else []
 	if hit.is_empty():
 		return
-	_go_through(_mine, hit[0], hit[1], raid.clock - delta * (1.0 - float(hit[2])))
-	_ahead.append([hit[0].id, hit[1], raid.clock])
+	var when: float = raid.clock - delta * (1.0 - float(hit[2]))
+	_go_through(_mine, hit[0], hit[1], when)
+	_ahead.append([hit[0], hit[1], when])
 	ring_passed.emit(hit[0], hit[1])
 
 
@@ -264,21 +272,20 @@ func heard(raw: Dictionary) -> void:
 	if course == null or raid == null or raid.mode != raid.Mode.CLIENT:
 		return
 	if raw.has("over"):
-		_told_course = null
+		_told.course = null
 		# A new start of ours may be on its way there already.
 		if _ahead.is_empty():
 			_mine.course = null
 			run_over.emit()
 		return
 	var ring := clampi(int(raw.get("ring", 0)), 0, course.size() - 1)
-	_told_course = course
-	_told_next = (ring + 1) % course.size()
-	if not _ahead.is_empty() and _ahead[0][0] == course.id and _ahead[0][1] == ring:
-		_ahead.pop_front()
+	if not _ahead.is_empty() and _ahead[0][0] == course and _ahead[0][1] == ring:
+		_go_through(_told, course, ring, _ahead.pop_front()[2])
 	else:
 		# It saw what we did not.
 		_ahead.clear()
-		_go_through(_mine, course, ring, raid.clock)
+		_go_through(_told, course, ring, raid.clock)
+		_mine.follow(_told)
 		ring_passed.emit(course, ring)
 	if RingBoards.is_lap(raw.get("secs")):
 		_mine.result = {"course": course.id, "secs": float(raw.secs), "best": bool(raw.get("best", false)),
@@ -306,14 +313,20 @@ func standing(id: String) -> Array:
 	if raid.mode == raid.Mode.CLIENT:
 		return sent_mine.get(id, [])
 	var state: Object = raid.state_for(raid.player) if raid.player != null else null
-	return boards.mine(str(state.owner) if state != null and str(state.owner) != "" \
-			else raid.player.display_name if state != null else "").get(id, [])
+	return boards.standings(id).get(state.owner, []) if state != null else []
 
 
 ## Seconds since the local player went off the start.
 func run_time() -> float:
 	var racer := mine()
 	return raid.clock - racer.began if racer != null else 0.0
+
+
+## Where the ring the local player goes through next stands, or null while
+## they are not racing.
+func next_ring() -> Variant:
+	var racer := mine()
+	return racer.course.centres[racer.next] if racer != null else null
 
 
 ## The line the visor and the watch show the local player ("" while they

@@ -109,6 +109,13 @@ func _ready() -> void:
 	# Flying techniques, heard by the flier alone (`FlightCue`): a
 	# bright ring for one timed right.
 	_streams["flight_hit"] = _bell([1318.5, 1975.5, 2637.0], 0.55, 0.4)
+	# Ring races, heard by the racer alone (`RingView`): off the start, a
+	# ring gone through (pitched up along the lap), a lap closed, and one
+	# that is your best.
+	_streams["ring_start"] = _bell([523.3, 784.0], 0.7, 0.36)
+	_streams["ring_pass"] = _bell([784.0], 0.5, 0.32)
+	_streams["ring_lap"] = _bell([784.0, 1046.5], 0.9, 0.36)
+	_streams["ring_best"] = _bell([784.0, 1046.5, 1318.5, 1568.0], 1.3, 0.38)
 	_streams["watch_refused"] = _tones([150.0, 157.0], 0.2, 14.0, 0.45)
 	# The phone buzzing in its holster: a short low rattle, twice.
 	_streams["phone_buzz"] = _tones([172.0, 181.0], 0.38, 7.0, 0.35)

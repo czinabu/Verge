@@ -1835,6 +1835,11 @@ func ring_courses() -> Array[Dictionary]:
 	return RINGS.COURSES
 
 
+## Wren's own laps of them, for a new racer to chase.
+func ring_coach() -> Dictionary:
+	return {"name": "Wren", "runs": "res://worlds/plaza/ring_coach.json"}
+
+
 ## The rings of light the races start through, for the dressing, each
 ## [centre, facing (its axis along the way through), radius, colour]: the
 ## one in the flight club's gate, and the bikes' over the loop road behind

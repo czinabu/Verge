@@ -62,7 +62,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 				var drills := base.drills
 				if drills.running != "" and not state.ahead:
 					state.ahead = true
-					_lead(drills.ghost.tape)
+					lead(drills.ghost.tape, BEHIND)
 				if mark:
 					_mark(drills)
 				var due: bool = drills.running != "" and state.shots < (AT[kind] as Array).size() and drills.time >= AT[kind][state.shots]
@@ -107,14 +107,15 @@ static func _mark(drills: FlightDrills) -> void:
 	hold.add_child(dot)
 
 
-static func _lead(tape: FlightTape) -> void:
-	tape._poses = tape._poses.slice(BEHIND * FlightTape.POSE_BYTES)
-	tape.path._points = tape.path._points.slice(BEHIND)
-	tape.path._yaws = tape.path._yaws.slice(BEHIND)
-	tape.path._times = tape.path._times.slice(BEHIND)
+## Sends the flight on `tape` `by` samples ahead.
+static func lead(tape: FlightTape, by: int) -> void:
+	tape._poses = tape._poses.slice(by * FlightTape.POSE_BYTES)
+	tape.path._points = tape.path._points.slice(by)
+	tape.path._yaws = tape.path._yaws.slice(by)
+	tape.path._times = tape.path._times.slice(by)
 	for i in tape.path._times.size():
-		tape.path._times[i] -= BEHIND * RaceGhost.STEP
-	tape.hit_at -= BEHIND * RaceGhost.STEP
+		tape.path._times[i] -= by * RaceGhost.STEP
+	tape.hit_at -= by * RaceGhost.STEP
 
 
 ## Draws `frames` frames and keeps the last.

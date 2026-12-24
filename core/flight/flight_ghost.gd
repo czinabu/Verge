@@ -14,7 +14,7 @@ const FLASH := Color(1.0, 0.72, 0.22)
 
 ## How bright it is, and how long (s) and how brightly it flares when its
 ## technique is hit.
-var strength := 0.5
+static var strength := 0.5
 var flare_time := 0.35
 var flare_strength := 1.4
 ## The flight it is flying, or null.
@@ -78,14 +78,21 @@ func fly(p_tape: FlightTape) -> void:
 	shape.skin = source.skin
 	shape.transform = source.transform
 	shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mat = ShaderMaterial.new()
-	_mat.shader = load("res://assets/shaders/flight_ghost.gdshader")
-	_mat.set_shader_parameter("tint", INK)
+	_mat = light()
 	shape.material_override = _mat
 	body.add_child(shape)
 	add_child(body)
 	shape.skeleton = shape.get_path_to(body)
 	tape.pose(body, 0.0, _size)
+
+
+## The light a ghost is drawn in.
+static func light() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/flight_ghost.gdshader")
+	mat.set_shader_parameter("tint", INK)
+	mat.set_shader_parameter("strength", strength)
+	return mat
 
 
 func clear() -> void:

@@ -757,6 +757,10 @@ func compass_marks(p: Actor) -> Array[Dictionary]:
 	var way: Variant = hud.get("waypoint") if hud != null and is_instance_valid(hud) else null
 	if way is Dictionary and not (way as Dictionary).is_empty():
 		marks.append({"kind": "waypoint", "at": way.at, "label": String(way.title).left(10).to_upper()})
+	# Racing through rings: the next one, which may be round a corner.
+	var ring: Variant = raid.ring_races.next_ring() if raid != null and p == raid.player else null
+	if ring != null:
+		marks.append({"kind": "waypoint", "at": ring, "label": "RING"})
 	for mate in squad:
 		if is_instance_valid(mate):
 			marks.append({"kind": "squad", "at": mate.global_position, "label": mate.display_name.left(8).to_upper()})

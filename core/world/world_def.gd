@@ -70,9 +70,12 @@ extends RefCounted
 ##     through (`core/race/ring_races.gd`), each {"id", "title", "kind"
 ##     ("wings", "jetpack", "boots" or "bike"), "color", "rings": [[middle,
 ##     radius] or [middle, radius, way through it], ...]} in the map's own
-##     space, the first ring the start and the finish; and Marker3D nodes in
+##     space, the first ring the start and the finish; Marker3D nodes in
 ##     group "ring_board" with meta "course": where a course's best laps are
-##     written, the marker on the board's face with its +Z out of it.
+##     written, the marker on the board's face with its +Z out of it; and,
+##     optionally, `ring_coach() -> Dictionary`: {"name", "runs"}, whose laps
+##     a new racer chases and the file they are taped in
+##     (`tests/ring_record.tscn`).
 ##   - Marker3D nodes in group "talker" with meta "id", "yaw", "name" and
 ##     "role": where the people you talk to stand
 ##     (`core/social/plaza_locals.gd`), and optionally "lines" (what they
