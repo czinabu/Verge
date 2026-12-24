@@ -158,6 +158,7 @@ const RenownLedger := preload("res://core/progression/renown_ledger.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const ArmyStanding := preload("res://core/economy/army_standing.gd")
 const BeaconRun := preload("res://core/raid/beacon_run.gd")
+const RingRaces := preload("res://core/race/ring_races.gd")
 const WarSchedule := preload("res://core/war/war_schedule.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
@@ -358,6 +359,8 @@ var outposts: Array[Node3D] = []
 var beacons: Array[Node3D] = []
 ## Runs from beacon to beacon (`WorldDef.run_legs`).
 var beacon_run := BeaconRun.new()
+## Courses of rings to race through (the map's `ring_courses()`).
+var ring_races := RingRaces.new()
 ## Whether gate outposts shelter anyone and hazards burn. Only the test suite
 ## turns it off, for the checks written before risk zones that need a player
 ## ready to fight where they spawn and unhurt by the ground.
@@ -683,6 +686,7 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	line_posts = _map_nodes("line_post")
 	beacons = _map_nodes("beacon")
 	beacon_run.build(self)
+	ring_races.build(self)
 	warmth = _map_nodes("warmth")
 	rooms = _map_nodes("indoors")
 	rising = RisingAir.of(_map_nodes("rising_air"))
@@ -786,6 +790,7 @@ func _physics_process(delta: float) -> void:
 		_tick_tracks(delta)
 	if not lifts.is_empty():
 		_tick_lifts(delta)
+	ring_races.tick(delta)
 	if mode == Mode.CLIENT:
 		return
 	# DEV MODE

@@ -62,7 +62,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 				var drills := base.drills
 				if drills.running != "" and not state.ahead:
 					state.ahead = true
-					_lead(drills._ghost)
+					_lead(drills.ghost.tape)
 				if mark:
 					_mark(drills)
 				var due: bool = drills.running != "" and state.shots < (AT[kind] as Array).size() and drills.time >= AT[kind][state.shots]
@@ -88,20 +88,20 @@ static func _face(p: Actor, controller: PlayerController, yaw: float, pitch: flo
 
 
 static func _mark(drills: FlightDrills) -> void:
-	if not is_instance_valid(drills._ghost_body) or drills._ghost_body.has_node("Mark"):
+	if not is_instance_valid(drills.ghost.body) or drills.ghost.body.has_node("Mark"):
 		return
-	(drills._ghost_body.get_child(0) as MeshInstance3D).visible = false
+	(drills.ghost.body.get_child(0) as MeshInstance3D).visible = false
 	var hold := BoneAttachment3D.new()
 	hold.name = "Mark"
 	hold.bone_name = "Torso"
-	drills._ghost_body.add_child(hold)
+	drills.ghost.body.add_child(hold)
 	var dot := MeshInstance3D.new()
 	var ball := SphereMesh.new()
-	ball.radius = 0.12 / drills._ghost_size.x
+	ball.radius = 0.12 / drills.ghost._size.x
 	ball.height = ball.radius * 2.0
 	var ink := StandardMaterial3D.new()
 	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ink.albedo_color = FlightDrills.INK
+	ink.albedo_color = FlightGhost.INK
 	ball.material = ink
 	dot.mesh = ball
 	hold.add_child(dot)

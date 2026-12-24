@@ -66,6 +66,13 @@ extends RefCounted
 ##     whoever uses it. A portal may have a hidden child Node3D named "Lit"
 ##     (an arch's light), shown while a player stands in it. Nothing marks a
 ##     portal on the floor: you walk up to a person, a counter or an arch.
+##   - a method `ring_courses() -> Array[Dictionary]`: courses to race
+##     through (`core/race/ring_races.gd`), each {"id", "title", "kind"
+##     ("wings", "jetpack", "boots" or "bike"), "color", "rings": [[middle,
+##     radius] or [middle, radius, way through it], ...]} in the map's own
+##     space, the first ring the start and the finish; and Marker3D nodes in
+##     group "ring_board" with meta "course": where a course's best laps are
+##     written, the marker on the board's face with its +Z out of it.
 ##   - Marker3D nodes in group "talker" with meta "id", "yaw", "name" and
 ##     "role": where the people you talk to stand
 ##     (`core/social/plaza_locals.gd`), and optionally "lines" (what they
