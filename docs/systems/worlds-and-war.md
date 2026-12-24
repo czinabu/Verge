@@ -237,7 +237,9 @@ date in the same PR.
   their side holds, `hold` and `betray` clear it. Weeks are Eastern
   (`WarWeek.week_of`), on `WarSchedule.now`. The plaza hears it in
   `Raid.status()` ("week", and "army" in `front`), checked by
-  `NetSession.clean_week`. A strongpoint is saved by its title, so renaming
+  `NetSession.clean_week`. A strongpoint marker with the meta "week_prize"
+  (the Foundry) is handed to the week's winner as the next one starts
+  (`Raid._on_week_ended`). A strongpoint is saved by its title, so renaming
   one forgets who held it.
 - Where a player lands is the `Raid`'s call. `Raid.drop_choices(owner)` lists
   what is on offer (quiet, a held strongpoint, beside the fighting) and the

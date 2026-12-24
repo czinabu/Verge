@@ -337,7 +337,10 @@ date in the same PR.
   The console before it (the "war_room" portal, `WarRoomPanel`,
   `main.gd open_war_room`) puts a picked world on the screen for that
   viewer only (`WarRoom.focus`) and deploys through `use_portal`, the way
-  its gate does. Check by eye with `visual_check.tscn -- <dir> --war-room-only`.
+  its gate does. The army that won last week's war has its banners either
+  side of the screen (`WarRoom._hang_banners`, `war_banner.gdshader`), in
+  `WorldDef.faction_color` with `WorldDef.faction_emblem`'s device.
+  Check by eye with `visual_check.tscn -- <dir> --war-room-only`.
 - The Concourse's finish (`worlds/plaza/plaza_dress.gd`, view only, from
   `map.gd _dress`): each planter grows a clump of arching leaves whose tips
   glow faintly in its colour (one MultiMesh for every planter,

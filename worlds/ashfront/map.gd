@@ -1157,6 +1157,8 @@ func _build_sites() -> void:
 			"foundry":
 				# Both armies' elites fight for it, and only in a hot war.
 				marker.set_meta("hot_at", FOUNDRY_HOT)
+				# The army that wins the week's war starts the next one here.
+				marker.set_meta("week_prize", true)
 				_build_foundry(at)
 				# The Forge stands on the middle: the point bots are sent to
 				# hold is the open ground at its foot.
