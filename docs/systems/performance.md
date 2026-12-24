@@ -84,6 +84,14 @@ a scenery army, a new prop kit):
    in the cloud, but only the reference PC says whether a world meets the
    budget.
 
+A benchmark, the test suite and `visual_check` never touch the player's
+data. `Boot` points `user://` at `test-runs/` inside the game's user folder
+before anything reads or writes it, and the servers they start do the same,
+so their profiles, accounts, backups, life logs and server logs land there.
+Each run starts as a new player with dev mode off; a benchmark copies in the
+player's `settings.json`, so graphics settings still apply. A new bench gets
+this by its scene's name ending in `_bench.tscn`.
+
 The bench reads the renderer's own times one frame in 15
 (`frame_bench.RENDER_SAMPLE_EVERY`), because every read waits on the
 render thread. A bench or tool that reads them every frame measures its own
