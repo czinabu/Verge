@@ -35,6 +35,9 @@ date in the same PR.
   room. Shown in the world only: the visor's body heat cell says
   "SHELTER" and does not warn, and the watch's zone line adds "shelter".
   The Engine's inside is not a room: its cold is its own and still hurts.
+- Warm air (DESIGN.md "Rising air"): it rises over each vent (`VENT_AIR`)
+  and each beacon's lamp (`BEACON_AIR`), never the deep beacon's, and to no
+  more than a jetpack's 40 m over the valley floor.
 - Warm beacons (DESIGN.md "Frostline"): a world with
   `WorldDef.sign_out_at_beacons` lets `begin_sign_out` start only inside a
   "beacon" marker's radius (`Raid.beacon_at`; the portal home is a sign-out,

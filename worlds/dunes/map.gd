@@ -46,6 +46,18 @@ const WRECKS := [
 const WRECK_RADIUS := 34.0
 ## A buried hauler's hull: long, half sunk in the sand.
 const HULK := Vector3(5.0, 3.4, 14.0)
+## Hot sand: dark pans of iron sand that the sun bakes, with the air rising
+## over them (`RisingAir`). They lie between the landing, the yards and the
+## wreck fields, near enough that wings which find each one can cross the
+## sea, and clear of everything that stands on the sand.
+const HOT_SAND := [
+	Vector2(-60.0, 680.0), Vector2(-330.0, 520.0), Vector2(150.0, 470.0), Vector2(430.0, 420.0),
+	Vector2(-440.0, 40.0), Vector2(-130.0, 220.0), Vector2(250.0, 150.0), Vector2(470.0, -110.0),
+	Vector2(-210.0, -170.0), Vector2(-520.0, -400.0), Vector2(200.0, -520.0), Vector2(-170.0, -700.0),
+]
+const HOT_SAND_AIR := {"radius": 16.0, "rise": 6.5, "top": 60.0}
+## How much of the sand it carries shows, at its thickest.
+const AIR_SHOWN := 0.18
 ## How far a buried wreck field's hulks go down under the sand: past their
 ## tops, tilt and all.
 const BURY_DEPTH := 4.0
@@ -88,6 +100,7 @@ func _ready() -> void:
 	_build_sites()
 	_build_wrecks()
 	_build_core()
+	_build_hot_sand()
 	_art_rng.seed = LAYOUT_SEED + 1
 	_dress()
 
@@ -326,6 +339,34 @@ func _build_core() -> void:
 		_box(Vector3(4.0, 3.0, 4.0), _ground(at) + Vector3(0, 1.5, 0), WALL)
 
 
+## The air rising over the hot sand.
+func _build_hot_sand() -> void:
+	for at: Vector2 in HOT_SAND:
+		RisingAir.mark(_add_marker("rising_air", _ground(at)), HOT_SAND_AIR["radius"], HOT_SAND_AIR["rise"], HOT_SAND_AIR["top"])
+
+
+## The pans themselves, one mesh laid on the dunes, and the little sand the
+## air lifts off each.
+func _dress_hot_sand(art: Node3D) -> void:
+	var marks := []
+	for at: Vector2 in HOT_SAND:
+		# Darker toward its middle, so it lies in the sand like a stain.
+		var wide: float = HOT_SAND_AIR["radius"]
+		marks.append({"at": at, "radius": wide * 1.2, "color": Color(0.7, 0.53, 0.34), "stretch": Vector2(1.25, 0.8),
+				"turn": at.x, "lift": 0.07})
+		marks.append({"at": at, "radius": wide * 0.75, "color": Color(0.56, 0.4, 0.26), "stretch": Vector2(1.25, 0.8),
+				"turn": at.x, "lift": 0.11})
+		art.add_child(_risen_sand(at))
+	art.add_child(GroundDress.marks(marks, ground_height, "Ground079L", 0.85))
+
+
+func _risen_sand(at: Vector2) -> Node3D:
+	var sand := Look.rising_air(float(HOT_SAND_AIR["top"]) - 12.0, float(HOT_SAND_AIR["radius"]) * 0.35,
+			Color(0.74, 0.58, 0.41, AIR_SHOWN))
+	sand.position = _ground(at)
+	return sand
+
+
 ## View only: the planet's land runs on past the walls to the horizon, its
 ## spires and boulders standing out there (never on the playable sand, where
 ## anything that stands is a solid of its own). Its own seed, so it never
@@ -336,6 +377,7 @@ func _dress() -> void:
 	# Built a slice at a time while the lane between worlds covers the view
 	# (`Look.dressing`).
 	var art := Look.dressing(self)
+	_dress_hot_sand(art)
 	var land := far_land()
 	var half := terrain.extent() * 0.5
 	var ring := await Planet.horizon(planet, land, half, HORIZON_SMOOTH, Callable(), art)

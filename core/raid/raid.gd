@@ -459,6 +459,9 @@ var warmth: Array[Node3D] = []
 ## cold"): out of the open cold, heated or not. Every machine has them, so a
 ## client's view can tell where its player stands (`indoors_at`).
 var rooms: Array[Node3D] = []
+## The air rising over the map's hot spots (its "rising_air" markers), the
+## same on every machine: a flier's own tick asks it (`rise_at`).
+var rising := RisingAir.new()
 var _cold_in := 1.0
 ## Footprints and wheel tracks in a world with `WorldDef.tracks`: laid down
 ## by the authority, copied to clients near them (`NetSession._send_tracks`).
@@ -670,6 +673,7 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	beacons = _map_nodes("beacon")
 	warmth = _map_nodes("warmth")
 	rooms = _map_nodes("indoors")
+	rising = RisingAir.of(_map_nodes("rising_air"))
 	# Smoke a map keeps standing hides people from bots for good (`Smoke`).
 	smoke.clear()
 	for marker in _map_nodes("smoke_screen"):
@@ -4503,6 +4507,12 @@ func warmth_at(actor: Actor) -> float:
 	return best
 
 
+## How fast the air rises at a point (m/s), or 0: the world's own updrafts
+## and the map's "rising_air" markers.
+func rise_at(at: Vector3) -> float:
+	return maxf(world.updraft_at(at), rising.at(at))
+
+
 ## The room (a map's "indoors" marker) a point stands in, or null out in the
 ## open. A room is a box of the marker's meta "size" (metres, across, up,
 ## deep) standing on the marker and turned with it. Works on clients.
@@ -4530,7 +4540,7 @@ func zone_label(actor: Actor) -> String:
 	var label := world.zone_name(tier)
 	if label != "" and world.hazard_at(actor.global_position) > 0.0:
 		label += " · burning"
-	elif label != "" and world.updraft_at(actor.global_position) > 0.0:
+	elif label != "" and rise_at(actor.global_position) > 0.0:
 		label += " · updraft"
 	elif label != "" and _beacons_only() and beacon_at(actor.global_position) != null:
 		label = "%s · beacon" % beacon_at(actor.global_position).get_meta("name", "Beacon")

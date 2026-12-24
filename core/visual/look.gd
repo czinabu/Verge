@@ -15,6 +15,7 @@ extends Node
 const GearShapes := preload("res://core/visual/gear_shapes.gd")
 const SURFACE_SHADER := preload("res://assets/shaders/surface.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
+const CITY_SKY_SHADER := preload("res://assets/shaders/city_sky.gdshader")
 const STORM_COLUMN_SHADER := preload("res://assets/shaders/storm_column.gdshader")
 const GEAR_SHADER := preload("res://assets/shaders/gear.gdshader")
 const GUN_SHADER := preload("res://assets/shaders/gun_surface.gdshader")
@@ -1888,6 +1889,15 @@ func surface(kind: String, opts := {}) -> Material:
 			var other: Dictionary = SURFACES.get(opts["blend"], def)
 			_set_textures(sm, "blend_", other["tex"])
 			sm.set_shader_parameter("blend_amount", opts.get("blend_amount", 0.5))
+		if opts.get("masked", false):
+			# Masks painted in the model's vertices (`weathered.py`), "under"
+			# the surface that shows where its coat has come off.
+			sm.set_shader_parameter("masked", true)
+			if opts.has("under"):
+				var bare: Dictionary = SURFACES.get(opts["under"], def)
+				_set_textures(sm, "blend_", bare["tex"])
+				sm.set_shader_parameter("has_under", true)
+				sm.set_shader_parameter("under_scale", bare["scale"])
 		mat = sm
 	# So a round striking it knows what it is made of (`StruckGround`).
 	mat.set_meta(StruckGround.SURFACE_META, kind)
@@ -1972,6 +1982,9 @@ func _noise_texture() -> NoiseTexture2D:
 
 ## Sky, fog, sun and post-processing for a map. Keys, all optional:
 ##   sky (hdr file name), sky_tint, sky_energy, sky_saturation, sky_rotation,
+##   clouds (a file made by `tools/sky_clouds`) for a worked-out city sky in
+##   place of the photo, sky_look (its own colours, stars and moon: the
+##   uniforms of `city_sky.gdshader`),
 ##   fog_color, fog_density, fog_depth_begin, fog_depth_end, fog_depth_curve,
 ##   fog_height, fog_height_density, haze_height,
 ##   sun_color, sun_energy, sun_angles (degrees),
@@ -2016,8 +2029,15 @@ func atmosphere(parent: Node3D, p := {}, war := {}, storm := {}, close := {}) ->
 		return
 
 	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = SKY_SHADER
-	sky_mat.set_shader_parameter("panorama", load("res://assets/sky/" + p.get("sky", "kloppenheim_06_puresky_2k.hdr")))
+	if p.has("clouds"):
+		sky_mat.shader = CITY_SKY_SHADER
+		sky_mat.set_shader_parameter("clouds", load("res://assets/sky/" + p.clouds))
+		var own: Dictionary = p.get("sky_look", {})
+		for key: String in own:
+			sky_mat.set_shader_parameter(key, own[key])
+	else:
+		sky_mat.shader = SKY_SHADER
+		sky_mat.set_shader_parameter("panorama", load("res://assets/sky/" + p.get("sky", "kloppenheim_06_puresky_2k.hdr")))
 	sky_mat.set_shader_parameter("rotation", p.get("sky_rotation", 0.0))
 	sky_mat.set_shader_parameter("haze_height", p.get("haze_height", 0.22))
 	var sky := Sky.new()
@@ -2844,6 +2864,55 @@ func smoke_card(clear_near := 3.0, clear_far := 10.0) -> StandardMaterial3D:
 	draw.distance_fade_min_distance = clear_near
 	draw.distance_fade_max_distance = clear_far
 	return draw
+
+
+## The quiet sign of air rising over a hot spot (`RisingAir`): a few soft
+## puffs of what lies there (steam, sand) carried up `tall` metres from a
+## patch `wide` metres across, thinning to nothing. `color`'s alpha is how
+## much shows at the thickest: keep it low, it is part of the place and
+## never a beam (Caleb: flight signs must not distract). One draw, gone past
+## `RISING_AIR_REACH`, and air to walk through.
+const RISING_AIR_REACH := 420.0
+func rising_air(tall: float, wide: float, color: Color) -> GPUParticles3D:
+	var air := GPUParticles3D.new()
+	air.name = "RisingAir"
+	air.set_meta("walk_through", "air")
+	air.amount = 26
+	air.lifetime = tall / 4.0
+	air.preprocess = air.lifetime
+	var mat := ParticleProcessMaterial.new()
+	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	mat.emission_sphere_radius = wide
+	mat.direction = Vector3.UP
+	mat.spread = 5.0
+	mat.initial_velocity_min = 3.4
+	mat.initial_velocity_max = 4.4
+	mat.gravity = Vector3.ZERO
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.35))
+	grow.add_point(Vector2(1.0, 1.0))
+	var grow_tex := CurveTexture.new()
+	grow_tex.curve = grow
+	mat.scale_curve = grow_tex
+	var fade := Gradient.new()
+	fade.set_color(0, Color(color, 0.0))
+	fade.add_point(0.15, color)
+	fade.add_point(0.6, Color(color, color.a * 0.6))
+	fade.set_color(fade.get_point_count() - 1, Color(color, 0.0))
+	var fade_tex := GradientTexture1D.new()
+	fade_tex.gradient = fade
+	mat.color_ramp = fade_tex
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * (3.0 + wide * 1.3)
+	quad.material = smoke_card(4.0, 14.0)
+	air.process_material = mat
+	air.draw_pass_1 = quad
+	air.visibility_aabb = AABB(Vector3(-wide * 3.0, -2.0, -wide * 3.0), Vector3(wide * 6.0, tall + 8.0, wide * 6.0))
+	air.visibility_range_end = RISING_AIR_REACH
+	air.visibility_range_end_margin = 60.0
+	air.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return air
 
 
 # --- Props --------------------------------------------------------------------
