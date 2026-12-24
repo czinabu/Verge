@@ -15,6 +15,7 @@ const HelmetModel := preload("res://core/visual/helmet_model.gd")
 const ArmorModel := preload("res://core/visual/armor_model.gd")
 const PlateWear := preload("res://core/visual/plate_wear.gd")
 const StrikeTell := preload("res://core/visual/strike_tell.gd")
+const BladeTrail := preload("res://core/visual/blade_trail.gd")
 const WornFit := preload("res://core/visual/worn_fit.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
 const BodyFit := preload("res://core/visual/body_fit.gd")
@@ -400,6 +401,7 @@ var worn_pan := 0.15
 var worn_db := -5.0
 ## Shows this body's blows on their way; built with the first one.
 var strike_tell: StrikeTell
+var blade_trail: BladeTrail
 ## The limbs are kept clear of the rig worn while flying (Caleb: no limb may
 ## clip through any flight rig): after every flight pose, any part of an arm
 ## or leg that would sink into the pack, a spread wing or the other foot's
@@ -2285,6 +2287,18 @@ func _on_telegraphed(seconds: float, kind: String) -> void:
 	strike_tell.tell(seconds, kind)
 
 
+## A swing starts to move: its edge leaves a trail (`BladeTrail`).
+func _on_swing_shown(blade: MeleeWeapon) -> void:
+	if blade.visual == null or _skeleton == null or not is_inside_tree() or actor.is_cloaked() \
+			or DisplayServer.get_name() == "headless":
+		return
+	if blade_trail == null:
+		blade_trail = BladeTrail.new()
+		add_child(blade_trail)
+		blade_trail.setup(actor, _skeleton)
+	blade_trail.swing(blade)
+
+
 ## A strike from this body met a guard: both blades are drawn meeting at
 ## one point between the two (`ActionPose.bind`), chest high and out on the
 ## side the swing comes from, and the spark is struck there. View only.
@@ -2440,6 +2454,7 @@ func _dress_weapons() -> void:
 		if blade and not _wired.has(blade):
 			_wired[blade] = true
 			blade.contact.connect(_on_blade_contact.bind(blade))
+			blade.swing_shown.connect(_on_swing_shown.bind(blade))
 		if weapon.visual.has_meta("dressed"):
 			continue
 		weapon.visual.set_meta("dressed", true)
@@ -6872,7 +6887,8 @@ func _on_fired(_from: Vector3, _to: Vector3, gun: Gun) -> void:
 
 
 func _on_hit_confirmed(target: Actor, info: DamageInfo, _lethal: bool) -> void:
-	if target == null or not is_instance_valid(target) or info.kind == "bullet":
+	# A blade's sparks are struck where it lands (`Fx.slash`), once.
+	if target == null or not is_instance_valid(target) or info.kind in ["bullet", "melee"]:
 		return
 	var parent := actor.get_parent()
 	if parent:

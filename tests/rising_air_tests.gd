@@ -16,7 +16,7 @@ static func run(t: Node) -> void:
 	print("Rising air")
 	_test_shape(t)
 	await _test_earns_back(t)
-	for id: String in ["frostline", "dunes"]:
+	for id: String in ["ashfront", "frostline", "dunes"]:
 		await _test_world(t, id)
 
 
@@ -38,7 +38,7 @@ static func _test_shape(t: Node) -> void:
 	t.check(air.at(at + Vector3(8, 15, 0)) < 6.0 and air.at(at + Vector3(10.1, 15, 0)) == 0.0
 			and air.at(at + Vector3(0, 35, 0)) < 4.0 and air.at(at + Vector3(0, 40.1, 0)) == 0.0,
 			"and eases to nothing at its edge and its top")
-	t.check(air.at(at + Vector3(0, 2.9, 0)) == 0.0 and air.at(at) == 0.0, "nothing rises at a jump's height")
+	t.check(air.at(at + Vector3(0, 4.9, 0)) == 0.0 and air.at(at) == 0.0, "nothing rises at a jump's height")
 	var leaning := _column(t, at, Vector2(0.4, 0.0), Vector2(0.016, 0.0))
 	t.check(leaning.at(at + Vector3(14.4, 20, 0)) > 5.9 and leaning.at(at + Vector3(0, 20, 0)) == 0.0,
 			"a leaning column follows its smoke downwind")
@@ -98,7 +98,7 @@ static func _test_world(t: Node, id: String) -> void:
 	for i in air.count():
 		var foot := air.middle(i, 0.0)
 		var ground: float = raid.map.call("ground_height", foot.x, foot.z)
-		low = low and absf(foot.y - ground) < 1.0
+		low = low and foot.y > ground - 1.0 and foot.y < ground + 16.0
 		for up: float in [6.0, 12.0, 20.0, 30.0]:
 			for k in 9:
 				var spot := air.middle(i, up)
@@ -107,10 +107,11 @@ static func _test_world(t: Node, id: String) -> void:
 					spot += Vector3(out.x, 0.0, out.y)
 				var ray := PhysicsRayQueryParameters3D.create(spot, Vector3(spot.x, foot.y - 30.0, spot.z), Actor.LAYER_WORLD)
 				var hit := space.intersect_ray(ray)
-				if hit.is_empty() or (hit["position"] as Vector3).y > foot.y + 6.5:
+				# Standing there, a jump must not reach air that would carry it.
+				if hit.is_empty() or air.at((hit["position"] as Vector3) + Vector3(0, 1.5, 0)) > 1.0:
 					clear = false
 					print("    column %d, %.0f m up: floor at %s, foot %s" % [i, up, hit.get("position"), foot])
-	t.check(low, "%s: each stands on the ground" % id)
+	t.check(low, "%s: each stands on the ground, or on the wreck that burns there" % id)
 	t.check(clear, "%s: and clear of every floor people stand on" % id)
 	var me := raid.player
 	me.protected_left = 999.0

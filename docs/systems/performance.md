@@ -614,3 +614,10 @@ The view (each frame, on the main thread):
   empty view the same (1.27). Whole frames 9.1 to 10.3 ms old, 8.8 to
   10.8 ms new, no steady change (the bench reads the card's timer every
   frame, which slows both). Ashfront itself was not timed.
+- Dec 2026, the Concourse's flying craft (`skycar.gd`, `skycraft.gd`,
+  `sky_lanes.gd`: about 1,300 cars, vans, buses and haulers and the
+  trains), cloud renderer, `--traffic-only`, main then the change: over the
+  rail 105 to 111 draws and 396,000 to 1,437,000 primitives. Near the deck a
+  craft is 2,300 to 3,400 triangles, further off 350 to 600; a train car
+  370 to 580. The roads take about half a second to work out, off the frame
+  under the lane. Not timed on the reference PC.

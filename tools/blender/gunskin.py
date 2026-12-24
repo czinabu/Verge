@@ -245,7 +245,9 @@ def _marks(markings: list, part, at, facing) -> np.ndarray:
 	return out
 
 
-def _atlas(objs: list, corners: list, size: int, markings: list, path: str) -> None:
+def _atlas(objs: list, corners: list, size: int, blue, path: str) -> None:
+	"""`blue` is a list of markings, or what draws that channel itself (the
+	melee weapons' cutting edge, `melee.skin`)."""
 	from PIL import Image
 	from scipy.spatial import cKDTree
 	part, at, facing = _spots(objs, size)
@@ -258,7 +260,7 @@ def _atlas(objs: list, corners: list, size: int, markings: list, path: str) -> N
 		far, _ = cKDTree(points[:, :3]).query(at[mine], distance_upper_bound=EDGE_REACH * 1.5, workers=-1)
 		edge[mine] = np.clip(1.0 - (far - points[0, 3]) / EDGE_REACH, 0.0, 1.0)
 	air = np.where(part >= 0, _air(objs, size), 1.0)
-	out = np.stack([edge, np.clip(air, 0, 1), _marks(markings, part, at, facing)], -1)
+	out = np.stack([edge, np.clip(air, 0, 1), blue(part, at, facing) if callable(blue) else _marks(blue, part, at, facing)], -1)
 	# Blender's rows run up from the bottom, a picture's down from the top.
 	Image.fromarray((out[::-1] * 255 + 0.5).astype(np.uint8)).save(path, optimize=True)
 	_import_as(path)

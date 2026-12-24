@@ -62,6 +62,13 @@ broken; change this file in the same PR as the code. (Gun sounds are in
 - Blades landing (`MeleeWeapon._contact`): a clean blow plays
   "melee_hit", "melee_armor" (on plates) or "melee_heavy" where it lands,
   heard by everyone near (the striker's in their ears).
+- Swings. Each kind of melee weapon cuts the air with its own voice
+  (`swing_voice`): "swing_knife", "swing_blade", "swing_katana",
+  "swing_axe", "swing_spear", "swing_hammer", four takes each, made by
+  `assets/sounds/world/make_swing_sounds.py` from code and this folder's own
+  takes: the lighter the weapon the higher and shorter. Bare fists keep
+  "swing". Each take is loudest about when its weapon's blow lands, so a
+  change to a light's timing means retiming it there.
 - Punch. Every sound of a blow landing ("melee_hit", "melee_heavy",
   "melee_armor", "block", "parry", "hurt", "impact_flesh", "slam") is built
   by `make_world_sounds.py melee` (`PUNCH`) from layers lined up on one

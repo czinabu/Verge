@@ -4566,13 +4566,9 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, "power"):
 		var own := _own_power_model(weapon as Gun)
 		return own if own != null else _power_model(weapon as Gun)
-	var file := DEFAULT_GUN
-	var length := GUN_LENGTH
-	for entry: Array in GUN_MODELS:
-		if weapon.item_id != "" and ItemDB.has_tag(weapon.item_id, entry[0]):
-			file = entry[1]
-			length = entry[2] if entry.size() > 2 else GUN_LENGTH
-			break
+	var entry_used := _gun_entry(weapon.item_id)
+	var file: String = entry_used[1]
+	var length: float = entry_used[2] if entry_used.size() > 2 else GUN_LENGTH
 	var path := WEAPONS + file
 	var hero := false
 	# Our own guns (`tools/blender/build_guns.py`) come with their own
@@ -4616,6 +4612,38 @@ func weapon_model(weapon: Weapon) -> Node3D:
 	holder.set_meta("gun_file", file)
 	holder.set_meta("gun_length", length)
 	return holder
+
+
+## The `GUN_MODELS` line for gun `id`: its tag, file and length.
+func _gun_entry(id: String) -> Array:
+	for entry: Array in GUN_MODELS:
+		if id != "" and ItemDB.has_tag(id, entry[0]):
+			return entry
+	return ["", DEFAULT_GUN]
+
+
+## The big files `weapon_model` loads for weapon `id`, for a view that has
+## them loaded on a thread first (`ItemPictures`): a gun's cost most of a
+## second in the frame that asks for its model.
+func weapon_files(id: String) -> Array[String]:
+	var out: Array[String] = []
+	if ItemDB.has_tag(id, "unarmed"):
+		return out
+	if ItemDB.has_tag(id, "melee"):
+		var blade := MeleeWeapon.new()
+		blade.item_id = id
+		var pick := _melee_pick(blade)
+		blade.free()
+		if pick[1] != "":
+			out.append(melee_path(pick[1]))
+	elif ItemDB.has_tag(id, "firearm") and not ItemDB.has_tag(id, "power"):
+		var file: String = _gun_entry(id)[1]
+		var own := OWN_GUNS + file
+		if file.begins_with(OWN_GUN_PREFIX) and ResourceLoader.exists(own):
+			out.append_array([own, own.get_basename() + "_Wear.png"])
+		else:
+			out.append(WEAPONS + file)
+	return out.filter(func(path: String) -> bool: return ResourceLoader.exists(path))
 
 
 ## How worn each of our own guns is (`gun_surface.gdshader` "wear", 0 as
@@ -5599,10 +5627,11 @@ func _melee_model(weapon: Weapon) -> Node3D:
 		_scrap_bits(holder, _handles.get(key, {}), turn)
 	if ItemDB.has_tag(weapon.item_id, "hookblade"):
 		_hook_bits(holder, _handles.get(key, {}), turn, pick[2])
+	var map := path.get_basename() + "_Wear.png"
 	# Scrap runs dim and worn: a faint edge on beaten metal.
 	_tech_melee(holder, energy_color(weapon.item_id), energy_strength(weapon.item_id) * (scrap_energy if scrap else 1.0),
 			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), _haft_fold(holder, key, pick),
-			not ItemDB.has_tag(weapon.item_id, "hammer"))
+			not ItemDB.has_tag(weapon.item_id, "hammer"), map if ResourceLoader.exists(map) else "")
 	return holder
 
 
@@ -5821,7 +5850,8 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 ## clip that takes its place. The library's jog kept a foot down only about
 ## a quarter of the time and locked the knees; these keep one down most of
 ## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
-const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint",
+## "Run_Shoot" is the run with a gun up: the same legs under the gun's hold.
+const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint", "Run_Shoot": "Verge_Run_Gun",
 	"Run_Left": "Verge_Strafe_L", "Run_Right": "Verge_Strafe_R"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest
@@ -6186,7 +6216,7 @@ func energy_strength(item_id: String) -> float:
 ## meters up the model slides `slide` meters above `hilt` down to `keep` of
 ## its length, and carries everything above along with it. `edged` false
 ## (a hammer) gives no part a cutting edge.
-func _tech_melee(root: Node3D, glow: Color, strength: float, wear: float, fold := {}, edged := true) -> void:
+func _tech_melee(root: Node3D, glow: Color, strength: float, wear: float, fold := {}, edged := true, map := "") -> void:
 	var surfaces: Array[Dictionary] = []
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
@@ -6230,6 +6260,8 @@ func _tech_melee(root: Node3D, glow: Color, strength: float, wear: float, fold :
 	for s in surfaces:
 		var mesh_node: MeshInstance3D = s["node"]
 		var xform: Transform3D = s["xform"]
+		# Plates welded on a scrap blade have no edge of their own.
+		var cuts := edged and mesh_node.get_parent().name != &"Scrap"
 		var retract := {}
 		# A blade folds only the parts that start at the hilt, so a guard
 		# or pommel cast in one piece with the hilt keeps its shape.
@@ -6240,9 +6272,57 @@ func _tech_melee(root: Node3D, glow: Color, strength: float, wear: float, fold :
 				"slide": slide * axis.length(), "keep": keep}
 		mesh_node.set_surface_override_material(s["index"],
 				_tech_material(s["source"], glow, strength, wear, xform.basis.get_scale()[_up_axis(xform)],
-					_surface_box(mesh_node.mesh, s["index"]) if edged else AABB(), retract, _up_axis(xform)))
+					_surface_box(mesh_node.mesh, s["index"]) if cuts else AABB(), retract, _up_axis(xform),
+					# Bits built in code (scrap, a hook) are not on the atlas.
+					map if (s["source"] as Material).resource_name in ["Edge", "Fitting", "Wrap"] else ""))
 	if hilt < INF:
 		root.set_meta("fold", {"hilt": hilt, "slide": slide, "keep": keep})
+	_note_edge(root, surfaces, mode == "blade")
+
+
+## Leaves on the model where its striking edge runs, [inner end, tip] in the
+## model's own space, for the trail behind it (`BladeTrail`) and the spot a
+## cut lands ("edge_line"); a thrust's runs across the head
+## ("edge_line_thrust"). Read off the bare metal: a blade from `EDGE_FROM`
+## of the way up to its point, an axe's bit or a hammer's face whole, on the
+## side the model strikes with (`STRIKE_FACE`).
+const EDGE_FROM := 0.45
+
+func _note_edge(root: Node3D, surfaces: Array[Dictionary], blade: bool) -> void:
+	var box := AABB()
+	var tip := Vector3(0.0, -INF, 0.0)
+	for s in surfaces:
+		if tech_part((s["source"] as BaseMaterial3D).albedo_color) < 1.0:
+			continue
+		var mesh: Mesh = (s["node"] as MeshInstance3D).mesh
+		var part: AABB = (s["xform"] as Transform3D) * _surface_box(mesh, s["index"])
+		if tip.y == -INF or part.size.y > box.size.y:
+			box = part
+			tip = _top_of(mesh, s["index"], s["xform"])
+	if tip.y == -INF:
+		return
+	var middle := box.get_center()
+	var inner := Vector3(middle.x, lerpf(box.position.y, box.end.y, EDGE_FROM), 0.0)
+	if not blade:
+		inner = Vector3(middle.x, box.position.y, box.position.z)
+		tip = Vector3(middle.x, box.end.y, box.position.z)
+	root.set_meta("edge_line", [inner, tip])
+	var wide := maxf(box.size.z, 0.04) * 0.5
+	var ahead := lerpf(box.position.y, box.end.y, 0.8)
+	root.set_meta("edge_line_thrust", [Vector3(middle.x, ahead, middle.z + wide), Vector3(middle.x, ahead, middle.z - wide)])
+
+
+## The highest point of a surface up the model, once placed by `xform`.
+func _top_of(mesh: Mesh, surface: int, xform: Transform3D) -> Vector3:
+	var key := "top/%d/%d/%s" % [mesh.get_instance_id(), surface, xform]
+	if not _spans.has(key):
+		var top := Vector3(0.0, -INF, 0.0)
+		for v: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			var at := xform * v
+			if at.y > top.y:
+				top = at
+		_spans[key] = top
+	return _spans[key]
 
 
 ## Which of a mesh's own axes stands up the weapon once placed by `xform`.
@@ -6403,16 +6483,13 @@ func _surface_box(mesh: Mesh, surface: int) -> AABB:
 
 
 func _tech_material(source: BaseMaterial3D, glow: Color, strength: float, wear: float, meters: float,
-		box: AABB, retract := {}, length_axis := 1) -> ShaderMaterial:
-	var key := "tech/%d/%s/%.2f/%.2f/%.4f/%s/%s/%d" % [source.get_instance_id(), glow.to_html(), strength, wear, meters,
-		box, retract, length_axis]
+		box: AABB, retract := {}, length_axis := 1, map := "") -> ShaderMaterial:
+	var key := "tech/%d/%s/%.2f/%.2f/%.4f/%s/%s/%d/%s" % [source.get_instance_id(), glow.to_html(), strength, wear, meters,
+		box, retract, length_axis, map]
 	if _gear_materials.has(key):
 		return _gear_materials[key]
 	var mat := ShaderMaterial.new()
 	mat.shader = MELEE_SHADER
-	if source.albedo_texture:
-		mat.set_shader_parameter("base_tex", source.albedo_texture)
-	mat.set_shader_parameter("base_color", source.albedo_color)
 	mat.set_shader_parameter("energy_color", glow)
 	mat.set_shader_parameter("energy", strength)
 	mat.set_shader_parameter("box_min", box.position)
@@ -6421,12 +6498,14 @@ func _tech_material(source: BaseMaterial3D, glow: Color, strength: float, wear: 
 	mat.set_shader_parameter("edge_axis", axes.x)
 	mat.set_shader_parameter("flat_axis", axes.y)
 	mat.set_shader_parameter("length_axis", length_axis)
-	mat.set_shader_parameter("seam_scale", 6.0 * meters)
+	mat.set_shader_parameter("unit", 1.0 / maxf(meters, 0.0001))
 	mat.set_shader_parameter("part", tech_part(source.albedo_color))
-	var dir := TEXTURES + "Metal063/"
-	mat.set_shader_parameter("grime_albedo", load(dir + "Color.jpg"))
-	mat.set_shader_parameter("grime_rough", load(dir + "Roughness.jpg"))
+	mat.set_shader_parameter("detail_map", load(GUN_DETAIL))
 	mat.set_shader_parameter("wear", wear)
+	mat.set_shader_parameter("grime", wear)
+	if map != "":
+		mat.set_shader_parameter("mapped", true)
+		mat.set_shader_parameter("wear_map", load(map))
 	_bind_storm(mat)
 	if not retract.is_empty():
 		mat.set_shader_parameter("fold_origin", retract["origin"])

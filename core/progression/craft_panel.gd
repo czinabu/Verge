@@ -27,6 +27,7 @@ var account: Variant = null
 
 func _ready() -> void:
 	card.notes = notes_for
+	card.worn = worn
 	card.empty_text = "No recipes."
 	list.empty_text = "No recipes."
 	use_filters(["guns", "blades", "gear", "mods", "supplies"])
@@ -35,6 +36,11 @@ func _ready() -> void:
 
 func scrip() -> int:
 	return int(account.get("scrip", 0)) if account != null else Profile.scrip
+
+
+## What you wear (slot -> item id), for the rows' and the card's marks.
+func worn() -> Dictionary:
+	return account.get("loadout", {}) if account != null else Profile.loadout
 
 
 func stash_items() -> Array:
@@ -89,9 +95,9 @@ func _fill() -> void:
 		list.add_heading(group[0])
 		for id: String in group[1]:
 			var known: bool = Crafting.is_known(id, blueprints())
-			var row := list.add_row(id, ItemDB.item_name(id), status_text(id),
+			var row := list.add_item(id, id, status_text(id),
 					ShopPanel._grouped(Crafting.fee(id)) if known else "",
-					ItemDB.RARITY_COLORS[ItemDB.item_rarity(id)], blocked(id) != "")
+					blocked(id) != "", worn())
 			row.name = "Recipe_%s" % id
 
 

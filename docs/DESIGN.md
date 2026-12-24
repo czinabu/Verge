@@ -3973,7 +3973,7 @@ Rig readouts go on the visor edge and on the rig itself (heat screen,
 wingtip lights, boot pips), never on a screen overlay. The next section says
 where each one sits.
 
-### Rising air (built in the Rift, Frostline and the Dune Sea)
+### Rising air (built: the Rift, Ashfront, Frostline and the Dune Sea)
 
 The worlds feed the rigs. Air rises over a world's hot spots, and anyone in
 the air there is carried up with it. It is what earns back the height every
@@ -3983,14 +3983,15 @@ that only swoop come down, so each world has routes worth learning.
 - **Where.** Frostline's six warm vents (6 m/s, to 40 m) and four beacon
   lamps (5 m/s, to 32 m); twelve pans of dark, sun-baked sand in the Dune
   Sea (6.5 m/s, to 60 m) between the landing, the yards and the wreck
-  fields. Next is Ashfront, in the smoke of its burning wrecks. The Rift's
-  updrafts are its own, stronger and taller.
+  fields; and in Ashfront the burning wrecks with clear air over them
+  (6.5 m/s, to 40 m), where the way up leans downwind with the smoke. The
+  Rift's updrafts are its own, stronger and taller.
 - **Who.** Anyone in the air: a hover rises, a glide climbs, a fall slows.
-  Nothing rises under 3 m, so a jump beside a vent is a plain jump and
-  people fighting on foot never meet it. In Frostline it never carries
-  anyone over a jetpack's own ceiling.
-- **How it shows.** A little steam or sand carried up over the spot, thin
-  enough to look past, and the watch's "updraft". Never a beam, a marker or
+  Nothing rises under 5 m, so a jump beside a vent is a plain jump and
+  people fighting on foot never meet it. In Ashfront and Frostline it
+  never carries anyone over a jetpack's own ceiling.
+- **How it shows.** The wreck's own smoke in Ashfront; elsewhere a little
+  steam or sand carried up over the spot, thin enough to look past, and the watch's "updraft". Never a beam, a marker or
   anything on the screen (Caleb: flight signs must not distract).
 
 ### Flight HUD

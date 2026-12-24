@@ -22,18 +22,20 @@ import math
 
 import numpy as np
 
-## The man's leg and arm (m), as `keyer.py` scales them to each body.
-THIGH = 0.45
-SHIN = 0.438
+## The man's arm (m), as `keyer.py` scales it to each body.
 UPPER_ARM = 0.25
 FOREARM = 0.375
-## How far under the hips' height the hip joints sit (m).
-HIP_DROP = 0.06
-## The ankle over a flat foot: its height, and how far behind the ball and
-## above it (m).
-ANKLE = 0.125
-BALL_AHEAD = 0.11
-BALL_UNDER = 0.10
+## The man's leg on the rig as measured on `body_m.glb` standing (m): the
+## thigh and the shin, how far under the hips bone the hip joints sit
+## (negative: over it), the ankle's height over a flat foot, and how far
+## the ball of the foot is ahead of the ankle and under it.
+LEG = {"thigh": 0.429, "shin": 0.459, "hip_drop": -0.022, "ankle": 0.087, "ball_ahead": 0.143, "ball_under": 0.072}
+## The leg the sprint was posed for, before the rig was measured: its hip
+## joints 8 cm too low and its ankle 4 cm too high, so the clip's legs come
+## out straighter than its poses say and `Locomotion.settle_reach` bends them
+## back in the game. The sprint was approved as it looks with it; key new
+## cycles for `LEG`.
+SPRINT_LEG = {"thigh": 0.45, "shin": 0.438, "hip_drop": 0.06, "ankle": 0.125, "ball_ahead": 0.11, "ball_under": 0.10}
 ## What `keyer.py` lifts the ankle by with the heel (m a radian).
 KEYER_HEEL = 0.06
 ## Frames keyed past each end of the cycle.
@@ -80,20 +82,21 @@ def _twice(keys: list) -> Loop:
 	return Loop([(t, v) for t, v in keys] + [(t + 0.5, v) for t, v in keys])
 
 
-def _leg_to(back: float, down: float) -> tuple:
+def _leg_to(leg: dict, back: float, down: float) -> tuple:
 	"""The thigh's and the knee's angle (degrees) with the ankle `back` behind
 	the hip joint and `down` under it."""
-	reach = min(math.hypot(back, down), THIGH + SHIN - 0.001)
-	at_knee = math.acos((THIGH ** 2 + SHIN ** 2 - reach ** 2) / (2 * THIGH * SHIN))
-	at_hip = math.acos((THIGH ** 2 + reach ** 2 - SHIN ** 2) / (2 * THIGH * reach))
+	upper, lower = leg["thigh"], leg["shin"]
+	reach = min(math.hypot(back, down), upper + lower - 0.001)
+	at_knee = math.acos((upper ** 2 + lower ** 2 - reach ** 2) / (2 * upper * lower))
+	at_hip = math.acos((upper ** 2 + reach ** 2 - lower ** 2) / (2 * upper * reach))
 	return math.degrees(at_hip - math.atan2(back, down)), 180.0 - math.degrees(at_knee)
 
 
-def _off_ball(pitch: float) -> tuple:
+def _off_ball(leg: dict, pitch: float) -> tuple:
 	"""How far (ahead, up) the ankle sits from the ball of a foot whose heel is
 	up by `pitch` (radians)."""
 	c, s = math.cos(pitch), math.sin(pitch)
-	return (-BALL_AHEAD * c + BALL_UNDER * s, BALL_UNDER * c + BALL_AHEAD * s)
+	return (-leg["ball_ahead"] * c + leg["ball_under"] * s, leg["ball_under"] * c + leg["ball_ahead"] * s)
 
 
 def _unit(v: tuple) -> tuple:
@@ -104,7 +107,7 @@ def _unit(v: tuple) -> tuple:
 def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, hips: list, heel: list,
 		thigh: list, knee: list, ankle: list, arm: list, elbow: list, arm_out: list, hand_in: list,
 		lean: float, hips_turn: float, hips_drop: float, chest_turn: float, turn_at: float,
-		feet_apart: float, marks: dict = None) -> dict:
+		feet_apart: float, leg: dict = LEG, marks: dict = None) -> dict:
 	"""A running cycle as a `keyer.py` spec.
 
 	`frames` at 30 a second and `pace` (m/s) are what the game plays; the
@@ -119,7 +122,7 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 	and `hand_in` (the forearm turned in across the body) pose the arm across
 	from the leg. The trunk leans `lean` forward; the hips turn `hips_turn`
 	each way and drop `hips_drop` on the swinging side, and the chest turns
-	`chest_turn` against them, most at `turn_at`."""
+	`chest_turn` against them, most at `turn_at`. `leg` is the leg it is posed for."""
 	rise = _twice(hips)
 	heels = [(t / down, v) for t, v in heel]
 	sweep = pace * down * frames / 30.0
@@ -129,9 +132,9 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 		u = i / steps
 		t = down * u
 		pitch = float(np.interp(u, [k[0] for k in heels], [k[1] for k in heels]))
-		ahead, up = _off_ball(math.radians(pitch))
+		ahead, up = _off_ball(leg, math.radians(pitch))
 		back = -land_ahead + sweep * u - ahead
-		th, kn = _leg_to(back, rise(t) - (ANKLE - BALL_UNDER + up))
+		th, kn = _leg_to(leg, back, rise(t) - (leg["ankle"] - leg["ball_under"] + up))
 		thighs.append((t, th))
 		knees.append((t, kn))
 		# The ankle's own bend: the foot against the shin.
@@ -147,7 +150,7 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 	for f in range(-PAD, frames + 1 + PAD):
 		t = f / frames
 		y = rise(t)
-		keys["hips"].append((f, (0.0, y + HIP_DROP, 0.0), "linear"))
+		keys["hips"].append((f, (0.0, y + leg["hip_drop"], 0.0), "linear"))
 		# Most turned with the left thigh ahead: the hips to the right, the
 		# chest to the left.
 		swing = math.cos(math.tau * (t - turn_at))
@@ -161,8 +164,8 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 			s = t - off
 			th, kn = rad(thigh_at(s)), rad(knee_at(s))
 			pitch = kn - th + rad(ankle_at(s))
-			ahead = THIGH * math.sin(th) + SHIN * math.sin(th - kn)
-			under = THIGH * math.cos(th) + SHIN * math.cos(th - kn)
+			ahead = leg["thigh"] * math.sin(th) + leg["shin"] * math.sin(th - kn)
+			under = leg["thigh"] * math.cos(th) + leg["shin"] * math.cos(th - kn)
 			keys["foot_" + side].append((f, (out * feet_apart, y - under - KEYER_HEEL * pitch, -ahead), "linear"))
 			keys["foot_" + side + "_turn"].append((f, (0.0, pitch, 0.0), "linear"))
 		# The arm across from each leg: the right hand goes with the left leg.

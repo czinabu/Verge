@@ -1026,13 +1026,13 @@ void fragment() {
 		glow += suit_trim * cuff * 1.6 * suited;
 	}
 	// A hit lights the figure's edges in a hot rim, brightest round the
-	// silhouette, with only a little over its face, so the body still
-	// reads through it (it used to whiten the whole model).
+	// silhouette and next to nothing over its face, so the body keeps its
+	// colours (any more washed a struck fighter out to pale orange).
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.2);
-	ALBEDO = mix(c, vec3(1.0, 0.92, 0.85), flash * 0.18);
+	ALBEDO = c;
 	ROUGHNESS = r;
 	METALLIC = m;
-	EMISSION = emission_color + glow + flash_color * flash * (0.12 + edge * 2.2);
+	EMISSION = emission_color + glow + flash_color * flash * (0.01 + pow(edge, 1.8) * 2.0);
 	float dist = length(VERTEX);
 	float band = smoothstep(8.0, 22.0, dist) * (1.0 - smoothstep(60.0, 95.0, dist));
 	EMISSION += storm_rim * edge * storm_rim_strength * storm_pop * band;

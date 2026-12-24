@@ -6,13 +6,15 @@ extends RefCounted
 ## docs/systems/bodies-and-animation.md).
 ##
 ##   visual_check.tscn -- <dir> --gait-draft-only [--tag now]
-##       [--kits bare,rifle,pistol,blade] [--gaits jog,sprint]
+##       [--kits bare,rifle,rifle_up,pistol,blade] [--gaits jog,sprint]
 ##       [--views side,front,quarter,first,third] [--frames 36]
 ##
-## saves `<dir>/gait_draft/<tag>/<kit>_<gait>_<view>_<nn>.png`, a frame every
+## "rifle_up" and "pistol_up" hold the gun raised, as in a fight; the rest
+## carry it. Saves `<dir>/gait_draft/<tag>/<kit>_<gait>_<view>_<nn>.png`, a frame every
 ## other tick at 60 a second. The sprint's cycle is 14 of them, the jog's 18.
 
-const KITS := {"bare": [], "rifle": ["rifle_carbine"], "pistol": ["pistol_service"], "blade": ["blade_scrap"]}
+const KITS := {"bare": [], "rifle": ["rifle_carbine"], "rifle_up": ["rifle_carbine"],
+	"pistol": ["pistol_service"], "pistol_up": ["pistol_service"], "blade": ["blade_scrap"]}
 const SIZE := Vector2i(400, 440)
 ## Where a camera beside the player stands: right, up, ahead (m).
 const PLACES := {"side": Vector3(4.6, 1.0, 0.0), "front": Vector3(0.4, 1.0, 4.6), "quarter": Vector3(3.2, 1.3, 3.2)}
@@ -52,6 +54,9 @@ static func _shoot_kit(v: Node, dir: String, kit: String, gaits: PackedStringArr
 	raid.add_child(cam)
 	cam.fov = 34.0
 	await v._settle(30)
+	if kit.ends_with("_up"):
+		# How long the skin keeps a gun raised after its last shot.
+		p.get_node("Skin").set("_aim_left", 1000.0)
 	for gait: String in gaits:
 		p.velocity = -p.global_basis.z * (p.walk_speed if gait == "jog" else p.sprint_speed)
 		for view: String in views:

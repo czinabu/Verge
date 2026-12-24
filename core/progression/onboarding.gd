@@ -36,6 +36,7 @@ const DONE := "done"
 ##   equipped   a weapon is on the loadout
 ##   watch      the watch was raised
 ##   target     a plate or target was hit at home (test lane or range)
+##   flew       a flight rig held the player in the air for a moment
 ##   plaza      standing in the safe zone
 ##   contract   a contract is held
 ##   deployed   out in a world where gear is at risk
@@ -48,6 +49,8 @@ const DONE := "done"
 ##   gear      a weapon on show in the base that is not on yet
 ##   lane      the test lane's plates, or the firing range's targets once
 ##             the range is built (it takes the lane's place)
+##   rig       a flight rig on show in the base, until one is worn; then the
+##             step's "hint" says how to take off
 ##   door      the base's way out
 ##   portal:<destination>   a safe zone's portal (`WorldDef`'s "portal"
 ##             markers), `{gentle_id}` filled with the gentle world's id
@@ -71,9 +74,17 @@ const STEPS: Array[Dictionary] = [
 		"message": "Now try that weapon. The door in the back wall opens on your test lane "
 			+ "(or your firing range, once it's built). Draw your gun with {primary_key} and hit a target. "
 			+ "Follow the light if you can't find it. Nothing in here is real damage."},
+	# The free jetpack in the base's own room: a starter base cannot reach the
+	# flight drills, which are past the firing range's bulkhead.
+	{"id": "fly", "event": "flew",
+		"objective": "Put on the jetpack and take off", "mark": "rig",
+		"hint": "Jump, then hold {jump_key} to fly",
+		"message": "Nice shooting. Now get off the ground. There's a jetpack on the rig stand, and it's yours for free. "
+			+ "Put it on, step into the open, jump, and hold {jump_key} to climb. Let go before it overheats. "
+			+ "Out under the open sky, hold {sprint_key} in the air to cruise."},
 	{"id": "plaza", "event": "plaza",
 		"objective": "Head out to {plaza}", "mark": "door",
-		"message": "Nice shooting. Time to meet people. The exit by the mirror goes out to {plaza}, "
+		"message": "That's flying. Time to meet people. The exit by the mirror goes out to {plaza}, "
 			+ "where everyone on the server gathers."},
 	{"id": "contract", "event": "contract",
 		"objective": "Take a job at the contract board", "mark": "portal:contracts",
@@ -233,9 +244,9 @@ static func fill(text: String, p_names: Dictionary) -> String:
 ## The names a message can use, from the worlds this game has and the keys
 ## the player has bound: the safe zone, the first world that keeps gear on
 ## death (else the first raid world), the first full-loot world (else the
-## first raid world), the launch's worlds ahead of the rest, and the watch
-## and primary weapon keys.
-static func names(watch_key := "X", primary_key := "1") -> Dictionary:
+## first raid world), the launch's worlds ahead of the rest, and the watch,
+## primary weapon, jump and sprint keys.
+static func names(watch_key := "X", primary_key := "1", jump_key := "Space", sprint_key := "Shift") -> Dictionary:
 	var plaza := Worlds.social_world()
 	# The launch's worlds first (`LaunchScope.worlds`, Caleb's call: the tour
 	# names the worlds players will have at release, Frostline to learn in and
@@ -266,4 +277,6 @@ static func names(watch_key := "X", primary_key := "1") -> Dictionary:
 		"harsh": harsh.display_name if harsh != null else "the full-loot world",
 		"watch_key": watch_key,
 		"primary_key": primary_key,
+		"jump_key": jump_key,
+		"sprint_key": sprint_key,
 	}

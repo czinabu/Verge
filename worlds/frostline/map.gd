@@ -323,10 +323,10 @@ const VENT := {"radius": 3.5, "warmth": 6.0}
 const CAMP := {"radius": 7.0, "warmth": 10.0}
 const HATCH := {"radius": 5.0, "warmth": 8.0}
 ## The air rising over a warm vent and, gentler and lower, over a beacon's
-## heat lamp (`RisingAir`): how wide, how fast, how high. Neither goes over
+## heat lamp (`RisingAir`): how wide, how fast, how high over it. Neither goes over
 ## a jetpack's own ceiling, so no flier gets anywhere a rig could not.
 const VENT_AIR := {"radius": 12.0, "rise": 6.0, "top": 40.0}
-const BEACON_AIR := {"radius": 10.0, "rise": 5.0, "top": 32.0}
+const BEACON_AIR := {"radius": 10.0, "rise": 5.0, "top": 27.0}
 ## How much of the steam it carries up shows, at its thickest.
 const AIR_SHOWN := 0.11
 ## The warm beacons: the only way out of the valley (`WorldDef.sign_out_at_beacons`).
@@ -1948,7 +1948,7 @@ func _build_beacons() -> void:
 		marker.set_meta("name", beacon["name"])
 		marker.set_meta("radius", BEACON["radius"])
 		_add_warmth(at, BEACON)
-		_add_rising(at, BEACON_AIR)
+		_add_rising(at + Vector3(0, BEACON_LAMP_UP, 0), BEACON_AIR)
 		_beacon_masts.append(_box(Vector3(0.5, 5.0, 0.5), at + Vector3(0, 2.5, 0), striped if z > LAKE_Z else STEEL))
 		# Its face (the control box) toward the valley's middle.
 		var turn := PI * 0.5 * (1.0 if float(beacon["off"]) < 0.0 else -1.0)

@@ -10,10 +10,10 @@ extends RefCounted
 ## the ground.
 
 ## Under `FOOT` metres over the marker nothing rises, and it is at its full
-## strength from `FULL` up: a jump beside a fire is an ordinary jump, and
-## only a flier meets it.
-const FOOT := 3.0
-const FULL := 7.0
+## strength from `FULL` up: a jump beside a fire, or off a rock or a dune
+## beside it, is an ordinary jump, and only a flier meets it.
+const FOOT := 5.0
+const FULL := 9.0
 ## The middle share of a column's width that rises at full strength.
 const CORE := 0.6
 ## It eases off over this many metres under its top.

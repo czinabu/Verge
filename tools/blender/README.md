@@ -15,7 +15,7 @@ source, and every clip file is rebuilt from it.
 - `clips/<set>.py`: the specs, one file per weapon or set.
 - `clips/keyposes.py`: builds a running cycle from a few key poses given as joint
   angles, with the planted foot solved to the ground at the clip's speed. The
-  sprint in `clips/gait.py` is made with it; make the next movement cycles so too.
+  run and the sprint in `clips/gait.py` are made with it; make the next movement cycles so too.
 - `mocap/`: motion capture into a spec (plain Python, no Blender): `bvh.py`
   reads a BVH, `gait_cycle.py` turns runs into one even, mirrored, looping cycle
   table in `clips/mocap/` that `clips/gait.py` keys from
@@ -87,6 +87,9 @@ melee model, its length, `Look.grip_radius` or `Look._fit_hands`.
 `melee.py` builds the sword, the Arc Blade, the knife, the axe and the
 hammer (`--only sword,axe`, `--export assets/weapons/verge/melee`). Each
 stands along +Z from its pommel, edge toward +X, at its size in the game.
+Blades are ground to an edge (`ground`), and each model gets a wear atlas
+beside it, `<name>_Wear.png` (red near a corner, green open to the air, blue
+near the cutting edge), baked through `gunskin.py`.
 After changing one, run `make_grips.py` to re-fit the hand to it.
 
 ## Wildlife

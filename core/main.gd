@@ -516,6 +516,7 @@ func _process(delta: float) -> void:
 		# Between places nobody sees a pop-up: it keeps its time for after.
 		phone.notices_paused = _cover != null and _cover.color.a > 0.5
 	_warm_passage(delta)
+	_tour_flight_tick(delta)
 	_tour_guide_tick(delta)
 	_muster_guide_tick()
 	_send_base_presence(delta)
@@ -1515,6 +1516,8 @@ func _refresh_base() -> void:
 		base.set_scrip(hub.scrip())
 		base.show_gear(hub.stash_items(), hub.current_loadout(), hub.base_upgrades(), hub.base_plan())
 		_tour_check()
+		# A rig put on or off changes what the flying step says.
+		_tour_show()
 
 
 # ----------------------------------------------------------------- arena ----
@@ -2322,6 +2325,10 @@ func _on_phone_preview(on: bool) -> void:
 
 ## The key the tour's pop-ups go under on the phone (`Phone.show_notice`).
 const TOUR_NOTICE := "tour"
+## How long a rig must hold the player up, without landing, to count as
+## having flown (s): longer than a stray hop, well short of overheating.
+var tour_fly_time := 1.0
+var _tour_flown := 0.0
 
 
 ## True while the tour runs here (never in dev mode).
@@ -2330,7 +2337,8 @@ func _tour_running() -> bool:
 
 
 func _tour_names() -> Dictionary:
-	return Onboarding.names(PhoneScript.key_name("check_wrist"), PhoneScript.key_name("weapon_1"))
+	return Onboarding.names(PhoneScript.key_name("check_wrist"), PhoneScript.key_name("weapon_1"),
+			PhoneScript.key_name("jump"), PhoneScript.key_name("sprint"))
 
 
 func _tour_has_messages() -> bool:
@@ -2459,6 +2467,8 @@ func _tour_show() -> void:
 	var names := _tour_names()
 	var line := Onboarding.objective(Profile.onboarding, names) if _tour_running() else ""
 	var hint := Onboarding.hint(Profile.onboarding, names) if _tour_running() else ""
+	if Onboarding.mark(Profile.onboarding, names) == "rig" and not _tour_wears_rig():
+		hint = ""
 	if hud != null and is_instance_valid(hud):
 		hud.objective = line
 		hud.tour_hint = hint
@@ -2508,6 +2518,23 @@ func _tour_body() -> Actor:
 	if place == base and place != null:
 		return base.player
 	return null
+
+
+func _tour_wears_rig() -> bool:
+	return str(hub.current_loadout().get("rig", "")) != ""
+
+
+## Reports "flew" once a rig has held the player up for `tour_fly_time`.
+func _tour_flight_tick(delta: float) -> void:
+	var body := _tour_body() if _tour_running() else null
+	if body == null or not is_instance_valid(body) or body.is_on_floor():
+		_tour_flown = 0.0
+		return
+	var rig := body.flight
+	if rig.is_thrusting or rig.is_hovering or rig.is_skimming or rig.is_gliding:
+		_tour_flown += delta
+		if _tour_flown >= tour_fly_time:
+			_tour_event("flew")
 
 
 ## Keeps the guide's light over what the current step points at
@@ -2566,7 +2593,7 @@ func _tour_route(mark: String, place: Node3D) -> Array:
 
 ## Where in `place` the step's `mark` is (see `Onboarding.STEPS`), or null
 ## when it is not there: a weapon on show not on yet, the test lane's
-## plates, the base's way out, a safe zone's portal by destination, or the
+## plates, a flight rig on show while none is worn, the base's way out, a safe zone's portal by destination, or the
 ## depot or gate outpost nearest `body`.
 func _tour_mark_at(mark: String, place: Node3D, body: Actor) -> Variant:
 	if mark == "":
@@ -2597,6 +2624,11 @@ func _tour_mark_at(mark: String, place: Node3D, body: Actor) -> Variant:
 						return is_instance_valid(target))
 				if not plates.is_empty():
 					return (plates[plates.size() / 2] as Node3D).global_position
+			"rig":
+				if not _tour_wears_rig():
+					for display in base.displays:
+						if is_instance_valid(display) and display.slot == "rig":
+							return display.global_position
 			"door":
 				if base.door != null and is_instance_valid(base.door):
 					return base.door.global_position
