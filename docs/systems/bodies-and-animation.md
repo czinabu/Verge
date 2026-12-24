@@ -433,13 +433,39 @@ date in the same PR.
   (-0.14 m below the eyes) so a pistol swap shows in first person too, from
   the same pose as third. Checked by `tests/reload_motion_tests.gd`
   and `view_match_tests.gd`.
+- Setting off, pulling up and changing heading are posed over the clips
+  (`Locomotion`, "ChangePace", `_change_pose`), because the body really gets
+  up to speed or stops in about a tenth of a second and no clip can play in
+  that time. `_change` is how far the velocity is from where it settles
+  (`change_settle`), so it is nothing in a steady stride. It is worn as two
+  key poses of [whole-body lean, trunk lean, hip drop]: `change_drive`
+  leaning into the push, and `change_brake` sitting back against it with one
+  foot `change_foot_ahead` of the other. A turn is some of both. The braced
+  foot is set down only once the body has stood still a moment
+  (`_change_still`), or turning straight back flicked it to the ground and
+  up again. Less of it when aiming (`change_aimed`) and in a crouch, none in
+  the air, in a slide, dodge, vault, blow or vehicle.
+  The clips meet with the same foot down: `matched_phase` carries the stride
+  from one gait to the next (run the other way for opposite directions, from
+  `FOOT_DOWN`, each clip's share of the cycle with a foot on the ground: a
+  new clip needs its entry), and `first_step` starts a gait from a stand
+  with the back foot pushing. `choose_now` picks the clip from the velocity
+  as it is, not smoothed, when a body turns straight back, which used to
+  flash jog, walk and stand on the way. `start_blend` fades a gait in from a
+  stand, and a run fading out under a stand keeps its pace (`_stand_pace`).
+  Checked by `tests/gait_change_tests.gd`; measure over every point of the
+  stride with `anim_bench.tscn -- --phases 8` (one run of a stop says little,
+  the foot it stops on decides it) and film with
+  `visual_check.tscn -- <dir> --gait-change-only`.
 - Turning on the spot steps the feet round (`Locomotion`, "StepRound"):
   standing still, the feet stay where they are planted while the body
   turns over them, and past `step_round_from` (42 deg) they come round one
   at a time, each lifted `step_round_lift` and laid
   a little past square (`step_round_lead`); left turned less than that they
   square up after a moment's rest. The hips take `step_round_hips` of the
-  turn between. A blow squares them up under it, and setting off,
+  turn between. As a foot lifts they sink `step_round_sink` and move
+  `step_round_shift` over the standing leg, and the knee is told which way to
+  bend: a standing leg is all but straight, and it swung round in one frame. A blow squares them up under it, and setting off,
   a roll, a jump or a crouch lets go of the plant. View only: the actor turns at once, as it always did.
 - A foot on the ground holds the spot it came down on (`Locomotion`,
   "PlantFeet", `_plant_feet`, after every other pose of the legs): the clips

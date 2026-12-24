@@ -82,9 +82,14 @@ var aim_release_hold := 0.25
 ## with the gun's and rig's speed scaling), moving forward, the gun goes into
 ## its sprint carry, fully by the second.
 var sprint_from := Vector2(1.08, 1.35)
-## Blend times, in seconds: between two gaits, into or out of a stand, else.
+## Blend times, in seconds: between two gaits, into a stand, out of one into a
+## gait (`Locomotion.first_step` says where in it), else.
 var gait_blend := 0.26
 var stand_blend := 0.35
+var start_blend := 0.2
+## How fast the stand's clip plays: from the pace of the run it stopped up to
+## its own as the run fades out (`_play`).
+var _stand_pace := 1.0
 var cut_blend := 0.15
 ## A knockdown (`_show_knocked_down`): the most the fall to the ground and
 ## the rise back up at the end take, in seconds (a short knockdown splits its
@@ -1346,7 +1351,14 @@ func _show_knocked_down() -> void:
 func _play(key: String, speed := 1.0, blend_in := -1.0) -> void:
 	if _player == null or not _anims.has(key):
 		return
+	var was := _player.speed_scale
 	_player.speed_scale = speed
+	if key in STANDS:
+		# The run fading out under a stand keeps the pace it had come down to:
+		# sped up again to the stand's, its legs kicked on through the stop.
+		if _current in GAITS:
+			_stand_pace = absf(was)
+		_player.speed_scale = _stand_pace
 	_current_sign = signf(speed) if speed != 0.0 else 1.0
 	if _current == key:
 		return
@@ -1359,12 +1371,14 @@ func _play(key: String, speed := 1.0, blend_in := -1.0) -> void:
 		locomotion.current_anim = _anims[key]
 	var blend := gait_blend if phase >= 0.0 else cut_blend
 	if key in STANDS or previous in STANDS:
-		blend = stand_blend
+		blend = start_blend if key in GAITS else stand_blend
 	if blend_in >= 0.0:
 		blend = blend_in
 	_player.play(_anims[key], blend)
 	if phase >= 0.0:
-		_player.seek(phase * _player.current_animation_length)
+		_player.seek((locomotion.matched_phase(previous, key, phase) if locomotion else phase) * _player.current_animation_length)
+	elif key in GAITS and previous in STANDS and locomotion:
+		_player.seek(locomotion.first_step(key) * _player.current_animation_length)
 
 
 func _process(delta: float) -> void:
@@ -1381,6 +1395,7 @@ func _process(delta: float) -> void:
 	if _def.get("beam", false) or float(actor.get_meta("lock_time", 0.0)) > 0.0:
 		_update_beam(delta)
 		_aim_cannon()
+	_stand_pace = move_toward(_stand_pace, 1.0, delta / stand_blend * 0.5)
 	_detail_delta += delta
 	_detail_wait += 1
 	# One posed rarely for standing still is posed at once when it moves.
@@ -1898,8 +1913,7 @@ func _update(delta: float) -> void:
 	# Read from velocity alone, so a remote player, whose velocity comes with
 	# each state from the server, moves its legs the same as a local one.
 	var gait: Dictionary = {} if actor.vehicle != null or _glide > 0.0 else \
-			locomotion.choose(locomotion.velocity, armed, _current, _current_sign, _sprinting(weapon),
-					moving_horiz)
+			locomotion.choose_now(armed, _current, _current_sign, _sprinting(weapon))
 	# Crouched on the ground, the hips and legs take the pack's crouch
 	# under whatever the arms are doing (`Locomotion._crouch_legs_clip`).
 	locomotion.crouch_legs = actor.crouched and not airborne and not actor.is_sliding() \
