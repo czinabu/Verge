@@ -11,6 +11,9 @@ const PORT := 24931
 
 static func run(t: Node) -> void:
 	print("War week: the server's save")
+	# `_host` runs without an army, which the session writes on the shared world.
+	var world := Worlds.get_world("ashfront")
+	var usual := world.bot_count
 	var path := WarWeek.path_in(DIR, "ashfront")
 	for left: String in [path, path + ".tmp"]:
 		DirAccess.remove_absolute(left)
@@ -38,6 +41,7 @@ static func run(t: Node) -> void:
 	quiet.queue_free()
 	await t.frames(3)
 	t.check(not FileAccess.file_exists(path), "a server that keeps no accounts keeps no war")
+	world.bot_count = usual
 
 
 static func _host(t: Node, persist: bool) -> NetSession:
