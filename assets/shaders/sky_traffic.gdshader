@@ -1,5 +1,6 @@
 shader_type spatial;
-// The Concourse's air traffic (`worlds/plaza/megacity.gd`, view only): every
+// The Concourse's monorail trains (`worlds/plaza/megacity.gd`, view only; the
+// flying cars are `skycar.gdshader`'s): every
 // craft is one MultiMesh instance flown round a lane by this shader alone,
 // from the wall clock, so the CPU never moves one. INSTANCE_CUSTOM holds the
 // lane: x its radius, y its height, z its speed in m/s (the sign is the way
@@ -10,7 +11,7 @@ render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
 
 uniform vec4 head : source_color = vec4(1.0, 0.95, 0.85, 1.0);
 uniform float glow = 5.0;
-uniform vec4 haze : source_color = vec4(0.2, 0.15, 0.3, 1.0);
+uniform vec4 haze : source_color = vec4(0.16, 0.18, 0.30, 1.0);
 uniform float haze_reach = 900.0;
 uniform float haze_max = 0.8;
 

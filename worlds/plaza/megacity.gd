@@ -13,11 +13,15 @@ extends Node3D
 ##
 ## Everything is drawn in a handful of meshes: every tower box in one, lit
 ## with windows by `megacity.gdshader` from the world position (no window is
-## geometry), the lights on top in another, and the traffic one MultiMesh
-## flown by `sky_traffic.gdshader` alone, so none of it costs the CPU a
-## thing per frame.
+## geometry), the lights on top in another, and the traffic a few
+## MultiMeshes flown by their shaders alone (`skycar.gd`, `sky_lanes.gd`), so
+## none of it costs the CPU a thing per frame.
 
 const MEGACITY_SHADER := preload("res://assets/shaders/megacity.gdshader")
+const SKYCAR := preload("res://worlds/plaza/skycar.gd")
+const SKYCAR_SHADER := preload("res://assets/shaders/skycar.gdshader")
+const SKYCAR_GLOW := preload("res://assets/shaders/skycar_glow.gdshader")
+const SKY_LANES := preload("res://worlds/plaza/sky_lanes.gd")
 const TRAFFIC_SHADER := preload("res://assets/shaders/sky_traffic.gdshader")
 const SKYSCRAPER := preload("res://worlds/plaza/skyscraper.gd")
 const SIGN_SHADER := preload("res://assets/shaders/holo_sign.gdshader")
@@ -50,12 +54,12 @@ const LANDMARKS := [
 ]
 ## The low city in the canyon under the rail: block tops between these.
 const UNDERCITY := [260.0, 700.0, 180, -330.0, -45.0]
-## Air lanes: [radius, height, craft, speed]. Each is flown both ways, the
-## two streams a few metres apart.
+## Air lanes: [radius, height, craft each way, speed]. Each is a road
+## (`sky_lanes.gd`) that bends round the towers near that radius.
 const LANES := [
 	[264.0, -21.0, 32, 32.0],
 	[290.0, 85.0, 46, 55.0],
-	[340.0, -60.0, 50, 70.0],
+	[396.0, -30.0, 50, 60.0],
 	[420.0, 120.0, 60, 65.0],
 	[520.0, 210.0, 60, 80.0],
 	[610.0, 60.0, 70, 75.0],
@@ -65,6 +69,15 @@ const LANES := [
 	[1350.0, 260.0, 90, 95.0],
 	[1700.0, 600.0, 90, 110.0],
 ]
+
+## The cars' paints, the common ones more than once.
+const PAINTS := [
+	Color(0.62, 0.62, 0.66), Color(0.62, 0.62, 0.66), Color(0.80, 0.78, 0.75), Color(0.80, 0.78, 0.75),
+	Color(0.16, 0.17, 0.20), Color(0.16, 0.17, 0.20), Color(0.05, 0.05, 0.065), Color(0.05, 0.05, 0.065),
+	Color(0.36, 0.05, 0.06), Color(0.05, 0.11, 0.30), Color(0.04, 0.24, 0.27), Color(0.62, 0.30, 0.10),
+]
+## A full car is drawn nearer than this (m), a light one past it.
+const CAR_LIGHT_FROM := 105.0
 
 ## The near towers' skyways reach out to towers on this ring.
 const TIE_RADIUS := 345.0
@@ -109,6 +122,13 @@ var _doors: Array[Transform3D] = []
 var _tubes: Array = []
 ## The sign the last unbuilt tower would have had: [wide, tall, height, colour].
 var _asked_sign: Array = []
+## What the air lanes keep clear of: each tower's [middle, reach, top], and
+## each skyway's two ends.
+var _solids: Array = []
+var _spans: Array = []
+## The air lanes' roads and the cars on them, for whoever films them.
+var roads: Array[PackedVector3Array] = []
+var cars: Array = []
 
 
 func _init(p_seed: int, p_rim: float) -> void:
@@ -151,7 +171,7 @@ func build(near: Array = [], art: Node = null) -> void:
 	await _flush(art)
 	if not await _go_on(art):
 		return
-	_traffic()
+	await _traffic(art)
 
 
 func _go_on(art: Node) -> bool:
@@ -205,6 +225,8 @@ func _free(at: Vector3, half: float) -> bool:
 ## of light and a red beacon.
 func _tower(at: Vector3, w: float, d: float, top: float, yaw: float) -> void:
 	var turn := Basis(Vector3.UP, yaw)
+	if not _unbuilt:
+		_solids.append([at, w * 0.6, top])
 	var kind := rng.randi_range(0, 5)
 	var bottom := FLOOR_Y
 	var accent: Color = [CYAN, MAGENTA, AMBER, Color(0.6, 0.7, 1.0)][rng.randi_range(0, 3)]
@@ -293,6 +315,7 @@ func _ties(near: Array) -> void:
 		var turn := Basis(Vector3.UP, yaw)
 		var deep: float = (SKYSCRAPER.DESIGNS[design].size as Vector2).y
 		_doors.append(Transform3D(turn, at - out * deep * 0.5 + Vector3(0, y, 0)))
+		_spans.append([from + Vector3(0, y, 0), at + Vector3(0, y, 0)])
 		_bridges.append(Transform3D(turn, from + out * (6.0 + TIE_SPAN * 0.5) + Vector3(0, y, 0)))
 
 
@@ -309,6 +332,7 @@ func _design_for(w: float, turn: int) -> int:
 func _near_tower(design: int, at: Vector3, top: float, yaw: float) -> void:
 	var look: Dictionary = SKYSCRAPER.DESIGNS[design]
 	var color: Color = [CYAN, MAGENTA, AMBER][_near.size() % 3] if look.neon else CYAN
+	_solids.append([at, (look.size as Vector2).length() * 0.5, top])
 	_near.append([design, Transform3D(Basis(Vector3.UP, yaw), at + Vector3(0, top, 0)), color])
 	if _asked_sign.is_empty():
 		return
@@ -376,6 +400,8 @@ func _raise_near(art: Node) -> void:
 			return
 		_stand(SKYSCRAPER.new().bridge(spec[0]), materials[false], spec[1])
 	# The monorail round the deck; its trains fly with the traffic.
+	for i in 18:
+		_solids.append([_at(RAIL_RADIUS, i * 20.0), 2.7, RAIL_HEIGHT])
 	_stand(SKYSCRAPER.new().rail(RAIL_RADIUS, RAIL_HEIGHT, FLOOR_Y), materials[false], Transform3D.IDENTITY)
 	_near.clear()
 	_tubes.clear()
@@ -405,6 +431,7 @@ func _landmark(spec: Array) -> void:
 	var top: float = spec[2]
 	var w: float = spec[3]
 	_placed.append([at, w * 0.8])
+	_solids.append([at, w * 0.7, top])
 	var turn := Basis(Vector3.UP, deg_to_rad(spec[0]) + PI / 4.0)
 	var y := FLOOR_Y
 	var tw := w
@@ -443,6 +470,7 @@ func _undercity() -> void:
 			continue
 		var top := rng.randf_range(UNDERCITY[3], UNDERCITY[4])
 		var turn := Basis(Vector3.UP, rng.randf() * TAU)
+		_solids.append([at, w * 0.7, top])
 		_box(Vector3(w, top - FLOOR_Y, w * rng.randf_range(0.6, 1.0)), at + Vector3(0, (top + FLOOR_Y) * 0.5, 0), turn)
 		if rng.randf() < 0.5:
 			_light(Vector3(w * 0.5, 1.5, w * 0.5), at + Vector3(0, top + 0.75, 0), turn,
@@ -486,6 +514,7 @@ func _skyways() -> void:
 			var yaw := atan2(pb.x - pa.x, pb.z - pa.z)
 			var turn := Basis(Vector3.UP, yaw)
 			made += 1
+			_spans.append([Vector3(pa.x, height, pa.z), Vector3(pb.x, height, pb.z)])
 			if Vector2(mid.x, mid.z).length() < NEAR_SKYWAYS:
 				_tubes.append([span, Transform3D(turn, mid)])
 				break
@@ -621,11 +650,81 @@ func _mesh(parts: Array, material: Material, art: Node = null) -> void:
 	add_child(node)
 
 
-## Streams of air traffic round the Concourse, each lane flown both ways.
-func _traffic() -> void:
+## The air traffic: the cars on their roads, and the monorail's trains.
+func _traffic(art: Node) -> void:
+	# The roads take the most working out: half a second in all.
+	var solids := _solids
+	var spans := _spans
+	var inside := rim + 24.0
+	var found: Variant = await _worked_out(art, func() -> Array[PackedVector3Array]:
+		var out: Array[PackedVector3Array] = []
+		for lane: Array in LANES:
+			out.append(SKY_LANES.find(lane[0], lane[1], inside, solids, spans))
+		return out)
+	if found == null:
+		return
+	roads = found
+	# Near roads carry both meshes, the shader showing one of them by how far
+	# off the car is; the rest only ever show the light one.
+	var near: Array = []
+	var all: Array = []
+	for row in LANES.size():
+		var flown := SKY_LANES.cars(row, SKY_LANES.length(roads[row]), LANES[row][2], LANES[row][3], rng)
+		for car: Array in flown:
+			car.append(PAINTS[rng.randi_range(0, PAINTS.size() - 1)])
+		cars.append(flown)
+		all.append_array(flown)
+		if _comes_by(roads[row]):
+			near.append_array(flown)
+	if not await _go_on(art):
+		return
+	var map := SKY_LANES.texture(roads)
+	var full := SKYCAR.new().build()
+	if not await _go_on(art):
+		return
+	_fly("Cars", full, near, map, SKYCAR_SHADER, true)
+	_fly("CarsFar", SKYCAR.new().build(true), all, map, SKYCAR_SHADER)
+	_fly("CarsGlow", SKYCAR.new().glow(), all, map, SKYCAR_GLOW)
+	_trains()
+
+
+## Plain numbers worked out off the frame while the lane covers it.
+func _worked_out(art: Node, job: Callable) -> Variant:
+	if art == null:
+		return job.call()
+	return await Look.off_thread(art, job)
+
+
+## Whether a car on this road can come within `CAR_LIGHT_FROM` of the deck.
+func _comes_by(road: PackedVector3Array) -> bool:
+	for p in road:
+		if Vector2(maxf(Vector2(p.x, p.z).length() - rim, 0.0), p.y).length() < CAR_LIGHT_FROM:
+			return true
+	return false
+
+
+func _fly(title: String, mesh: Mesh, flown: Array, map: Texture2D, shader: Shader, full := false) -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	multi.use_custom_data = true
+	multi.mesh = mesh
+	multi.instance_count = flown.size()
+	for i in flown.size():
+		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, flown[i][0]))
+		multi.set_instance_custom_data(i, flown[i][1])
+		multi.set_instance_color(i, flown[i][2])
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("routes", map)
+	mat.set_shader_parameter("swap", CAR_LIGHT_FROM)
+	mat.set_shader_parameter("full", full)
+	_in_the_sky(title, multi, mat)
+
+
+## The monorail's trains: cars nose to tail along the rail, windows lit.
+func _trains() -> void:
 	var total := 0
-	for lane: Array in LANES:
-		total += int(lane[2]) * 2
 	for train: Array in TRAINS:
 		total += int(train[0])
 	var multi := MultiMesh.new()
@@ -636,27 +735,7 @@ func _traffic() -> void:
 	craft.size = Vector3(1, 1, 1)
 	multi.mesh = craft
 	multi.instance_count = total
-	var tails := [RED, AMBER, CYAN, Color(1.0, 0.95, 0.9)]
 	var k := 0
-	for lane: Array in LANES:
-		var color: Color = tails[rng.randi_range(0, tails.size() - 1)]
-		var convoy := 0.0
-		for way: float in [-1.0, 1.0]:
-			for i in int(lane[2]):
-				var size := Vector3(rng.randf_range(1.4, 2.2), rng.randf_range(0.6, 1.0), rng.randf_range(3.5, 6.0))
-				multi.set_instance_transform(k, Transform3D(Basis.from_scale(size), Vector3.ZERO))
-				multi.set_instance_color(k, color)
-				var radius: float = lane[0] + way * 7.0
-				var height: float = lane[1] + way * 3.0 + rng.randf_range(-2.0, 2.0)
-				var speed: float = lane[3] * rng.randf_range(0.9, 1.1) * way
-				# Bunched in convoys rather than evenly spaced: a few craft
-				# close behind each other, then a gap.
-				if i % 5 == 0:
-					convoy = rng.randf() * TAU
-				var phase := convoy - (i % 5) * 22.0 / float(lane[0]) * way
-				multi.set_instance_custom_data(k, Color(radius, height, speed, phase))
-				k += 1
-	# The monorail's trains: cars nose to tail along the rail, windows lit.
 	for train: Array in TRAINS:
 		for c in int(train[0]):
 			multi.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(3.0, 3.2, 15.0)), Vector3.ZERO))
@@ -665,14 +744,19 @@ func _traffic() -> void:
 			var phase: float = train[2] - c * 16.0 / RAIL_RADIUS * way
 			multi.set_instance_custom_data(k, Color(RAIL_RADIUS, RAIL_HEIGHT, TRAIN_SPEED * way, phase))
 			k += 1
-	var node := MultiMeshInstance3D.new()
-	node.name = "Traffic"
-	node.multimesh = multi
 	var mat := ShaderMaterial.new()
 	mat.shader = TRAFFIC_SHADER
+	_in_the_sky("Trains", multi, mat)
+
+
+## Stands a MultiMesh whose shader moves every instance: its bounds are the
+## whole sky.
+func _in_the_sky(title: String, multi: MultiMesh, mat: ShaderMaterial) -> void:
+	var node := MultiMeshInstance3D.new()
+	node.name = title
+	node.multimesh = multi
 	node.material_override = mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# The shader moves every craft, so the bounds are the whole sky.
 	node.custom_aabb = AABB(Vector3(-2000, -500, -2000), Vector3(4000, 1500, 4000))
 	add_child(node)
 

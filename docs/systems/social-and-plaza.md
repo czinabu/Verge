@@ -23,8 +23,8 @@ date in the same PR.
   the rail, `_ties`), a monorail ring, lit signs and air traffic.
   Windows are never geometry: `megacity.gdshader` lights them floor by floor
   from the world position (only the far rings now, see the believable towers below)
-  and does its own haze; the traffic is one MultiMesh flown by
-  `sky_traffic.gdshader` (the monorail's trains too). All of it is a handful of meshes, so a new tower
+  and does its own haze; the traffic is three MultiMeshes flown by
+  shaders alone (the flying cars, below; `sky_traffic.gdshader` flies the monorail's trains). All of it is a handful of meshes, so a new tower
   is a box in the same batch, never a node. The map asks the view to draw
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
@@ -51,6 +51,27 @@ date in the same PR.
   so the far skyline does not shift. Check by eye with
   `visual_check.tscn -- <dir> --skyline-only` (nine matched views);
   `tests/skyscraper_tests.gd` holds each design to its triangles.
+- The city's flying cars (December 2026: Caleb asked for the towers' rework
+  on them; they were stretched boxes on perfect circles, flying through
+  towers and each other). The car is built in code (`worlds/plaza/skycar.gd`):
+  a lofted body, a glazed canopy, a thruster at each corner, lift panels
+  under it, a full mesh nearer than `CAR_LIGHT_FROM` and a light one past
+  it (the shader shows one of them; only the roads that come by the deck
+  carry both). `skycar.gdshader` draws its shut lines, the people behind
+  the glass and what its paint mirrors; its haze and mirrored sky must stay
+  the megacity's. `skycar_glow.gdshader` is the glow round its lamps, never
+  under a few pixels, which is what a far road is seen by: white ahead, red
+  behind. Each of `LANES` is a road (`sky_lanes.gd`): a closed loop worked
+  out once that finds its way between the towers, over or under the
+  skyways and never over the deck. Anything new that stands in the city
+  goes in `_solids` or `_spans`, or cars fly through it. A road is two
+  streams each way, each at one speed so none catches another; the shaders
+  fly it (`skycar_flight.gdshaderinc`) as a smooth curve, a car leaning
+  into a bend by its speed, and every rate fits the clock's hour, so
+  nothing jumps when it starts over. The CPU never moves a car. Check by
+  eye with `visual_check.tscn -- <dir> --traffic-only` (`--film 4` for
+  frames) and `--skycar-only` (the car alone, in seconds);
+  `tests/sky_traffic_tests.gd` holds the roads clear of the real city.
 - The glass rim keeps its solid rail and overlooks a traffic lane 21 m
   below the deck. `PlazaDress` follows
   `SPIRE_SHAFT` with a single light mesh and dresses the eight bench
