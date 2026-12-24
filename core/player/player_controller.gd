@@ -42,6 +42,8 @@ signal pack_requested
 ## A click on the opened map's target `index` (`map_targets`): set it as the
 ## waypoint, or clear it if it already is. The HUD keeps the waypoint.
 signal map_target_clicked(index: int)
+## The interact key was pressed on something to read (`LoreObject`).
+signal lore_read(object: LoreObject)
 
 enum ViewMode { FIRST, THIRD }
 
@@ -1487,6 +1489,11 @@ func _physics_process(delta: float) -> void:
 		# and never reaches for a door or a cache as well.
 		drop_picked_from_pack()
 		cmd.interact_pressed = false
+	elif cmd.interact_pressed and actor.crate == null and actor.vehicle == null and not actor.is_dead:
+		# Reading changes nothing in the world, so it never waits on a server.
+		var words := actor.find_interactable() as LoreObject
+		if words != null:
+			lore_read.emit(words)
 	cmd.heal_pressed = Input.is_action_just_pressed("heal")
 	match chip_key(captured and Input.is_action_just_pressed("ability"), Input.is_action_pressed("ability"),
 			Time.get_ticks_msec() / 1000.0):

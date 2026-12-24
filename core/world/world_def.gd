@@ -43,6 +43,9 @@ extends RefCounted
 ##     hold. Metas: "name" (String), "radius" (float, metres), and optionally
 ##     "holder" (a bot faction that holds it from the start) with
 ##     "holder_name" (what to call them). Put a depot near each one.
+##   - optionally `LoreObject` nodes: things left to read, one or more for
+##     each note in the `lore.json` beside `world.gd` that has a "kind"
+##     (docs/systems/lore.md).
 ##
 ## Safe zones (`safe_zone = true`) are social spaces, not raids: nobody can be
 ## hurt, weapons and abilities are locked, nothing respawns, and players show

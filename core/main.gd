@@ -1645,6 +1645,7 @@ func _attach_player_view() -> void:
 	controller.summon_requested.connect(_on_summon_requested)
 	controller.store_requested.connect(_on_store_requested)
 	controller.pack_drop_requested.connect(_on_pack_drop_requested)
+	controller.lore_read.connect(func(object: LoreObject) -> void: _on_lore_read.call_deferred(object.id))
 	controller.ping_requested.connect(_on_ping_requested)
 	controller.portal_requested.connect(_on_portal_requested)
 	raid.add_child(controller)
@@ -2298,6 +2299,16 @@ func _on_phone_opened(open: bool) -> void:
 		if phone != null:
 			phone.set_holder(controller.actor)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open or screen_open else Input.MOUSE_MODE_CAPTURED
+
+
+## Something left to read out in the world was read (`LoreObject`): kept in
+## the profile, its lamp goes out, and the phone comes up with its words.
+func _on_lore_read(id: String) -> void:
+	if phone == null or phone.is_open or Lore.find(id).is_empty():
+		return
+	if Profile.find_lore(id):
+		get_tree().call_group(LoreObject.GROUP, "mark_read", id)
+	phone.read_note(id)
 
 
 ## The phone went down to look in the mirror, or came back up: the hand
