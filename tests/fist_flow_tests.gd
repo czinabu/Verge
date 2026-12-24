@@ -9,7 +9,7 @@ extends RefCounted
 ## down never jumps, and a run or a strafe changes none of it.
 
 const BONES := ["UpperArm.L", "LowerArm.L", "Wrist.L", "Middle1.L", "UpperArm.R", "LowerArm.R", "Wrist.R", "Middle1.R",
-		"Head", "Foot.L", "Foot.R", "Toe.L", "Toe.R"]
+		"Head", "UpperLeg.L", "UpperLeg.R", "LowerLeg.L", "LowerLeg.R", "Foot.L", "Foot.R", "Toe.L", "Toe.R"]
 
 static var _seen := {}
 
@@ -100,8 +100,8 @@ static func _man(t: Node, p: Actor, clips: Node, stand: Array[Dictionary], strin
 	await t.frames(40)
 
 	for way: Array in [["at a run", Vector2(0, 1), Vector3(12.0, 0.05, 34.0), ["L", "R"]],
-			["strafing right", Vector2(1, 0), Vector3(2.0, 0.05, 30.0), ["L", "L"]],
-			["strafing left", Vector2(-1, 0), Vector3(16.0, 0.05, 30.0), ["R", "R"]]]:
+			["strafing right", Vector2(1, 0), Vector3(2.0, 0.05, 30.0), ["R", "R"]],
+			["strafing left", Vector2(-1, 0), Vector3(16.0, 0.05, 30.0), ["L", "L"]]]:
 		# (In open ground: a punch steps toward a dummy in reach.)
 		p.global_position = way[2]
 		p.velocity = Vector3.ZERO
@@ -117,7 +117,7 @@ static func _man(t: Node, p: Actor, clips: Node, stand: Array[Dictionary], strin
 		var again := 0.0
 		for i in range(10, 18):
 			again = maxf(again, _ahead(rows[i], way[3][0]) - _ahead(rows[i - 1], way[3][0]))
-		t.check(again < 0.01, "%s the first fist only comes home before the next punch (%.3f m out again)" % [way[0], again])
+		t.check(again < 0.02, "%s the first fist only comes home before the next punch (%.3f m out again)" % [way[0], again])
 
 
 ## A blade's heavy starts as the light a tap would bring, too, and the

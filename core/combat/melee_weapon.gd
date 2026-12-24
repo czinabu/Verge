@@ -131,8 +131,8 @@ var heavy_step := 1.0
 var lunge_stop := 0.6
 ## Foes within this cone of the aim are lunged at.
 var lunge_cone_deg := 60.0
-## How far sideways the move must lean (of 1) for a light to come from
-## that side instead of the combo's next (`next_stance`).
+## How far sideways the move must lean (of 1) for a light to go to that
+## side instead of the combo's next (`next_stance`).
 var strafe_side := 0.5
 ## Online, a cut reaching a player whose guard is down waits up to this
 ## long (their `Actor.view_behind`) for the guard they may already have
@@ -679,6 +679,27 @@ func squared_up() -> bool:
 	return false
 
 
+## True when a living foe stands in front within `range` m, whatever it
+## holds: enough for the body to take up its stance (view only).
+func foe_ahead(range: float) -> bool:
+	if actor == null or not actor.is_inside_tree():
+		return false
+	var forward := -actor.global_basis.z
+	for node: Variant in ActorIndex.near(actor.get_tree(), actor.global_position, range):
+		var other := node as Actor
+		if other == null or other == actor or other.is_dead or _ally(other) or not Raid.together(actor, other):
+			continue
+		var to := other.global_position - actor.global_position
+		if absf(to.y) <= vertical_reach and Vector2(to.x, to.z).length() <= range and to.dot(forward) > 0.0:
+			return true
+	return false
+
+
+## How long until the blow being wound up lands, seconds.
+func windup_left() -> float:
+	return maxf(_windup_left, 0.0)
+
+
 ## How long an unblocked heavy staggers: the item's own, or its hold's.
 func heavy_stagger_now() -> float:
 	return maxf(heavy_stagger, two_hand_stagger if is_two_handed() else one_hand_stagger)
@@ -801,8 +822,8 @@ func tick(delta: float) -> void:
 
 func handle_input(cmd: ActorCommand, delta: float) -> void:
 	# Sides are the blade's own (Caleb's call: melee is timing, not
-	# matching a side): lights run through the combo's sides, or come from
-	# the side you strafe toward, and the guard turns to meet whatever comes.
+	# matching a side): lights run through the combo's sides, or go the way
+	# you strafe, and the guard turns to meet whatever comes.
 	if not is_busy():
 		stance = next_stance(cmd.move.x) as Dir
 	_sprinting = cmd.sprint
@@ -1220,13 +1241,14 @@ func facing_blade() -> bool:
 ## The side the next swing goes toward: standing (or moving straight), a
 ## combo runs left, right, then overhead (each swing starting on the other
 ## side, `swing_from`); strafing past `strafe_side` (the command's
-## sideways move, -1 left to 1 right) the swing comes from the side you
-## move toward (Caleb's call), so it goes toward the other.
+## sideways move, -1 left to 1 right) the swing goes the way you move
+## (Caleb's call): moving left it is cocked on the right and cuts to the left,
+## and bare hands throw the hand on that side.
 func next_stance(strafe := 0.0) -> int:
 	if strafe <= -strafe_side:
-		return mirror(Dir.LEFT)
+		return Dir.LEFT
 	if strafe >= strafe_side:
-		return mirror(Dir.RIGHT)
+		return Dir.RIGHT
 	return [Dir.LEFT, Dir.RIGHT, Dir.OVERHEAD][combo_step % 3]
 
 

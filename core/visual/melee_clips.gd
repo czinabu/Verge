@@ -30,6 +30,7 @@ extends Node
 ## simulation, and a headless server never builds a skin.
 
 const WeaponArm := preload("res://core/visual/weapon_arm.gd")
+const FightSteps := preload("res://core/visual/fight_steps.gd")
 
 ## The clip sets and their clips, by the set's name: a swing for each side
 ## a blow comes from (`MeleeWeapon.Dir`) and "heavy", a guard for each side,
@@ -61,6 +62,11 @@ const SETS := {
 		"parry": "Verge_Sword_Parry",
 		"backhands": ["Verge_Sword_Light_L", "Verge_Sword_Opener"],
 		"thrusts": ["Verge_Sword_Heavy"],
+		# The stance the cuts start and end in, kept only for a while after
+		# one (seconds): then the blade goes back to being carried ready.
+		"ready": "Verge_Sword_Ready",
+		"ready_for": 1.6,
+		"steps": true,
 	},
 	"fists": {
 		"swings": {
@@ -84,6 +90,9 @@ const SETS := {
 		# foot to foot, never a held frame.
 		"ready": "Verge_Fists_Ready",
 		"steps": true,
+		# The blows thrown off the back foot: on the move they land as that
+		# one is set down, the rest as the lead foot is.
+		"back_foot": ["Verge_Fists_Cross", "Verge_Fists_Haymaker", "Verge_Fists_Opener"],
 	},
 }
 ## The techniques the sword set is keyed for (`ActionPose.technique`), and
@@ -101,14 +110,25 @@ var give_rate := 7.0
 ## The most clip frames a second the recovery plays: a short recovery is
 ## blended into what comes next rather than rushed through.
 var recover_rate := 66.0
+## The most frames a second of it runs once the weapon is free again: nothing
+## waits for it any more, so the arm comes home at the pace it was keyed.
+var home_rate := 36.0
+## How quickly the stance after a cut is given up for the carry (a second's
+## share), slower than a clip that something else takes over from.
+var relax_rate := 3.0
 ## Snappy between the blows of a combo, relaxed back into the stance.
 var blend_time := 0.06
 var settle_time := 0.22
+## The same cut thrown again: the blade has its whole arc to go back over.
+var again_time := 0.13
 ## How far into the heavy's windup a charge draws the blade, as a share of
 ## the windup, at a full charge, and the charge threshold before committing
 ## from light-windup preview to the heavy clip (eliminates tap-to-charge snap).
 var charge_share := 0.6
 var charge_heavy_from := 0.35
+## The most of a blow's windup that may be skipped by coming into it part way
+## (`_entry`).
+var entry_most := 0.7
 ## Below this speed (m/s) the clip has the legs; above it the gait has them.
 var still_speed := 0.6
 var legs_give_time := 0.14
@@ -127,6 +147,17 @@ var step_lift := 0.025
 var step_lift_far := 0.12
 var step_ahead := 0.05
 var step_most := 0.32
+## Fighting on the move (`FightSteps`): the clips keep the legs and the body
+## shuffles in its stance while a blow or a guard is on, for `fight_linger` s
+## after it, and as long as a foe is in front within `fight_near` m (looked for
+## every `fight_look` s).
+var fight_linger := 1.2
+var fight_near := 7.0
+## How quickly the shuffle takes the legs out of a run (a second's share).
+var fight_take_rate := 8.0
+var fight_look := 0.2
+## How high a foot is before its toes point down after its raised heel, metres.
+var toes_clear := 0.08
 ## The most of its length a leg left behind reaches, so its knee eases into
 ## the bend it keeps and never locks.
 var leg_reach := 0.985
@@ -186,11 +217,23 @@ var _way := {}
 ## clip it was for, and how long the guard or the parry has been held.
 var _windup_from := 0.0
 var _windup_clip := ""
+## Where the clip now charged or wound up was come into (`_entry`), and which.
+var _entry_at := 0.0
+var _entry_clip := ""
+## The clip of the last blow wound up.
+var _struck := ""
 var _guard_clock := 0.0
 ## How long the stance between blows has been stood in (its loop's clock).
 var _ready_clock := 0.0
+## How long ago the last blow or guard was shown.
+var _since_blow := INF
+var _relaxing := false
 var _steps: Array[Step] = [Step.new(), Step.new()]
 var _step_delta := 0.0
+var _walk := FightSteps.new()
+var _fight_left := 0.0
+var _look_left := 0.0
+var _near_foe := false
 ## The clip recovering, the frame its follow-through had reached and how far
 ## the recovery already was then.
 var _recover_clip := ""
@@ -317,6 +360,7 @@ func step(delta: float) -> void:
 	_step_delta += delta
 	var melee := actor.get_active_weapon() as MeleeWeapon if actor != null else null
 	var want := wanted(melee, delta)
+	_follow_fight(melee, delta)
 	if not want.is_empty():
 		if weight > 0.01 and (want[0] != clip or want[1] < frame - 1.0):
 			# From whatever was shown, so a string of cuts flows into the
@@ -325,26 +369,58 @@ func step(delta: float) -> void:
 			_leave(want[0], want[1])
 			_blend = 0.0
 			_blend_len = settle_time if _set != "" and want[0] == SETS[_set].get("ready", "") else blend_time
+			if want[0] == clip and SETS.get(_set, {}).has("ready_for"):
+				_blend_len = again_time
 		clip = want[0]
 		frame = want[1]
 	_blend = minf(_blend + delta / maxf(_blend_len, 0.001), 1.0)
-	weight = move_toward(weight, 0.0 if want.is_empty() else 1.0, delta * (give_rate if want.is_empty() else take_rate))
+	var give := relax_rate if _relaxing else give_rate
+	weight = move_toward(weight, 0.0 if want.is_empty() else 1.0, delta * (give if want.is_empty() else take_rate))
 	if weight <= 0.0:
 		clip = ""
 		_way.clear()
 	var still := not want.is_empty() and actor.vehicle == null and not actor.crouched and not actor.is_sliding() \
 			and actor.airborne_time <= 0.0 \
 			and (Vector2(actor.velocity.x, actor.velocity.z).length() < still_speed \
-			or (melee.is_lunging() and melee.lunge_walk < still_speed) or _carried_by_blow(melee))
+			or (melee.is_lunging() and melee.lunge_walk < still_speed) or _carried_by_blow(melee) or shuffles())
 	# The legs come to the clip at once, and go back to the gait over
 	# `legs_give_time`, so a blow that ends on the move never snaps them.
-	legs = move_toward(legs, weight if still else 0.0, delta * (take_rate if still else 1.0 / maxf(legs_give_time, 0.001)))
+	var take := take_rate if not shuffles() else fight_take_rate
+	legs = move_toward(legs, weight if still else 0.0, delta * (take if still else 1.0 / maxf(legs_give_time, 0.001)))
 	if arm != null:
 		arm.clip_weight = weight
 		arm.clip_edge = -1.0 if _set != "" and clip in SETS[_set]["backhands"] else 1.0
 		arm.clip_thrust = _set != "" and clip in SETS[_set].get("thrusts", [])
 	if locomotion != null:
 		locomotion.set("clip_legs", legs)
+
+
+## Whether a fight is on around `melee`, for the steps on the move.
+func _follow_fight(melee: MeleeWeapon, delta: float) -> void:
+	_fight_left = maxf(_fight_left - delta, 0.0)
+	_look_left -= delta
+	if melee == null or _set == "":
+		_fight_left = 0.0
+		_near_foe = false
+		return
+	if melee.is_busy() or melee.is_guard_shown() or ActionPose.charge_amount(melee) > 0.0 or actor.struck_left > 0.0:
+		_fight_left = fight_linger
+	if _look_left <= 0.0:
+		_look_left = fight_look
+		_near_foe = melee.foe_ahead(fight_near)
+
+
+## True while the body goes in its fighting stance, a shuffle of short steps
+## under the clips' own hips and legs, rather than at a run: the skin then
+## plays no gait under it.
+func shuffles() -> bool:
+	if _set == "" or not SETS[_set].get("steps", false) or (_fight_left <= 0.0 and not _near_foe) \
+			or (actor.cmd.move.length() < 0.1 and not _walk.running):
+		return false
+	return not actor.cmd.sprint and (locomotion == null or locomotion.get("plant_fine")) \
+			and not actor.is_dead and actor.vehicle == null and not actor.crouched and not actor.is_sliding() \
+			and actor.airborne_time <= 0.0 and actor.dodge_left <= 0.0 and actor.vault_left <= 0.0 \
+			and actor.knocked_left <= 0.0 and actor.stagger_left <= 0.0
 
 
 ## Keeps how far the pose shown is from where clip `to` has it on its frame
@@ -383,6 +459,8 @@ func _carried_by_blow(melee: MeleeWeapon) -> bool:
 ## when the clips do not show it (the arm and the old poses do).
 func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	_set = set_for(melee)
+	_since_blow += delta
+	_relaxing = false
 	if _set == "" or actor.is_dead \
 			or actor.knocked_left > 0.0 or actor.stagger_left > 0.0 or actor.vehicle != null:
 		return []
@@ -395,18 +473,27 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	var ends := ActionPose.shown_ending(melee)
 	var key: Variant = swings.get(ends if swings.has(ends) else pose.technique_key(melee, melee.attack_dir), "")
 	var arc := melee.swing_arc()
+	if melee.is_winding_up():
+		_struck = str(key)
+	elif arc >= 0.0 and _marks.has(_struck):
+		# The blow that landed, whatever is asked for next: with the button
+		# down again before its follow-through was done, the string's ending
+		# it would bring was shown from its hit on, and the hand jumped 58 cm.
+		key = _struck
 	if arc >= 0.0 and _marks.has(key):
 		_guard_clock = 0.0
+		_since_blow = 0.0
 		_recover_clip = ""
 		return [key, swing_frame(_marks[key], arc)]
 	if melee.is_winding_up() and _marks.has(key):
 		_guard_clock = 0.0
+		_since_blow = 0.0
 		var m: Dictionary = _marks[key]
 		if _windup_clip != key:
 			# Drawn on from where a charge left it, else from the start.
 			# (Not from the same blow's end: run back through its hit, the arm
 			# shot out and in again before each jab of a strafe.)
-			_windup_from = frame if clip == key and frame <= float(m["lead"]) else 0.0
+			_windup_from = frame if clip == key and frame <= float(m["lead"]) else _entry(key)
 			_windup_clip = key
 		return [key, lerpf(_windup_from, float(m["lead"]), melee.windup_coil())]
 	_windup_clip = ""
@@ -414,6 +501,7 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	if _parry_left > 0.0 and _anims.has(parry):
 		return [parry, (_anims[parry].length - _parry_left) * _fps]
 	if melee.is_guard_shown():
+		_since_blow = 0.0
 		var guard: String = (clips["guards"] as Dictionary).get(melee.guard_dir, "")
 		if _marks.has(guard):
 			_guard_clock += delta
@@ -427,12 +515,14 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 		# frame, 80 ms into every held heavy.
 		var light: String = swings.get(MeleeWeapon.swing_from(melee.next_stance(actor.cmd.move.x)), "")
 		if charge < charge_heavy_from and _marks.has(light):
-			return [light, float(_marks[light]["lead"]) * 0.45 * charge / maxf(charge_heavy_from, 0.01)]
+			var drawn := float(_marks[light]["lead"]) * 0.45 * charge / maxf(charge_heavy_from, 0.01)
+			return [light, maxf(_come_into(light), drawn)]
 		# Drawn toward the heavy it would be: a string's ending, or the plain one.
 		var heavy: String = swings.get(ends, swings["heavy"])
 		if _marks.has(heavy):
 			var hc := clampf((charge - charge_heavy_from) / maxf(1.0 - charge_heavy_from, 0.01), 0.0, 1.0)
-			return [heavy, float(_marks[heavy]["lead"]) * charge_share * hc]
+			return [heavy, lerpf(_come_into(heavy), float(_marks[heavy]["lead"]) * charge_share, hc)]
+	_entry_clip = ""
 	var back := ActionPose.recover_left(melee)
 	if melee.recover_progress() >= 0.0 and _marks.has(key):
 		# On from the frame the swing got to, never a jump to the end of the
@@ -444,20 +534,57 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 			_recover_at = 1.0 - back
 		var done := clampf((1.0 - back - _recover_at) / maxf(1.0 - _recover_at, 0.01), 0.0, 1.0)
 		var to := lerpf(_recover_from, float(m["ready"]), done)
+		if clips.has("ready_for") and clip == key:
+			# A blade keeps moving at the pace it was keyed: held to the
+			# weapon's own recovery it hung at the end of its cut, then hurried.
+			return [key, maxf(frame, minf(float(m["ready"]), frame + home_rate * delta))]
 		return [key, minf(to, maxf(frame, _recover_from) + recover_rate * delta) if clip == key else to]
 	if _recover_clip != "":
 		# A recovery shorter than its clip plays out, back to where the
 		# clip meets the stance: let go of part way, the hand turned over.
 		var end := float(_marks[_recover_clip]["ready"])
 		if clip == _recover_clip and frame < end - 0.01:
-			return [clip, minf(end, frame + recover_rate * delta)]
+			_since_blow = 0.0
+			var pace := home_rate if clips.has("ready_for") else recover_rate
+			return [clip, minf(end, frame + pace * delta)]
 		_recover_clip = ""
 	var ready: String = clips.get("ready", "")
+	if _since_blow > float(clips.get("ready_for", INF)) and is_finite(float(clips.get("ready_for", INF))):
+		_relaxing = true
+		return []
 	if ready != "" and _anims.has(ready) and not actor.cmd.sprint and not actor.crouched \
 			and not actor.is_sliding() and actor.airborne_time <= 0.0:
 		_ready_clock = _ready_clock + delta if clip == ready else 0.0
 		return [ready, fposmod(_ready_clock * _fps, maxf(float(_marks[ready].get("loop", 1)), 1.0))]
 	return []
+
+
+## Where a blow's clip is come into: the frame of its windup whose weapon arm
+## is nearest the one shown, so a cut goes on from where the last one ended
+## (the forehand's end is nearly the backhand's load) instead of by way of the
+## stance. At most `entry_most` of the windup is skipped: some is always seen.
+func _entry(to: String) -> float:
+	var track: Array = _reach.get(to, [])
+	var shown := _places_of(clip, frame) if clip != "" and weight > 0.5 else []
+	if track.is_empty() or shown.is_empty() or not SETS[_set].has("ready_for"):
+		return 0.0
+	var best := INF
+	var at := 0.0
+	for f in range(0, int(float(_marks[to]["lead"]) * entry_most) + 1):
+		var there := _places_of(to, f)
+		var off: float = (there[0] as Vector3).distance_to(shown[0]) + (there[1] as Vector3).distance_to(shown[1])
+		if off < best - 0.005:
+			best = off
+			at = f
+	return at
+
+
+## `_entry` of a clip charged, kept for as long as it is.
+func _come_into(to: String) -> float:
+	if _entry_clip != to:
+		_entry_at = _entry(to)
+		_entry_clip = to
+	return _entry_at
 
 
 ## The frame of a swing's clip `arc` (`MeleeWeapon.swing_arc`) of the way
@@ -513,6 +640,7 @@ func _step_feet() -> void:
 		for step: Step in _steps:
 			step.at = Vector3.INF
 			step.through = -1.0
+		_walk.stop()
 		return
 	var share := smoothstep(0.0, 1.0, legs)
 	var to_world := skeleton.global_transform
@@ -532,6 +660,21 @@ func _step_feet() -> void:
 			step.through = -1.0
 		step.at += carried
 		step.at.y = ball.y
+	if _walk.running and maxf(_walk.at[0].distance_to(wants[0]), _walk.at[1].distance_to(wants[1])) > 2.0:
+		# Put somewhere else (a portal, a respawn): set down where it stands.
+		_walk.stop()
+		for i in 2:
+			_steps[i].at = wants[i]
+			_steps[i].through = -1.0
+	if _walks(going):
+		_walk_feet(wants, going, carried, delta, share)
+		return
+	if _walk.running:
+		for i in 2:
+			_steps[i].at = _walk.at[i]
+			_steps[i].through = _walk.air(i)
+			_steps[i].from = _walk.at[i] - wants[i]
+		_walk.stop()
 	_choose_step(wants, going)
 	for i in 2:
 		var step := _steps[i]
@@ -580,6 +723,105 @@ func _step_feet() -> void:
 		skeleton.set_bone_global_pose(leg[2], foot)
 		if heel > 0.0:
 			skeleton.set_bone_global_pose(toes[i], Transform3D(toe.basis, skeleton.get_bone_global_pose(toes[i]).origin))
+
+
+## True while the feet go on their own steps under a body on the move, not
+## just after one carried by a blow or drifting to a stop.
+func _walks(going: Vector3) -> bool:
+	if not shuffles():
+		return false
+	if _walk.running:
+		return going.length() > still_speed * 0.5
+	return actor.cmd.move.length() >= 0.1 and going.length() > still_speed
+
+
+## The shuffle (`FightSteps`): the hips sink and lean into the travel, and
+## each leg reaches for where its foot stands or is stepping to.
+func _walk_feet(wants: Array[Vector3], going: Vector3, carried: Vector3, delta: float, share: float) -> void:
+	var toes: Array = locomotion.get("_toes")
+	var limbs := [locomotion.get("_lead"), locomotion.get("_trail")]
+	var to_world := skeleton.global_transform
+	var to_skeleton := to_world.affine_inverse()
+	if not _walk.running:
+		var balls: Array[Vector3] = [_steps[0].at, _steps[1].at]
+		var through: Array[float] = [_steps[0].through, _steps[1].through]
+		_walk.start(balls, through, wants, going)
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	var until := -1.0
+	var on := _walk.leading
+	if melee != null and melee.is_winding_up():
+		until = melee.windup_left()
+		if SETS[_set].has("back_foot"):
+			on = 1 if clip in SETS[_set]["back_foot"] else 0
+	_walk.advance(delta, wants, actor.global_position, going, carried, absf(going.normalized().dot(actor.global_basis.x)),
+			going.normalized().dot(-actor.global_basis.z), until, on)
+	var goals: Array[Transform3D] = []
+	var knees: Array[Vector3] = []
+	var soles: Array[Vector3] = []
+	var toe_turns: Array[Basis] = []
+	for i in 2:
+		var step := _steps[i]
+		step.at = _walk.at[i]
+		step.through = -1.0
+		var leg: Array[int] = limbs[i]
+		if leg.size() != 3:
+			return
+		var foot := skeleton.get_bone_global_pose(leg[2])
+		var toe := skeleton.get_bone_global_pose(toes[i])
+		soles.append(toe.origin - foot.origin)
+		toe_turns.append(toe.basis)
+		# Which way the knee bows off its own leg, whatever way that leg goes.
+		var from := skeleton.get_bone_global_pose(leg[0]).origin
+		var line := (foot.origin - from).normalized()
+		knees.append((skeleton.get_bone_global_pose(leg[1]).origin - from).slide(line).normalized())
+		foot.origin += to_skeleton.basis * ((_walk.at[i] - wants[i] + Vector3.UP * _walk.lift[i]) * share)
+		goals.append(foot)
+	var up := (to_skeleton.basis * Vector3.UP).normalized()
+	var across := (to_skeleton.basis * _walk.way.cross(Vector3.UP)).normalized()
+	var ahead := (to_skeleton.basis * actor.global_basis * Vector3.FORWARD).normalized()
+	var hips := skeleton.get_bone_global_pose(_hips)
+	# Going back it stays over its feet, never falling away from the foe.
+	var tip := _walk.lean * _walk.pace * lerpf(0.3, 1.0, clampf(ahead.dot((to_skeleton.basis * _walk.way).normalized()) + 1.0, 0.0, 1.0))
+	hips.basis = Basis(across, -tip * share) * hips.basis
+	hips.origin += to_skeleton.basis * Vector3.UP * _walk.height() * share
+	skeleton.set_bone_global_pose(_hips, hips)
+	# The back straightens over them, or every blow would be thrown low.
+	if not _spine.has(-1):
+		for bone in _spine:
+			var pose := skeleton.get_bone_global_pose(bone)
+			pose.basis = Basis(across, tip * share * 0.5 / _spine.size()) * pose.basis
+			skeleton.set_bone_global_pose(bone, pose)
+	for i in 2:
+		var leg: Array[int] = limbs[i]
+		var foot := goals[i]
+		var hip := skeleton.get_bone_global_pose(leg[0]).origin
+		var ball := foot.origin + soles[i]
+		var most: float = locomotion.call("_leg_length", leg) * leg_reach
+		# Pushed off and still behind, a foot out of reach comes up after its
+		# leg instead of trailing its toes through the ground.
+		var out := (ball - hip).length()
+		var can := most + soles[i].length() * 0.85
+		if _walk.up[i] and out > can:
+			ball = hip + (ball - hip) * can / out
+			foot.origin = ball - soles[i]
+		# A leg at its reach comes up on its ball, whichever way the foot is
+		# from the body: a fighter's weight is on the balls of the feet.
+		var side := up.cross(soles[i] - up * up.dot(soles[i])).normalized()
+		var heel: float = locomotion.call("_heel_up", hip, ball, soles[i], side, most)
+		if heel > 0.0:
+			var roll := Basis(side, heel)
+			foot = Transform3D(roll * foot.basis, ball - roll * soles[i])
+		locomotion.call("_reach", leg, foot.origin, knees[i])
+		foot.origin = skeleton.get_bone_global_pose(leg[2]).origin
+		skeleton.set_bone_global_pose(leg[2], foot)
+		# The toes stay flat under a raised heel, and point after it only once
+		# they are clear of the ground.
+		var flat := 1.0 - smoothstep(0.0, 1.0, _walk.lift[i] / toes_clear)
+		if heel > 0.0 and flat > 0.0:
+			var toe := skeleton.get_bone_global_pose(toes[i])
+			toe.basis = Basis(toe.basis.get_rotation_quaternion().slerp(toe_turns[i].get_rotation_quaternion(), flat)) \
+					* Basis.from_scale(toe.basis.get_scale())
+			skeleton.set_bone_global_pose(toes[i], toe)
 
 
 ## How much of `ahead` (skeleton space) a step of `leg` lands in front: no
