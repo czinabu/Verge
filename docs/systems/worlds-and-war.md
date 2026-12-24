@@ -334,7 +334,16 @@ date in the same PR.
   zone rules (`Raid._tick_molten`). What anyone drops dying comes to rest
   where `Raid.drop_spot` says: on whatever is under them (they may have
   died in the air), and on top of any lava. Updrafts are
-  `WorldDef.updraft_at` (docs/systems/rift.md). The `Raid` marks each bot with the zone it spawned in (meta
+  `WorldDef.updraft_at` (docs/systems/rift.md). Air rising over a map's hot
+  spots (DESIGN.md "Rising air") is "rising_air" markers made with
+  `RisingAir.mark`: `Raid.rising` reads them once on every machine, and an
+  actor in the air asks `Raid.rise_at`, which covers both. Nothing rises
+  under `RisingAir.FOOT`, and a column stands clear of every floor people
+  walk on, or a jump there becomes a flight (`tests/rising_air_tests.gd`
+  checks each world's). It costs a flier about 6 microseconds a tick, a body
+  on the ground nothing. Its sign is `Look.rising_air`, one draw a column:
+  keep it as thin as it is (look with `visual_check.tscn -- <dir>
+  --rising-air-only --world <id> --at <column>`). The `Raid` marks each bot with the zone it spawned in (meta
   "zone", sent to clients so they build the same bot) before `equip_bot`.
   Bosses stand at "spawn_boss" markers (warlords, `Raid._bosses`, outside
   the armies like event bots, `Raid._is_extra`). Gate outposts are
