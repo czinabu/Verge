@@ -4,15 +4,15 @@ extends RefCounted
 ## frame follows the weapon's own phases, and on a person holding a blade
 ## the clip has the trunk and arms through a cut and a guard, the weapon in
 ## the clip's hand, and lets go after. The bare hands have a set of their
-## own (`clips/fists.py`): a combo's jab, cross and hook, the haymaker, the
-## high guard.
+## own (`clips/fists.py`): a combo's jab, cross and hook, the haymaker, a
+## string's two endings, the stance and the high guard.
 
 const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const CLIPS := ["Verge_Sword_Light_R", "Verge_Sword_Light_L", "Verge_Sword_Overhead", "Verge_Sword_Heavy",
 		"Verge_Sword_Opener", "Verge_Sword_Finish",
 		"Verge_Sword_Guard_R", "Verge_Sword_Guard_L", "Verge_Sword_Guard_Up", "Verge_Sword_Parry"]
 const FIST_CLIPS := ["Verge_Fists_Jab", "Verge_Fists_Cross", "Verge_Fists_Hook", "Verge_Fists_Haymaker",
-		"Verge_Fists_Guard", "Verge_Fists_Parry"]
+		"Verge_Fists_Opener", "Verge_Fists_Body", "Verge_Fists_Ready", "Verge_Fists_Guard", "Verge_Fists_Parry"]
 
 
 static func run(t: Node) -> void:
@@ -108,7 +108,7 @@ static func run(t: Node) -> void:
 	t.check(punched.has("Verge_Fists_Jab") and full > 0.99 and not punched.has("Verge_Sword_Light_R"),
 			"the combo's first punch is the lead hand's jab, in full")
 	await t.frames(40)
-	t.check(clips.clip == "Verge_Fists_Guard" and clips.weight > 0.99,
+	t.check(clips.clip == "Verge_Fists_Ready" and clips.weight > 0.99,
 			"after it the fists settle back into the boxing stance, never a plain stand")
 	p.cmd.sprint = true
 	await t.frames(30)

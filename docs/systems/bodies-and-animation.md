@@ -64,7 +64,8 @@ date in the same PR.
   of it in the sights, none crouched, sliding, airborne, riding or dead
   (`_run_lean_wanted`). Only the spine leans from `_spine[0]`: the whole
   body pitched from the hips straightened the knees and pushed ankles into
-  clamping. Switching between gaits blends over `ActorSkin.gait_blend`
+  clamping. Legs a melee clip has (`clip_legs`) are left as keyed. Switching
+  between gaits blends over `ActorSkin.gait_blend`
   (0.26 s) while preserving stride phase, uses a `1.04` hysteresis floor
   in `_sprinting`, eases any residual stride-stretch lean
   (`_stride_lean_w`), and skips transient walk flashes during
@@ -95,20 +96,22 @@ date in the same PR.
   shotgun strafing, 0.3 rad a frame; 0.06 now), and the steadier roll
   also halved the plates' clipping on the move (`--hold-clip-only`). A slide (`Actor.slide_left`, `Actor.slide_low`)
   is simulated from `ActorCommand.slide` like a dash, so it predicts and
-  replicates; the skin lays the pack's feet-first slide, mirrored to lead with the left leg ("Slide_L",
-  `HUMAN_ANIMS["slide"]`) over the hips, legs and spine up to the chest
+  replicates; the skin lays our own hip slide ("Slide_L",
+  `HUMAN_ANIMS["slide"]`; see "The crouch's and the slide's key poses" below)
+  over the hips, legs and spine up to the chest
   (`Locomotion._slide_clip`, before the legs turn to travel, so it slides
   the way the body moves); the shoulders, arms and head stay the stand's,
-  so a weapon keeps its hold. It plays through the pack's own drop into
-  it and rise out of it, mirrored the same way ("Slide_Start_L",
-  "Slide_Exit_L", `HUMAN_ANIMS["slide_start"]` and `["slide_exit"]`): the
-  drop blended in from the run (`slide_in_rate`, `slide_in_blend`), the
-  held slide looped while `slide_left` lasts, then the rise
-  (`slide_out_rate`), its last `slide_out_fade` fading into whatever plays
-  next so the legs pick up their run without a snap (`_advance_slide`,
-  `slide_weight`). Leaving the ground cuts the rise. A body with only the
-  held clip lays it on by `slide_low`; one without a slide clip is bent
-  into a slide pose instead (`_slide_pose`). Off the ground on foot the
+  so a weapon keeps its hold. It plays through a drop into it
+  ("Slide_Start_L") blended in from the run (`slide_in_blend`), the held
+  slide looped while `slide_left` lasts, then a way out (`_advance_slide`,
+  `slide_weight`). Still moving, that is a pop-up into the run
+  ("Slide_Exit_L"), its last `slide_out_fade` fading into the stride, which
+  is set off (`first_step`) so that it reaches the left foot's push just
+  then. Stopping or crouching, there is no run to come out into: it plays
+  the same rise only as far as `slide_settle_to` and eases off into the
+  stand or the crouch (`SLIDE_SETTLE`). Leaving the ground cuts it short. A
+  body without a slide clip is bent into a slide pose instead
+  (`_slide_pose`). Off the ground on foot the
   legs take the pack's jump ("Jump", `HUMAN_ANIMS["air_legs"]`, leg
   rotations below the hips only) over the stand that plays in the air,
   eased in and out at `Locomotion.air_legs_rate`, so a running jump does
@@ -138,18 +141,17 @@ date in the same PR.
   landing squat's `_sink`, heels up onto the balls of the feet, a short step,
   the chest leant in) under the stand or walk, so gun carries, ADS and
   melee holds come down with the chest, in both views. A person's body
-  (one whose clips include the pack's crouch) instead lays the pack's
+  (one whose clips include a crouch) instead lays its own
   crouched walk under the hips while crouched on the ground
   (`Locomotion.crouch_legs`, set by the skin; `_crouch_legs_clip`): a
   clip each way ("Crouch_Fwd", "Crouch_Bwd", "Crouch_Left",
   "Crouch_Right", `CROUCH_KEYS`) picked and timed from velocity the way a
   run is (`_advance_crouch`, `crouch_gaits`, its own lower-body turn
   `crouch_twist`), crossing over in `crouch_cross`, and the crouched
-  stand ("Crouch_Idle") standing still. The pack's crouch is far deeper
-  than the game's (its hips come down by half), so the hips are put
-  `crouch_drop` below the stand and the legs reach the clip's feet from
-  there (`_lift_hips`), and the bottom of the spine is turned back to the
-  stand's (`_keep_trunk`) so the upper body and whatever it holds only
+  stand ("Crouch_Idle") standing still. The clips are keyed at the
+  game's own crouch, the hips `crouch_drop` below the stand, and the spine
+  gives the hips' turn back a share a bone (`_keep_trunk`, `TRUNK_BACK`) so
+  the chest and whatever it holds only
   come down with the hips; `_crouch_pose` then adds only the lean. The
   head comes down with the eyes as before, so the baked crouched hit
   zones still fit.
@@ -433,13 +435,39 @@ date in the same PR.
   (-0.14 m below the eyes) so a pistol swap shows in first person too, from
   the same pose as third. Checked by `tests/reload_motion_tests.gd`
   and `view_match_tests.gd`.
+- Setting off, pulling up and changing heading are posed over the clips
+  (`Locomotion`, "ChangePace", `_change_pose`), because the body really gets
+  up to speed or stops in about a tenth of a second and no clip can play in
+  that time. `_change` is how far the velocity is from where it settles
+  (`change_settle`), so it is nothing in a steady stride. It is worn as two
+  key poses of [whole-body lean, trunk lean, hip drop]: `change_drive`
+  leaning into the push, and `change_brake` sitting back against it with one
+  foot `change_foot_ahead` of the other. A turn is some of both. The braced
+  foot is set down only once the body has stood still a moment
+  (`_change_still`), or turning straight back flicked it to the ground and
+  up again. Less of it when aiming (`change_aimed`) and in a crouch, none in
+  the air, in a slide, dodge, vault, blow or vehicle.
+  The clips meet with the same foot down: `matched_phase` carries the stride
+  from one gait to the next (run the other way for opposite directions, from
+  `FOOT_DOWN`, each clip's share of the cycle with a foot on the ground: a
+  new clip needs its entry), and `first_step` starts a gait from a stand
+  with the back foot pushing. `choose_now` picks the clip from the velocity
+  as it is, not smoothed, when a body turns straight back, which used to
+  flash jog, walk and stand on the way. `start_blend` fades a gait in from a
+  stand, and a run fading out under a stand keeps its pace (`_stand_pace`).
+  Checked by `tests/gait_change_tests.gd`; measure over every point of the
+  stride with `anim_bench.tscn -- --phases 8` (one run of a stop says little,
+  the foot it stops on decides it) and film with
+  `visual_check.tscn -- <dir> --gait-change-only`.
 - Turning on the spot steps the feet round (`Locomotion`, "StepRound"):
   standing still, the feet stay where they are planted while the body
   turns over them, and past `step_round_from` (42 deg) they come round one
   at a time, each lifted `step_round_lift` and laid
   a little past square (`step_round_lead`); left turned less than that they
   square up after a moment's rest. The hips take `step_round_hips` of the
-  turn between. A blow squares them up under it, and setting off,
+  turn between. As a foot lifts they sink `step_round_sink` and move
+  `step_round_shift` over the standing leg, and the knee is told which way to
+  bend: a standing leg is all but straight, and it swung round in one frame. A blow squares them up under it, and setting off,
   a roll, a jump or a crouch lets go of the plant. View only: the actor turns at once, as it always did.
 - A foot on the ground holds the spot it came down on (`Locomotion`,
   "PlantFeet", `_plant_feet`, after every other pose of the legs): the clips
@@ -464,7 +492,9 @@ date in the same PR.
   in the air and the other was inside the ground. Two rays a foot (its ball
   and its heel, whichever is on the higher step) find the ground; the foot
   goes to its height and lies along it, no further up or down than `fit_most`
-  (over a ledge it stays as posed), and the hips come down as far as the
+  (over a ledge it stays as posed), its knee pointed ahead only as far as
+  the leg was moved (the body rests a hair over the ground, and a fighting
+  stance's knees twitched as that came and went), and the hips come down as far as the
   lower leg needs (`fit_drop`, less running, where the trailing heel comes up
   for the rest). A step's edge passing under a foot is made up over a moment,
   and as steeply as the foot swings on (`fit_climb`, `fit_descend`). Hopping down a flight (`fit_hop`) the
@@ -488,6 +518,9 @@ date in the same PR.
     is carried as an offset and settled. Joints and hands stay where the
     pose put them; a hand on a gun's foregrip, or cutting with a blade, is
     never eased (`eased_hands`).
+  - `MeleeClips` keeps it for a change of clip (`_leave`; melee.md, "A blow
+    flows into the next pose"): the new blow runs from its first frame and
+    only the old pose's difference from it fades.
   - When a gesture lets an arm go (a kick, a roll, a heal over), "ArmsFollow"
     has the arm follow on to its hold instead of appearing there.
   - The layers a dodge roll or a kick owns the legs through (the look, the
@@ -789,6 +822,29 @@ date in the same PR.
   Sprinting, a long gun's pull toward the off shoulder
   (`WeaponArm._reach_pull`) is taken up softer (`reach_pull_gain_sprint`):
   at the full gain the gun and both arms hitched once a stride.
+  The crouch's and the slide's key poses (`tools/blender/clips/crouch.py`,
+  exported as `verge_crouch_<build>.glb`, put in place of the library's by
+  `Look.CROUCH_CLIPS`). The library's crouched walk was a creep with the hips
+  half way to the floor, lifted and played over twice as fast: short
+  scuttling steps. Ours is keyed at `Actor.crouch_speed` (3 m/s) at the
+  height the game crouches: long low steps on a level pelvis, the heel coming
+  up early because no ankle folds flat under a knee that bent. Sideways it is
+  the same walk with the hips turned 50 degrees into the travel, as the
+  running strafes are. The library's slide lay flat on its back, the head at
+  knee height and well under the player's own eyes. Ours sits on the right
+  hip, that leg folded with its knee out, the left reaching ahead on its
+  heel and the chest curled forward, so the head is where the eyes are
+  (`slide_eye_drop`). The pelvis rolls onto the hip it sits on: without that
+  the folded thigh turned out 110 degrees, past what `JointLimits` lets a hip
+  do (50), and the game bent it back. The arms in these clips are never used.
+  Easing any of them on or off, each foot goes straight from where it was to
+  where the clip has it, stepping over the ground (`_lay_move`): blended by
+  the joints' turns alone, the feet swung through the floor. A slide into a
+  crouch keeps the slide's legs until the crouch's are all the way in, or the
+  taller stand showed through between them and the body bobbed.
+  `tests/crouch_slide_tests.gd` holds all this; `visual_check.tscn -- <dir>
+  --gait-change-only --moves crouch_walk,slide,slide_stop,slide_crouch,...`
+  films it.
   Running backward and on the diagonals. The library's run back was keyed at
   3.9 m/s and played at 6: bolt upright, the legs split wide fore and aft.
   `Verge_Back` (6 m/s) and `Verge_Back_Slow` (3.3 m/s, a gun aimed down its
@@ -903,7 +959,12 @@ date in the same PR.
   `tests/melee_orientation_tests.gd`; the elbow's swing (`_swivel_clear`)
   still reads it as touching and holds its turn there, or a pistol's
   upper arm eased back into the chest's side on a strafe,
-  `tests/hold_steady_tests.gd`). Before
+  `tests/hold_steady_tests.gd`). Bare hands, whose covering elbow lies right
+  by the ribs, are reckoned finer (`_close`): the outline eased between two
+  bins (`_between`), the upper arm as thick as this body's own (`_slim`) and
+  an armor pad only at the elbow it is worn on, or a woman's covering elbow
+  was lifted level with the shoulder off a chest it did not touch
+  (`tests/fist_flow_tests.gd`). Before
   each arm reaches (`_keep_clear`) the weapon hand rides the chest's lunge
   (`_ride`: a step in leans the chest into where the hand was), a free off
   hand rides its turn too (`_ride_off`, every frame, cleared or not: held

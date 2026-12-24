@@ -5892,6 +5892,11 @@ const GAIT_CLIPS := {"Walk": "Verge_Walk", "Walk_Gun": "Verge_Walk_Gun", "Jog": 
 	"Run": "Verge_Run", "Sprint": "Verge_Sprint", "Run_Shoot": "Verge_Run_Gun",
 	"Run_Back": "Verge_Back", "Run_Back_Gun": "Verge_Back_Gun", "Jog_Back": "Verge_Back_Slow", "Jog_Back_Gun": "Verge_Back_Slow_Gun",
 	"Run_Left": "Verge_Strafe_L", "Run_Right": "Verge_Strafe_R"}
+## The crouched stand, the crouched walks and the slide's three parts, keyed
+## the same way (`tools/blender/clips/crouch.py`, the "crouch" set).
+const CROUCH_CLIPS := {"Crouch_Idle": "Verge_Crouch_Idle", "Crouch_Fwd": "Verge_Crouch_Fwd", "Crouch_Bwd": "Verge_Crouch_Back",
+	"Crouch_Left": "Verge_Crouch_Left", "Crouch_Right": "Verge_Crouch_Right",
+	"Slide_Start_L": "Verge_Slide_In", "Slide_L": "Verge_Slide", "Slide_Exit_L": "Verge_Slide_Out"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest
 ## and shoulders rising with each breath and a barely seen drift over an
@@ -5919,11 +5924,18 @@ func use_gait(rig: Node, build: String) -> void:
 			if library.has_animation(clip):
 				library.remove_animation(clip)
 			library.add_animation(clip, idle)
-	var found := melee_clips("gait", build)
+	_use_clips(library, "gait", GAIT_CLIPS, build)
+	_use_clips(library, "crouch", CROUCH_CLIPS, build)
+
+
+## Puts the clips of the set `set_name` in a body's library, by `clips`: the
+## library's name for each -> its name in the set.
+func _use_clips(library: AnimationLibrary, set_name: String, clips: Dictionary, build: String) -> void:
+	var found := melee_clips(set_name, build)
 	if found.is_empty():
 		return
-	for clip: String in GAIT_CLIPS:
-		var anim: Animation = found["anims"].get(GAIT_CLIPS[clip])
+	for clip: String in clips:
+		var anim: Animation = found["anims"].get(clips[clip])
 		if anim == null or (library.has_animation(clip) and library.get_animation(clip) == anim):
 			continue
 		_trim_clip(anim)
@@ -5931,7 +5943,7 @@ func use_gait(rig: Node, build: String) -> void:
 		anim.set_meta("grounded", true)
 		# Keyed at the speed the game plays it (`gait.py`'s `pace`, m/s, in
 		# the clip's marks): `Locomotion` plays it by that.
-		var marks: Variant = found["marks"].get(GAIT_CLIPS[clip])
+		var marks: Variant = found["marks"].get(clips[clip])
 		if marks is Dictionary and float((marks as Dictionary).get("pace", 0.0)) > 0.0:
 			anim.set_meta("pace", float((marks as Dictionary)["pace"]))
 			# A strafe's way and which way its legs face (radians to the left).

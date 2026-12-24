@@ -15,6 +15,7 @@ signal contract_asked(action: String, job_id: String)
 
 const RaidRoster := preload("res://core/ui/raid_roster.gd")
 const PlazaLocals := preload("res://core/social/plaza_locals.gd")
+const RingView := preload("res://core/race/ring_view.gd")
 
 ## How far away, in metres, another player's gear can be read.
 var inspect_range := 16.0
@@ -60,6 +61,9 @@ var locals: Node3D
 ## The big screen's live feed of the worlds (`WarRoom`), made only where
 ## `Look` draws and the map has a "screen_wall".
 var war_room: Node3D
+## The ring races' rings, ghost and boards (`RingView`), made only where
+## `Look` draws and the map has courses.
+var rings: Node3D
 ## The player's account snapshot from the server, for what a talker offers.
 var account := {}
 ## The player's phone snapshot (`set_social`): who is heading out at each gate.
@@ -137,6 +141,15 @@ func _ready() -> void:
 		war_room.name = "WarRoom"
 		war_room.setup(raid, world_status)
 		add_child(war_room)
+	if waited or Look.spread_dressing:
+		await get_tree().process_frame
+		if raid == null or not is_instance_valid(raid) or not is_inside_tree():
+			return
+	if Look.enabled and not raid.ring_races.courses.is_empty():
+		rings = RingView.new()
+		rings.name = "Rings"
+		rings.setup(raid)
+		add_child(rings)
 	if waited or Look.spread_dressing:
 		await get_tree().process_frame
 		if raid == null or not is_instance_valid(raid) or not is_inside_tree():

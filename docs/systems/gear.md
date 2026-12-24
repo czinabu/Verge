@@ -397,9 +397,11 @@ date in the same PR.
     nothing, so no server decides them.
   - The slope eases into its rise: turned up sharply, a skate scrapes the
     ground at the bottom and the kick is an ordinary jump.
-  - Keep the ghost quiet: one faint body, one draw, only during a run, gone
-    within `near_from` m of the eye (`flight_ghost.gdshader`). It costs about
-    20 microseconds a frame.
+  - The ghost is `FlightGhost` (`core/flight/flight_ghost.gd`), which the
+    Concourse's ring races fly too (`docs/systems/ring-races.md`). Keep it
+    quiet: one faint body, one draw, only during a run, gone within
+    `near_from` m of the eye (`flight_ghost.gdshader`). It costs about 20
+    microseconds a frame.
   - Look at it with `visual_check.tscn -- <dir> --drills-only`.
 - Flown well, a rig may pass a cruising bike (24 to 26 m/s) for a few
   seconds, but bikes stay faster across a map (Caleb's call).

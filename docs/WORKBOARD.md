@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-24: Starts, stops and turns (movement rebuild, piece 5).
+- 2026-12-24: Melee rework, piece 1: the bare hands' swings, steps and guard (#783).
 - 2026-12-24: Worn surfaces on armor plates.
 - 2026-12-24: Ground and surface detail.
 
@@ -40,7 +40,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 ## Recently delivered
 
 - 2026-12-24: #778 saved looks, locked rows and try-ons in the Mirror app (sharing a look not built); #775 phone polish: portraits, one button a person, clearer home screen (Claude).
-- 2026-12-24: #776 running backward and diagonals, #763 walk and slow run (movement rebuild, pieces 4 and 3) (Claude).
+- 2026-12-24: #784 crouch and slide, #782 starts, stops and turns, #776 running backward and diagonals, #763 walk and slow run (movement rebuild, pieces 6, 5, 4 and 3) (Claude).
 - 2026-12-24: #774 Frostline's beacon run, a reason to push deeper; #766 notes to find in Ashfront and Frostline and a Notes app on the phone (Claude).
 - 2026-12-24: #769, #773 Ashfront remembers its war, with a weekly winner who holds the Foundry and hangs banners (Claude).
 - 2026-12-24: #771 button prompts lie on their objects; #768 sign-outs leave through a portal; #757 text size and comfort settings (Claude).
@@ -56,12 +56,13 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Movement rebuild, after starts and turns: crouch and slide; jump and landing.
-2. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
-3. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
-4. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.
-5. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
-6. After Early Access: ships and space travel.
+1. Movement rebuild, after crouch and slide: jump and landing.
+2. Melee rework, after the bare hands: the one-handed sword and hookblade; the two-handers; fighting footwork; hit reactions that follow the blow.
+3. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
+4. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
+5. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.
+6. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
+7. After Early Access: ships and space travel.
 
 ## How to update this board
 

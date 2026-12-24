@@ -17,6 +17,11 @@ static func run(t: Node) -> void:
 		for clip: String in Look.GAIT_CLIPS:
 			all = all and found["anims"].has(Look.GAIT_CLIPS[clip])
 		t.check(all, "body build '%s' has the keyed run and sprint" % build)
+		var low: Dictionary = Look.melee_clips("crouch", build)
+		var every := not low.is_empty()
+		for clip: String in Look.CROUCH_CLIPS:
+			every = every and low["anims"].has(Look.CROUCH_CLIPS[clip])
+		t.check(every, "body build '%s' has the keyed crouch and slide" % build)
 	var was := Look.enabled
 	Look.enabled = true
 	for build: String in ["m", "f"]:
@@ -27,7 +32,7 @@ static func run(t: Node) -> void:
 			t.check(false, "a '%s' body is built" % build)
 			continue
 		var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		for clip: String in Look.GAIT_CLIPS:
+		for clip: String in Look.GAIT_CLIPS.keys() + Look.CROUCH_CLIPS.keys():
 			var anim: Animation = player.get_animation(clip) if player and player.has_animation(clip) else null
 			t.check(anim != null and anim.has_meta("grounded"), "a '%s' body's %s is the keyed one" % [build, clip])
 			var trimmed := anim != null
