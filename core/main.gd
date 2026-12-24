@@ -260,6 +260,9 @@ var plunge_time := 0.45
 ## How long the walk through a portal's surface takes (`PortalVeil.THROUGH`).
 var through_time := 0.6
 var emerge_time := 0.7
+## A sign-out with no ring of its own to leave by (`_leave_by_portal`): how
+## long its portal stands before it takes you, so you see what happened.
+var sign_out_beat := 1.0
 ## The portal's way in or out playing now, or null.
 var _veil: Node3D = null
 ## The on-foot view (first or third person) last used, kept across places
@@ -1758,11 +1761,7 @@ func _on_solo_finished(_actor: Actor, result: Dictionary) -> void:
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return
-	if _through_sign_out_ring(result, _go_after_solo.bind(result)):
-		return
-	# Leave a beat so the player sees what happened before going home.
-	await get_tree().create_timer(1.0).timeout
-	_go_after_solo(result)
+	_leave_by_portal(result, _go_after_solo.bind(result))
 
 
 func _go_after_solo(result: Dictionary) -> void:
@@ -2006,18 +2005,103 @@ func _plunge_ring(ring: Portal, to: WorldDef, go: Callable) -> void:
 	_plunge(ring.surface.global_position, ring.ring_radius, to, go, ring.surface)
 
 
-## A sign-out that ended by walking into the portal it kept open for you, on
-## to somewhere else: the way in plays through that ring, then `go`. False
-## when it ended any other way.
+## The end of a life that leaves the world: `go`, by way of a portal. A
+## finished sign-out goes through the ring it was opened with, or else one
+## opens in front of you and takes you after a beat (`sign_out_beat`). A life
+## given up (`Raid.abandon`) is a death, with no portal: only the beat.
+func _leave_by_portal(result: Dictionary, go: Callable) -> void:
+	if _through_sign_out_ring(result, go):
+		return
+	var to := _sign_out_leads(result)
+	var ring: Variant = _open_way_out(to) if result.get("outcome", "") == "left" else null
+	await get_tree().create_timer(sign_out_beat).timeout
+	if is_instance_valid(ring) and raid != null and raid.is_ancestor_of(ring):
+		_plunge_ring(ring, _lane_world(to), go)
+	else:
+		go.call()
+
+
+## A sign-out that ended with the portal it was started through standing
+## open for you: the way in plays through that ring, then `go`. One on to
+## somewhere else ends as you walk into it; one home ends with its countdown,
+## so it counts only near by and in view. False when it ended any other way.
 func _through_sign_out_ring(result: Dictionary, go: Callable) -> bool:
 	var door := str(result.get("door", ""))
-	if result.get("outcome", "") != "left" or not Portal.goes_on(door):
+	if result.get("outcome", "") != "left" or not Portal.is_place(door):
 		return false
 	var ring := _ring_to(door)
-	if ring == null:
+	if ring == null or (door == Portal.HOME and not _in_view(ring)):
 		return false
-	_plunge_ring(ring, Worlds.social_world() if door == Portal.PLAZA else Worlds.get_world(door), go)
+	_plunge_ring(ring, _lane_world(door), go)
 	return true
+
+
+## The world the lane shows on the way to a portal's `destination` (null for
+## home and the arena).
+func _lane_world(destination: String) -> WorldDef:
+	return Worlds.social_world() if destination == Portal.PLAZA else Worlds.get_world(destination)
+
+
+## Whether `ring` stands open to you ahead of the camera, or round you.
+func _in_view(ring: Portal) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or not ring.usable:
+		return false
+	var gap := ring.global_position - camera.global_position
+	gap.y = 0.0
+	var ahead := -camera.global_basis.z
+	ahead.y = 0.0
+	return gap.length() < 0.5 or gap.normalized().dot(ahead.normalized()) > 0.6
+
+
+## Where a finished sign-out takes you, as a portal's destination: where its
+## door led, else the plaza of the server you are on, else home. The same
+## answer `_return_to_lobby` and `_go_after_solo` act on.
+func _sign_out_leads(result: Dictionary) -> String:
+	var door := str(result.get("door", ""))
+	var was_safe := raid != null and raid.world.safe_zone
+	if not was_safe and Portal.goes_on(door) and (net == null or not _onward_route(door).is_empty()):
+		return door
+	if net != null and not was_safe and _plaza_port >= 0 and door != Portal.HOME:
+		return Portal.PLAZA
+	return Portal.HOME
+
+
+## Opens the portal a finished sign-out leaves by in front of you, for your
+## eyes only: the sign-out is settled, and it sends nobody anywhere. You wait
+## for it where you are, held up if you were flying or riding. Null without a
+## camera or art (headless).
+func _open_way_out(to: String) -> Portal:
+	var camera := get_viewport().get_camera_3d()
+	if raid == null or camera == null or not Look.enabled:
+		return null
+	if controller != null and is_instance_valid(controller):
+		controller.input_blocked = true
+	var space := raid.get_world_3d().direct_space_state
+	var eye := camera.global_position
+	var feet := eye.y - 1.6
+	var reach := 2.6
+	# Signed out online, the server has taken your body: it may be freed.
+	var me: Variant = raid.player
+	if is_instance_valid(me) and (me as Actor).is_inside_tree():
+		var body := me as Actor
+		eye = body.get_eye_position()
+		feet = body.global_position.y
+		body.protected_left = maxf(body.protected_left, 10.0)
+		var ride: Variant = body.vehicle
+		if is_instance_valid(ride):
+			reach = 5.0
+			(ride as Node).set_physics_process(false)
+		if is_instance_valid(ride) or not body.is_on_floor():
+			body.velocity = Vector3.ZERO
+			body.set_physics_process(false)
+	else:
+		var down := PhysicsRayQueryParameters3D.create(eye, eye + Vector3.DOWN * 4.0, Actor.LAYER_WORLD)
+		var hit := space.intersect_ray(down)
+		if not hit.is_empty():
+			feet = hit.position.y
+	var at := Portal.spot(space, eye, -camera.global_basis.z, feet, reach)
+	return raid.show_portal(to, at, true, 0.0, "", 0.6)
 
 
 ## Walked through a squad portal: off to `destination` (a world id or the
@@ -4347,11 +4431,7 @@ func _on_online_finished(result: Dictionary) -> void:
 	if result.get("outcome", "") == "died" and not result.get("abandoned", false):
 		_show_death(result)
 		return
-	if _through_sign_out_ring(result, _return_to_lobby.bind(result)):
-		return
-	# Abandoned on the watch, or signed out: home after a beat.
-	await get_tree().create_timer(1.0).timeout
-	_return_to_lobby(result)
+	_leave_by_portal(result, _return_to_lobby.bind(result))
 
 
 func _return_to_lobby(result: Dictionary) -> void:

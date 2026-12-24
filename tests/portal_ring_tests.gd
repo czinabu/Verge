@@ -62,7 +62,7 @@ static func run(t: Node) -> void:
 	t.check(not main._through_sign_out_ring({"outcome": "left", "door": Portal.HOME}, go)
 			and not main._through_sign_out_ring({"outcome": "died", "door": Portal.PLAZA}, go)
 			and not main._through_sign_out_ring({"outcome": "left", "door": Portal.PLAZA}, go) and gone[0] == 0,
-			"a sign-out home, a death, or a ring already gone keeps its beat")
+			"a death, or a sign-out whose ring is gone, has no ring to go through")
 	var out := Portal.new()
 	out.destination = Portal.PLAZA
 	out.signs_out = true
@@ -71,6 +71,7 @@ static func run(t: Node) -> void:
 	out.global_position = main.raid.player.global_position
 	t.check(main._through_sign_out_ring({"outcome": "left", "door": Portal.PLAZA}, go) and gone[0] == 1,
 			"walking into the ring a sign-out kept open goes on through it")
+	await _signed_out(t, main)
 	# Online the server takes your body as the sign-out ends.
 	var eye := Camera3D.new()
 	main.raid.add_child(eye)
@@ -78,6 +79,62 @@ static func run(t: Node) -> void:
 	eye.make_current()
 	main.raid.player.free()
 	t.check(main._ring_to(Portal.PLAZA) == out, "the ring is still found once your body has been taken")
+	# The world's decoration is worked out on other threads: never freed under them.
+	await t._wait_until(func() -> bool: return not Look.is_dressing(), 1800)
 	main.queue_free()
 	await t.frames(2)
 	Profile.reset()
+
+
+## A sign-out that ends on its countdown goes through a portal too: the ring
+## home if you stand before it, else one that opens in front of you.
+static func _signed_out(t: Node, main: Node) -> void:
+	var raid: Raid = main.raid
+	var gone := [0]
+	var go := func() -> void: gone[0] += 1
+	var left := {"outcome": "left"}
+	var kept := raid.portals.duplicate()
+	var opened := func() -> Array:
+		return raid.portals.filter(func(p: Portal) -> bool: return not p in kept)
+	main.sign_out_beat = 0.2
+	t.check(main._sign_out_leads(left) == Portal.HOME and main._sign_out_leads({"outcome": "left", "door": Portal.PLAZA}) == Portal.PLAZA,
+			"solo a sign-out leads home, or where its door did")
+
+	main._leave_by_portal(left, go)
+	t.check(opened.call().is_empty(), "without art no portal opens")
+	await t._wait_until(func() -> bool: return gone[0] == 1, 120)
+	t.check(gone[0] == 1, "and it goes home after its beat")
+
+	var was: bool = Look.enabled
+	Look.enabled = true
+	main._leave_by_portal({"outcome": "died", "abandoned": true}, go)
+	t.check(opened.call().is_empty(), "an abandoned life gets no portal")
+	await t._wait_until(func() -> bool: return gone[0] == 2, 120)
+
+	main._leave_by_portal(left, go)
+	var rings: Array = opened.call()
+	t.check(rings.size() == 1 and rings[0].destination == Portal.HOME, "signed out, a portal home opens")
+	var ring: Portal = rings[0]
+	var camera: Camera3D = main.get_viewport().get_camera_3d()
+	t.check(main._in_view(ring) and ring.global_position.distance_to(raid.player.global_position) < 4.0, "in front of you")
+	t.check(main.controller.input_blocked and gone[0] == 2 and main._veil == null, "and you wait for it")
+	await t._wait_until(func() -> bool: return main._veil != null, 240)
+	t.check(main._veil != null and main._veil.mode == Look.PortalVeil.THROUGH
+			and main._veil.at.distance_to(ring.surface.global_position) < 0.01, "then it takes you through")
+	await t._wait_until(func() -> bool: return gone[0] == 3, 240)
+	t.check(gone[0] == 3 and main._cover.visible, "and the trip home starts as the lane has the view")
+
+	# The ring home a portal sign-out unfolded: through that one, at once.
+	var home := {"outcome": "left", "door": Portal.HOME}
+	camera = main.get_viewport().get_camera_3d()
+	t.check(main._through_sign_out_ring(home, go) and main._veil != null
+			and main._veil.at.distance_to(ring.surface.global_position) < 0.01, "a ring home you stand before is the one you leave by")
+	main._veil.free()
+	main._veil = null
+	ring.usable = false
+	t.check(not main._through_sign_out_ring(home, go), "never one that is not your squad's")
+	ring.usable = true
+	ring.global_position = camera.global_position + camera.global_basis.z * 2.0
+	t.check(not main._through_sign_out_ring(home, go), "nor one behind you")
+	raid.close_portal(ring)
+	Look.enabled = was

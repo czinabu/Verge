@@ -1284,7 +1284,10 @@ func _place_fit(id: String, f: Transform3D) -> void:
 	for k in fit.forms.size():
 		_display_all("form", f, [fit.forms[k][1]], {"form": fit.forms[k][0], "still_detail": FORM_DETAIL}, "Form_%s_%d" % [id, k])
 	for piece: String in fit.pieces:
-		_display_all(piece, f, fit.pieces[piece], {"piece": [piece, SHOP_KIT.piece_surfaces()]}, "Piece_%s_%s" % [id, piece])
+		var shown := {"piece": [piece, SHOP_KIT.piece_surfaces()]}
+		if fit.leafy.has(piece):
+			shown["walk_through"] = "leaves; the pot is solid"
+		_display_all(piece, f, fit.pieces[piece], shown, "Piece_%s_%s" % [id, piece])
 
 
 ## Draws the fitted shops (`_place_fit`): one mesh of everything in it, one
