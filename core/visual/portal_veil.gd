@@ -228,6 +228,9 @@ func _go_through() -> void:
 	var past := camera.near * 2.0 - _facing.dot(from.origin + moved - _surface.origin)
 	if past > 0.0 and _travel.length() > 0.01:
 		moved -= _travel.normalized() * past / maxf(-_facing.dot(_travel.normalized()), 0.2)
+	# The rise of the dive takes the view along, or your own collar would
+	# come up into it in first person.
+	moved += Vector3.UP * dive_lift * sin(carry * PI)
 	var spot := from.origin + moved
 	# Turned gently along the way it goes, no more.
 	var along := Basis.looking_at(_travel.normalized() if _travel.length() > 0.01 else -_facing, Vector3.UP)
@@ -254,6 +257,8 @@ func _carry_body(moved: Vector3, carry: float) -> void:
 	var placed := carry_body.global_transform * _skin_local
 	var lean_axis := Vector3.UP.cross(_travel.normalized()) if _travel.length() > 0.01 else Vector3.RIGHT
 	var lean := Basis(lean_axis.normalized(), deg_to_rad(dive_lean) * minf(carry * 2.0, 1.0)) if lean_axis.length() > 0.01 else Basis.IDENTITY
-	var pivot := placed.origin + Vector3.UP * 1.0
-	var origin := pivot + lean * (placed.origin - pivot) + moved + Vector3.UP * dive_lift * sin(carry * PI)
+	# About the eyes, where a first-person view sits: leant about the hips,
+	# the neck would swing out in front of it.
+	var eyes := (carry_body as Actor).get_eye_position() if carry_body is Actor else placed.origin + Vector3.UP * 1.6
+	var origin := eyes + lean * (placed.origin - eyes) + moved
 	_skin.global_transform = Transform3D(lean * placed.basis, origin)

@@ -550,7 +550,15 @@ date in the same PR.
   plaza goes through its ring too, never by way of the base's door. A trip
   that is refused (no route, the tour) plays no way in. A sign-out that ends
   by walking into the ring it kept open goes on through that ring
-  (`_through_sign_out_ring`); one home keeps its one-second beat.
+  (`_through_sign_out_ring`), and so does one home that ends on its
+  countdown while its ring stands near by in view. Any other finished
+  sign-out (L or the watch, a ring left behind) opens a portal in front of
+  you, to wherever it leads (`_sign_out_leads`), which takes you after
+  `sign_out_beat` (`_leave_by_portal`). That ring is the player's own view
+  only and sends nobody anywhere; input is off, and a flying or riding body
+  is held where it is, until you are through. An abandoned life is a death:
+  no portal, only the beat. `--sign-out-only [--view third] [--air] [--home]`
+  (`tests/visual/sign_out.gd`) shoots it.
   Deploying from a world's own lobby (your base there) rides the lane like
   every other trip. No prompt is shown while a way in plays
   (`BaseHud.passing`). `--portal-ring-only [--view third] [--to plaza]`

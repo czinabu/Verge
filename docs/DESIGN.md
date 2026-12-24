@@ -4190,6 +4190,9 @@ Two complementary ways to secure loot.
 
 - Start it from anywhere (the watch, or L). After the countdown you go home
   with everything you carry.
+- **You leave through a portal.** When the countdown ends, a portal to where
+  you are going opens in front of you and takes you through; a portal you
+  opened yourself is the one you leave by. An abandoned life gets none.
 - **15 seconds on the ground.** Taking or dealing damage cancels it.
 - **Airborne, it is louder and longer**, so a flier cannot climb out of reach
   and wait: in the air the countdown is 25 seconds, and a visible beacon
