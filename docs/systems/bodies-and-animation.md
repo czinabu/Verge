@@ -111,18 +111,11 @@ date in the same PR.
   the same rise only as far as `slide_settle_to` and eases off into the
   stand or the crouch (`SLIDE_SETTLE`). Leaving the ground cuts it short. A
   body without a slide clip is bent into a slide pose instead
-  (`_slide_pose`). Off the ground on foot the
-  legs take the pack's jump ("Jump", `HUMAN_ANIMS["air_legs"]`, leg
-  rotations below the hips only) over the stand that plays in the air,
-  eased in and out at `Locomotion.air_legs_rate`, so a running jump does
-  not snap the stride into a stand and back. Touching down, the landing
-  squat (`ActorSkin._on_landed`, deeper the harder you come down) plays
-  the pack's landing ("Jump_Land", `HUMAN_ANIMS["jump_land"]`,
-  `Locomotion._land_legs`, set through `Locomotion.landing`): its legs
-  from the touchdown on (`land_from`) over the squat's life, the hips as
-  deep as the squat puts them and the legs reaching the clip's feet, eased
-  in and out by `land_ease`; not under a glide's run-out, a slide or the
-  crouched walk. The takeoff keeps the skin's own push pose. A skid (`Locomotion.skid`, a
+  (`_slide_pose`). Off the ground on foot and
+  touching down, a person takes the jump's own poses (`Locomotion._air_pose`,
+  `_land_pose`; see "The jump's and the landing's key poses" below). Only what
+  a flight rig does with the legs is still posed by the skin
+  (`ActorSkin._rig_share`). A skid (`Locomotion.skid`, a
   flight landing's run-out) stands in for the slide while it shows
   (`slide_shown`) and braces the legs on the feet.
   The crouch key (C) slides from a sprint and otherwise toggles the crouch
@@ -845,6 +838,31 @@ date in the same PR.
   `tests/crouch_slide_tests.gd` holds all this; `visual_check.tscn -- <dir>
   --gait-change-only --moves crouch_walk,slide,slide_stop,slide_crouch,...`
   films it.
+  The jump's and the landing's key poses (`tools/blender/clips/jump.py`,
+  exported as `verge_jump_<build>.glb`, put in place of the library's by
+  `Look.JUMP_CLIPS`). The library's jump gave the legs one split pose, held
+  from the push to the ground, under a stand's upper body. Ours are a jump on
+  the spot, a running leap off either foot, a long fall, and a soft and a
+  hard landing. None plays on a clock: `_advance_air` lays each at the point
+  the body's own rise and fall has got to (0 the foot leaving, 0.5 the top, 1
+  the ground, found by a ray while falling near a viewer), so the same poses
+  fit a hop, a full jump and a drop. A jump shows at once
+  (`ActorSkin.leapt_from`); a step down still waits `air_grace`.
+  A leap (`leap_from`, and its travel no further than `leap_side` off the
+  nose) leads with the leg that did not push off (`leave_ground`), reaches
+  for the ground with it and hands it to the run: `first_step` starts the
+  cycle at that foot's landing. The lean is in the pose (`air_lean`), so the
+  skin does not tilt a person too. Running on, a landing is only a dip in the
+  stride (`land_run_squat`); stopping, the knees take it, deeper and for
+  longer the harder it was (`land_depth`, `land_time` to `land_hard_time`).
+  With empty hands the whole body is laid; with a weapon only the hips, the
+  legs and the lean, the arms keeping its hold and a sprint's carry. A gun's
+  or a fighter's stance gives way meanwhile (`_stance_share`). "FitFeet" lets
+  go of the ground at once in a jump and as it is left behind in a fall
+  (`fit_let_go`), or it held the feet down at the push and pulled the knees
+  to the chest in a long drop. `tests/jump_land_tests.gd` holds all this;
+  `visual_check.tscn -- <dir> --gait-change-only --moves
+  jump,jump_jog,jump_sprint,jump_stop,drop,drop_run,...` films it.
   Running backward and on the diagonals. The library's run back was keyed at
   3.9 m/s and played at 6: bolt upright, the legs split wide fore and aft.
   `Verge_Back` (6 m/s) and `Verge_Back_Slow` (3.3 m/s, a gun aimed down its

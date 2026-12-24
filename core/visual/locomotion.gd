@@ -415,17 +415,46 @@ var stand_legs := false
 ## Whether the relaxed stand also sets the hips, or only the legs below
 ## them: a blade keeps its clip's hips, which the swings are tuned on.
 var stand_legs_hips := true
-## Off the ground on foot (set by the skin): the legs take the pack's jump
-## (`anims["air_legs"]`, its legs only, below the hips) over the stand that
-## plays under the air, eased in at `air_legs_rate` a second and out the
-## same on touchdown, so a running jump does not snap the stride into a
-## stand and back. A flight rig's own air poses come after it.
+## Off the ground on foot (`air_legs`, set by the skin): the jump's own poses
+## (`tools/blender/clips/jump.py`), the hips and legs of them under a weapon
+## and the whole body with nothing in the hands (`_advance_air`, `_air_pose`).
+## They are laid by how far the body's rise and fall has got, not by a clock,
+## so a hop, a full jump and a long drop all fit: `_air_at` runs from 0 (off
+## the ground) through 0.5 (the top) to 1 (the feet meeting the ground), each
+## `air_time` s of a full jump from the last, and never more than `air_catch`
+## times as fast. Off a ledge it starts at the top, and a fall further than a
+## jump's holds at `air_open` in the falling pose until the ground is near.
+## `air_share` is how much of it a flight rig leaves (set by the skin).
 var air_legs := false
+var air_share := 1.0
 var air_legs_weight := 0.0
-var air_legs_rate := 7.0
-var _air_anim: Animation
-var _air_tracks: Array = []
-var _air_time := 0.0
+var air_in := 0.09
+var air_out := 0.1
+var air_time := 0.7
+var air_open := 0.72
+var air_catch := 3.0
+## Running faster than this (m/s, none of it to all of it) the way the legs
+## can run, a jump is a leap from one foot onto the other instead: off
+## whichever was pushing, so the other leads (`air_lead`, 0 the left, 1 the
+## right) and is the one that lands.
+var leap_from := Vector2(2.2, 4.4)
+var leap_side := deg_to_rad(65.0)
+var air_leap := 0.0
+var air_lead := 0
+## With a weapon up the chest stays under it, leaning only this far (radians)
+## into a jump, a leap and a hard landing.
+var air_lean := Vector3(0.10, 0.16, 0.55)
+const AIR_CLIPS: Array[String] = ["jump_up", "jump_leap_l", "jump_leap_r", "jump_fall", "jump_land", "jump_land_hard"]
+## Each of `AIR_CLIPS` as [clip, its hips' and legs' tracks, the rest].
+var _air_clips := {}
+var _air_at := 0.0
+var _air_was := false
+var _air_rise := 0.0
+var _air_falling := 0.0
+var _air_loop := 0.0
+## How far the hands are empty, so the arms are the jump's (0 to 1).
+var _air_bare := 0.0
+var _air_query: PhysicsRayQueryParameters3D
 ## Room for worn armor: each upper arm swings out from the body so the
 ## elbow sits `arm_clear` m further out (a hanging hand about half again
 ## as much), past the plates and pouches a frame hangs at the sides. Set
@@ -518,6 +547,10 @@ var fit_land_rate := 25.0
 var fit_leave_rate := 8.0
 ## Off the ground no longer than this (s), the feet still clear what is under them.
 var fit_hop := 0.6
+## Off it longer than this (s) the body is falling, not stepping down, and
+## the ground it left is let go of at `fit_let_go` a second.
+var fit_step_air := 0.1
+var fit_let_go := 60.0
 ## False on a body too far off, or out of frame, for its feet to be seen.
 var fit_fine := true
 var _fit_delta := 0.0
@@ -649,11 +682,14 @@ var roll_turn := 0.0
 var vault_lift := 0.0
 var death_turn_time := 0.3
 var _dead_time := 0.0
-## The landing with the pack's clip: see `_land_legs`.
+## The landing (`landing`, 0..1 through it, -1 for none, and `land_depth`, how
+## hard; set by the skin): see `_land_pose`. `_land_still` is how far the body
+## is staying where it came down.
 var landing := -1.0
-var land_from := 0.12
-var land_ease := 0.12
-var _land_clip: Array = []
+var land_depth := 0.0
+var land_ease := 0.3
+var land_run_squat := 0.6
+var _land_still := 1.0
 var shiver := 0.0
 var shiver_ease := 0.8
 var shiver_hunch := 0.09
@@ -909,19 +945,12 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 			if bone >= 0 and bone != _spine[0] and not _is_under(bone, _spine[0]):
 				_stand_tracks.append([bone, track, type])
 
-	if player and anims.has("air_legs") and player.has_animation(anims["air_legs"]) and not _spine.is_empty():
-		_air_anim = player.get_animation(anims["air_legs"])
-		var hips := skeleton.find_bone(_hip_name)
-		for track in _air_anim.get_track_count():
-			if _air_anim.track_get_type(track) != Animation.TYPE_ROTATION_3D:
-				continue
-			var bone := skeleton.find_bone(String(_air_anim.track_get_path(track)).get_slice(":", 1))
-			if bone >= 0 and hips >= 0 and _is_under(bone, hips) and bone != _spine[0] and not _is_under(bone, _spine[0]):
-				_air_tracks.append([bone, track])
+	if player and not _spine.is_empty() and skeleton.find_bone(_hip_name) >= 0:
+		_learn_air(player, anims)
 
 	if player and not _spine.is_empty() and skeleton.find_bone(_hip_name) >= 0:
 		var hips := skeleton.find_bone(_hip_name)
-		for key: String in CROUCH_KEYS + ["crouch_idle", "jump_land"]:
+		for key: String in CROUCH_KEYS + ["crouch_idle"]:
 			if not anims.has(key) or not player.has_animation(anims[key]):
 				continue
 			var anim := player.get_animation(anims[key])
@@ -937,9 +966,6 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 					continue
 				tracks.append([bone, track, type])
 			if tracks.is_empty():
-				continue
-			if key == "jump_land":
-				_land_clip = [anim, tracks]
 				continue
 			_crouch_clips[key] = [anim, tracks]
 			if key != "crouch_idle":
@@ -1412,10 +1438,7 @@ func update(delta: float) -> void:
 	var quick := 1.0 / maxf(tumble_ease, 0.001) if _tumbling() else 0.0
 	stand_legs_weight = move_toward(stand_legs_weight, 1.0 if stand_legs and not _stand_tracks.is_empty() else 0.0,
 			maxf(stand_legs_rate, quick) * delta)
-	air_legs_weight = move_toward(air_legs_weight, 1.0 if air_legs and not _air_tracks.is_empty() else 0.0,
-			maxf(air_legs_rate, quick) * delta)
-	if _air_anim and _air_anim.length > 0.0:
-		_air_time = fposmod(_air_time + delta, _air_anim.length) if air_legs_weight > 0.0 else 0.0
+	_advance_air(delta, quick)
 	shiver = move_toward(shiver, 1.0 if actor.shivering and not actor.is_dead else 0.0, shiver_ease * delta)
 	skid_weight = move_toward(skid_weight, 1.0 if skid and not actor.is_dead else 0.0, skid_rate * delta)
 	_update_look(delta)
@@ -1459,7 +1482,8 @@ func update(delta: float) -> void:
 func _stand_legs() -> void:
 	_slide_clip()
 	_stand_legs_clip()
-	_air_legs_clip()
+	_land_pose()
+	_air_pose()
 	_crouch_legs_clip()
 
 
@@ -1479,15 +1503,198 @@ func _stand_legs_clip() -> void:
 			skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone).lerp(at, stand_legs_weight))
 
 
-## Lays the jump's legs over whatever plays while off the ground.
-func _air_legs_clip() -> void:
-	var weight := smoothstep(0.0, 1.0, air_legs_weight)
-	if weight <= 0.001 or _air_anim == null:
+## True for a body with the jump's own poses.
+func knows_jump() -> bool:
+	return _air_clips.size() == AIR_CLIPS.size()
+
+
+func _learn_air(player: AnimationPlayer, anims: Dictionary) -> void:
+	var hips := skeleton.find_bone(_hip_name)
+	for key in AIR_CLIPS:
+		if not anims.has(key) or not player.has_animation(anims[key]):
+			continue
+		var anim := player.get_animation(anims[key])
+		var legs := []
+		var rest := []
+		for track in anim.get_track_count():
+			var type := anim.track_get_type(track)
+			var bone := skeleton.find_bone(String(anim.track_get_path(track)).get_slice(":", 1))
+			if bone < 0 or type not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
+				continue
+			if bone == hips or (_is_under(bone, hips) and bone != _spine[0] and not _is_under(bone, _spine[0])):
+				legs.append([bone, track, type])
+			elif type == Animation.TYPE_ROTATION_3D:
+				rest.append([bone, track, type])
+		_air_clips[key] = [anim, legs, rest]
+
+
+## Leaving the ground out of a stride at `phase` of its gait (-1 from a
+## stand): the foot that is down, or was last, pushes off and the other leads.
+func leave_ground(phase: float) -> void:
+	air_lead = 1 if phase >= 0.0 and fposmod(phase + 0.06, 1.0) < 0.48 else 0
+
+
+## How much of a leap the body's travel makes of a jump.
+func _leap_now() -> float:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if flat.length() < 0.1 or absf(heading(flat)) > leap_side:
+		return 0.0
+	return smoothstep(leap_from.x, leap_from.y, flat.length())
+
+
+## Follows the body through the air: see `air_legs`.
+func _advance_air(delta: float, quick: float) -> void:
+	var up := air_legs and knows_jump()
+	air_legs_weight = move_toward(air_legs_weight, 1.0 if up else 0.0, maxf(1.0 / maxf(air_in if up else air_out, 0.001), quick) * delta)
+	if landing >= 0.0:
+		_land_still = move_toward(_land_still, _staying(), delta / 0.12)
+	var bare := 1.0 if actor.get_active_weapon() == null and _emote_now()[0] == "" else 0.0
+	# A weapon drawn takes the arms at once: they settle on it from wherever
+	# the frame before had them, and from the jump's it was a bent wrist.
+	_air_bare = move_toward(_air_bare, 1.0, delta / 0.2) if bare > 0.0 and (up or landing >= 0.0 or air_legs_weight > 0.0) else bare
+	if not up:
+		_air_was = false
 		return
-	for entry: Array in _air_tracks:
-		var bone: int = entry[0]
-		var q := _air_anim.rotation_track_interpolate(entry[1], _air_time)
-		skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone).slerp(q, weight))
+	var vy := actor.velocity.y
+	if not _air_was:
+		_air_was = true
+		_air_rise = maxf(vy, 0.0)
+		_air_at = 0.0 if vy > 1.0 else 0.5
+		_air_falling = 0.0
+		_air_loop = 0.0
+		air_leap = _leap_now()
+	air_leap = move_toward(air_leap, _leap_now(), 3.0 * delta)
+	_air_loop += delta
+	_air_rise = maxf(_air_rise, vy)
+	var want := 0.0
+	if vy > 0.0:
+		want = 0.5 * (1.0 - vy / maxf(_air_rise, 0.1))
+		_air_falling = 0.0
+	else:
+		var fallen := -vy / maxf(actor.gravity, 0.1) / air_time
+		want = 0.5 + minf(fallen, air_open - 0.5)
+		if fallen > air_open - 0.5:
+			_air_falling += delta
+		want = maxf(want, 1.0 - _until_ground(-vy) / air_time)
+	_air_at = move_toward(_air_at, clampf(want, 0.0, 1.0), air_catch * delta / air_time)
+
+
+## Seconds until a body falling at `speed` meets the ground, as far ahead as
+## the legs need to know; further off than that, INF. A body too far off to
+## look for the ground is taken to come down where it went up.
+func _until_ground(speed: float) -> float:
+	var g := maxf(actor.gravity, 0.1)
+	if not plant_fine:
+		return maxf((_air_rise - speed) / g, 0.0) if _air_rise > 0.0 else INF
+	var ahead := (1.0 - air_open) * air_time
+	var reach := speed * ahead + 0.5 * g * ahead * ahead
+	if _air_query == null:
+		_air_query = PhysicsRayQueryParameters3D.new()
+	_air_query.collision_mask = actor.collision_mask
+	_air_query.exclude = [actor.get_rid()]
+	_air_query.from = actor.global_position + Vector3(0.0, 0.3, 0.0)
+	_air_query.to = actor.global_position - Vector3(0.0, reach, 0.0)
+	var hit := actor.get_world_3d().direct_space_state.intersect_ray(_air_query)
+	if hit.is_empty():
+		return INF
+	var height := maxf(actor.global_position.y - (hit["position"] as Vector3).y, 0.0)
+	return (sqrt(speed * speed + 2.0 * g * height) - speed) / g
+
+
+## Has `lay` pose the hips and legs (their tracks `legs`) and keeps `weight`
+## of it, the chest as it was over them but for `lean` radians forward; with
+## the hands empty `upper` poses everything above the hips too.
+func _lay_whole(lay: Callable, legs: Array, upper: Callable, weight: float, lean: float, stepping: float) -> void:
+	var trunk := _trunk_turns()
+	_lay_move(lay, legs, weight, stepping)
+	_keep_trunk(trunk, weight)
+	if _air_bare < 1.0:
+		var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+		var right := (to_skeleton * Basis(Vector3.UP, twist) * Vector3.RIGHT).normalized()
+		_turn_spine(Quaternion(right, -lean * weight * (1.0 - _air_bare)))
+	if _air_bare > 0.0:
+		upper.call(weight * smoothstep(0.0, 1.0, _air_bare))
+
+
+func _lay_air(part: int, weight: float) -> void:
+	var jump: Array = _air_clips["jump_up"]
+	_lay_legs(jump[0], jump[part], _air_at * (jump[0] as Animation).length, weight)
+	if air_leap > 0.001:
+		var leap: Array = _air_clips["jump_leap_r" if air_lead == 1 else "jump_leap_l"]
+		_lay_legs(leap[0], leap[part], _air_at * (leap[0] as Animation).length, weight * air_leap)
+	var falling := _falling()
+	if falling > 0.001:
+		var fall: Array = _air_clips["jump_fall"]
+		_lay_legs(fall[0], fall[part], fposmod(_air_loop, (fall[0] as Animation).length), weight * falling)
+
+
+## How far a long drop has the body in the falling pose, let go as the legs
+## reach for the ground.
+func _falling() -> float:
+	return smoothstep(0.0, 0.35, _air_falling) * (1.0 - smoothstep(air_open, 0.96, _air_at))
+
+
+func _air_weight() -> float:
+	return smoothstep(0.0, 1.0, air_legs_weight) * air_share * (1.0 - legs_owned) if knows_jump() else 0.0
+
+
+## How much a stance (a fighter's, a gunner's) has of the legs: none of
+## them in the air and coming down, or it set the feet a stride apart under
+## the jump and drew them along the ground through the landing.
+func _stance_share() -> float:
+	return 1.0 - maxf(_air_weight(), _land_weight())
+
+
+## The jump, the leap and the fall over whatever plays under them, and at the
+## touchdown the pose the feet came down in, giving way to the landing or
+## the stride.
+func _air_pose() -> void:
+	var weight := _air_weight()
+	if weight <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
+		return
+	_lay_whole(_lay_air.bind(1, 1.0), _air_clips["jump_up"][1], func(w: float) -> void: _lay_air(2, w), weight,
+			lerpf(air_lean.x, air_lean.y, air_leap), 0.0)
+
+
+## 1 for a body staying where it is, 0 for one on its way.
+func _staying() -> float:
+	return 1.0 if Vector2(velocity.x, velocity.z).length() < 1.2 and (actor.cmd == null or actor.cmd.move.length() < 0.1) else 0.0
+
+
+func touch_down() -> void:
+	_land_still = _staying()
+
+
+## How far the landing's own pose is on. A body running on has none: it is
+## already in its stride, whose knees give instead (`_squat_pose`).
+func _land_weight() -> float:
+	if landing < 0.0 or not knows_jump() or _lead.size() != 3 or _trail.size() != 3 or slide_shown() > 0.001 or skid_weight > 0.001:
+		return 0.0
+	return (1.0 - smoothstep(1.0 - land_ease, 1.0, landing)) * smoothstep(0.0, 1.0, _land_still) * (1.0 - crouch_layer()) \
+			* (1.0 - legs_owned)
+
+
+## Lays the landing on the spot, from the pose the jump ends in: down over the
+## feet and up again, between `LAND` and `LAND_HARD` by how hard it was.
+func _land_pose() -> void:
+	var weight := _land_weight()
+	if weight <= 0.001:
+		return
+	_lay_whole(_lay_land.bind(1, 1.0), _air_clips["jump_land"][1], func(w: float) -> void: _lay_land(2, w), weight,
+			air_lean.z * clampf(squat, 0.0, 1.0), 1.0)
+
+
+func _lay_land(part: int, weight: float) -> void:
+	var soft: Array = _air_clips["jump_land"]
+	var hard: Array = _air_clips["jump_land_hard"]
+	_lay_legs(soft[0], soft[part], landing * (soft[0] as Animation).length, weight)
+	var deep := smoothstep(0.5, 1.0, land_depth)
+	if deep <= 0.001:
+		return
+	if part == 1:
+		_lay_move(_lay_legs.bind(hard[0], hard[1], landing * (hard[0] as Animation).length, 1.0), hard[1], deep, 0.0)
+	else:
+		_lay_legs(hard[0], hard[2], landing * (hard[0] as Animation).length, weight * deep)
 
 
 ## True while the clip playing is the pack's sprint.
@@ -1972,7 +2179,11 @@ func matched_phase(from: String, to: String, phase: float) -> float:
 ## way it goes pushes. Out of a slide the rise (`SLIDE_OUT`) already carries
 ## the body over its left foot: the stride (`length` s long) is set off so
 ## that it gets to that foot's push as the rise fades into it.
+## Out of a leap the foot that led is the one that lands, and the leap's last
+## pose is the stride's at that moment.
 func first_step(to: String, length := 0.0) -> float:
+	if air_legs_weight > 0.3 and air_leap > 0.5:
+		return 0.5 if air_lead == 1 else 0.0
 	if _slide_phase == SLIDE_OUT and length > 0.0:
 		var left: float = (_slide_clips[2][0] as Animation).length * (1.0 - slide_out_fade * 0.5) / slide_out_rate - _slide_time / slide_out_rate
 		return fposmod(float(FOOT_DOWN.get(to, 0.25)) + slide_into_stride - left * slide_into_pace / length, 1.0)
@@ -2676,44 +2887,10 @@ func _flinch_pose() -> void:
 			skeleton.set_bone_global_pose(entry[0], pose)
 
 
-## A landing squat: see `_sink`.
+## The landing's give under a body the landing's own pose is not on (one that
+## runs on, a skid, a machine): see `_sink`.
 func _squat_pose() -> void:
-	var laid := _land_legs()
-	_sink(squat_drop, squat_lean, clampf(squat, 0.0, 1.0) * (1.0 - laid))
-	if laid > 0.0 and not _spine.is_empty():
-		var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
-		var right := (to_skeleton * Basis(Vector3.UP, twist) * Vector3.RIGHT).normalized()
-		var pose := skeleton.get_bone_global_pose(_spine[0])
-		pose.basis = Basis(right, -squat_lean * clampf(squat, 0.0, 1.0) * laid) * pose.basis
-		skeleton.set_bone_global_pose(_spine[0], pose)
-
-
-## The landing (`landing`, 0..1 through it, set by the skin) with the pack's
-## own ("jump_land"): its legs from the touchdown on (`land_from` s in),
-## played through over the squat's life, with the hips as deep as the
-## squat (`squat`) puts them and the legs reaching the clip's feet, so how
-## hard a landing is still sets how deep it goes. Eased in over the first
-## `land_ease` and out over the last of it. Returns how far it is laid on.
-func _land_legs() -> float:
-	if landing < 0.0 or _land_clip.is_empty() or actor == null or _lead.size() != 3 or _trail.size() != 3 \
-			or slide_shown() > 0.001 or skid_weight > 0.001:
-		return 0.0
-	var hips := skeleton.find_bone(_hip_name)
-	if hips < 0 or _spine.is_empty():
-		return 0.0
-	var weight := smoothstep(0.0, land_ease, landing) * (1.0 - smoothstep(1.0 - land_ease * 2.0, 1.0, landing)) \
-			* (1.0 - crouch_layer())
-	if weight <= 0.001:
-		return 0.0
-	var anim: Animation = _land_clip[0]
-	var up := (skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized() * Vector3.UP).normalized()
-	var meter := 1.0 / skeleton.global_basis.get_scale().y
-	var stood := skeleton.get_bone_global_pose(hips).origin
-	var trunk: Array[Quaternion] = [skeleton.get_bone_global_pose(_spine[0]).basis.get_rotation_quaternion()]
-	_lay_legs(anim, _land_clip[1], lerpf(minf(land_from, anim.length), anim.length, landing), weight)
-	_lift_hips(hips, stood.dot(up) - squat_drop * meter * clampf(squat, 0.0, 1.0) * weight, up)
-	_keep_trunk(trunk, weight)
-	return weight
+	_sink(squat_drop, squat_lean, clampf(squat, 0.0, 1.0) * (1.0 - _land_weight()) * (land_run_squat if knows_jump() else 1.0))
 
 
 ## The crouch, over the stand or the walk: see `_sink`. Not while sliding,
@@ -2762,7 +2939,7 @@ func _crouch_pose() -> void:
 func _fight_pose() -> void:
 	_brace_pose()
 	var weight := smoothstep(0.0, 1.0, fight) * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - clip_legs) \
-			* (1.0 - legs_owned)
+			* (1.0 - legs_owned) * _stance_share()
 	if weight <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
 		return
 	var still := _standing()
@@ -2842,7 +3019,7 @@ func _brace_pose() -> void:
 	var loaded := smoothstep(0.0, 1.0, shared.heavy) * (1.0 - smoothstep(0.0, 1.0, actor.crouch)) \
 			* (1.0 - shared.sprint) * (1.0 - legs_owned) * (0.0 if actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0 else 1.0)
 	_sink(heavy_drop, -heavy_lean_back, loaded)
-	var crouched := (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - legs_owned)
+	var crouched := (1.0 - smoothstep(0.0, 1.0, actor.crouch)) * (1.0 - legs_owned) * _stance_share()
 	var weight := smoothstep(0.0, 1.0, brace) * crouched
 	var feet_w := maxf(weight, smoothstep(0.0, 1.0, gun_stance) * crouched)
 	if feet_w <= 0.001 or _lead.size() != 3 or _trail.size() != 3:
@@ -3856,12 +4033,15 @@ func _fit_feet() -> void:
 		_fit_was_fine = false
 		return
 	var stands := _can_fit()
-	_fit_weight = move_toward(_fit_weight, 1.0 if stands else 0.0, (fit_land_rate if stands else fit_leave_rate) * delta)
+	# A jump lets go of the ground at once: held to it, the hips were drawn
+	# down after the feet and the push-off never straightened the knees.
+	var leapt := actor.airborne_time > 0.0 and actor.velocity.y > 1.0
+	_fit_weight = move_toward(_fit_weight, 1.0 if stands else 0.0, (fit_land_rate if stands or leapt else fit_leave_rate) * delta)
 	if not _fit_was_fine:
 		# Come into view: as it stands, not easing into it.
 		_fit_weight = 1.0 if stands else 0.0
 	# Hopping down a flight or off a curb the feet only keep out of the ground.
-	var hops := _can_fit(fit_hop)
+	var hops := _can_fit(fit_hop) and not leapt
 	if _fit_weight <= 0.0 and not hops:
 		_fit_was_fine = false
 		return
@@ -3909,6 +4089,11 @@ func _fit_feet() -> void:
 			elif running > 0.0:
 				# And comes down as steeply past one, to be on the step when it lands.
 				footing.over = maxf(footing.over - Vector2(ball.x - footing.ball.x, ball.z - footing.ball.z).length() * fit_descend, 0.0)
+			if footing.over > 0.0 and actor.airborne_time > fit_step_air:
+				# Falling, the ground did not step down: the body left it. Kept,
+				# it drew the feet up under a body dropping off a ledge until the
+				# knees were at the chest.
+				footing.over *= exp(-fit_let_go * delta)
 			if absf(footing.over) < 0.001:
 				footing.over = 0.0
 			footing.lies = footing.lies.lerp(footing.up, 1.0 - exp(-fit_turn_rate * delta)).normalized()
@@ -3916,8 +4101,10 @@ func _fit_feet() -> void:
 		var down := 1.0 - smoothstep(0.02, fit_lifted, lifted)
 		var under_foot := footing.height(place.x, place.z) + footing.over - floor_y
 		var by := (under_foot - _plant_level) * _fit_weight
-		if hops:
-			by = maxf(by, under_foot - lifted - _plant_level)
+		# (Off the ground with none found near, there is nothing to keep out
+		# of: held to the body's own height, the toes could not reach down.)
+		if hops and (actor.airborne_time <= 0.0 or not is_equal_approx((under[0] as Vector3).y, floor_y)):
+			by = maxf(by, (under_foot - lifted - _plant_level) * (1.0 - smoothstep(fit_hop * 0.5, fit_hop, actor.airborne_time)))
 		var turn := Quaternion.IDENTITY
 		if footing.lies.y < 0.99999:
 			turn = Quaternion.IDENTITY.slerp(Quaternion(Vector3.UP, footing.lies), down * _fit_weight)

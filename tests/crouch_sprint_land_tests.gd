@@ -1,7 +1,7 @@
 extends RefCounted
-## The pack's sprint, crouched walk and landing on a person's body
+## The sprint, the crouched walk and the landing on a person's body
 ## (`Locomotion.choose`'s sprint, `Locomotion._crouch_legs_clip`,
-## `Locomotion._land_legs`).
+## `Locomotion._land_pose`).
 
 const Locomotion := preload("res://core/visual/locomotion.gd")
 
@@ -115,8 +115,8 @@ static func _crouch(t: Node, p: Actor, skin: Node, loco: Locomotion) -> void:
 
 
 static func _landing(t: Node, p: Actor, skin: Node, loco: Locomotion) -> void:
-	if loco._land_clip.is_empty():
-		t.check(false, "a person's body knows the pack's landing")
+	if not loco.knows_jump():
+		t.check(false, "a person's body knows the keyed landing")
 		return
 	var sk: Skeleton3D = loco.skeleton
 	var hips := sk.find_bone(loco._hip_name)
@@ -136,9 +136,9 @@ static func _landing(t: Node, p: Actor, skin: Node, loco: Locomotion) -> void:
 		await t.frames(1)
 		lowest = minf(lowest, float(seen["hips"]))
 		laid = maxf(laid, loco.landing)
-	t.check(laid > 0.0, "a landing plays the pack's landing")
+	t.check(laid > 0.0, "a landing plays the keyed landing")
 	t.check(stood - lowest > loco.squat_drop * 0.5 * 0.5 and float(seen["reach"]) < 0.01,
 			"the knees take it, the hips going down (%.2f m)" % (stood - lowest))
-	await t.frames(30)
+	await t.frames(45)
 	t.check(loco.landing < 0.0 and absf(float(seen["hips"]) - stood) < 0.02, "and it is over")
 	sk.skeleton_updated.disconnect(watch)
