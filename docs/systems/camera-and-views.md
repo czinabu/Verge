@@ -162,7 +162,9 @@ date in the same PR.
   (head, chest, hips or either side) fades out of the third-person view
   (`PlayerController.PeekFade`, `peek_rule_applies`), so peeking round a
   corner from over the shoulder gives nothing first person lacks. View only;
-  squadmates and the dead are never faded.
+  squadmates and the dead are never faded. A body that stays hidden keeps
+  the list of its drawn pieces between checks; a node added under it
+  (`node_added`) has it found again, so nothing hung on it shows.
   Both look at the one real body, posed by the same code and holding the
   same weapon in the same hand: first person puts the camera at the eyes
   (`ActorSkin.eye_point`, pulled back level by `GameSettings.eye_pullback`,

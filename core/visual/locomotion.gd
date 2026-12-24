@@ -3514,13 +3514,13 @@ class Footing extends RefCounted:
 ## What a foot over `place` stands on: [point, way it faces], or the body's
 ## own floor (at `floor_y`) where there is nothing near it to stand on, up to
 ## `above` m over that floor.
-func _ground_at(place: Vector3, floor_y: float, above: float) -> Array:
+func _ground_at(space: PhysicsDirectSpaceState3D, place: Vector3, floor_y: float, above: float) -> Array:
 	if _fit_query == null:
 		_fit_query = PhysicsRayQueryParameters3D.new()
 		_fit_query.collision_mask = Actor.LAYER_WORLD
 	_fit_query.from = Vector3(place.x, floor_y + above, place.z)
 	_fit_query.to = Vector3(place.x, floor_y - fit_most, place.z)
-	var hit := actor.get_world_3d().direct_space_state.intersect_ray(_fit_query)
+	var hit := space.intersect_ray(_fit_query)
 	if hit.is_empty() or (hit["normal"] as Vector3).y < cos(fit_steep):
 		return [Vector3(place.x, floor_y, place.z), Vector3.UP]
 	return [hit["position"], hit["normal"]]
@@ -3557,6 +3557,7 @@ func _fit_feet() -> void:
 	var floor_y := actor.global_position.y
 	var running := clampf(Vector2(actor.velocity.x, actor.velocity.z).length() / 3.0, 0.0, 1.0)
 	var above := lerpf(fit_most, fit_most_run, running)
+	var space := actor.get_world_3d().direct_space_state
 	var legs := [_lead, _trail]
 	var goals: Array[Transform3D] = []
 	var downs: Array[float] = []
@@ -3568,9 +3569,9 @@ func _fit_feet() -> void:
 		var lifted := minf(ball.y - (to_world * skeleton.get_bone_global_rest(_toes[i]).origin).y,
 				foot.origin.y - (to_world * skeleton.get_bone_global_rest(legs[i][2]).origin).y) - _plant_level
 		# On the ball, or on the heel where that is on the higher step.
-		var under := _ground_at(ball, floor_y, above)
+		var under := _ground_at(space, ball, floor_y, above)
 		var place := ball
-		var heel := _ground_at(foot.origin, floor_y, above)
+		var heel := _ground_at(space, foot.origin, floor_y, above)
 		var footing := _footings[i]
 		var fresh := footing.at == Vector3.INF or not _fit_was_fine
 		var before := 0.0 if fresh else footing.height(ball.x, ball.z) + footing.over

@@ -1665,12 +1665,15 @@ December 2026); seasons (section 10) build on it later.
 - **The week** runs Monday to Sunday, US Eastern, and ends at midnight after
   Sunday's War night. The army with more points wins it; level points are a
   draw. The war feed says who won, and the scores start again.
+- **The prize** (Caleb's pick, 24 December 2026). The winning army starts the
+  next week holding the Foundry, whoever held it before; anyone can take it
+  back as ever. Its banners hang either side of the War Room's screen until
+  the week after. A draw gives nothing.
 - **Where you see it.** The War Room's screen shows the score, how long is
   left and last week's winner; its console and Marlo say the same.
 
 Scoring by ground held, only while people play, is Caleb's pick (24 December
-2026). Open for Caleb: what the winning army gets for the week after. Solo
-play keeps no war yet.
+2026). Solo play keeps no war yet.
 
 ### Army commanders
 

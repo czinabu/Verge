@@ -3030,6 +3030,12 @@ class PeekFade:
 	var _unseen := {}
 	## Actor -> drawn opacity, 0 to 1. Only bodies not fully drawn are kept.
 	var _alpha := {}
+	## Actor -> its drawn pieces, for a body whose opacity is not changing
+	## (hidden bodies mostly stay hidden for seconds): found again at every
+	## check and whenever a node is added under it, not every frame.
+	var _pieces := {}
+	## The tree watched for added nodes while any body's pieces are kept.
+	var _watched: SceneTree
 
 	## Steps the fade. `active` is false in first person or wherever the rule
 	## does not apply, which brings every faded body back.
@@ -3038,6 +3044,7 @@ class PeekFade:
 		var check := _check_left <= 0.0
 		if check:
 			_check_left = CHECK_EVERY
+			_pieces.clear()
 		if active and check:
 			var raid := Raid.of(viewer)
 			var space := viewer.get_world_3d().direct_space_state
@@ -3073,6 +3080,7 @@ class PeekFade:
 				_alpha.erase(key)
 			elif not _unseen.has(key):
 				_fade(key as Actor, move_toward(float(_alpha[key]), 1.0, FADE_RATE * delta))
+		_watch(viewer.get_tree() if not _pieces.is_empty() else null)
 
 	## How much of `other` is drawn now (1 when it is not faded at all).
 	func drawn(other: Actor) -> float:
@@ -3082,12 +3090,41 @@ class PeekFade:
 		var was := float(_alpha.get(other, 1.0))
 		if alpha >= 1.0 and was >= 1.0:
 			return
-		for node in other.find_children("*", "GeometryInstance3D", true, false):
-			(node as GeometryInstance3D).transparency = 1.0 - alpha
+		var clear := 1.0 - alpha
+		if alpha != was:
+			_pieces.erase(other)
+			for node in other.find_children("*", "GeometryInstance3D", true, false):
+				(node as GeometryInstance3D).transparency = clear
+		else:
+			if not _pieces.has(other):
+				_pieces[other] = other.find_children("*", "GeometryInstance3D", true, false)
+			# Only what something else has set since (plates laid on, a body
+			# beamed in). A piece freed since is skipped, so it is untyped.
+			for node: Variant in _pieces[other]:
+				if is_instance_valid(node) and (node as GeometryInstance3D).transparency != clear:
+					(node as GeometryInstance3D).transparency = clear
 		if alpha >= 1.0:
 			_alpha.erase(other)
 		else:
 			_alpha[other] = alpha
+
+	## Listens for nodes added to `tree` (null: to none), so a weapon drawn
+	## behind cover is hidden the frame it is hung.
+	func _watch(tree: SceneTree) -> void:
+		if tree == _watched:
+			return
+		if is_instance_valid(_watched):
+			_watched.node_added.disconnect(_on_node_added)
+		_watched = tree
+		if tree != null:
+			tree.node_added.connect(_on_node_added)
+
+	func _on_node_added(node: Node) -> void:
+		if not node is GeometryInstance3D:
+			return
+		for key: Variant in _pieces.keys():
+			if not is_instance_valid(key) or (key as Actor).is_ancestor_of(node):
+				_pieces.erase(key)
 
 	## True if the eyes at `eye` have a clear line to any part of `other`: the
 	## head, the chest, the hips, or either side of the chest, so a body only

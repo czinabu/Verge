@@ -31,6 +31,11 @@ const SEGMENT_TIME := 14.0
 const FRAMES := 20.0
 ## Past this many metres nobody can read it: it stops drawing.
 const WATCH_RANGE := 160.0
+## The winner's banners: their size, how far out from the screen's middle
+## they hang, and the seconds between looks at who won.
+const BANNER := Vector2(3.2, 11.4)
+const BANNER_OUT := 17.8
+const BANNER_CHECK := 1.0
 ## Moments shown down the right side.
 const MOMENTS_SHOWN := 4
 ## Players holding a landmark, apart from any army's colour.
@@ -45,6 +50,11 @@ var feed: Feed
 var viewport: SubViewport
 var track_cam: TrackCam
 var _frame_in := 0.0
+## The banners of the army that won last week's war, either side of the
+## screen, and whose they are ("world:army", "" while none hang).
+var banners: Array[MeshInstance3D] = []
+var banner_of := ""
+var _banner_in := 0.0
 
 
 func setup(p_raid: Raid, p_status: Dictionary) -> void:
@@ -99,6 +109,10 @@ func _screen_wall() -> Node3D:
 func _process(delta: float) -> void:
 	if viewport == null:
 		return
+	_banner_in -= delta
+	if _banner_in <= 0.0:
+		_banner_in = BANNER_CHECK
+		_hang_banners()
 	var near := _someone_near()
 	track_cam.active = near and feed.segment_kind() == "race"
 	if not near:
@@ -109,6 +123,61 @@ func _process(delta: float) -> void:
 	_frame_in = 1.0 / FRAMES
 	feed.queue_redraw()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Whose banners should hang: [world id, army] of the first world whose last
+## week of war had a winner, or [] for none.
+static func last_winner(status: Dictionary) -> Array[String]:
+	var ids: Array = status.keys()
+	ids.sort()
+	for id: Variant in ids:
+		var entry: Variant = status[id]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var winner := str((entry.get("week", {}) as Dictionary).get("winner", ""))
+		var world := Worlds.get_world(str(id))
+		if world != null and winner in world.contract_armies:
+			return [str(id), winner]
+	return []
+
+
+## Hangs the last winner's banners on the wall either side of the screen, and
+## takes them down when there is none.
+func _hang_banners() -> void:
+	var wall := _screen_wall()
+	var won := last_winner(world_status)
+	var whose := ":".join(won)
+	if wall == null or whose == banner_of:
+		return
+	banner_of = whose
+	if won.is_empty():
+		for banner in banners:
+			banner.visible = false
+		return
+	if banners.is_empty():
+		var cloth := PlaneMesh.new()
+		cloth.size = BANNER
+		cloth.orientation = PlaneMesh.FACE_Z
+		cloth.subdivide_width = 6
+		cloth.subdivide_depth = 24
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://assets/shaders/war_banner.gdshader")
+		cloth.material = mat
+		for side: float in [-1.0, 1.0]:
+			var banner := MeshInstance3D.new()
+			banner.name = "WarBanner"
+			banner.mesh = cloth
+			banner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			banner.position = Vector3(side * BANNER_OUT, 0.2, 0.35)
+			banner.set_meta("walk_through", "cloth hung on a wall, over head height")
+			wall.add_child(banner)
+			banners.append(banner)
+	var world := Worlds.get_world(won[0])
+	var look := (banners[0].mesh as PlaneMesh).material as ShaderMaterial
+	look.set_shader_parameter("color", world.faction_color(won[1]))
+	look.set_shader_parameter("emblem", world.faction_emblem(won[1]))
+	for banner in banners:
+		banner.visible = true
 
 
 func _someone_near() -> bool:
