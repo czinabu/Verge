@@ -38,6 +38,10 @@ static func run(t: Node) -> void:
 	t.check(note.prompt_box().size.is_equal_approx(LoreObject.REACH), "its size is what the eyes catch")
 	t.check(_in_view(camera, mark) and mark.global_position.distance_to(note.global_position + Vector3(0, 1.5, 0)) < 1.2,
 			"it stands by the thing, in view")
+	t.check(mark.global_basis.z.angle_to(camera.global_position - mark.global_position) < deg_to_rad(mark.most_turned + 4.0),
+			"turned toward you enough to read")
+	t.check(not camera.is_position_behind(mark.global_position) and camera.unproject_position(mark.global_position).y
+			< camera.get_viewport().get_visible_rect().size.y * 0.5, "over the crosshair, clear of the gun in your hands")
 	hud.show_aim(false)
 	await t.frames(2)
 	t.check(not mark.visible, "it steps aside with the aiming mark")

@@ -682,7 +682,7 @@ func _build_race_control() -> void:
 func _desk(at: Vector3, track_id: String, machine: String, color: Color) -> void:
 	var marker := Marker3D.new()
 	marker.add_to_group("race_desk")
-	marker.set_meta("prompt_at", Vector3(0, 1.1, -0.6))
+	marker.set_meta("prompt_at", Vector3(0, 0.8, -0.2))
 	marker.set_meta("track", track_id)
 	marker.set_meta("machine", machine)
 	marker.position = at
@@ -708,7 +708,7 @@ func _desk(at: Vector3, track_id: String, machine: String, color: Color) -> void
 func _tune_bench(at: Vector3, track_id: String, machine: String, color: Color, back := -1.0) -> void:
 	var marker := Marker3D.new()
 	marker.add_to_group("race_tune")
-	marker.set_meta("prompt_at", Vector3(0, 1.0, 0.7 * back))
+	marker.set_meta("prompt_at", Vector3(0, 0.75, 0.25 * back))
 	marker.set_meta("track", track_id)
 	marker.set_meta("machine", machine)
 	marker.position = at

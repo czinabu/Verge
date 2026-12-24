@@ -8,14 +8,9 @@ extends RefCounted
 const RangeShots := preload("res://tests/visual/range.gd")
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const BaseHudScript := preload("res://core/ui/base_hud.gd")
-const STYLES := ["tag"]
-
-
-static var _pick: Array = STYLES
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
-	_pick = Array(RangeShots._arg(args, "--styles", ",".join(STYLES)).split(","))
 	GameSettings.persist = false
 	Profile.persist = false
 	GameSettings.set_value("render_scale", 0)
@@ -61,7 +56,7 @@ static func _range(v: Node, dir: String) -> void:
 		for view: String in ["first", "third"]:
 			controller.view_mode = PlayerController.ViewMode.FIRST if view == "first" else PlayerController.ViewMode.THIRD
 			controller.camera.make_current()
-			await _styles(v, staged.hud, dir.path_join("%s_%s" % [shot[0], view]))
+			await _save(v, staged.hud, dir.path_join("%s_%s" % [shot[0], view]))
 	raid.queue_free()
 	await _wait(v, 3)
 
@@ -80,13 +75,11 @@ static func _aim(v: Node, p: Actor, controller: PlayerController, at: Vector3) -
 	await _wait(v, 15)
 
 
-static func _styles(v: Node, hud: Node, path: String) -> void:
-	for style: String in _pick:
-		WorldPrompt.style = style
-		hud.world_prompt.clear()
-		await _wait(v, 6)
-		print(path.get_file(), ": ", hud.world_prompt.text)
-		await v._shot("%s_%s.png" % [path, style])
+static func _save(v: Node, hud: Node, path: String) -> void:
+	hud.world_prompt.clear()
+	await _wait(v, 6)
+	print(path.get_file(), ": ", hud.world_prompt.text)
+	await v._shot(path + ".png")
 
 
 static func _base(v: Node, dir: String) -> void:
@@ -118,7 +111,7 @@ static func _base(v: Node, dir: String) -> void:
 		await _aim(v, base.player, controller, middle)
 		controller.view_mode = PlayerController.ViewMode.FIRST
 		controller.camera.make_current()
-		await _styles(v, hud, dir.path_join(id))
+		await _save(v, hud, dir.path_join(id))
 	base.queue_free()
 	await _wait(v, 3)
 
@@ -157,7 +150,7 @@ static func _plaza(v: Node, dir: String, only: String) -> void:
 		var back := (at - place).slide(Vector3.UP).normalized() * radius * 0.3
 		raid.player.global_position = at + back + Vector3(0, 0.05, 0)
 		camera.look_at_from_position(at + back + Vector3(0, 1.7, 0), place)
-		await _styles(v, view, dir.path_join("plaza_" + kind))
+		await _save(v, view, dir.path_join("plaza_" + kind))
 	view.queue_free()
 	raid.queue_free()
 	await _wait(v, 3)

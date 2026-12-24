@@ -16,6 +16,12 @@ func interact(_actor: Actor) -> void:
 	pass
 
 
+## True for a thing with words of its own over its `prompt_box` (a console's
+## screen), which the prompt must not cover.
+func words_above() -> bool:
+	return false
+
+
 ## The box round what the eyes catch, in this node's own frame: where the
 ## prompt for it stands (`WorldPrompt`).
 func prompt_box() -> AABB:
