@@ -808,7 +808,7 @@ func _show_damage(delta: float) -> void:
 		_shown_wrecked = wrecked
 		if wrecked:
 			var middle := global_position + Vector3.UP * hull_box().get_center().y
-			Fx.burst(get_parent(), middle, 3.0, Color(1.0, 0.55, 0.2))
+			ShotFx.wreck(get_parent(), middle, 3.0)
 			Sfx.play("plasma_burst", middle, 2.0, 120.0)
 	var out := 0
 	for left in wheels_left:
@@ -866,8 +866,7 @@ func _show_parts() -> void:
 			wreck.visible = not whole
 		if not whole and is_inside_tree():
 			var at := piece.global_position
-			Fx.burst(get_parent(), at, 3.5, Color(1.0, 0.55, 0.2))
-			Fx.puff(get_parent(), at, 3.0, Color(0.2, 0.18, 0.17, 0.8))
+			ShotFx.wreck(get_parent(), at, 3.5)
 			Sfx.play("shell_blast", at, 2.0, 250.0, 30.0)
 
 

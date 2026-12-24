@@ -1273,7 +1273,6 @@ class Round extends Node3D:
 			hull.part = part
 			Combat.deal(ride, hull)
 		Gun.splash(source, at, splash_radius, splash_damage, damage_kind, self)
-		Fx.burst(get_parent(), at, splash_radius, color)
 		ShotFx.blast(get_parent(), at, splash_radius, color)
 		Sfx.play("plasma_burst", at)
 		queue_free()

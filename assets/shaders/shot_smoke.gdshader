@@ -1,28 +1,21 @@
 shader_type spatial;
 // `ShotFx`'s smoke and dust: soft puffs turned to the camera. The
 // transform's X column's length is the radius, CUSTOM.x its turn, CUSTOM.y
-// a seed that picks its billows. COLOR is the colour, alpha how thick.
+// a seed that picks its picture (`assets/textures/fx/puff.png`). COLOR is the colour, alpha how thick.
 // Lit only by a flat share of the sky (`light`), so it costs no lights.
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
 
+#include "res://assets/shaders/blast_book.gdshaderinc"
+
 uniform float light = 1.0;
+uniform sampler2DArray puffs : filter_linear_mipmap, repeat_disable;
 
 varying vec4 tint;
-varying vec2 shape;
-
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+varying flat vec2 shape;
 
 void vertex() {
-	float size = length(MODEL_MATRIX[0].xyz);
+	// The billow fills about two thirds of its picture.
+	float size = length(MODEL_MATRIX[0].xyz) * 1.45;
 	float turn = INSTANCE_CUSTOM.x;
 	vec2 q = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xy * 2.0 * size;
 	vec3 p = MODEL_MATRIX[3].xyz + INV_VIEW_MATRIX[0].xyz * q.x + INV_VIEW_MATRIX[1].xyz * q.y;
@@ -32,11 +25,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 c = (UV - 0.5) * 2.0;
-	vec2 seed = vec2(shape.y * 17.0, shape.y * 31.0);
-	float n = noise(UV * 4.0 + seed) * 0.6 + noise(UV * 9.0 - seed) * 0.4;
-	float r = length(c) + (n - 0.5) * 0.55;
-	float puff = 1.0 - smoothstep(0.25, 0.95, r);
-	ALBEDO = tint.rgb * light * mix(0.8, 1.1, n);
-	ALPHA = puff * tint.a;
+	vec4 texel = texture(puffs, vec3(UV, floor(shape.y * 15.99)));
+	float lit = blast_lit(texel, vec2(sin(shape.x), cos(shape.x)));
+	ALBEDO = tint.rgb * light * mix(0.7, 1.25, lit);
+	ALPHA = texel.a * tint.a;
 }

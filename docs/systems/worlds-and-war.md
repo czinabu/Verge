@@ -272,7 +272,9 @@ date in the same PR.
   actors). Never near a gate outpost, a player spawn or a protected
   arrival (`Shelling.clear`). What it looks and sounds like is `ShellView`
   (view only, added by the `Raid` only where `Look` is on), timed from what
-  it was told; the jolt is `PlayerController.feel_blast`. Check by eye with
+  it was told: a filmed eruption, fans of earth, dust along the ground and a
+  dark column (`ShellView.blast_cloud`, one draw of a couple of dozen cards;
+  pictures in guns-and-feel.md "Explosions"); the jolt is `PlayerController.feel_blast`. Check by eye with
   `visual_check.tscn -- <dir> --shells-only` (with `--fixed-fps 60`).
 - Encounter pockets (DESIGN.md "Enemy layout"): a world with
   `WorldDef.pocket_wake` keeps its "spawn_guard" markers asleep until a

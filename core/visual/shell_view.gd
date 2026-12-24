@@ -23,10 +23,18 @@ const SOUND_SPEED := 340.0
 ## oldest goes first).
 const CLOUD_LIFE := 16.0
 const MAX_CLOUDS := 10
-## Puffs in a blast: thrown dirt, the fireball and the column.
-const DIRT := 26
-const FIREBALL := 8
-const COLUMN_PUFFS := 16
+## What a blast's cloud is made of (`blast_cloud`): the filmed eruption, fans
+## of earth, the column's billows and the dust rolling out along the ground.
+## A card's kind is what `shell_smoke.gdshader` reads it as.
+const CARD_PUFF := 0.0
+const CARD_FIRE := 1.0
+const CARD_EARTH := 2.0
+const EARTH := 3
+const COLUMN_PUFFS := 11
+const SKIRT := 9
+## How long the filmed eruption and the earth play, for a shell on the field.
+const FIRE_LIFE := 3.4
+const EARTH_LIFE := 1.9
 
 var raid: Raid
 var _incoming: Array[Dictionary] = []
@@ -41,6 +49,9 @@ func _ready() -> void:
 	_rng.seed = 11
 	_smoke_shader = load("res://assets/shaders/shell_smoke.gdshader") as Shader
 	_mark_shader = load("res://assets/shaders/shell_mark.gdshader") as Shader
+	# Read now, so the first shell does not wait for them.
+	for sheet: String in ["puff", "shell", "dirt"]:
+		ShotFx.book(sheet)
 	raid.shells_called.connect(_on_called)
 
 
@@ -126,7 +137,6 @@ func _mark(at: Vector3, _lands_in: float) -> Node3D:
 
 
 func _blast(at: Vector3) -> void:
-	Fx.ring(self, at + Vector3(0.0, 0.3, 0.0), 16.0, Color(1.0, 0.55, 0.3), 0.7)
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.7, 0.45)
 	flash.light_energy = 14.0
@@ -166,31 +176,40 @@ func _cloud(at: Vector3) -> void:
 	_clouds.append({"node": node, "mat": node.get_meta("mat"), "age": 0.0})
 
 
-## A blast's cloud of puffs under `parent` (thrown dirt, the fireball and
-## the dark column), `size` times a shell's and lasting `life` seconds, as
-## one MultiMesh drawn with `shader` (`shell_smoke.gdshader`). Its material
-## is the node's "mat" meta: step its "age" to play it, and free the node
-## once `life` is up. Also used for blasts too far off to be shells
-## (Ashfront's barrage past the rim).
+## A blast's cloud under `parent` (a filmed fireball rolling up into smoke,
+## fans of earth, dust running out along the ground and the dark column that
+## stays), `size` times a shell's and lasting `life` seconds, as one MultiMesh
+## drawn with `shader` (`shell_smoke.gdshader`). Its material is the node's
+## "mat" meta: step its "age" to play it, and free the node once `life` is
+## up. Also used for blasts too far off to be shells (Ashfront's barrage past
+## the rim).
 static func blast_cloud(parent: Node3D, at: Vector3, rng: RandomNumberGenerator, shader: Shader,
 		size := 1.0, life := CLOUD_LIFE) -> MultiMeshInstance3D:
-	var puffs: Array[Array] = []
-	for i in DIRT:
-		var up := rng.randf_range(3.0, 22.0) * size
-		var side := rng.randf() * TAU
-		var out := up * rng.randf_range(0.1, 0.5)
-		puffs.append([at + Vector3(sin(side) * out, up, cos(side) * out), rng.randf_range(2.5, 5.5) * size,
-				Color(0.1, 0.075, 0.055, 0.92), Color(rng.randf(), 0.25, -0.4 * size, rng.randf_range(4.0, 7.0))])
-	for i in FIREBALL:
-		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.0), rng.randf_range(-1, 1)).normalized()
-		puffs.append([at + (Vector3(0.0, 2.0, 0.0) + dir * rng.randf_range(1.0, 4.0)) * size, rng.randf_range(4.5, 7.5) * size,
-				Color(0.3, 0.14, 0.06, 0.95), Color(rng.randf(), 3.5, 0.8 * size, rng.randf_range(2.5, 4.0))])
+	# Each card: where it ends up, how wide, its colour, and (seed, kind, how
+	# fast it rises, how long it lasts). Drawn in this order, back to front.
+	var cards: Array[Array] = []
+	# A bigger blast is a slower one.
+	var slow := sqrt(size)
 	for i in COLUMN_PUFFS:
-		var high := rng.randf_range(1.0, 18.0)
-		var wide := 1.5 + high * 0.2
-		puffs.append([at + Vector3(rng.randf_range(-wide, wide), high, rng.randf_range(-wide, wide)) * size,
-				(4.0 + high * 0.3) * size, Color(0.08, 0.055, 0.045, 0.85),
-				Color(rng.randf(), 0.45, rng.randf_range(0.8, 1.6) * size, life * rng.randf_range(0.7, 1.0))])
+		var up := (i + rng.randf()) / COLUMN_PUFFS
+		var high := 2.0 + 17.0 * up
+		var wide := 1.0 + high * 0.17
+		cards.append([at + Vector3(rng.randf_range(-wide, wide), high, rng.randf_range(-wide, wide)) * size,
+				(8.0 + high * 0.5) * size, Color(0.08, 0.059, 0.046, 0.8),
+				Color(rng.randf(), CARD_PUFF, rng.randf_range(0.5, 0.75) * (0.6 + up) * size, life * rng.randf_range(0.7, 1.0))])
+	for i in SKIRT:
+		var turn := TAU * (i + rng.randf_range(-0.3, 0.3)) / SKIRT
+		var out := rng.randf_range(8.0, 12.5)
+		cards.append([at + Vector3(sin(turn) * out, 1.3, cos(turn) * out) * size, rng.randf_range(5.5, 8.0) * size,
+				Color(0.14, 0.108, 0.08, 0.6), Color(rng.randf(), CARD_PUFF, 0.12 * size, rng.randf_range(3.5, 6.0) * slow)])
+	var fire := 38.0 * size
+	cards.append([at + Vector3(0.0, fire * 0.47, 0.0), fire, Color(1.0, 0.5, 0.17, 1.0),
+			Color(rng.randf(), CARD_FIRE, 0.0, FIRE_LIFE * slow)])
+	for i in EARTH:
+		var tall := (26.0 - 6.0 * i) * rng.randf_range(0.9, 1.1) * size
+		var side := Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)) * 2.0 * i * size
+		cards.append([at + side + Vector3(0.0, tall * 0.47, 0.0), tall, Color(0.075, 0.055, 0.04, 1.0),
+				Color((i % 2) * 0.6 + rng.randf() * 0.3, CARD_EARTH, 0.0, EARTH_LIFE * slow * rng.randf_range(0.85, 1.1))])
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
@@ -200,14 +219,18 @@ static func blast_cloud(parent: Node3D, at: Vector3, rng: RandomNumberGenerator,
 	mat.shader = shader
 	mat.set_shader_parameter("centre", at + Vector3(0.0, 1.0, 0.0) * size)
 	mat.set_shader_parameter("age", 0.0)
+	mat.set_shader_parameter("slow", slow)
+	mat.set_shader_parameter("puffs", ShotFx.book("puff"))
+	mat.set_shader_parameter("fire", ShotFx.book("shell"))
+	mat.set_shader_parameter("earth", ShotFx.book("dirt"))
 	quad.material = mat
 	multimesh.mesh = quad
-	multimesh.instance_count = puffs.size()
-	for i in puffs.size():
-		var puff: Array = puffs[i]
-		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(puff[1])), puff[0]))
-		multimesh.set_instance_color(i, puff[2])
-		multimesh.set_instance_custom_data(i, puff[3])
+	multimesh.instance_count = cards.size()
+	for i in cards.size():
+		var card: Array = cards[i]
+		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(card[1])), card[0]))
+		multimesh.set_instance_color(i, card[2])
+		multimesh.set_instance_custom_data(i, card[3])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = multimesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
