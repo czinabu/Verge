@@ -131,6 +131,7 @@
 	"frostline_walls": 0.2,
 	"gait_clips": 0.2,
 	"gait_pace": 1.1,
+	"gait_change": 8.0,
 	"gait_transition": 2.6,
 	"gate_passage": 1.5,
 	"gear_finish": 0.0,

@@ -13,6 +13,11 @@ extends Node
 ##       [--kits bare,rifle,pistol,blade,fists,hammer] [--only turn,light] [--json file]
 ##       [--foes all | stalker,vanguard,...]
 ##
+## `--phases 8` plays each move that many times, the change coming at another
+## point of the stride each time, and prints what they come to on average (the
+## worst leap in brackets): one take says as much about where the stride
+## happened to be as about the move.
+##
 ## `--foes` plays the blows of the enemies that fight up close instead, each
 ## built the way its world builds it (`MeleeFoes`), and leaves the kits out.
 
@@ -97,6 +102,7 @@ var _off: PackedStringArray = []
 ## `--feet` prints each foot frame by frame: how high its ankle is over where
 ## it stands (cm), how fast it goes over the ground (m/s) and which clip plays.
 var _feet_lines := false
+var _phases := 1
 
 
 func _ready() -> void:
@@ -105,6 +111,7 @@ func _ready() -> void:
 	_follow = _arg(args, "--trace", "").split(",", false)
 	_off = _arg(args, "--off", "").split(",", false)
 	_feet_lines = args.has("--feet")
+	_phases = maxi(1, int(_arg(args, "--phases", "1")))
 	var out := {}
 	var foes := _arg(args, "--foes", "")
 	if foes != "":
@@ -180,11 +187,26 @@ func _kit(kit: String, only: String, foe := false) -> Dictionary:
 		if (row[1] != "" and row[1] != kind) or (only != "" and not String(row[0]) in only.split(",")) \
 				or (foe and not String(row[0]) in FOE_MOVES):
 			continue
-		out[row[0]] = await _move(row, home)
+		out[row[0]] = await _move(row, home) if _phases == 1 else await _sweep(row, home)
 	_sk.skeleton_updated.disconnect(_note)
 	raid.queue_free()
 	await _frames(3)
 	return out
+
+
+func _sweep(row: Array, home: Vector3) -> Dictionary:
+	var sum := {"leap": 0.0, "skate": 0.0, "still": 0.0, "leaps": 0.0, "worst": 0.0}
+	var worst := ""
+	for i in _phases:
+		var one := await _move(row, home, i * 3)
+		for key: String in ["leap", "skate", "still", "leaps"]:
+			sum[key] += float(one[key]) / _phases
+		if one["leap"] > sum["worst"]:
+			sum["worst"] = one["leap"]
+			worst = "%s f%d take %d" % [one["bone"], one["at"], i]
+	print("  %-16s leap %.3f (%.3f %s)  over %.2f: %5.1f  skate %5.1f cm  answers f%.1f" % [row[0], sum["leap"], sum["worst"], worst, LEAP,
+			sum["leaps"], sum["skate"] * 100.0, sum["still"]])
+	return sum
 
 
 func _command(c: Dictionary) -> void:
@@ -194,7 +216,7 @@ func _command(c: Dictionary) -> void:
 	_p.cmd.secondary = c.get("aim", false)
 
 
-func _move(row: Array, home: Vector3) -> Dictionary:
+func _move(row: Array, home: Vector3, wait := 0) -> Dictionary:
 	_p.global_position = home
 	_p.velocity = Vector3.ZERO
 	_p.health.health = _p.health.max_health
@@ -205,7 +227,7 @@ func _move(row: Array, home: Vector3) -> Dictionary:
 	await _frames(70)
 	_command(row[2])
 	if not (row[2] as Dictionary).is_empty():
-		await _frames(75)
+		await _frames(75 + wait)
 	var c: Dictionary = row[3]
 	_command(c)
 	for flag: String in c.get("press", []):
@@ -244,6 +266,8 @@ func _move(row: Array, home: Vector3) -> Dictionary:
 	for name: String in _trace:
 		top.append([_trace[name][0], name, _trace[name][1]])
 	top.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	if _phases > 1:
+		return _r.duplicate()
 	print("  %-16s leap %.3f %-10s f%-3d  over %.2f: %-3d skate %5.1f cm  answers f%d   %s" % [row[0], _r["leap"], _r["bone"], _r["at"], LEAP,
 			_r["leaps"], _r["skate"] * 100.0, _r["still"], ", ".join(top.slice(0, 4).map(func(e: Array) -> String: return "%s %.2f@%d" % [e[1], e[0], e[2]]))])
 	return _r.duplicate()
