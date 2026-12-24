@@ -163,7 +163,7 @@ var blast_time := 1.15
 var earth_high := 1.7
 var scorch := 0.55
 var billows := 6
-var soot := Color(0.13, 0.115, 0.105, 0.6)
+var soot := Color(0.12, 0.1, 0.086, 0.6)
 ## The kinds of ground (`StruckGround.KINDS`) a blast throws up in spikes.
 const LOOSE := ["dirt", "snow", "soft"]
 
@@ -371,7 +371,8 @@ class Layer:
 	## 2 a beam fading in place. BODY: 0 thrown (falls, bounces), 1 flies
 	## straight along `vel` (a slug). Otherwise unused.
 	var mode := PackedInt32Array()
-	## STREAK: the white core's share. GLOW: how star-shaped. FLASH: unused.
+	## STREAK: the white core's share. GLOW: how star-shaped. FILM: how far
+	## down the card the ground lies (0 none). FLASH: unused.
 	var shape := PackedFloat32Array()
 	var drag := PackedFloat32Array()
 	var gravity := PackedFloat32Array()
@@ -538,6 +539,8 @@ class Layer:
 			buf[k + 8] = 0.0; buf[k + 9] = 0.0; buf[k + 10] = size; buf[k + 11] = o.z
 			buf[k + 12] = c.r; buf[k + 13] = c.g; buf[k + 14] = c.b; buf[k + 15] = c.a
 			buf[k + 16] = t if film else seed[i] * TAU + spin[i] * age[i]; buf[k + 17] = shape[i] if kind == Kind.GLOW else seed[i]
+			if film:
+				buf[k + 18] = shape[i]
 		buffer = buf
 		mm.buffer = buf
 		mm.visible_instance_count = count
@@ -1206,7 +1209,7 @@ func _blast(at: Vector3, radius: float, color: Color) -> void:
 	var life := blast_time * sqrt(maxf(radius, 0.1))
 	# A hard white flash, gone as the fire opens.
 	_glow(at, radius * 0.5, radius * 1.3, 0.12, Color(color.r, color.g, color.b, 2.0).lerp(Color(1, 1, 1, 2.0), 0.4))
-	_light(at + Vector3.UP * 0.5, color, 9.0, life * 0.35, true)
+	_light(at + Vector3.UP * radius * 0.5, color, 9.0, life * 0.35, true)
 	var fire: Layer = _layers["blast"]
 	var i := fire.take(_rng)
 	fire.s0[i] = radius * blast_wide
@@ -1216,6 +1219,10 @@ func _blast(at: Vector3, radius: float, color: Color) -> void:
 	fire.col[i] = Color(color.r, color.g, color.b, 1.0)
 	if far > IMPACT_RANGE:
 		return
+	var under := _under(at, radius)
+	if not under.is_empty():
+		# Where on the card the ground lies, so the fire thins out into it.
+		fire.shape[i] = 0.5 + (fire.pos[i].y - (under.position as Vector3).y) / (2.0 * fire.s0[i])
 	_sparks(at, Vector3.UP * 0.6, 22, color.lerp(Color.WHITE, 0.3), 5.0 + radius * 1.6)
 	var layer: Layer = _layers["billow"]
 	for k in billows:
@@ -1232,16 +1239,19 @@ func _blast(at: Vector3, radius: float, color: Color) -> void:
 		layer.life[s] = life * _rng.randf_range(1.1, 1.7)
 		layer.col[s] = soot
 		layer.spin[s] = _rng.randf_range(-0.15, 0.15)
-	_blast_ground(at, radius, life)
+	if not under.is_empty():
+		_blast_ground(under, radius, life)
 
 
-## The ground a blast at `at` tears up, if it is close over any: earth thrown
-## in spikes, dust rolling out along it, clods, and a scorch.
-func _blast_ground(at: Vector3, radius: float, life: float) -> void:
+## The ground close under a blast at `at`, as a ray query gives it, or empty.
+func _under(at: Vector3, radius: float) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.2, at + Vector3.DOWN * radius * 0.5, Actor.LAYER_WORLD)
-	var under := get_world_3d().direct_space_state.intersect_ray(query)
-	if under.is_empty():
-		return
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
+## The ground `under` a blast torn up: earth thrown in spikes, dust rolling
+## out along it, clods, and a scorch.
+func _blast_ground(under: Dictionary, radius: float, life: float) -> void:
 	var foot: Vector3 = under.position
 	var out: Vector3 = under.normal
 	var ground := StruckGround.of(under.collider, Worlds.current, foot)
@@ -1253,7 +1263,7 @@ func _blast_ground(at: Vector3, radius: float, life: float) -> void:
 		earth.s0[e] = radius * earth_high * 0.5 * _rng.randf_range(0.9, 1.15)
 		earth.pos[e] = foot + Vector3.UP * earth.s0[e] * 0.95
 		earth.life[e] = life * 0.6
-		earth.col[e] = Color(tint.r * 0.7, tint.g * 0.7, tint.b * 0.7, 1.0)
+		earth.col[e] = Color(tint.r * 0.35, tint.g * 0.35, tint.b * 0.35, 1.0)
 	var layer: Layer = _layers["skirt"]
 	var rolls := 11
 	var from := _rng.randf() * TAU
@@ -1270,7 +1280,7 @@ func _blast_ground(at: Vector3, radius: float, life: float) -> void:
 		layer.life[s] = life * _rng.randf_range(0.7, 1.1)
 		layer.col[s] = Color(tint.r * 0.6, tint.g * 0.6, tint.b * 0.6, 0.75 if loose else 0.6)
 		layer.spin[s] = _rng.randf_range(-0.4, 0.4)
-	if _far(at) < SMOKE_RANGE:
+	if _far(foot) < SMOKE_RANGE:
 		_bits(HITS[ground[0]], foot, out, out, ground[1], 2.6)
 	if under.collider is StaticBody3D and not under.collider is AnimatableBody3D:
 		_holes.add(foot, out, radius * scorch, "burn", tint, _rng)

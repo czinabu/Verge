@@ -2,7 +2,7 @@ shader_type spatial;
 // `ShotFx`'s explosions: a filmed burst (`blast_book.gdshaderinc`) on a card
 // that stands upright and turns to the camera. The transform's X column's
 // length is half its width, CUSTOM.x how far through it is, CUSTOM.y a seed
-// (which way round it is), CUSTOM.z how much soot it leaves. COLOR is the
+// (which way round it is), CUSTOM.z how far down it the ground lies (0 none). COLOR is the
 // fire's colour, alpha how thick; without `burns`, the smoke's own.
 render_mode blend_mix, cull_disabled, depth_draw_never, vertex_lighting, specular_disabled, diffuse_lambert_wrap, skip_vertex_transform;
 
@@ -11,7 +11,7 @@ render_mode blend_mix, cull_disabled, depth_draw_never, vertex_lighting, specula
 uniform sampler2DArray book : filter_linear_mipmap, repeat_disable;
 uniform float frames = 64.0;
 uniform bool burns = true;
-uniform vec3 soot = vec3(0.1, 0.088, 0.08);
+uniform vec3 soot = vec3(0.09, 0.074, 0.063);
 // Where in its life it starts to thin out.
 uniform float thins = 0.5;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
@@ -43,6 +43,9 @@ void fragment() {
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	float soft = smoothstep(0.0, 0.16 * size, VERTEX.z - behind.z / behind.w);
+	if (how.z > 0.0) {
+		soft *= smoothstep(-0.01, 0.14, how.z - UV.y);
+	}
 	// And thin right at the eyes.
 	soft *= smoothstep(0.4, 2.2, -VERTEX.z);
 	ALBEDO = (burns ? soot : tint.rgb) * mix(0.35, 1.9, lit) * (burns ? blast_soot(texel.b) : 1.0);

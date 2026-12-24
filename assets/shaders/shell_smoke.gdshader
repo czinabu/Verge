@@ -13,7 +13,7 @@ uniform float age = 0.0;
 // How much slower than a shell on the field it all goes.
 uniform float slow = 1.0;
 uniform vec3 centre;
-uniform vec3 soot = vec3(0.105, 0.09, 0.08);
+uniform vec3 soot = vec3(0.075, 0.056, 0.044);
 uniform sampler2DArray puffs : filter_linear_mipmap, repeat_disable;
 uniform sampler2DArray fire : filter_linear_mipmap, repeat_disable;
 uniform sampler2DArray earth : filter_linear_mipmap, repeat_disable;
@@ -39,7 +39,7 @@ void vertex() {
 		at = mix(centre, at, out_there) + vec3(0.0, age * card.z, 0.0);
 		size *= (0.35 + 0.65 * out_there) * (1.0 + t * 0.045);
 		turn = (card.x - 0.5) * (5.0 + t * 0.12);
-		fade = smoothstep(0.1, 1.3, t) * (1.0 - smoothstep(card.w * 0.4, card.w, age));
+		fade = smoothstep(0.35, 1.4, t) * (1.0 - smoothstep(card.w * 0.4, card.w, age));
 	} else {
 		fade = 1.0 - smoothstep(card.w * 0.6, card.w, age);
 	}
@@ -48,8 +48,8 @@ void vertex() {
 	vec3 middle = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz + vec3(0.0, 0.02, 0.0));
 	vec3 right = normalize(cross(up, normalize(-middle)));
-	// Spent, a card draws nothing at all.
-	VERTEX = (middle + right * q.x + up * q.y) * step(0.001, fade + step(age, 0.2));
+	// Not showing yet, or spent, a card draws nothing at all.
+	VERTEX = (middle + right * q.x + up * q.y) * step(0.001, fade);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz + vec3(0.0, 0.0, 0.35));
 }
 
@@ -76,7 +76,7 @@ void fragment() {
 	// Soft where it meets the ground or a wall.
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
-	float soft = smoothstep(0.0, 0.08 * size, VERTEX.z - behind.z / behind.w);
+	float soft = smoothstep(0.0, (card.y > 1.5 ? 0.03 : 0.08) * size, VERTEX.z - behind.z / behind.w);
 	soft *= smoothstep(0.5, 4.0, -VERTEX.z);
 	ALBEDO = smoke * mix(0.35, 1.9, lit);
 	ALPHA = texel.a * tint.a * fade * soft;

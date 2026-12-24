@@ -195,20 +195,20 @@ static func blast_cloud(parent: Node3D, at: Vector3, rng: RandomNumberGenerator,
 		var high := 2.0 + 17.0 * up
 		var wide := 1.0 + high * 0.17
 		cards.append([at + Vector3(rng.randf_range(-wide, wide), high, rng.randf_range(-wide, wide)) * size,
-				(8.0 + high * 0.5) * size, Color(0.105, 0.09, 0.08, 0.8),
+				(8.0 + high * 0.5) * size, Color(0.08, 0.059, 0.046, 0.8),
 				Color(rng.randf(), CARD_PUFF, rng.randf_range(0.5, 0.75) * (0.6 + up) * size, life * rng.randf_range(0.7, 1.0))])
 	for i in SKIRT:
 		var turn := TAU * (i + rng.randf_range(-0.3, 0.3)) / SKIRT
 		var out := rng.randf_range(8.0, 12.5)
 		cards.append([at + Vector3(sin(turn) * out, 1.3, cos(turn) * out) * size, rng.randf_range(5.5, 8.0) * size,
-				Color(0.17, 0.145, 0.12, 0.6), Color(rng.randf(), CARD_PUFF, 0.12 * size, rng.randf_range(3.5, 6.0) * slow)])
+				Color(0.14, 0.108, 0.08, 0.6), Color(rng.randf(), CARD_PUFF, 0.12 * size, rng.randf_range(3.5, 6.0) * slow)])
 	var fire := 38.0 * size
 	cards.append([at + Vector3(0.0, fire * 0.47, 0.0), fire, Color(1.0, 0.5, 0.17, 1.0),
 			Color(rng.randf(), CARD_FIRE, 0.0, FIRE_LIFE * slow)])
 	for i in EARTH:
 		var tall := (26.0 - 6.0 * i) * rng.randf_range(0.9, 1.1) * size
 		var side := Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)) * 2.0 * i * size
-		cards.append([at + side + Vector3(0.0, tall * 0.47, 0.0), tall, Color(0.12, 0.095, 0.075, 1.0),
+		cards.append([at + side + Vector3(0.0, tall * 0.47, 0.0), tall, Color(0.075, 0.055, 0.04, 1.0),
 				Color((i % 2) * 0.6 + rng.randf() * 0.3, CARD_EARTH, 0.0, EARTH_LIFE * slow * rng.randf_range(0.85, 1.1))])
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
