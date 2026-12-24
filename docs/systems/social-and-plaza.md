@@ -189,7 +189,19 @@ date in the same PR.
   and back walls, roof and fascia are the style's solids, so the room
   stays open at the front, and the game still builds its windows, door,
   counter and pale lining. The fascia keeps to its 0.25 m face, where the
-  game hangs the shop's name. The near towers (`tower`, `_build_towers`,
+  game hangs the shop's name. A shop can have a fit-out of its own instead
+  (`worlds/plaza/shop_kit.gd`, `SHOP_KIT.has`; the Armory is the pilot and
+  the only one so far): its room, furniture, front and name board drawn up in the shop's own space
+  through `Fit.block`, which draws a piece and makes it solid from the same
+  numbers (`trim` only draws, `bulk` is only solid). All of it is one mesh
+  in one material (`shop_room.gdshader`: each vertex says what its face is
+  made of), its glass a second, and its strip lights (`Fit.strip`, at most
+  `MAX_STRIPS`) are worked out in that shader, so only the two `Fit.lamps`
+  are real lights. Its goods (`Fit.show`) are dressed once a kind and every
+  copy drawn with the first (`_display_all`, `Look._copy_still`, the display
+  meta "copies"). Keep the way from the door to the counter, round the cases
+  and behind the counter clear (`tests/shop_kit_tests.gd`). Check by eye with
+  `visual_check.tscn -- <dir> --market-only [--shop <id>] [--people]`. The near towers (`tower`, `_build_towers`,
   `TOWER_LOOKS`: steel `fins`, lit `bands` or a `diagrid`) keep their three
   tiers, clad foot under the landing deck and a lantern or spire crown
   with a mast, all solid; their glass is the believable towers' shader

@@ -7055,6 +7055,34 @@ func _dress_display(display: Node3D) -> void:
 	if is_instance_valid(display) and display.has_meta("still"):
 		bake_still(display.get_node_or_null("Model") as Node3D, float(display.get_meta("still")),
 				bool(display.get_meta("still_shadow", false)))
+		if display.has_meta("copies"):
+			_copy_still(display.get_node_or_null("Model") as Node3D, display.get_meta("copies"))
+
+
+## A baked display put out many times over (the meta "copies": where each
+## stands, in the display's own space): one MultiMesh a material in place of
+## its one copy, so a rack of ten rifles draws like one.
+static func _copy_still(model: Node3D, places: Array) -> void:
+	if model == null:
+		return
+	for found in model.find_children("Still*", "MeshInstance3D", false, false):
+		var piece := found as MeshInstance3D
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = piece.mesh
+		many.instance_count = places.size()
+		for i in places.size():
+			many.set_instance_transform(i, places[i])
+		var node := MultiMeshInstance3D.new()
+		node.name = "Copies"
+		node.multimesh = many
+		node.cast_shadow = piece.cast_shadow
+		node.visibility_range_end = piece.visibility_range_end
+		node.visibility_range_end_margin = piece.visibility_range_end_margin
+		node.visibility_range_fade_mode = piece.visibility_range_fade_mode
+		model.remove_child(piece)
+		piece.free()
+		model.add_child(node, true)
 
 
 func _dress_display_model(display: Node3D) -> void:
