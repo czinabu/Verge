@@ -226,6 +226,34 @@ static func player_look(raw: Variant, owned: Array = []) -> Dictionary:
 	return out
 
 
+## What of an appearance is not picked in front of the mirror: armor paints
+## and the thruster trail are picked at the base's stands, and "drawn" marks
+## a crowd's body.
+const OFF_MIRROR: Array[String] = ["paints", "trail", "drawn"]
+## How many looks a player can keep (`saved_looks`).
+const SAVED_MAX := 6
+
+
+## The part of a look the mirror sets, which is what a saved look keeps:
+## wearing one again leaves the paint and trail picked since alone.
+static func mirror_look(raw: Variant) -> Dictionary:
+	var out := sanitize(raw)
+	for key in OFF_MIRROR:
+		out.erase(key)
+	return out
+
+
+## The looks in a save, checked: each valid, no two alike, `SAVED_MAX` at
+## most. They are kept as chosen, owned or not (clothing bought on a server is
+## not in the local stash); what may be worn is checked when one is put on.
+static func saved_looks(raw: Variant) -> Array:
+	var out := []
+	for look: Variant in raw if raw is Array else []:
+		if look is Dictionary and out.size() < SAVED_MAX and mirror_look(look) not in out:
+			out.append(mirror_look(look))
+	return out
+
+
 ## A random appearance. `pool` limits the outfits, per build, e.g.
 ## {"m": ["Punk", "Farmer"], "f": ["Worker"]}; a build left out is not used.
 ## A pool for a build covers the builds of its `FAMILY` too (they wear the
