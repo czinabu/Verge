@@ -5,10 +5,11 @@ extends RefCounted
 ## the loop road behind it.
 ##
 ## Laid out by hand against the towers, bridges, trees and shops, and flown
-## by a scripted pilot on everyone's first gear (`tests/ring_races_tests.gd`,
+## by a scripted pilot on everyone's first gear (`tests/ring_courses_tests.gd`,
 ## which also fails when a ring or the line through them meets anything
-## solid). When the city moves, move the rings, then record the coach's runs
-## again (`tests/ring_record.gd`).
+## solid). When the city moves, move the rings, give the course a new id (its
+## board's laps were flown on the old one) and tape the coach's laps again
+## (`tests/ring_record.tscn`).
 ##
 ## Each asks for what its rig is best at (DESIGN.md "Ring races and time
 ## trials"):

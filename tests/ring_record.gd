@@ -5,8 +5,8 @@ extends Node
 ##   godot --headless --fixed-fps 60 --path . res://tests/ring_record.tscn
 ##
 ## Run it again when a ring moves (`worlds/plaza/ring_courses.gd`), a rig's
-## flight changes or the body's flying poses do; `ring_races` fails when
-## Wren's laps no longer go through every ring.
+## flight changes or the body's flying poses do; `ring_courses` fails when
+## Wren's laps are no longer what the game flies.
 
 const RingFlight := preload("res://tests/ring_flight.gd")
 const RingView := preload("res://core/race/ring_view.gd")

@@ -1807,7 +1807,7 @@ func _build_flight_club(at: Vector3, blue: Color) -> void:
 	var places := {"wings": -11.6, "jetpack": -7.4, "boots": 7.4, "bike": 11.6}
 	for course: Dictionary in RINGS.COURSES:
 		var color: Color = course["color"]
-		var mid := foot + turn * Vector3(places[course["id"]], 2.6, face)
+		var mid := foot + turn * Vector3(places[course["kind"]], 2.6, face)
 		_solid(Vector3(3.6, 2.6, 0.14), mid, DARK, yaw, false)
 		_part(self, Vector3(3.4, 2.4, 0.04), mid + turn * Vector3(0, 0, 0.08), color.darkened(0.88), true, yaw)
 		_part(self, Vector3(3.6, 0.06, 0.06), mid + turn * Vector3(0, 1.32, 0.1), color, true, yaw)

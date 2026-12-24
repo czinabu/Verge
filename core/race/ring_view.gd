@@ -391,11 +391,18 @@ func _hang_boards() -> void:
 		boards[course.id] = pair
 
 
-## Writes every board again. Label3D ignores words it already shows.
+## Writes every board again, a name cut short where it would run into the
+## time beside it (it can be 20 letters). Label3D ignores words it already
+## shows.
 func write_boards() -> void:
 	for id: String in boards:
 		var lines := board_lines(id)
-		(boards[id][0] as Label3D).text = "\n".join(lines[0])
+		var words: Label3D = boards[id][0]
+		var font := words.font if words.font != null else ThemeDB.fallback_font
+		for i in lines[0].size():
+			var taken := font.get_string_size(lines[1][i] + "  ", HORIZONTAL_ALIGNMENT_LEFT, -1, words.font_size).x
+			lines[0][i] = Hud.cut_to(font, lines[0][i], words_wide / words.pixel_size - taken, words.font_size)
+		words.text = "\n".join(lines[0])
 		(boards[id][1] as Label3D).text = "\n".join(lines[1])
 
 

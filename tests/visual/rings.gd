@@ -112,6 +112,12 @@ static func _fly(v: Node, raid: Raid, course: RingCourse, view: String, dir: Str
 			shots += 1
 	_get_up(seat)
 	flight.actor.cmd = ActorCommand.new()
+	if flight.actor.vehicle != null:
+		# Out of the next one's way.
+		var bike := flight.actor.vehicle
+		bike.dismount_all()
+		raid.vehicles.erase(bike)
+		bike.queue_free()
 
 
 static func _look(controller: PlayerController, view: String, yaw: float, pitch: float) -> void:

@@ -334,6 +334,9 @@ static func _test_view(t: Node, raid: Raid, racer: Actor) -> void:
 	view.set_process(false)
 	view.set_physics_process(false)
 	var board: Array = [Label3D.new(), Label3D.new()]
+	for words: Label3D in board:
+		words.font_size = 64
+		words.pixel_size = view.words_tall / words.font_size
 	view.boards["square"] = board
 	view.write_boards()
 	t.check(board[0].text.begins_with("No laps yet"), "an empty board says so")
@@ -374,6 +377,11 @@ static func _test_view(t: Node, raid: Raid, racer: Actor) -> void:
 	races.boards_changed.emit()
 	t.check(board[0].text == "1  Ada\n2  Bo\nBY RIG\nMk1  Ada\nMk2  Bo\nYou  1st" and board[1].text.get_slice_count("\n") == 6
 			and not board[1].text.contains("\n\n"), "and with a second rig on it, the fastest on each (%s)" % board[0].text.replace("\n", " | "))
+	races.boards.enter("square", "cy", "W".repeat(20), "wings_glide", 9.0)
+	races.boards_changed.emit()
+	var long: String = board[0].text.get_slice("\n", 1)
+	t.check(long.begins_with("2  WWWW") and long.ends_with("W...") and long.length() < 23 and board[0].text.contains("1  Ada\n"),
+			"a name too long for its line is cut, and no other (%s)" % long)
 	var next := RingView.new()
 	next.setup(raid)
 	t.add_child(next)

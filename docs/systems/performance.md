@@ -686,3 +686,16 @@ The view (each frame, on the main thread):
   because unpacking the compressed grain, free on a card, is done by the
   processor there. A frame's gear holds more corners (45k from 31k for the
   Trooper). Not timed on the reference PC.
+- Dec 2026, the ring races (`docs/systems/ring-races.md`), cloud. The game's
+  own frame, headless, `frame_bench --world plaza --bots 0 --players 8 --look
+  --seed 7`, three pairs run at the same moment, main then the change: median
+  11.70, 11.42 and 10.80 ms against 12.57, 11.21 and 10.98, 1% worst 26.1,
+  23.4 and 22.6 against 26.1, 22.1 and 22.8, none over 50 ms: this machine's
+  own spread. With nobody racing the view takes 5 microseconds a frame; for
+  whoever races about 0.1 ms (the rings and the ghost 65, the line 23, taping
+  the lap 15). The server's judge takes 0.14 ms a tick for 32 players, 0.17
+  with all of them racing. A rig race adds 4 or 5 draws and 28,000
+  primitives (three rings and the ghost's body), a bike race about 60 draws
+  and 17,000 (the ghost bike comes in pieces; baked into one it was 5 draws,
+  but the bake was a 66 ms frame), in views of 500 to 1,700 draws. Not timed
+  on the reference PC.
