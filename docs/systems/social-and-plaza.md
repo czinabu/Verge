@@ -24,7 +24,7 @@ date in the same PR.
   Windows are never geometry: `megacity.gdshader` lights them floor by floor
   from the world position (only the far rings now, see the believable towers below)
   and does its own haze; the traffic is three MultiMeshes flown by
-  shaders alone (the flying cars, below; `sky_traffic.gdshader` flies the monorail's trains). All of it is a handful of meshes, so a new tower
+  shaders alone (the flying craft and the trains, below). All of it is a handful of meshes, so a new tower
   is a box in the same batch, never a node. The map asks the view to draw
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.

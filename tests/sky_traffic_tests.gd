@@ -6,6 +6,7 @@ extends RefCounted
 const MEGACITY := preload("res://worlds/plaza/megacity.gd")
 const PLAZA := preload("res://worlds/plaza/map.gd")
 const SKYCAR := preload("res://worlds/plaza/skycar.gd")
+const SKYCRAFT := preload("res://worlds/plaza/skycraft.gd")
 const SKY_LANES := preload("res://worlds/plaza/sky_lanes.gd")
 const SKYSCRAPER_TESTS := preload("res://tests/skyscraper_tests.gd")
 
@@ -20,6 +21,14 @@ static func run(t: Node) -> void:
 	var box := car.get_aabb()
 	t.check(box.size.x < 3.0 and box.size.y < 1.8 and box.size.z > 4.5 and box.size.z < 5.6, "it is the size of a car (%s)" % box.size)
 
+	for kind: int in SKYCRAFT.CRAFT:
+		var craft: ArrayMesh = SKYCRAFT.new(kind).build()
+		var plain: ArrayMesh = SKYCRAFT.new(kind).build(true)
+		t.check(SKYSCRAPER_TESTS._tris(craft) < 4500 and SKYSCRAPER_TESTS._tris(plain) < 900 and SKYSCRAPER_TESTS._inside_out(craft) + SKYSCRAPER_TESTS._inside_out(plain) == 0,
+				"%s is as light and as whole (%d, far off %d)" % [MEGACITY.CRAFT_NAMES[kind], SKYSCRAPER_TESTS._tris(craft), SKYSCRAPER_TESTS._tris(plain)])
+		t.check(absf(craft.get_aabb().size.z - SKYCRAFT.CRAFT[kind].length) < 0.6 and craft.get_aabb().size.x < 5.0,
+				"it is as long as its room in a lane is reckoned by (%s)" % craft.get_aabb().size)
+
 	# The whole city, its roads worked out against its own towers.
 	var near: Array = []
 	for i in PLAZA.TOWER_HEIGHTS.size():
@@ -31,7 +40,8 @@ static func run(t: Node) -> void:
 	var through := 0
 	var inside := INF
 	var sharpest := INF
-	for road: PackedVector3Array in city.roads:
+	# The last road is the monorail's beam.
+	for road: PackedVector3Array in city.roads.slice(0, MEGACITY.LANES.size()):
 		for i in road.size():
 			var p := road[i]
 			var q := road[(i + 1) % road.size()]
@@ -58,13 +68,13 @@ static func run(t: Node) -> void:
 			var key := [one[0].x, one[1].a]
 			if not streams.has(key):
 				streams[key] = []
-			streams[key].append(one[1].g)
+			streams[key].append([one[1].g, SKY_LANES.LONGER[one[2]]])
 			laps = maxf(laps, absf(fposmod(one[0].z * SKY_LANES.HOUR / loop + 0.5, 1.0) - 0.5))
 		for key: Array in streams:
 			var at: Array = streams[key]
-			at.sort()
+			at.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 			for i in at.size():
-				close = minf(close, fposmod(at[(i + 1) % at.size()] - at[i], loop))
+				close = minf(close, fposmod(at[(i + 1) % at.size()][0] - at[i][0], loop) - (at[(i + 1) % at.size()][1] + at[i][1]) * 0.5)
 	# Two that close up on each other by all the shader's surge still clear.
 	t.check(close > 5.6 + 4.4, "cars in a stream keep their distance (%.1f m)" % close)
 	t.check(laps < 0.02, "every road is lapped a whole number of times an hour, so the clock's turn never shows (%.3f)" % laps)

@@ -22,7 +22,7 @@ const SKYCAR := preload("res://worlds/plaza/skycar.gd")
 const SKYCAR_SHADER := preload("res://assets/shaders/skycar.gdshader")
 const SKYCAR_GLOW := preload("res://assets/shaders/skycar_glow.gdshader")
 const SKY_LANES := preload("res://worlds/plaza/sky_lanes.gd")
-const TRAFFIC_SHADER := preload("res://assets/shaders/sky_traffic.gdshader")
+const SKYCRAFT := preload("res://worlds/plaza/skycraft.gd")
 const SKYSCRAPER := preload("res://worlds/plaza/skyscraper.gd")
 const SIGN_SHADER := preload("res://assets/shaders/holo_sign.gdshader")
 
@@ -76,8 +76,10 @@ const PAINTS := [
 	Color(0.16, 0.17, 0.20), Color(0.16, 0.17, 0.20), Color(0.05, 0.05, 0.065), Color(0.05, 0.05, 0.065),
 	Color(0.36, 0.05, 0.06), Color(0.05, 0.11, 0.30), Color(0.04, 0.24, 0.27), Color(0.62, 0.30, 0.10),
 ]
-## A full car is drawn nearer than this (m), a light one past it.
-const CAR_LIGHT_FROM := 105.0
+## The craft (0 the car, then as `skycraft.gd` numbers them): each is drawn
+## in full nearer than this (m), light past it.
+const CRAFT_LIGHT_FROM := {0: 105.0, SKYCRAFT.VAN: 115.0, SKYCRAFT.BUS: 170.0, SKYCRAFT.HAULER: 170.0, SKYCRAFT.TRAIN: 190.0, SKYCRAFT.TRAIN_END: 190.0}
+const CRAFT_NAMES := {0: "Cars", SKYCRAFT.VAN: "Vans", SKYCRAFT.BUS: "Buses", SKYCRAFT.HAULER: "Haulers", SKYCRAFT.TRAIN: "Trains", SKYCRAFT.TRAIN_END: "TrainEnds"}
 
 ## The near towers' skyways reach out to towers on this ring.
 const TIE_RADIUS := 345.0
@@ -664,28 +666,39 @@ func _traffic(art: Node) -> void:
 	if found == null:
 		return
 	roads = found
-	# Near roads carry both meshes, the shader showing one of them by how far
-	# off the car is; the rest only ever show the light one.
-	var near: Array = []
-	var all: Array = []
+	# The craft by kind. The roads that come by the deck carry the full mesh
+	# and the light one, the shader showing one of them by how far off the
+	# craft is; the rest only ever show the light one.
+	var near := {}
+	var all := {}
+	for kind: int in CRAFT_LIGHT_FROM:
+		near[kind] = []
+		all[kind] = []
 	for row in LANES.size():
 		var flown := SKY_LANES.cars(row, SKY_LANES.length(roads[row]), LANES[row][2], LANES[row][3], rng)
-		for car: Array in flown:
-			car.append(PAINTS[rng.randi_range(0, PAINTS.size() - 1)])
 		cars.append(flown)
-		all.append_array(flown)
-		if _comes_by(roads[row]):
-			near.append_array(flown)
+		for one: Array in flown:
+			one.append(PAINTS[rng.randi_range(0, PAINTS.size() - 1)])
+			(all[one[2]] as Array).append(one)
+			if _comes_by(roads[row], CRAFT_LIGHT_FROM[one[2]]):
+				(near[one[2]] as Array).append(one)
 	if not await _go_on(art):
 		return
+	_trains(near, all)
 	var map := SKY_LANES.texture(roads)
-	var full := SKYCAR.new().build()
-	if not await _go_on(art):
-		return
-	_fly("Cars", full, near, map, SKYCAR_SHADER, true)
-	_fly("CarsFar", SKYCAR.new().build(true), all, map, SKYCAR_SHADER)
-	_fly("CarsGlow", SKYCAR.new().glow(), all, map, SKYCAR_GLOW)
-	_trains()
+	for kind: int in all:
+		if not await _go_on(art):
+			return
+		var title: String = CRAFT_NAMES[kind]
+		_fly(title, _maker(kind).build(), near[kind], kind, map, SKYCAR_SHADER, true)
+		_fly(title + "Far", _maker(kind).build(true), all[kind], kind, map, SKYCAR_SHADER)
+		if kind != SKYCRAFT.TRAIN:
+			_fly(title + "Glow", _maker(kind).glow(), all[kind], kind, map, SKYCAR_GLOW)
+
+
+## Whoever builds craft of this kind (0 the car, else `skycraft.gd`'s).
+func _maker(kind: int) -> SKYCAR:
+	return SKYCRAFT.new(kind) if kind > 0 else SKYCAR.new()
 
 
 ## Plain numbers worked out off the frame while the lane covers it.
@@ -695,15 +708,17 @@ func _worked_out(art: Node, job: Callable) -> Variant:
 	return await Look.off_thread(art, job)
 
 
-## Whether a car on this road can come within `CAR_LIGHT_FROM` of the deck.
-func _comes_by(road: PackedVector3Array) -> bool:
+## Whether a craft on this road can come within `reach` of the deck.
+func _comes_by(road: PackedVector3Array, reach: float) -> bool:
 	for p in road:
-		if Vector2(maxf(Vector2(p.x, p.z).length() - rim, 0.0), p.y).length() < CAR_LIGHT_FROM:
+		if Vector2(maxf(Vector2(p.x, p.z).length() - rim, 0.0), p.y).length() < reach:
 			return true
 	return false
 
 
-func _fly(title: String, mesh: Mesh, flown: Array, map: Texture2D, shader: Shader, full := false) -> void:
+func _fly(title: String, mesh: Mesh, flown: Array, kind: int, map: Texture2D, shader: Shader, full := false) -> void:
+	if flown.is_empty():
+		return
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
@@ -713,40 +728,40 @@ func _fly(title: String, mesh: Mesh, flown: Array, map: Texture2D, shader: Shade
 	for i in flown.size():
 		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, flown[i][0]))
 		multi.set_instance_custom_data(i, flown[i][1])
-		multi.set_instance_color(i, flown[i][2])
+		multi.set_instance_color(i, flown[i][3])
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
 	mat.set_shader_parameter("routes", map)
-	mat.set_shader_parameter("swap", CAR_LIGHT_FROM)
-	mat.set_shader_parameter("full", full)
+	mat.set_shader_parameter("railed", kind >= SKYCRAFT.TRAIN)
+	if shader == SKYCAR_SHADER:
+		mat.set_shader_parameter("swap", CRAFT_LIGHT_FROM[kind])
+		mat.set_shader_parameter("full", full)
+		mat.set_shader_parameter("craft", kind)
+		mat.set_shader_parameter("cab", SKYCRAFT.cab(kind))
 	_in_the_sky(title, multi, mat)
 
 
-## The monorail's trains: cars nose to tail along the rail, windows lit.
-func _trains() -> void:
-	var total := 0
+## The monorail's trains, nose to tail on a road of their own along the
+## beam: a car with a nose at each end, the last one facing back.
+func _trains(near: Dictionary, all: Dictionary) -> void:
+	var ring := PackedVector3Array()
+	for i in SKY_LANES.POINTS:
+		ring.append(_at(RAIL_RADIUS, i * 360.0 / SKY_LANES.POINTS) + Vector3(0, RAIL_HEIGHT - 1.8, 0))
+	roads.append(ring)
+	var loop := SKY_LANES.length(ring)
+	var pace := roundf(TRAIN_SPEED * SKY_LANES.HOUR / loop) * loop / SKY_LANES.HOUR
+	var row := roads.size() - 1
 	for train: Array in TRAINS:
-		total += int(train[0])
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.use_colors = true
-	multi.use_custom_data = true
-	var craft := BoxMesh.new()
-	craft.size = Vector3(1, 1, 1)
-	multi.mesh = craft
-	multi.instance_count = total
-	var k := 0
-	for train: Array in TRAINS:
+		var way: float = train[1]
 		for c in int(train[0]):
-			multi.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(3.0, 3.2, 15.0)), Vector3.ZERO))
-			multi.set_instance_color(k, Color(0.5, 0.95, 1.0, 0.5))
-			var way: float = train[1]
-			var phase: float = train[2] - c * 16.0 / RAIL_RADIUS * way
-			multi.set_instance_custom_data(k, Color(RAIL_RADIUS, RAIL_HEIGHT, TRAIN_SPEED * way, phase))
-			k += 1
-	var mat := ShaderMaterial.new()
-	mat.shader = TRAFFIC_SHADER
-	_in_the_sky("Trains", multi, mat)
+			var last: bool = c == int(train[0]) - 1
+			var kind := SKYCRAFT.TRAIN_END if c == 0 or last else SKYCRAFT.TRAIN
+			var at := fposmod(float(train[2]) * RAIL_RADIUS - c * 16.0 * way, loop)
+			# Its number is 2 up on the last car, which wears its lamps red.
+			var custom := Color(row, at, rng.randf() + (2.0 if last else 0.0), -way if last else way)
+			var one := [Vector3(0, 0.5, -pace if last else pace), custom, kind, Color.WHITE]
+			(near[kind] as Array).append(one)
+			(all[kind] as Array).append(one)
 
 
 ## Stands a MultiMesh whose shader moves every instance: its bounds are the

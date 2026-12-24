@@ -1,6 +1,6 @@
 shader_type spatial;
 // A flying car of the Concourse's air traffic (`worlds/plaza/skycar.gd` makes
-// its mesh, `sky_lanes.gd` its road; view only). Every car is one MultiMesh
+// its mesh, `skycraft.gd` the bigger craft's, `sky_lanes.gd` its road; view only). Every car is one MultiMesh
 // instance flown by this shader alone from the clock, so the CPU never moves
 // one. `routes` holds a road a row: points spaced evenly round a closed loop,
 // the loop's length (m) in alpha. It is followed as a smooth curve, so a car
@@ -20,6 +20,10 @@ render_mode unshaded, fog_disabled, shadows_disabled;
 // The full car is drawn nearer than this, the light one from here on (m).
 uniform float swap = 105.0;
 uniform bool full = true;
+// Which craft: 0 the car, then as `skycraft.gd` numbers them.
+uniform int craft = 0;
+// Where the middle of the front seats is, from where the car's is.
+uniform vec3 cab = vec3(0.0);
 
 uniform vec4 lamp : source_color = vec4(1.0, 0.95, 0.88, 1.0);
 uniform vec4 tail : source_color = vec4(1.0, 0.015, 0.01, 1.0);
@@ -117,7 +121,7 @@ vec3 cabin(vec3 o, vec3 d) {
 		col = vec3(0.03, 0.16, 0.22) * (0.25 + 0.75 * glyphs * step(0.78, low.z) * step(low.z, 0.98));
 	}
 	float best = 900.0;
-	for (int k = 0; k < 4; k++) {
+	for (int k = 0; k < (craft == 0 ? 4 : 2); k++) {
 		vec3 seat = vec3(k % 2 == 0 ? 0.33 : -0.33, 0.0, k < 2 ? 0.0 : -0.8);
 		float back = ball(o, d, seat + vec3(0.0, 0.66, -0.16), vec3(0.22, 0.36, 0.09));
 		if (back > 0.0 && back < best) {
@@ -142,6 +146,48 @@ vec3 cabin(vec3 o, vec3 d) {
 	return col;
 }
 
+// The saloon of a bus or a train seen through its windows at `o` along `d`:
+// lamps down the ceiling, seats by both sides and who sits or stands there.
+vec3 saloon(vec3 o, vec3 d) {
+	float way = d.x > 0.0 ? 1.0 : -1.0;
+	float wall = (way * 1.36 - o.x) / d.x;
+	float roof_y = 2.95;
+	float up = d.y > 0.0 ? (roof_y - o.y) / d.y : (0.5 - o.y) / min(d.y, -0.0001);
+	float t = min(wall, up);
+	vec3 hit = o + d * t;
+	vec3 col;
+	if (t == up) {
+		col = d.y > 0.0 ? vec3(0.34, 0.26, 0.18) + vec3(1.0, 0.86, 0.66) * 1.5 * step(abs(hit.x), 0.16) : vec3(0.05, 0.045, 0.05);
+	} else {
+		// The far side: its windows dark between lit posts.
+		float post = step(0.86, fract(hit.z / 1.4));
+		col = mix(vec3(0.035, 0.03, 0.05), vec3(0.24, 0.17, 0.11), max(post, step(hit.y, 1.25)));
+	}
+	// Two rows, the far one first: heads and shoulders over the seat backs.
+	for (int k = 0; k < 2; k++) {
+		float x = way * (k == 0 ? 0.85 : -0.85);
+		float s = (x - o.x) / d.x;
+		if (s <= 0.0 || s > t) {
+			continue;
+		}
+		vec3 p = o + d * s;
+		float cell = floor(p.z / 0.95);
+		vec2 q = vec2(p.z - (cell + 0.5) * 0.95, p.y);
+		vec2 id = vec2(cell + float(k) * 40.0, seed * 60.0 + way);
+		float seat = step(abs(q.x + 0.20), 0.06) * step(q.y, 1.50);
+		if (hash(id) > 0.45) {
+			float stands = step(0.82, hash(id + 7.0)) * 0.42;
+			float head = length((q - vec2(0.0, 1.66 + stands)) / vec2(0.10, 0.13));
+			float body = length((q - vec2(-0.02, 1.18 + stands)) / vec2(0.21, 0.36));
+			vec3 cloth = mix(vec3(0.03, 0.04, 0.07), vec3(0.16, 0.08, 0.07), hash(id + 3.0));
+			col = body < 1.0 ? cloth : col;
+			col = head < 1.0 ? vec3(0.13, 0.075, 0.055) * (q.y > 1.70 + stands ? 0.25 : 1.0) : col;
+		}
+		col = mix(col, vec3(0.06, 0.05, 0.075), seat);
+	}
+	return col;
+}
+
 void fragment() {
 	vec3 n = normalize(world_normal);
 	vec3 view = normalize(world_pos - CAMERA_POSITION_WORLD);
@@ -157,12 +203,36 @@ void fragment() {
 
 	// Far off a lamp is all that is left of a car.
 	float carry = mix(1.0, 2.4, smoothstep(120.0, 500.0, dist));
-	bool roof = kind == 1.0 && (spot.z < -0.95 || (abs(spot.x) < 0.30 && spot.z < 0.02 && spot_normal.y > 0.5));
+	bool roof = craft == 0 && kind == 1.0 && (spot.z < -0.95 || (abs(spot.x) < 0.30 && spot.z < 0.02 && spot_normal.y > 0.5));
 	if (kind == 0.0 || roof) {
 		// Paint under a clear coat; doors, bonnet and flap drawn on it.
 		vec3 base = paint;
 		float shade = 1.0;
-		if (kind == 0.0) {
+		if (craft > 0) {
+			// Shut lines and livery of the bigger craft.
+			float flank = step(abs(spot_normal.y), 0.6) * step(abs(spot_normal.z), 0.6);
+			float shut = 0.0;
+			if (craft == 1) {
+				// The cab door, the sliding one, a lighter load space.
+				shut = max(line(spot.z - 1.42, 0.02), max(line(spot.z - 0.48, 0.02), line(spot.z + 1.15, 0.02)));
+				shut = max(shut * step(0.24, spot.y) * step(spot.y, 2.0), line(spot.y - 1.86, 0.03) * step(spot.z, 0.48) * step(-1.15, spot.z));
+				base = mix(base, vec3(0.62, 0.61, 0.60), step(spot.z, 0.30 + (spot.y - 1.0) * 0.45) * step(0.62, spot.y));
+			} else if (craft == 2) {
+				base = spot.y < 0.98 ? paint : vec3(0.60, 0.59, 0.57);
+				base = mix(base, vec3(0.03), line(spot.y - 0.98, 0.05));
+				float door = max(line(abs(abs(spot.z - 0.9) - 2.1) - 0.62, 0.03), line(abs(spot.z - 0.9) - 2.1, 0.02));
+				shut = door * step(0.3, spot.y) * step(abs(abs(spot.z - 0.9) - 2.1), 0.66);
+			} else if (craft == 3) {
+				shut = max(line(spot.z - 5.40, 0.02), line(spot.z - 6.55, 0.02)) * step(0.3, spot.y) * step(spot.y, 2.8);
+				base = mix(base, vec3(0.60, 0.58, 0.55), line(spot.y - 1.28, 0.14) * flank);
+			} else {
+				base = spot.y < 1.12 && spot.y > 0.96 ? vec3(0.05, 0.42, 0.52) : vec3(0.58, 0.57, 0.56);
+				base = spot.y < 0.62 ? vec3(0.06, 0.06, 0.08) : base;
+				float door = max(line(abs(abs(spot.z) - 3.6) - 0.70, 0.03), line(abs(spot.z) - 3.6, 0.02));
+				shut = door * step(0.4, spot.y) * step(abs(abs(spot.z) - 3.6), 0.74);
+			}
+			shade = (1.0 - 0.8 * shut * flank) * (0.55 + 0.45 * smoothstep(0.1, 0.9, spot.y));
+		} else if (kind == 0.0) {
 			float flank = step(abs(spot_normal.y), 0.75) * step(abs(spot.x), 0.95);
 			float shut = max(line(spot.z - 0.86, 0.014), line(spot.z + 0.42, 0.014));
 			shut = max(shut, line(spot.y - 0.22, 0.014)) * flank * step(-0.42, spot.z) * step(spot.z, 0.86);
@@ -183,10 +253,22 @@ void fragment() {
 		col = col * 0.85 + seen * (0.13 + 0.7 * edge) * shade;
 	} else if (kind == 1.0) {
 		// Glass, with its hoops: one over the seats, one round the screen.
+		vec3 through = normalize(spot - eye);
 		float hoop = max(line(spot.z + 0.12, 0.09), line(spot.z + 0.93, 0.06));
 		hoop = max(hoop, line(abs(spot.x) - 0.30, 0.03) * step(spot.z, 0.02) * step(0.5, spot_normal.y));
 		hoop = max(hoop, line(spot.z - 0.02, 0.03) * step(abs(spot.x), 0.30));
-		vec3 inside = dist < 90.0 ? cabin(spot, normalize(spot - eye)) : vec3(0.03, 0.035, 0.045);
+		vec3 inside = dist < 90.0 ? cabin(spot - cab, through) : vec3(0.03, 0.035, 0.045);
+		if (craft > 0) {
+			hoop = line(spot.x, 0.05) * step(0.2, spot_normal.z);
+			float front = craft == 1 ? 1.35 : (craft == 2 ? 4.55 : (craft == 3 ? 6.45 : 4.8));
+			hoop = max(hoop, line(spot.z - front, 0.14));
+			if (craft != 1 && craft != 3 && spot.z < front) {
+				// Posts between the windows; past sight a warm lit band.
+				hoop = max(hoop, line(fract(spot.z / 1.4) * 1.4 - 0.7, 0.10));
+				inside = mix(vec3(0.42, 0.33, 0.23), saloon(spot, through), 1.0 - smoothstep(110.0, 170.0, dist)) * 1.5;
+				light = 0.35;
+			}
+		}
 		float shine = 0.13 + 0.8 * edge;
 		col = inside * (1.0 - shine) + seen * shine;
 		col = mix(col, vec3(0.03) * day + seen * 0.06, hoop);
@@ -194,15 +276,34 @@ void fragment() {
 		col = vec3(0.045, 0.045, 0.055) * day + seen * (0.02 + 0.25 * edge);
 	} else if (kind == 10.0) {
 		// A thruster's shell: gunmetal in three pieces, a band of the paint.
-		float seams = max(line(spot.z - 1.62, 0.012), line(spot.z + 1.30, 0.014));
-		float band = max(step(1.68, spot.z) * step(spot.z, 1.80), step(-1.22, spot.z) * step(spot.z, -1.06));
+		float seams = line(UV.x - 0.13, 0.012);
+		float band = step(0.18, UV.x) * step(UV.x, 0.28);
 		col = mix(vec3(0.085, 0.085, 0.10), paint, band) * day * (1.0 - 0.8 * seams) + seen * (0.12 + 0.7 * edge);
+	} else if (kind == 11.0) {
+		// A lit board: rows of dots, no words.
+		light = 1.0;
+		vec2 dot_at = spot.xy * 22.0;
+		float lit = step(0.42, hash(floor(vec2(dot_at.x * 0.5, dot_at.y)) + floor(seed * 90.0)));
+		float cells = mix(lit * step(0.2, fract(dot_at.x)) * step(0.2, fract(dot_at.y)), 0.4, smoothstep(0.3, 0.8, fwidth(dot_at.x)));
+		col = vec3(0.02) + vec3(1.0, 0.50, 0.12) * 1.8 * cells;
+	} else if (kind == 12.0) {
+		// A container: ribbed steel in its owner's colour, worn at the foot.
+		float own = hash(vec2(seed * 80.0, step(0.0, spot.z + 1.9)));
+		vec3 base = own < 0.25 ? vec3(0.34, 0.09, 0.05) : (own < 0.5 ? vec3(0.05, 0.16, 0.26) : (own < 0.75 ? vec3(0.42, 0.40, 0.37) : vec3(0.08, 0.20, 0.14)));
+		float along = abs(spot_normal.x) > 0.5 || abs(spot_normal.y) > 0.5 ? spot.z : spot.x;
+		float rib = abs(fract(along * 3.4) - 0.5) * 2.0;
+		float ribs = mix(0.72 + 0.4 * smoothstep(0.3, 0.7, rib), 0.92, smoothstep(0.3, 0.9, fwidth(along * 3.4)));
+		// A pale panel where a name would be.
+		float plate = step(abs(abs(spot.z + 1.95) - 3.1), 1.3) * step(abs(spot.y - 2.3), 0.35) * step(0.5, abs(spot_normal.x));
+		base = mix(base, vec3(0.55, 0.54, 0.52), plate * 0.7);
+		col = base * ribs * day * (0.6 + 0.4 * smoothstep(0.6, 1.8, spot.y)) + seen * 0.05;
 	} else if (kind == 3.0) {
 		col = vec3(0.30, 0.30, 0.33) * day * 0.6 + seen * vec3(0.55, 0.55, 0.6) * 0.45;
 	} else if (kind == 4.0) {
 		// Lamps throw forward: blinding from ahead, a lit edge from the side.
 		light = 1.0;
-		col = lamp.rgb * (0.9 + 5.0 * pow(facing, 2.0) * step(0.3, spot_normal.z));
+		// The last car of a train wears its lamps red (its number is 2 up).
+		col = (seed > 1.5 ? tail.rgb * 0.5 : lamp.rgb) * (0.9 + 5.0 * pow(facing, 2.0) * step(0.3, spot_normal.z));
 	} else if (kind == 5.0) {
 		light = 1.0;
 		col = tail.rgb * (1.1 + 0.9 * facing);

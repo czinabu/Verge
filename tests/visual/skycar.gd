@@ -2,9 +2,11 @@ extends RefCounted
 ## `--skycar-only`: a flying car of the Concourse alone, up close, in a few
 ## seconds: from ahead, the side, behind, over and under it, and its light
 ## version. It flies a wide ring, so `skycar.gdshader` draws it as it does in
-## the traffic. For the cars on their roads see `--traffic-only`.
+## the traffic. `--craft 2` shoots another of them (the numbers in
+## `skycraft.gd`), from further off. For the cars on their roads see `--traffic-only`.
 
 const SKYCAR := preload("res://worlds/plaza/skycar.gd")
+const SKYCRAFT := preload("res://worlds/plaza/skycraft.gd")
 const SHADER := preload("res://assets/shaders/skycar.gdshader")
 const GLOW := preload("res://assets/shaders/skycar_glow.gdshader")
 ## Name, eye and aim in the car's own space (+Z its nose), field of view.
@@ -18,7 +20,13 @@ const VIEWS := [
 ]
 
 
-static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
+static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
+	var which := int(args[args.find("--craft") + 1]) if "--craft" in args else 0
+	var maker := func() -> RefCounted: return SKYCRAFT.new(which) if which > 0 else SKYCAR.new()
+	# How much bigger than the car it is.
+	var far := 1.0
+	if which > 0:
+		far = SKYCRAFT.CRAFT[which].length / 5.4 * 0.9
 	var world := Node3D.new()
 	v.add_child(world)
 	var environment := WorldEnvironment.new()
@@ -39,7 +47,7 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	car.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	car.multimesh.use_colors = true
 	car.multimesh.use_custom_data = true
-	car.multimesh.mesh = SKYCAR.new().build()
+	car.multimesh.mesh = maker.call().build()
 	car.multimesh.instance_count = 1
 	car.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
 	car.multimesh.set_instance_color(0, Color(0.42, 0.08, 0.09))
@@ -50,11 +58,14 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	mat.shader.code = SHADER.code.replace("TIME", "0.0")
 	mat.set_shader_parameter("routes", ImageTexture.create_from_image(ring))
 	mat.set_shader_parameter("swap", 1000.0)
+	mat.set_shader_parameter("craft", which)
+	mat.set_shader_parameter("cab", SKYCRAFT.cab(which))
+	mat.set_shader_parameter("railed", which >= SKYCRAFT.TRAIN)
 	car.material_override = mat
 	world.add_child(car)
 	var glow := car.duplicate() as MultiMeshInstance3D
 	glow.multimesh = car.multimesh.duplicate()
-	glow.multimesh.mesh = SKYCAR.new().glow()
+	glow.multimesh.mesh = maker.call().glow()
 	glow.material_override = mat.duplicate()
 	glow.material_override.shader = Shader.new()
 	glow.material_override.shader.code = GLOW.code.replace("TIME", "0.0")
@@ -63,10 +74,10 @@ static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
 	var place := Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0))
 	for view: Array in VIEWS:
 		if view[0] == "6_light":
-			car.multimesh.mesh = SKYCAR.new().build(true)
+			car.multimesh.mesh = maker.call().build(true)
 		camera.fov = view[3]
-		camera.look_at_from_position(place * view[1] - Vector3(0, 0.5, 0), place * view[2] - Vector3(0, 0.5, 0))
+		camera.look_at_from_position(place * (view[1] * far) + Vector3(0, far * 0.5 - 1.0, 0), place * (view[2] * far) + Vector3(0, far * 0.5 - 1.0, 0))
 		await v._settle(3)
-		await v._shot(out_dir.path_join("skycar_%s.png" % view[0]))
+		await v._shot(out_dir.path_join("skycar_%s%s.png" % ["craft%d_" % which if which > 0 else "", view[0]]))
 	world.queue_free()
 	await v._settle(2)

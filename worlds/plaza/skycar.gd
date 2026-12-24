@@ -18,6 +18,8 @@ const LIFT := 7
 const FAN := 8
 const NAV := 9
 const SHELL := 10
+const BOARD := 11
+const CARGO := 12
 
 ## The body from tail to nose: [z, half width at the sill, at its widest, at
 ## the shoulder, sill height, height of the widest, of the shoulder, of the
@@ -285,8 +287,10 @@ func _lathe(at: Vector3, line: Array, radius: float, length: float, sides: int, 
 			var na := da * lean.x + Vector3(0, 0, lean.y)
 			var nb := db * lean.x + Vector3(0, 0, lean.y)
 			var p := [at + da * ra + Vector3(0, 0, za), at + db * ra + Vector3(0, 0, za), at + db * rb + Vector3(0, 0, zb), at + da * rb + Vector3(0, 0, zb)]
-			_tri(p[0], p[1], p[2], na, nb, nb, kind)
-			_tri(p[0], p[2], p[3], na, nb, na, kind)
+			var ua := Vector2(line[i][0], 0)
+			var ub := Vector2(line[i + 1][0], 0)
+			_tri(p[0], p[1], p[2], na, nb, nb, kind, [ua, ua, ub])
+			_tri(p[0], p[2], p[3], na, nb, na, kind, [ua, ub, ub])
 
 
 func _disc(at: Vector3, radius: float, sides: int, way: float, kind: int) -> void:

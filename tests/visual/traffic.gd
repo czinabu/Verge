@@ -9,7 +9,10 @@ extends RefCounted
 const GameSettings := preload("res://core/settings/game_settings.gd")
 const MEGACITY := preload("res://worlds/plaza/megacity.gd")
 const SKY_LANES := preload("res://worlds/plaza/sky_lanes.gd")
-const VIEWS := ["01_over_rail", "02_rail_zoom", "03_beside", "04_behind", "05_stream", "06_overhead", "07_plaza"]
+const VIEWS := ["01_over_rail", "02_rail_zoom", "03_beside", "04_behind", "05_stream", "06_overhead", "07_plaza",
+		"08_van", "09_bus", "10_hauler", "11_train"]
+## The views that look for a craft of one kind (`skycraft.gd`).
+const KINDS := {"03_beside": 0, "04_behind": 0, "08_van": 1, "09_bus": 2, "10_hauler": 3}
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
@@ -27,12 +30,14 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	var trains: Node = null
 	while trains == null:
 		await v._settle(1)
-		trains = raid.map.find_child("Trains", true, false)
+		trains = raid.map.find_child("TrainEndsGlow", true, false)
 	var city: Node3D = trains.get_parent()
 	# The shaders' clock is put in hand.
 	var clocks: Array[ShaderMaterial] = []
-	for title: String in ["Cars", "CarsFar", "CarsGlow", "Trains"]:
-		var mat: ShaderMaterial = city.get_node(title).material_override
+	for node in city.get_children():
+		if not node is MultiMeshInstance3D:
+			continue
+		var mat: ShaderMaterial = node.material_override
 		var held := Shader.new()
 		held.code = mat.shader.code.replace("TIME", "clock").replace("\nvoid vertex()", "\nuniform float clock = 0.0;\nvoid vertex()")
 		mat.shader = held
@@ -49,7 +54,11 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	for view in only:
 		var row := 1 if view == "06_overhead" else 0
 		# Whoever is next past the place looked at, going right to left.
-		var found := _next_past(city, row, 14.0)
+		var found := _next_past(city, row, 14.0, KINDS.get(view, -1))
+		if view == "11_train":
+			# When the first train's nose is just past the place looked at.
+			var pace: float = MEGACITY.TRAIN_SPEED
+			found[1] = fposmod(deg_to_rad(74.0) - MEGACITY.TRAINS[0][2], TAU) * MEGACITY.RAIL_RADIUS / pace
 		var frames := maxi(1, int(film * 30.0))
 		for frame in frames:
 			var clock: float = found[1] + (frame - frames / 2) / 30.0
@@ -66,7 +75,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 
 
 ## The first car on road `row` to come past `bearing` after a minute, and when.
-static func _next_past(city: Node3D, row: int, bearing: float) -> Array:
+static func _next_past(city: Node3D, row: int, bearing: float, kind: int) -> Array:
 	var road: PackedVector3Array = city.roads[row]
 	var loop := SKY_LANES.length(road)
 	var there := 0
@@ -78,7 +87,7 @@ static func _next_past(city: Node3D, row: int, bearing: float) -> Array:
 	for car: Array in city.cars[row]:
 		var gap: float = (there * loop / road.size() - car[1].g) * car[1].a
 		var when: float = 60.0 + fposmod(gap - 60.0 * car[0].z, loop) / car[0].z
-		if when < best[1] and (row > 0 or car[1].a < 0.0):
+		if when < best[1] and (kind < 0 or car[2] == kind) and (row > 0 or car[1].a < 0.0):
 			best = [car, when]
 	return best
 
@@ -105,5 +114,12 @@ static func _aim(camera: Camera3D, view: String, car: Transform3D) -> void:
 		"06_overhead":
 			camera.fov = 25.0
 			camera.look_at_from_position(eye, car.origin)
+		"08_van", "09_bus", "10_hauler":
+			var far: float = {"08_van": 1.25, "09_bus": 2.1, "10_hauler": 2.7}[view]
+			camera.fov = 50.0
+			camera.look_at_from_position(car * (Vector3(4.5, 1.6, -5.5) * far), car.origin + Vector3(0, far * 0.4, 0))
+		"11_train":
+			camera.fov = 40.0
+			camera.look_at_from_position(MEGACITY._at(262.0, 60.0) + Vector3(0, 52, 0), MEGACITY._at(300.0, 72.0) + Vector3(0, 45, 0))
 		_:
 			camera.look_at_from_position(Vector3(4.5, 1.7, -58), MEGACITY._at(345.0, 12.0) + Vector3(0, 120, 0))

@@ -5,6 +5,8 @@
 uniform sampler2D routes : filter_nearest, repeat_disable;
 // How far off a car starts to be drawn bigger, so a road reads as lights.
 uniform float swell = 450.0;
+// 1 for what runs on a rail: no wander, no leaning, nose level.
+uniform bool railed = false;
 
 vec3 road(int row, int i, int count) {
 	return texelFetch(routes, ivec2((i + count) % count, row), 0).xyz;
@@ -28,6 +30,12 @@ void fly(vec4 custom, vec3 origin, float clock, out mat3 body, out vec3 centre) 
 	float veer = 0.45 * cos(hour * 330.0 + seed * 71.0);
 	float heave = 0.12 * sin(hour * 760.0 + seed * 93.0) + 0.05 * sin(hour * 1710.0 + seed * 17.0);
 
+	if (railed) {
+		surge = 0.0;
+		drift = 0.0;
+		veer = 0.0;
+		heave = 0.0;
+	}
 	float at = fract((custom.g + (clock * speed + surge) * way) / loop) * float(count);
 	int i = int(floor(at));
 	float f = at - float(i);
@@ -44,8 +52,11 @@ void fly(vec4 custom, vec3 origin, float clock, out mat3 body, out vec3 centre) 
 	vec3 left = normalize(cross(vec3(0.0, 1.0, 0.0), ahead));
 	float pull = dot(bend, left) / (step_length * step_length) * speed * speed / 9.8;
 	float lean = clamp(atan(pull) * 0.75, -0.55, 0.55) + veer * 0.09;
+	if (railed) {
+		lean = 0.0;
+	}
 	// Nose a touch down, as a craft pushed along by its lift sits.
-	ahead = normalize(ahead - vec3(0.0, 0.03 + 0.012 * cos(hour * 760.0 + seed * 93.0), 0.0) - left * drift * 0.02);
+	ahead = railed ? ahead : normalize(ahead - vec3(0.0, 0.03 + 0.012 * cos(hour * 760.0 + seed * 93.0), 0.0) - left * drift * 0.02);
 	left = normalize(cross(vec3(0.0, 1.0, 0.0), ahead));
 	vec3 up = cross(ahead, left);
 	vec3 tilted = left * cos(lean) - up * sin(lean);

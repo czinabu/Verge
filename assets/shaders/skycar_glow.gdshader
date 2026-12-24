@@ -36,7 +36,7 @@ void vertex() {
 	vec4 seen = VIEW_MATRIX * vec4(at + back * 0.35 * size, 1.0);
 	float which = UV2.y;
 	float power = which < 0.5 ? pow(toward, mix(3.0, 1.0, far)) * 1.1 : (which < 1.5 ? toward * 0.40 : pow(toward, 1.5) * 0.45);
-	tint = (which < 0.5 ? lamp.rgb : (which < 1.5 ? tail.rgb : jet.rgb)) * power;
+	tint = (which < 0.5 ? (INSTANCE_CUSTOM.b > 1.5 ? tail.rgb : lamp.rgb) : (which < 1.5 ? tail.rgb : jet.rgb)) * power;
 	tint *= 1.0 + 2.2 * far;
 	tint *= 1.0 - (1.0 - exp(-away / haze_reach)) * haze_max * 0.6;
 	// Never smaller than a few pixels, or a far road would go dark.

@@ -34,6 +34,9 @@ const STREAMS := [
 ## The least gap from nose to nose: so many metres and so many seconds.
 const GAP := 11.0
 const GAP_TIME := 0.18
+## How much longer each craft is than a car (m): car, van, bus, hauler
+## (numbered as in `skycraft.gd`).
+const LONGER: Array[float] = [0.0, 1.0, 7.4, 11.2]
 ## The clock the shader runs on starts over after this long (s): a road is
 ## lapped a whole number of times in it, so nothing jumps.
 const HOUR := 3600.0
@@ -265,28 +268,48 @@ static func texture(roads: Array[PackedVector3Array]) -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-## The cars on road `row`: [origin, custom] each, as `skycar.gdshader` reads
-## them. All of a stream go at one speed, so none runs through another; they
-## bunch up and leave gaps, as traffic does.
+## The craft on road `row`: [origin, custom, craft] each, the first two as
+## `skycar.gdshader` reads them. All of a stream go at one speed, so none
+## runs through another; they bunch up and leave gaps, as traffic does. The
+## long ones keep to the slow outer streams, with more room.
 static func cars(row: int, loop: float, count: int, speed: float, rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
 	for stream: Array in STREAMS:
 		var pace := roundf(speed * float(stream[3]) * HOUR / loop) * loop / HOUR
-		var least := GAP + pace * GAP_TIME
-		var many := mini(int(count * 0.5 * rng.randf_range(0.8, 1.2)), int(loop / (least + 1.0)))
+		var many := int(count * 0.5 * rng.randf_range(0.8, 1.2))
+		var kinds: Array[int] = []
+		var rooms := PackedFloat32Array()
 		var gaps := PackedFloat32Array()
 		var sum := 0.0
+		var taken := 0.0
 		for i in many:
+			var kind := _kind(rng, stream[1] > 7.0)
+			# From the middle of the one before to its own.
+			var room := GAP + pace * GAP_TIME + LONGER[kind] * 0.5
+			room += LONGER[kinds[-1]] * 0.5 if i > 0 else LONGER.max() * 0.5
+			if taken + room + many - i > loop:
+				break
+			kinds.append(kind)
+			rooms.append(room)
+			taken += room
 			# Mostly close behind the one before, now and then a long gap.
 			var gap := rng.randf() * 0.4 if rng.randf() < 0.72 else rng.randf_range(1.0, 5.0)
 			gaps.append(gap)
 			sum += gap
-		var spare := loop - least * many
+		var spare := loop - taken
 		var at := rng.randf() * loop
-		for i in many:
-			at += least + gaps[i] / maxf(sum, 0.001) * spare
-			out.append([Vector3(stream[1], stream[2], pace), Color(row, fposmod(at, loop), rng.randf(), stream[0])])
+		for i in kinds.size():
+			at += rooms[i] + gaps[i] / maxf(sum, 0.001) * spare
+			out.append([Vector3(stream[1], stream[2], pace), Color(row, fposmod(at, loop), rng.randf(), stream[0]), kinds[i]])
 	return out
+
+
+## What flies next: mostly cars, a van now and then, the long ones outside.
+static func _kind(rng: RandomNumberGenerator, outer: bool) -> int:
+	var roll := rng.randf()
+	if outer:
+		return 2 if roll < 0.09 else (3 if roll < 0.19 else (1 if roll < 0.36 else 0))
+	return 1 if roll < 0.13 else 0
 
 
 ## Where a car of `cars` is at `clock` seconds, near enough to aim a camera
