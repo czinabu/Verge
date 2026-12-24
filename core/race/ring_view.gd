@@ -90,7 +90,8 @@ class Run:
 	var item := ""
 	var tape := FlightTape.new()
 	var splits := PackedFloat32Array()
-	## Rings gone through since the start.
+	## Rings that have answered since the start: one can do so twice, if the
+	## server's word on it came so late that the guess was taken back.
 	var taken := 0
 	## It packed for the file, once it has been.
 	var data := {}
@@ -227,7 +228,7 @@ func _on_ring_passed(course: RingCourse, ring: int) -> void:
 		if _run != null:
 			_run.taken += 1
 		return
-	_closed = _run if _run != null and _run.course == course and _run.taken == course.size() - 1 else null
+	_closed = _run if _run != null and _run.course == course and _run.taken >= course.size() - 1 else null
 	_run = Run.new()
 	_run.course = course
 	_run.item = RingCourse.item_of(raid.player)

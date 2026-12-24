@@ -371,6 +371,10 @@ static func _test_view(t: Node, raid: Raid, racer: Actor) -> void:
 	fly.call(24.0)
 	t.check(view.bests["square"] != best and view.bests["square"].seconds() < best.seconds(), "a quicker one takes its place")
 	best = view.bests["square"]
+	races.ring_passed.emit(races.courses[0], 1)
+	fly.call(28.0)
+	t.check(view.bests["square"] != best and view.bests["square"].seconds() < best.seconds(), "also when a slow connection had a ring answer twice")
+	best = view.bests["square"]
 	t.check(board[0].text == "1  Ada\nYou  1st" and board[1].text == "Mk1  %s\n%s" % [Race.format_time(best.seconds()), Race.format_time(best.seconds())],
 			"the board has your name and time (%s)" % board[0].text.replace("\n", " | "))
 	races.boards.enter("square", "bo", "Bo", "wings_glide_mk2", 30.0)
