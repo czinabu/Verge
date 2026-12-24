@@ -2036,17 +2036,20 @@ static func conform_job(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := Pa
 	var materials := []
 	# The hard parts of each surface: [first corner, corners] (`GearShapes.surface`).
 	var rigid_list := []
+	# A piece whose worn surface is still being worked out is laid with that.
+	var waits: Variant = mesh.get_meta("unfinished", null)
 	for s in mesh.get_surface_count():
-		surfaces.append(mesh.surface_get_arrays(s))
+		if waits == null:
+			surfaces.append(mesh.surface_get_arrays(s))
 		materials.append(mesh.surface_get_material(s))
-		rigid_list.append(rigid_groups(mesh) if materials[s] == G.worn_surface() else [])
-	return {"key": key, "to_body": to_body, "bind": bind, "keep": keep, "surfaces": surfaces, "materials": materials, "rigid": rigid_list}
+		rigid_list.append(rigid_groups(mesh.get_meta("groups", [])) if materials[s] == G.worn_surface() else [])
+	return {"key": key, "to_body": to_body, "bind": bind, "keep": keep, "surfaces": surfaces, "materials": materials, "rigid": rigid_list, "waits": waits}
 
 
-## A merged piece's hard parts, plate and metal, each [first corner,
-## corners] in its worn surface.
-static func rigid_groups(mesh: Mesh) -> Array:
-	return (mesh.get_meta("groups", []) as Array).filter(func(group: Array) -> bool: return group[2]) \
+## The hard parts, plate and metal, of a worn surface's `groups`
+## (`GearShapes.surface`), each [first corner, corners].
+static func rigid_groups(groups: Array) -> Array:
+	return groups.filter(func(group: Array) -> bool: return group[2]) \
 			.map(func(group: Array) -> Array: return [group[0], group[1]])
 
 
@@ -2055,6 +2058,14 @@ static func conform_run(job: Dictionary) -> void:
 	var bind: Bind = job["bind"]
 	var keep: PackedInt32Array = job["keep"]
 	var rigid_list: Array = job.get("rigid", [])
+	if job["waits"] != null:
+		var made: Array = (job["waits"] as G.Unfinished).made()
+		var own := (made[0] as Array).duplicate()
+		# Its own places and normals: the hung piece keeps these arrays too.
+		for a: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]:
+			own[a] = (own[a] as PackedVector3Array).duplicate()
+		job["surfaces"] = [own]
+		rigid_list = [rigid_groups(made[1])]
 	# Pieces are flat shaded: the same corner comes again and again.
 	var seen := {}
 	var normal_basis := to_body.basis.inverse().transposed()

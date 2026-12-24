@@ -638,6 +638,8 @@ const NO_EDGE := 1.0
 const NO_CREASE := Color(NO_EDGE, NO_EDGE, NO_EDGE)
 ## How far (m) over a corner a neighbour still keeps the weather off it.
 const SEAM_REACH := 0.035
+## Corners asked at one go how open they are (`surface`).
+const STRETCH := 1200
 
 
 ## The one material all worn gear is drawn in: what each part is painted and
@@ -711,7 +713,58 @@ static func surface(parts: Array, wear := WEAR_USUAL, soil := 0.0) -> Array:
 	var shape := TriangleMesh.new()
 	if not shape.create_from_faces(soup):
 		shape = null
-	_each(parts.size(), func(i: int) -> void: _paint(made[i], parts[i][1], shape, wear, soil))
+	# How open every corner is, a stretch of corners a job: the big parts would
+	# keep one worker long after the rest are done.
+	var stretches := []
+	for i in parts.size():
+		for start in range(0, groups[i][1], STRETCH):
+			stretches.append([i, start, mini(start + STRETCH, groups[i][1]), PackedByteArray()])
+	if shape != null:
+		_each(stretches.size(), func(k: int) -> void:
+			var each: Array = stretches[k]
+			each[3] = _opens(shape, made[each[0]][Mesh.ARRAY_VERTEX], made[each[0]][Mesh.ARRAY_NORMAL], each[1], each[2]))
+	for i in parts.size():
+		_paint(made[i], parts[i][1], wear, soil)
+	for each: Array in stretches:
+		var about: PackedByteArray = made[each[0]][Mesh.ARRAY_CUSTOM1]
+		var opens: PackedByteArray = each[3]
+		for k in opens.size():
+			about[(each[1] + k) * 4 + 1] = opens[k]
+		made[each[0]][Mesh.ARRAY_CUSTOM1] = about
+	return [_joined(made, groups), groups]
+
+
+## `surface` without what takes long to work out: right in its paint, with no
+## grain, wear or dirt yet. What a merged piece is drawn with for the moment
+## until a worker has the rest (`Unfinished`).
+static func _sketch(parts: Array, wear: float, soil: float) -> Array:
+	var made := []
+	var groups := []
+	var from := 0
+	for part: Array in parts:
+		var st := SurfaceTool.new()
+		st.create_from_arrays(part[0])
+		st.index()
+		var arrays := st.commit_to_arrays()
+		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		for lost: int in [Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV2]:
+			arrays[lost] = null
+		var flat := PackedVector2Array()
+		flat.resize(count)
+		arrays[Mesh.ARRAY_TEX_UV] = flat
+		var none := PackedColorArray()
+		none.resize(count)
+		none.fill(NO_CREASE)
+		arrays[Mesh.ARRAY_COLOR] = none
+		_paint(arrays, part[1], wear, soil)
+		made.append(arrays)
+		groups.append([from, count, _hard(part[1]), part[1]])
+		from += count
+	return [_joined(made, groups), groups]
+
+
+## The parts' arrays end to end, each part's corners from where its group says.
+static func _joined(made: Array, groups: Array) -> Array:
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	for g in made.size():
@@ -727,7 +780,68 @@ static func surface(parts: Array, wear := WEAR_USUAL, soil := 0.0) -> Array:
 				out[a] = arrays[a]
 			else:
 				out[a].append_array(arrays[a])
-	return [out, groups]
+	return out
+
+
+## The worn surface of a merged piece still being worked out: a worker does it
+## (a frame's ten pieces would hold a frame up a quarter of a second), then the
+## mesh is changed in place, so every body and stand wearing it gets it.
+class Unfinished:
+	## `surface`, bound to what it works from.
+	var work: Callable
+	var mesh: WeakRef
+	var task := -1
+	var _lock := Mutex.new()
+	var _made: Array = []
+
+	## `surface`'s answer, worked out by whoever asks first. Any thread.
+	func made() -> Array:
+		_lock.lock()
+		if _made.is_empty():
+			_made = work.call()
+			work = Callable()
+		_lock.unlock()
+		return _made
+
+
+## Pieces still being worked out.
+static var _unfinished: Array[Unfinished] = []
+
+
+## Gives `mesh` its worn surface now if a worker still has it: for what reads
+## a mesh's corners once and keeps them (`MeshArrays`).
+static func settle(mesh: Mesh) -> void:
+	if not mesh.has_meta("unfinished"):
+		return
+	var job: Unfinished = mesh.get_meta("unfinished")
+	mesh.remove_meta("unfinished")
+	var made := job.made()
+	var piece := mesh as ArrayMesh
+	# Quietly: a mesh instance told its mesh has no surfaces for a moment
+	# would forget the materials laid over it (a cloak, a hit).
+	piece.set_block_signals(true)
+	piece.clear_surfaces()
+	piece.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made[0], [], {}, SURFACE_FORMAT)
+	piece.surface_set_material(0, worn_surface())
+	piece.set_block_signals(false)
+	piece.set_meta("groups", made[1])
+
+
+static func _finish(job: Unfinished) -> void:
+	if not job in _unfinished:
+		return
+	WorkerThreadPool.wait_for_task_completion(job.task)
+	_unfinished.erase(job)
+	var mesh: Variant = job.mesh.get_ref()
+	if mesh != null:
+		settle(mesh)
+
+
+## Waits for the workers still on a piece (`Look` calls it as it leaves).
+static func release() -> void:
+	for job in _unfinished:
+		WorkerThreadPool.wait_for_task_completion(job.task)
+	_unfinished.clear()
 
 
 ## Runs `job` for each of `count` parts, side by side on the workers, so a
@@ -867,9 +981,9 @@ static func _facing(verts: PackedVector3Array, normals: PackedVector3Array, t: i
 	return out if out.dot(normals[t * 3] + normals[t * 3 + 1] + normals[t * 3 + 2]) >= 0.0 else -out
 
 
-## Writes what `material` is into `arrays`' corners (`surface`). `shape` is
-## the whole piece, asked how open each corner is.
-static func _paint(arrays: Array, material: Material, shape: TriangleMesh, wear: float, soil: float) -> void:
+## Writes what `material` is into `arrays`' corners (`surface`), each of them
+## open to the air.
+static func _paint(arrays: Array, material: Material, wear: float, soil: float) -> void:
 	var m := material as StandardMaterial3D
 	var kind := maxi(kind_of(m), 0)
 	var meta: Array = m.get_meta("finish", ["", m.albedo_color, m.roughness, m.metallic, false])
@@ -878,7 +992,6 @@ static func _paint(arrays: Array, material: Material, shape: TriangleMesh, wear:
 	var rough := roundi(clampf(float(meta[2]), 0.0, 1.0) * 255.0)
 	var metal := roundi(clampf(m.emission_energy_multiplier / GLOW_MOST if KINDS[kind] == "glow" else float(meta[3]), 0.0, 1.0) * 255.0)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	# The three nears of `_creases`, as the renderer takes them.
 	arrays[Mesh.ARRAY_CUSTOM2] = (arrays[Mesh.ARRAY_COLOR] as PackedColorArray).to_byte_array().to_float32_array()
 	var colors := PackedColorArray()
@@ -890,21 +1003,26 @@ static func _paint(arrays: Array, material: Material, shape: TriangleMesh, wear:
 	var same := PackedInt32Array()
 	same.resize(verts.size())
 	same.fill(roundi(clampf(soil, 0.0, 1.0) * 255.0) | 255 << 8 | rough << 16 | metal << 24)
-	var about := same.to_byte_array()
-	if shape != null:
-		var known := {}
-		for i in verts.size():
-			var v := verts[i]
-			var n := normals[i]
-			# One answer for a centimetre of one side of the piece.
-			var key := (roundi(v.x * 100.0) + 512) << 26 | (roundi(v.y * 100.0) + 512) << 16 | (roundi(v.z * 100.0) + 512) << 6 \
-					| (roundi(n.x) + 1) << 4 | (roundi(n.y) + 1) << 2 | (roundi(n.z) + 1)
-			var open: int = known.get(key, -1)
-			if open < 0:
-				open = roundi(_open(shape, v, n) * 255.0)
-				known[key] = open
-			about[i * 4 + 1] = open
-	arrays[Mesh.ARRAY_CUSTOM1] = about
+	arrays[Mesh.ARRAY_CUSTOM1] = same.to_byte_array()
+
+
+## How open the corners from `start` up to `end` are (`_open`), a byte each.
+static func _opens(shape: TriangleMesh, verts: PackedVector3Array, normals: PackedVector3Array, start: int, end: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(end - start)
+	var known := {}
+	for i in range(start, end):
+		# One answer for a centimetre of one side of the piece.
+		var v := verts[i] * 100.0
+		var n := normals[i]
+		var key := (roundi(v.x) + 512) << 26 | (roundi(v.y) + 512) << 16 | (roundi(v.z) + 512) << 6 \
+				| (roundi(n.x) + 1) << 4 | (roundi(n.y) + 1) << 2 | (roundi(n.z) + 1)
+		var open: int = known.get(key, -1)
+		if open < 0:
+			open = roundi(_open(shape, verts[i], n) * 255.0)
+			known[key] = open
+		out[i - start] = open
+	return out
 
 
 ## How much of the sky over a corner is open (0 to 1): low down where one
@@ -1123,15 +1241,18 @@ static func merge(root: Node3D, solid_shapes := false, wear := WEAR_USUAL, soil 
 				one.create_from(mesh, s)
 				one.deindex()
 				st.append_from(one.commit(), 0, item[1])
-		var plain := material as StandardMaterial3D
+		var other := material as StandardMaterial3D
 		if kind_of(material) >= 0:
 			parts.append([st.commit_to_arrays(), material])
 			continue
 		st.index()
 		st.set_material(material)
-		st.commit(clear if plain != null and _glassy(plain) else solid)
+		st.commit(clear if other != null and _glassy(other) else solid)
 	if not parts.is_empty():
-		var made := surface(parts, wear, soil)
+		# A piece with a material of its own beside the worn one is rare, and
+		# is worked out at once.
+		var alone := solid.get_surface_count() == 0
+		var made := _sketch(parts, wear, soil) if alone else surface(parts, wear, soil)
 		var arrays: Array = made[0]
 		var rest := solid
 		solid = ArrayMesh.new()
@@ -1141,6 +1262,15 @@ static func merge(root: Node3D, solid_shapes := false, wear := WEAR_USUAL, soil 
 		for s in rest.get_surface_count():
 			solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rest.surface_get_arrays(s))
 			solid.surface_set_material(s + 1, rest.surface_get_material(s))
+		if alone:
+			var job := Unfinished.new()
+			job.work = surface.bind(parts, wear, soil)
+			job.mesh = weakref(solid)
+			solid.set_meta("unfinished", job)
+			_unfinished.append(job)
+			job.task = WorkerThreadPool.add_task(func() -> void:
+				job.made()
+				_finish.call_deferred(job), false, "worn surface")
 		if solid_shapes:
 			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]

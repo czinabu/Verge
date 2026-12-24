@@ -755,10 +755,11 @@ var _dressing := {}
 
 
 ## Leaving at quit: empties the armor's mesh caches before the renderer
-## shuts down (`ArmorModel.release`).
+## shuts down (`ArmorModel.release`, `GearShapes.release`).
 func _exit_tree() -> void:
 	# Asked by path: `ArmorModel` names `Look`, so naming it here would be a cycle.
 	(load("res://core/visual/armor_model.gd") as Script).call("release")
+	(load("res://core/visual/gear_shapes.gd") as Script).call("release")
 
 
 func _ready() -> void:
