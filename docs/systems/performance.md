@@ -567,3 +567,16 @@ The view (each frame, on the main thread):
   (17, 16 and 21 bodies near against 22, 26 and 23), so its gate was
   inconclusive: medians 16.58, 12.02 and 12.28 ms against 10.99, 10.59 and
   13.27. Not timed on the reference PC.
+- Dec 2026, Ashfront's less blocky buildings (PR #746), reference PC, 24 bots,
+  seed 7, the PC's own saved settings (1080p, MSAA 4x + SMAA), median of 3
+  alternating 30 s runs each, main then the change. No measurable cost.
+  First person: median 20.27 and 20.08 ms, 1% worst 32.53 and 33.43 ms, 4
+  and 5 frames over 50 ms, slowest tick 6.83 and 6.59 ms, 3,308 and 3,268
+  draws, 4.36 and 4.68 million primitives, renderer CPU 5.67 and 5.43 ms,
+  GPU 2.67 and 2.79 ms. Third person: median 21.26 and 20.92 ms, 1% worst
+  33.35 and 33.34 ms, 4 and 5 frames over 50 ms, slowest tick 6.62 and 6.73
+  ms, 3,141 and 3,099 draws, 4.05 and 4.66 million primitives, renderer CPU
+  5.38 and 5.21 ms, GPU 2.84 and 2.99 ms (the PC was in use for one of the
+  three pairs). Both builds are far over the 11 ms median, and main was at
+  10.86 ms in the "buried front" runs above: cause not found, not from this
+  change.
