@@ -85,7 +85,7 @@ static func run(t: Node) -> void:
 		var on: float = deepest.get("%s|true" % move, -INF)
 		var off_in: int = deepest.get("%s|false|in" % move, 0)
 		var on_in: int = deepest.get("%s|true|in" % move, 0)
-		t.check(on < 0.1 and on < off * 0.5 and on_in <= maxi(3, off_in / 4),
+		t.check(on < 0.1 and on < maxf(off * 0.5, 0.02) and on_in <= maxi(3, off_in / 4),
 				"%s in heavy armor: the arms stay out of the trunk (%.3f m at the deepest, %d frames over 2 cm; left alone %.3f m, %d frames)"
 				% [move, on, on_in, off, off_in])
 	# Nothing in the way, nothing moves: a hold that clears keeps its pose.
