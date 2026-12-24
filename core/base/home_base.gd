@@ -701,6 +701,18 @@ class Station:
 				prompt += ", " + more.left(1).to_lower() + more.substr(1)
 		return "[F] %s: %s" % [title, prompt]
 
+	func words_above() -> bool:
+		return true
+
+	## The cabinet under the screen: the screen has words of its own.
+	func prompt_box() -> AABB:
+		var box := super()
+		if screen != null and is_instance_valid(screen):
+			var foot := screen.position.y - HomeBase.SCREEN_SIZE.y * 0.5
+			if foot > box.position.y + 0.3:
+				box.size.y = minf(box.size.y, foot - box.position.y)
+		return box
+
 	func interact(_actor: Actor) -> void:
 		if base and (not base.read_only or base.guest_may_use(id)):
 			base.station_requested.emit(id)

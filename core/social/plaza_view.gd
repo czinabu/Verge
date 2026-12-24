@@ -1,6 +1,6 @@
 extends CanvasLayer
-## What a safe zone shows you: the prompt for the portal you are standing in
-## on screen, and what the player you are looking at is wearing on a tag over
+## What a safe zone shows you: the prompt on the portal you are standing in
+## (`WorldPrompt`), and what the player you are looking at is wearing on a tag over
 ## their head (`tag`). Over each doorway to a world hangs a sign with how that
 ## world is doing right now (`heat_signs`). The map's own signs say where you are. UI only. It
 ## reads the raid and never changes it; using a portal is reported with
@@ -64,7 +64,7 @@ var war_room: Node3D
 var account := {}
 ## The player's phone snapshot (`set_social`): who is heading out at each gate.
 var social := {}
-var _prompt: Label
+var world_prompt: WorldPrompt
 var _notice: Label
 var _notice_left := 0.0
 ## The arch lit because you stand in it.
@@ -98,8 +98,8 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	_prompt = _label(root, 22, Color(1.0, 0.8, 0.45))
-	_place(_prompt, 0.5, 0.5, Vector2(-400, 110), Vector2(800, 32))
+	world_prompt = WorldPrompt.new()
+	add_child(world_prompt)
 	_notice = _label(root, 18, Color(1.0, 1.0, 1.0))
 	_place(_notice, 0.5, 0.5, Vector2(-400, 150), Vector2(800, 28))
 	tag = Label3D.new()
@@ -255,20 +255,21 @@ func _process(delta: float) -> void:
 	_notice.visible = _notice_left > 0.0
 
 	var portal := portal_at(raid, me.global_position)
-	_prompt.text = Hud.with_keys(prompt_for(portal, routes, tour_closed))
+	var line := prompt_for(portal, routes, tour_closed)
 	if portal != null and str(portal.get_meta("destination", "")).begins_with("muster:"):
-		_prompt.text = Hud.with_keys(muster_prompt(str(portal.get_meta("destination", "")).trim_prefix("muster:"), social))
+		line = muster_prompt(str(portal.get_meta("destination", "")).trim_prefix("muster:"), social)
 	_light_arch(portal)
 	_tick_gates(delta)
 	_tick_arrivals(delta)
 	var walked := step_walk_in(portal, delta)
 	_show_walk_in(portal)
 	if walked != "":
-		_prompt.text = ""
+		line = ""
 		portal_used.emit(walked)
 	elif _walk_in_portal != null:
-		_prompt.text = "Deploying to %s...  step back to stay" % \
+		line = "Deploying to %s...  step back to stay" % \
 				str(portal.get_meta("label", "")).trim_prefix("Deploy to ")
+	world_prompt.offer(portal, line)
 	if portal != null and walked == "" and Input.is_action_just_pressed("interact") \
 			and not walks_in(str(portal.get_meta("destination", ""))):
 		var destination: String = portal.get_meta("destination", "")

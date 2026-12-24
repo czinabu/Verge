@@ -42,7 +42,10 @@ var tag_gap := 0.05
 var _tag_side := 1
 var _tag_of: HomeBase.Display
 
+## The line under the crosshair (a reload, the tour's hints), and what the
+## thing you look at offers, standing on it.
 var _prompt: Label
+var world_prompt: WorldPrompt
 ## Going through a portal (`Main._plunge`): no prompt over the way in.
 var passing := false
 var _notice: Label
@@ -105,6 +108,8 @@ func _ready() -> void:
 	_notice.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_notice, 0.5, 1.0, Vector2(-420, -150), Vector2(840, 110))
+	world_prompt = WorldPrompt.new()
+	add_child(world_prompt)
 	wrist = Hud.Wrist.new()
 	wrist.name = "Wrist"
 	add_child(wrist)
@@ -139,8 +144,9 @@ func _process(delta: float) -> void:
 		lines = ["", ""]
 	Hud.fit_words(_prompt, 20, 350.0, 4)
 	Hud.fit_words(_notice, 18, 420.0, 4)
-	_prompt.text = "" if passing else Hud.with_keys(lines[0]) if target != null else Hud.reload_prompt(base.player)
-	if _prompt.text == "" and not passing and not (controller != null and controller.wrist_raised):
+	world_prompt.offer(target, lines[0])
+	_prompt.text = "" if passing else Hud.reload_prompt(base.player)
+	if _prompt.text == "" and target == null and not passing and not (controller != null and controller.wrist_raised):
 		_prompt.text = tour_hint
 	_show_tag(target as HomeBase.Display, lines[1])
 	_update_wrist(delta)
@@ -327,3 +333,5 @@ func show_aim(on: bool) -> void:
 		crosshair.visible = on
 	if _prompt:
 		_prompt.visible = on
+	if world_prompt:
+		world_prompt.shown = on

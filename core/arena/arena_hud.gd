@@ -4,7 +4,7 @@ extends CanvasLayer
 ## and the wager pools. A bookmaker's booth in the stands ("arena_booth") is
 ## where you bet, challenge, practice, enter tournaments and leave: stand at
 ## one and press F, and its screen comes up with the view moved in to it.
-## Only the booth's prompt is drawn over the screen.
+## The booth's prompt stands on the booth (`WorldPrompt`).
 ##
 ## It only reads the board (`Arena.view_board`) and sends requests through
 ## `Arena.ask`, so it works the same solo and online. Nothing here decides
@@ -43,7 +43,7 @@ var _banner: Label
 var _bars: Array[ProgressBar] = []
 var _pools: Label
 var _panel: VBoxContainer
-var _prompt: Label
+var world_prompt: WorldPrompt
 var _shown := ""
 var _refresh_left := 0.0
 var _stake_index := 0
@@ -75,14 +75,8 @@ func setup(p_arena: Arena) -> void:
 
 func _ready() -> void:
 	layer = 5
-	# Over the screen: only the booth's prompt.
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(root)
-	_prompt = _label(root, "", 22, GOLD)
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_prompt, 0.5, 0.5, Vector2(-400, 110), Vector2(800, 32))
+	world_prompt = WorldPrompt.new()
+	add_child(world_prompt)
 
 	# The big board.
 	board_view = _screen_viewport("BoardView")
@@ -203,7 +197,7 @@ func open_booth(booth: Node3D) -> void:
 	_kind = str(booth.get_meta("kind", ""))
 	_shown = ""
 	_refresh_left = 0.0
-	_prompt.text = ""
+	world_prompt.clear()
 	booth_changed.emit(true)
 
 
@@ -267,10 +261,10 @@ func _write_results(b: Dictionary) -> void:
 func _offer_booth() -> void:
 	var me := arena.player
 	if booth_open or me == null or not is_instance_valid(me):
-		_prompt.text = ""
+		world_prompt.clear()
 		return
 	var booth := booth_at(arena, me.global_position)
-	_prompt.text = Hud.with_keys("[F]  %s" % booth.get_meta("label", "Bookmaker")) if booth else ""
+	world_prompt.offer(booth, "[F]  %s" % booth.get_meta("label", "Bookmaker") if booth else "")
 	if booth != null and Input.is_action_just_pressed("interact"):
 		open_booth(booth)
 

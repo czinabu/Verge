@@ -1008,7 +1008,7 @@ func _build_gate_console(world: WorldDef, at: Vector3, stakes: Array) -> void:
 	list.text = PlazaViewScript.muster_text(world, [], {})
 	muster.add_child(list)
 	_add_portal("muster:%s" % world.id, "Head out to %s with others" % world.display_name,
-			at + Vector3(MUSTER_SHIFT * 0.5, 0, 1.1), 1.3)
+			at + Vector3(MUSTER_SHIFT * 0.5, 0, 1.1), 1.3).set_meta("prompt_at", Vector3(0, 0.5, -0.6))
 
 
 ## How far right of the write-up the muster's screen sits, metres.
@@ -1343,6 +1343,7 @@ func _build_stall(entry: Dictionary, at: Vector3, yaw: float) -> void:
 	_shop_lights.append([f * Vector3(0, 2.9, -4.0), color])
 	var portal := _add_portal("shop:%s" % id, "Trade at the %s" % entry.get("name", "stall"),
 			f * Vector3(0, 0, -1.8), 1.6)
+	portal.set_meta("prompt_at", f * Vector3(0, 0.75, -3.2) - portal.position)
 	portal.add_to_group("shop_front")
 	portal.set_meta("shop_id", id)
 	var keeper: Array = KEEPERS.get(id, ["Keeper", "Shopkeeper", ["Have a look round."]])
@@ -1536,7 +1537,7 @@ func _build_transit() -> void:
 			{"bay": 8.0, "style": "station"})
 	_solid(Vector3(7, 6, 0.6), at + Vector3(0, 3, 3.9), DARK)
 	_part(self, Vector3(5.6, 4.8, 0.05), at + Vector3(0, 2.6, 3.55), Color(1.0, 0.5, 0.45).darkened(0.7), true)
-	_add_portal("leave", "Leave the server", at, 2.6)
+	_add_portal("leave", "Leave the server", at, 2.6).set_meta("prompt_at", Vector3(0, 1.9, 3.5))
 	_sign("TRANSIT", at + Vector3(0, 7.0, 3.95), PI, 1.1, Color(1.0, 0.55, 0.5))
 
 
@@ -1863,6 +1864,7 @@ func _build_arena_gate() -> void:
 		_sign("OPENING SOON", at + facing * Vector3(0, 4.0, 0.2), yaw, 0.7, red)
 		return
 	var portal := _add_portal("arena", "Enter the arena", at + facing * Vector3(0, 0, 1.4), 3.0)
+	portal.set_meta("prompt_at", facing * Vector3(0, 1.7, -1.9))
 	_part(self, Vector3(6.2, 7.0, 0.04), at + facing * Vector3(0, 3.6, -0.6), red.darkened(0.92), true, yaw)
 	var lit := Node3D.new()
 	lit.name = "Lit"
@@ -2235,6 +2237,7 @@ func _build_talkers() -> void:
 		# No glowing pad: you walk up to a person, not onto a spot.
 		var portal := _add_portal("talk:%s" % id, "Talk to %s" % entry[2], at + front * 1.5, 1.8)
 		portal.set_meta("talker", id)
+		portal.set_meta("prompt_at", front * -1.25 + Vector3(0, 1.15, 0))
 
 
 ## A "talker" marker. A keeper (one with a counter) has no portal of their

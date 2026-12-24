@@ -87,7 +87,10 @@ var _hurt_flash: ColorRect
 ## The aiming cross in the middle of the screen.
 ## The aiming mark (`core/ui/crosshair.gd`): spread, target and reload state.
 var crosshair: Control
+## The line under the crosshair: what you are doing (signing out, healing), a
+## reload and the tour's hints. What a thing in the world offers stands on it.
 var _prompt: Label
+var world_prompt: WorldPrompt
 var _messages: Array[Dictionary] = []
 ## The local player's last life, shown while they are down (see `show_death`).
 var _death_result := {}
@@ -167,6 +170,9 @@ func _ready() -> void:
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_prompt, 0.5, 0.5, Vector2(-300, 40), Vector2(600, 30))
 
+	world_prompt = WorldPrompt.new()
+	add_child(world_prompt)
+
 	wrist = Wrist.new()
 	wrist.name = "Wrist"
 	add_child(wrist)
@@ -206,6 +212,7 @@ func _process(delta: float) -> void:
 
 	var banking := raid.bank_progress()
 	var leaving := raid.sign_out_progress(p)
+	var target: Interactable = null
 	if p.is_dead:
 		var places := drop_choices(raid, p).size()
 		var landing := "Wheel or 1-%d: pick where to land      " % places if places > 1 else ""
@@ -231,9 +238,9 @@ func _process(delta: float) -> void:
 	else:
 		# On a vehicle, F gets you off, so nothing else is offered, and with
 		# the phone in hand (a note just read, `LoreObject`) no key reaches out.
-		var target := p.find_interactable() if p.vehicle == null and not p.cmd.phone else null
-		_prompt.text = with_keys(target.get_prompt()) if target else reload_prompt(p)
-		if _prompt.text == "" and not (controller != null and controller.wrist_raised):
+		target = p.find_interactable() if p.vehicle == null and not p.cmd.phone else null
+		_prompt.text = reload_prompt(p)
+		if _prompt.text == "" and target == null and not (controller != null and controller.wrist_raised):
 			_prompt.text = tour_hint
 
 	if progress_ring:
@@ -257,10 +264,11 @@ func _process(delta: float) -> void:
 	var picked := controller.watch_index if controller != null else 0
 	var to_pack: Node3D = controller.pack_target() if controller != null else null
 	var pack_name: String = to_pack.get("display_name") if to_pack != null else ""
+	var offered := target.get_prompt() if target != null else ""
 	if to_pack != null:
-		_prompt.text = "Click: pack %s onto your watch" % pack_name
-	elif _prompt.text.contains("Ride ") and not p.is_dead:
-		_prompt.text += "      Watch up, then click: pack it"
+		world_prompt.offer(p.find_interactable(), "Click: pack %s onto your watch" % pack_name)
+	else:
+		world_prompt.offer(target, offered, "Watch up, then click: pack it" if offered.contains("Ride ") else "")
 	if not p.is_dead:
 		life_time += delta
 	race_line = Race.run_line((raid as Race).view_run()) if raid is Race else ""
@@ -2178,6 +2186,8 @@ func show_aim(on: bool) -> void:
 		crosshair.visible = on
 	if breath_gauge:
 		breath_gauge.visible = on
+	if world_prompt:
+		world_prompt.shown = on
 
 
 ## A holographic watch on your left wrist. Lowered, it is only a watch: a
