@@ -3699,12 +3699,13 @@ func _ride_off(at: Vector3, held: float) -> Vector3:
 	return at.lerp(moved * at, held * (1.0 - _clip_carries()))
 
 
-## How far the bare hands' clips have both arms: keyed on the chest they
+## How far the hand-keyed clips have both arms: keyed on the chest they
 ## move, they are where they belong already. Carried along with it a second
-## time, the fists sank to the belly in the stance and the off arm was flung
-## out behind the body as a punch turned the chest.
+## time, the fists sank to the belly in the stance, the off arm was flung
+## out behind the body as a punch turned the chest, and a sword's cut was
+## dragged out to a locked arm all the way through its follow-through.
 func _clip_carries() -> float:
-	return smoothstep(0.0, 1.0, clip_weight) if _boxing() else 0.0
+	return smoothstep(0.0, 1.0, clip_weight)
 
 
 ## Metres in the skeleton's own space (the model is scaled to the body).

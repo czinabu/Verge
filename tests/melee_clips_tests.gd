@@ -9,7 +9,7 @@ extends RefCounted
 
 const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const CLIPS := ["Verge_Sword_Light_R", "Verge_Sword_Light_L", "Verge_Sword_Overhead", "Verge_Sword_Heavy",
-		"Verge_Sword_Opener", "Verge_Sword_Finish",
+		"Verge_Sword_Opener", "Verge_Sword_Finish", "Verge_Sword_Ready",
 		"Verge_Sword_Guard_R", "Verge_Sword_Guard_L", "Verge_Sword_Guard_Up", "Verge_Sword_Parry"]
 const FIST_CLIPS := ["Verge_Fists_Jab", "Verge_Fists_Cross", "Verge_Fists_Hook", "Verge_Fists_Haymaker",
 		"Verge_Fists_Opener", "Verge_Fists_Body", "Verge_Fists_Ready", "Verge_Fists_Guard", "Verge_Fists_Parry"]
@@ -69,17 +69,18 @@ static func run(t: Node) -> void:
 	var seen := {}
 	var held := 0.0
 	var at_hit := false
+	var hit_frame := float(Look.melee_clips("sword", "m")["marks"]["Verge_Sword_Light_R"]["hit"])
 	for i in 40:
 		await t.frames(1)
 		if clips.clip != "":
 			seen[clips.clip] = true
 		held = maxf(held, clips.weight)
 		if blade.swing_arc() >= 0.45 and blade.swing_arc() <= 0.6 and clips.weight > 0.99:
-			at_hit = at_hit or absf(clips.frame - 12.0) < 1.5
+			at_hit = at_hit or absf(clips.frame - hit_frame) < 1.5
 	t.check(seen.has("Verge_Sword_Light_R") and held > 0.99, "a light from the right plays its clip in full")
 	t.check(at_hit, "the clip's hit frame shows as the blow lands")
-	await t.frames(40)
-	t.check(clips.weight <= 0.0 and skin.arm.clip_weight <= 0.0, "the clip lets the body go once the blade is ready again")
+	await t.frames(150)
+	t.check(clips.weight <= 0.0 and skin.arm.clip_weight <= 0.0, "the clip lets the body go a while after the blade is ready again")
 	p.cmd.secondary = true
 	await t.frames(30)
 	t.check(String(clips.clip).begins_with("Verge_Sword_Guard") and clips.weight > 0.99, "a held guard shows its clip")
