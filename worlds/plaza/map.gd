@@ -42,6 +42,9 @@ const PLAZA_LIGHTS := preload("res://worlds/plaza/plaza_lights.gd")
 
 ## The balcony rail, where the deck ends.
 const RADIUS := 240.0
+## Where the moon hangs: over the world gates, seen from the plaza. The
+## map's one shadowed light (`sun_angles`) comes from there.
+const MOON := Vector3(0.03, 0.97, -1.0)
 const PLAZA_RING := 40.0
 const PODIUM_RING := 13.0
 const PODIUMS := 6
@@ -409,26 +412,38 @@ func _ready() -> void:
 
 
 func _build_environment() -> void:
-	# Permanent deep-blue twilight: dark enough that the hub's lights carry
-	# it, a calm, cool sky after the grey of the warzones (Caleb's call: grand
-	# and sci-fi, with the neon glowing).
+	# A clear night with broken cloud (Caleb's pick, 24 December 2026): dark
+	# enough that the neon, the windows and the hub's lamps carry it, with
+	# the city's glow under the clouds and a moon over the gates.
 	Look.atmosphere(self, {
-		# A deep dusk over the megacity, warm where the canyon's light comes
-		# up into the haze, so the windows and the traffic carry the sky.
-		"sky": "qwantani_dusk_1_puresky_2k.hdr",
-		"sky_tint": Color(0.68, 0.6, 1.0),
-		"sky_saturation": 0.9,
-		"sky_energy": 0.24,
-		"fog_color": Color(0.6, 0.3, 0.33),
+		"clouds": "evening_road_01_clouds.jpg",
+		"sky_look": {
+			"sky_high": Color(0.05, 0.08, 0.19),
+			"sky_mid": Color(0.13, 0.18, 0.34),
+			"dusk": 0.12,
+			"dusk_color": Color(0.9, 0.55, 0.42),
+			"cloud_light": Color(0.27, 0.32, 0.46),
+			"cloud_shade": Color(0.09, 0.12, 0.22),
+			"cloud_cover": 0.88,
+			"city_color": Color(1.0, 0.62, 0.38),
+			"city_glow": 0.24,
+			"city_reach": 0.25,
+			"stars": 0.55,
+			"moon_size": 0.033,
+			"moon_dir": MOON,
+		},
+		# The low haze of the megacity's towers (`haze_low`): the canyon's
+		# floor ends in it, so any other colour draws an edge at the horizon.
+		"fog_color": Color(0.30, 0.26, 0.33),
 		"fog_density": 0.0022,
-		"haze_height": 0.8,
-		"sun_color": Color(0.75, 0.65, 1.0),
-		"sun_energy": 0.55,
-		"sun_angles": Vector3(-14, 35, 0),
+		"haze_height": 0.24,
+		"sun_color": Color(0.70, 0.76, 1.0),
+		"sun_energy": 0.3,
+		"sun_angles": Vector3(-44, 178, 0),
 		"ambient_color": Color(0.68, 0.72, 0.9),
 		# Low enough that the lamps' pools and the gates' colours show on
 		# the stone; any lower and faces between lamps go dark.
-		"ambient_energy": 0.78,
+		"ambient_energy": 0.72,
 		"saturation": 0.95,
 		"glow": 0.8,
 	})
