@@ -1,4 +1,4 @@
-"""Builds a running cycle from a handful of key poses, for `keyer.py`.
+"""Builds a walking or running cycle from a handful of key poses, for `keyer.py`.
 
 A cycle is written the way an animator blocks it: for one leg, from the
 moment its foot lands, what the thigh and the knee do at each key pose of
@@ -28,8 +28,10 @@ FOREARM = 0.375
 ## The man's leg on the rig as measured on `body_m.glb` standing (m): the
 ## thigh and the shin, how far under the hips bone the hip joints sit
 ## (negative: over it), the ankle's height over a flat foot, and how far
-## the ball of the foot is ahead of the ankle and under it.
-LEG = {"thigh": 0.429, "shin": 0.459, "hip_drop": -0.022, "ankle": 0.087, "ball_ahead": 0.143, "ball_under": 0.072}
+## the ball of the foot is ahead of the ankle and under it, and how far the
+## heel is behind it.
+LEG = {"thigh": 0.429, "shin": 0.459, "hip_drop": -0.022, "ankle": 0.087, "ball_ahead": 0.143, "ball_under": 0.072,
+		"heel_behind": 0.05}
 ## The leg the sprint was posed for, before the rig was measured: its hip
 ## joints 8 cm too low and its ankle 4 cm too high, so the clip's legs come
 ## out straighter than its poses say and `Locomotion.settle_reach` bends them
@@ -94,8 +96,12 @@ def _leg_to(leg: dict, back: float, down: float) -> tuple:
 
 def _off_ball(leg: dict, pitch: float) -> tuple:
 	"""How far (ahead, up) the ankle sits from the ball of a foot whose heel is
-	up by `pitch` (radians)."""
+	up by `pitch` (radians). With the toes up instead (a walk's landing) the
+	foot stands on its heel, and it is from where the ball will come down."""
 	c, s = math.cos(pitch), math.sin(pitch)
+	if pitch < 0.0:
+		heel, under = leg["heel_behind"], leg["ankle"]
+		return (-leg["ball_ahead"] - heel + heel * c + under * s, under * c - heel * s - under + leg["ball_under"])
 	return (-leg["ball_ahead"] * c + leg["ball_under"] * s, leg["ball_under"] * c + leg["ball_ahead"] * s)
 
 
@@ -107,8 +113,8 @@ def _unit(v: tuple) -> tuple:
 def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, hips: list, heel: list,
 		thigh: list, knee: list, ankle: list, arm: list, elbow: list, arm_out: list, hand_in: list,
 		lean: float, hips_turn: float, hips_drop: float, chest_turn: float, turn_at: float,
-		feet_apart: float, leg: dict = LEG, marks: dict = None) -> dict:
-	"""A running cycle as a `keyer.py` spec.
+		feet_apart: float, leg: dict = LEG, marks: dict = None, steps: int = 6, closed: float = 0.48) -> dict:
+	"""A walking or running cycle as a `keyer.py` spec.
 
 	`frames` at 30 a second and `pace` (m/s) are what the game plays; the
 	clip is keyed `RATE` times as finely and the game plays it that much
@@ -117,17 +123,18 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 	foot is `down` that share of the cycle, its ball landing `land_ahead` (m)
 	in front of the hips. `hips` is the hip joints' height (m) over a half
 	cycle and `heel` how far the heel is up (degrees) over the time the foot
-	is down, both as (share of the cycle, value). `thigh`, `knee` and `ankle`
+	is down (negative: the toes up, the foot on its heel), both as (share of the cycle, value). `thigh`, `knee` and `ankle`
 	pose the swing. `arm`, `elbow`, `arm_out` (the upper arm out to its side)
 	and `hand_in` (the forearm turned in across the body) pose the arm across
 	from the leg. The trunk leans `lean` forward; the hips turn `hips_turn`
 	each way and drop `hips_drop` on the swinging side, and the chest turns
-	`chest_turn` against them, most at `turn_at`. `leg` is the leg it is posed for."""
+	`chest_turn` against them, most at `turn_at`. `leg` is the leg it is posed for, `steps` how many
+	times the leg is solved while its foot is down (more for a foot down
+	longer), and `closed` how far the hands are closed."""
 	rise = _twice(hips)
 	heels = [(t / down, v) for t, v in heel]
 	sweep = pace * down * frames / 30.0
 	thighs, knees, pitches = [], [], []
-	steps = 6
 	for i in range(steps + 1):
 		u = i / steps
 		t = down * u
@@ -189,7 +196,7 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 		"frames": frames,
 		"marks": dict({"pace": pace, "rate": RATE}, **(marks or {})),
 		"fist": "Sword_Idle",
-		"fist_tight": 0.48,
+		"fist_tight": closed,
 		"mirror_fist": True,
 		"knees_follow": True,
 		"knee_out": 0.0,

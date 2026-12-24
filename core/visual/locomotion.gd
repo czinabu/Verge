@@ -31,8 +31,14 @@ extends Node
 const WeaponArm := preload("res://core/visual/weapon_arm.gd")
 
 ## Clips used for each pace. A key missing from the skin is skipped.
-const WALK_KEYS: Array[String] = ["walk"]
+const WALK_KEYS: Array[String] = ["walk", "walk_gun"]
+## The slow run between the walk and the run (a gun aimed down its sights, a
+## patrol): it takes the forward run's place, the side and back clips stay.
+const JOG_KEYS: Array[String] = ["jog", "jog_gun", "run_back", "run_left", "run_right"]
 const RUN_KEYS: Array[String] = ["run", "run_back", "run_left", "run_right", "move_gun"]
+## The clips with a gun up in the arms, and the empty-handed clip each
+## stands in for.
+const GUN_KEYS := {"walk_gun": "walk", "jog_gun": "jog", "move_gun": "run"}
 ## The pack's sprint, chosen over the forward run only when the skin asks
 ## for a sprint (`choose`'s `sprint`).
 const SPRINT_KEYS: Array[String] = ["sprint"]
@@ -52,7 +58,9 @@ var _rig := 0
 
 ## Below this speed (m/s) the actor is standing.
 var move_threshold := 0.4
-## The walk clip is used up to this many times its own speed; above it, a run.
+## The walk clip is used up to this many times its own speed; above it, a
+## run. With a slow run in the set each clip instead gives way to the next
+## where both are as far off their own speed (`_pace_top`).
 var walk_ceiling := 1.6
 ## Speeds used when a clip's feet cannot be measured, in m/s at playback 1.
 var fallback_speed := {"walk": 2.5, "run": 7.0, "move_gun": 7.0}
@@ -749,7 +757,7 @@ var _turn_still := 0.0
 ## speeds and nothing turns.
 func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	_rig = rig_key(skeleton)
-	for key: String in WALK_KEYS + RUN_KEYS + SPRINT_KEYS:
+	for key: String in WALK_KEYS + JOG_KEYS.slice(0, 2) + RUN_KEYS + SPRINT_KEYS:
 		if not anims.has(key) or (player and not player.has_animation(anims[key])):
 			continue
 		var travel := Vector3.ZERO
@@ -774,7 +782,7 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	turned_strafes = _legs_yaw.values().any(func(yaw: float) -> bool: return yaw != 0.0)
 	if gaits.has("sprint"):
 		_sprint_name = anims["sprint"]
-	for key: String in RUN_KEYS + SPRINT_KEYS:
+	for key: String in JOG_KEYS.slice(0, 2) + RUN_KEYS + SPRINT_KEYS:
 		if player and gaits.has(key) and anims.has(key) and player.has_animation(anims[key]):
 			_settle_clips[anims[key]] = player.get_animation(anims[key])
 	if skeleton == null:
@@ -1179,23 +1187,34 @@ func choose(local_velocity: Vector3, armed: bool, current := "", current_sign :=
 	if speed < move_threshold or gaits.is_empty():
 		return {}
 	var goal: float = speed if target_speed < 0.0 else target_speed
-	var walk_cutoff: float = (gaits["walk"] as Vector3).length() * walk_ceiling if gaits.has("walk") else 0.0
-	if goal < move_threshold and speed < walk_cutoff * 0.6 and current != "walk":
+	var strolling := current in ["walk", "walk_gun"]
+	var walk_cutoff := _pace_top("walk", "jog")
+	if goal < move_threshold and speed < walk_cutoff * 0.6 and not strolling:
 		return {}
-	var walking: bool = gaits.has("walk") and speed < (walk_cutoff * 1.08 if current == "walk" else walk_cutoff) \
-			and (current == "walk" or goal < walk_cutoff) and goal >= move_threshold
-	var keys := WALK_KEYS if walking else RUN_KEYS
+	# From a stand, a pace the legs have not half caught up with is still
+	# rising: a run's first steps would flash the walk on the way.
+	if goal < walk_cutoff and speed < goal * 0.5 and not gaits.has(current):
+		return {}
+	var walking: bool = gaits.has("walk") and speed < (walk_cutoff * 1.08 if strolling else walk_cutoff) \
+			and (strolling or goal < walk_cutoff) and goal >= move_threshold
+	var was_jog := current in ["jog", "jog_gun"]
+	var jog_cutoff := _pace_top("jog", "run")
+	# Sped up through its pace, or slowing to a stop, the run plays on: only
+	# a body that means to go this slowly takes the slow run.
+	var jogging := not walking and speed < (jog_cutoff * 1.08 if was_jog else jog_cutoff) \
+			and (was_jog or (goal < jog_cutoff and goal >= move_threshold))
+	var keys := WALK_KEYS if walking else (JOG_KEYS if jogging else RUN_KEYS)
 	var candidates: Array[String] = []
 	for key: String in keys:
 		if not gaits.has(key):
 			continue
-		if key == "move_gun" and not armed:
+		if key in GUN_KEYS and not armed:
 			continue
-		if key == "run" and armed and gaits.has("move_gun"):
+		if armed and gaits.has(_with_gun(key)):
 			continue
 		candidates.append(key)
 	if candidates.is_empty():
-		candidates.assign(gaits.keys().filter(func(k: String) -> bool: return (armed or k != "move_gun") and k not in SPRINT_KEYS))
+		candidates.assign(gaits.keys().filter(func(k: String) -> bool: return (armed or k not in GUN_KEYS) and k not in SPRINT_KEYS))
 		if candidates.is_empty():
 			candidates.assign(gaits.keys())
 	var want := heading(flat)
@@ -1228,6 +1247,27 @@ func choose(local_velocity: Vector3, armed: bool, current := "", current_sign :=
 	var playback := clampf(speed / (native * reach), min_playback, max_playback)
 	return {"key": best["key"], "speed": playback * best["sign"], "stride": reach,
 		"twist": clampf(best["off"], -max_twist, max_twist)}
+
+
+## The speed (m/s) up to which `key` plays before `next` takes over: the one
+## as many times over `key`'s own as it is under `next`'s. Without a `next`
+## a walk goes to `walk_ceiling`.
+func _pace_top(key: String, next: String) -> float:
+	if not gaits.has(key):
+		return 0.0
+	var own: float = (gaits[key] as Vector3).length()
+	if gaits.has(next):
+		return sqrt(own * (gaits[next] as Vector3).length())
+	return own * walk_ceiling if key == "walk" else INF
+
+
+## The clip that stands in for `key` with a gun up, or "".
+static func _with_gun(key: String) -> String:
+	match key:
+		"walk": return "walk_gun"
+		"jog": return "jog_gun"
+		"run": return "move_gun"
+	return ""
 
 
 ## The angle of a direction in the actor's space: 0 straight ahead, positive

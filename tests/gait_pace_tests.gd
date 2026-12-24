@@ -1,5 +1,5 @@
 extends RefCounted
-## The run (empty-handed and with a gun up) and the sprint are keyed at the speed the game plays them
+## The walk, the slow run and the run (each empty-handed and with a gun up) and the sprint are keyed at the speed the game plays them
 ## (Caleb: the jog and run look completely off). A body's shape changes
 ## with its speed, not only its tempo: the first mocap cycles were a jogger
 ## at 3.4 m/s and a runner at 4.2, played 1.6 times faster with the stride
@@ -11,10 +11,14 @@ extends RefCounted
 const Locomotion := preload("res://core/visual/locomotion.gd")
 
 ## How far from its own speed a clip may be played (1 is as keyed).
+## What the walk and the slow run are for: a stroll, and a gun aimed down its
+## sights (`Gun.ads_move_mult`).
+const PACES := {"walk": 1.5, "walk_gun": 1.5, "jog": 3.3, "jog_gun": 3.3}
 const PLAYBACK := [0.9, 1.15]
 ## Steps a second: a runner at 6 m/s takes a little over three, a sprinter
 ## a little under five.
-const CADENCE := {"run": [2.9, 3.8], "move_gun": [2.9, 3.8], "sprint": [4.0, 5.0]}
+const CADENCE := {"walk": [1.7, 2.2], "walk_gun": [1.7, 2.2], "jog": [2.5, 3.0], "jog_gun": [2.5, 3.0],
+	"run": [2.9, 3.8], "move_gun": [2.9, 3.8], "sprint": [4.0, 5.0]}
 
 
 static func run(t: Node) -> void:
@@ -34,9 +38,9 @@ static func run(t: Node) -> void:
 		return
 	var player := skin.get("_player") as AnimationPlayer
 	var anims: Dictionary = skin.get("_anims")
-	for key: String in ["run", "move_gun", "sprint"]:
-		var speed: float = p.sprint_speed if key == "sprint" else p.walk_speed
-		var got: Dictionary = loco.choose(Vector3(0, 0, -speed), key == "move_gun", "", 1.0, key == "sprint")
+	for key: String in ["walk", "walk_gun", "jog", "jog_gun", "run", "move_gun", "sprint"]:
+		var speed: float = PACES.get(key, p.sprint_speed if key == "sprint" else p.walk_speed)
+		var got: Dictionary = loco.choose(Vector3(0, 0, -speed), key in Locomotion.GUN_KEYS, "", 1.0, key == "sprint")
 		var clip: float = loco.gaits[key].length()
 		var seconds: float = player.get_animation(anims[key]).length
 		var steps: float = 2.0 * absf(float(got.get("speed", 0.0))) / maxf(seconds, 0.001)
@@ -51,6 +55,29 @@ static func run(t: Node) -> void:
 		var cadence: Array = CADENCE[key]
 		t.check(steps >= cadence[0] and steps <= cadence[1], "%s: %.1f steps a second (%.1f to %.1f)" % [key, steps,
 				cadence[0], cadence[1]])
+	# Between them no clip is far off its own speed, and each is one body: the
+	# same pick with the gun up is its twin.
+	var worst := 1.0
+	for i in 60:
+		var speed := 1.2 + i * 0.1
+		var way := Vector3(0, 0, -speed)
+		var bare: Dictionary = loco.choose(way, false)
+		var up: Dictionary = loco.choose(way, true)
+		var off: float = speed / loco.gaits[bare["key"]].length()
+		worst = maxf(worst, maxf(off, 1.0 / off))
+		if Locomotion.GUN_KEYS.get(up["key"]) != bare["key"]:
+			t.check(false, "%.1f m/s: %s with the gun up for %s" % [speed, up["key"], bare["key"]])
+	t.check(worst <= 1.5, "from 1.2 to 7 m/s a clip is never played further than %.2f times off its own speed" % worst)
+	# Sped up through its pace or slowing to a stop the run plays on, and
+	# near a border the clip playing now is kept.
+	t.check(loco.choose(Vector3(0, 0, -3.3), false, "run", 1.0, false, p.walk_speed).get("key") == "run",
+			"speeding up to a run never flashes the slow run")
+	t.check(loco.choose(Vector3(0, 0, -3.3), false, "run", 1.0, false, 0.0).get("key") == "run",
+			"stopping from a run never flashes the slow run")
+	var border: float = sqrt(loco.gaits["jog"].length() * loco.gaits["run"].length())
+	t.check(loco.choose(Vector3(0, 0, -border * 1.03), false, "jog").get("key") == "jog"
+			and loco.choose(Vector3(0, 0, -border * 1.03), false, "run").get("key") == "run",
+			"near the border the clip playing now is kept")
 	Look.enabled = false
 	raid.queue_free()
 	await t.frames(2)

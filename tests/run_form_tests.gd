@@ -21,7 +21,21 @@ const ArmScript := preload("res://core/visual/weapon_arm.gd")
 ## What each joint must reach, in degrees: [least of its most, most of its
 ## most] for its forward (or folded) end, and the same for its back (or
 ## open) end.
+## A walk's and a slow run's: the leg lands nearly straight, the thigh swings
+## less and the arms hang (walking) or only rock (at a slow run).
 const FORM := {
+	"walk": {
+		"thigh": {"ahead": [18.0, 35.0], "behind": [-25.0, -5.0]},
+		"knee": {"most": [50.0, 75.0], "least": [2.0, 20.0]},
+		"arm": {"ahead": [5.0, 28.0], "behind": [-35.0, -12.0]},
+		"elbow": {"most": [25.0, 50.0], "least": [5.0, 30.0]},
+	},
+	"slow": {
+		"thigh": {"ahead": [28.0, 45.0], "behind": [-35.0, -12.0]},
+		"knee": {"most": [80.0, 105.0], "least": [10.0, 35.0]},
+		"arm": {"ahead": [-5.0, 20.0], "behind": [-50.0, -22.0]},
+		"elbow": {"most": [90.0, 120.0], "least": [70.0, 100.0]},
+	},
 	"jog": {
 		"thigh": {"ahead": [30.0, 55.0], "behind": [-30.0, -8.0]},
 		"knee": {"most": [100.0, 125.0], "least": [12.0, 35.0]},
@@ -46,8 +60,10 @@ const PHASE := 0.06
 ## The least share of the cycle with both feet more than `CLEAR` metres up
 ## (a runner at 6 m/s is in the air about a third of the time, a sprinter
 ## more; a walk never is).
-const FLIGHT := {"jog": 0.15, "sprint": 0.25}
+const FLIGHT := {"slow": 0.1, "jog": 0.15, "sprint": 0.25}
 const CLEAR := 0.02
+## How fast each gait goes (m/s); the jog and the sprint are the player's own.
+const PACES := {"walk": 1.5, "slow": 3.3}
 
 
 static func run(t: Node) -> void:
@@ -69,8 +85,8 @@ static func run(t: Node) -> void:
 	p._draw_weapon(-1)
 	p.set_physics_process(false)
 	await t.frames(30)
-	for gait: String in ["jog", "sprint"]:
-		var got := await measure(t, p, skin, p.walk_speed if gait == "jog" else p.sprint_speed)
+	for gait: String in ["walk", "slow", "jog", "sprint"]:
+		var got := await measure(t, p, skin, float(PACES.get(gait, p.sprint_speed if gait == "sprint" else p.walk_speed)))
 		var form: Dictionary = FORM[gait]
 		for joint: String in form:
 			var ends: Dictionary = form[joint]
@@ -102,8 +118,11 @@ static func run(t: Node) -> void:
 						up += 1
 				var share := float(up) / maxf(got["low"].size(), 1)
 				print("  %s: both feet up %.0f%% of the time" % [gait, share * 100.0])
-				t.check(share >= FLIGHT[gait], "%s: both feet are off the ground %.0f%% of the time (at least %.0f%%), a run, not a walk"
-						% [gait, share * 100.0, FLIGHT[gait] * 100.0])
+				if gait == "walk":
+					t.check(share <= 0.001, "walk: one foot is always on the ground (both up %.0f%% of the time)" % (share * 100.0))
+				else:
+					t.check(share >= FLIGHT[gait], "%s: both feet are off the ground %.0f%% of the time (at least %.0f%%), a run, not a walk"
+							% [gait, share * 100.0, FLIGHT[gait] * 100.0])
 			t.check(absf(phase - 0.5) <= PHASE, "%s: the %s's two sides swing half a cycle apart (%.2f)" % [gait, joint, phase])
 	Look.enabled = false
 	raid.queue_free()
@@ -187,7 +206,7 @@ static func measure(t: Node, p: Actor, skin: Node, speed: float) -> Dictionary:
 			got["arm." + side].append(_ahead(elbow - shoulder) + lean)
 			got["elbow." + side].append(rad_to_deg((elbow - shoulder).angle_to(wrist - elbow)))
 	skeleton.add_child(probe)
-	await t.frames(90)
+	await t.frames(130)
 	probe.queue_free()
 	p.velocity = Vector3.ZERO
 	await t.frames(30)

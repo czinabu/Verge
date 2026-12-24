@@ -25,6 +25,9 @@ extends RefCounted
 const CLIP_SLACK := {
 	"Idle_Neutral": [11, 0.04],
 	"Run": [5, 0.07],
+	# The slow run's upper arm rolls a little past its range with the elbow
+	# ahead, as the run's does; the hand stays where it is keyed.
+	"Jog": [6, 0.0],
 	"Death": [26, 0.03],
 	"Run_Shoot": [29, 0.05],
 	"Run_Left": [8, 0.04],
@@ -260,7 +263,14 @@ static func _check_clips(t: Node) -> void:
 	var clips := {}
 	for key: String in Look.HUMAN_ANIMS:
 		clips[Look.HUMAN_ANIMS[key]] = true
-	for clip: String in clips:
+	# The walk and the slow run last, as the game plays them (`Look.use_gait`),
+	# the rest as they come with the body.
+	var own := ["Walk", "Walk_Gun", "Jog", "Jog_Gun"]
+	for clip: String in own:
+		clips.erase(clip)
+	for clip: String in clips.keys() + own:
+		if clip == own[0]:
+			Look.use_gait(body["root"], "m")
 		var anim := player.get_animation(clip)
 		if anim == null:
 			t.check(false, "%s: the body has the clip" % clip)

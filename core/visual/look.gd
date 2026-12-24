@@ -95,8 +95,8 @@ const SURFACES := {
 ## the back, and up again from lying there. `vault` and `mantle` play over
 ## an obstacle (`Actor.vault_kind`), first and third person alike.
 const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "Idle_Gun_Pointing",
-	"stand_legs": "Idle_Neutral", "walk": "Walk", "run": "Run", "death": "Death",
-	"idle_melee": "Idle_Sword", "attack": "Sword_Slash", "move_gun": "Run_Shoot",
+	"stand_legs": "Idle_Neutral", "walk": "Walk", "walk_gun": "Walk_Gun", "jog": "Jog", "jog_gun": "Jog_Gun",
+	"run": "Run", "death": "Death", "idle_melee": "Idle_Sword", "attack": "Sword_Slash", "move_gun": "Run_Shoot",
 	"run_back": "Run_Back", "run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll",
 	"kick": "Kick_Right", "slide": "Slide_L", "slide_start": "Slide_Start_L",
 	"slide_exit": "Slide_Exit_L", "air_legs": "Jump", "fist": "Sword_Idle",
@@ -5845,13 +5845,16 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 	return _melee_clips[key]
 
 
-## The run cycles keyed in Blender (`tools/blender/clips/gait.py`, the
+## The walk and run cycles keyed in Blender (`tools/blender/clips/gait.py`, the
 ## "gait" set in the same files as the melee clips): the body's clip -> the
 ## clip that takes its place. The library's jog kept a foot down only about
 ## a quarter of the time and locked the knees; these keep one down most of
 ## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
 ## "Run_Shoot" is the run with a gun up: the same legs under the gun's hold.
-const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint", "Run_Shoot": "Verge_Run_Gun",
+## The rest have no library clip of their own and are added: "Jog", the slow
+## run between the walk and the run, and the walk and the slow run with a gun up.
+const GAIT_CLIPS := {"Walk": "Verge_Walk", "Walk_Gun": "Verge_Walk_Gun", "Jog": "Verge_Jog", "Jog_Gun": "Verge_Jog_Gun",
+	"Run": "Verge_Run", "Sprint": "Verge_Sprint", "Run_Shoot": "Verge_Run_Gun",
 	"Run_Left": "Verge_Strafe_L", "Run_Right": "Verge_Strafe_R"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest
@@ -5860,7 +5863,7 @@ const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint", "Run_Shoot": 
 const STANCE_CLIPS := {"Idle_Stand": "Verge_Idle"}
 
 
-## Puts the Blender run cycles and the breathing stand (`STANCE_CLIPS`) in
+## Puts the Blender walk and run cycles and the breathing stand (`STANCE_CLIPS`) in
 ## place of the library's in `rig`'s AnimationPlayer, a body of `build`. The library is the body file's own,
 ## shared by every body of that build, so this swaps it once; the rest of
 ## the game (`Locomotion` measuring the stride, `ActorSkin` looping it)
