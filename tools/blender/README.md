@@ -33,8 +33,9 @@ source, and every clip file is rebuilt from it.
   ignored `.takes` folder) onto a game body by each bone's turn from the
   take's T-pose, then retimes a blow to the game's pace (`_snap`), raises
   the guard, plants the feet on the home stance and warps the striking
-  wrist onto its target by IK (`_plant`). A set whose spec has `MOCAP`
-  (`clips/mocap_fists.py`) is built through it by `build_clips.py`.
+  wrist onto its target by IK (`_plant`). A set whose spec has `MOCAP` is
+  built through it by `build_clips.py`; none does now (the last was the bare
+  hands' `clips/mocap_fists.py`, in the git history).
 
 ```
 tools/blender/run.sh tools/blender/build_clips.py -- --set sword --out /tmp/sword        # build and render

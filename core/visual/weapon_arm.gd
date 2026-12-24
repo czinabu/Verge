@@ -498,14 +498,14 @@ var face_clear_ahead := 0.45
 ## How near the eyes a clip's elbow may come before it is bent out and
 ## down, and how far out in front of them a fist up by the face is held
 ## (`_eye_clear`), metres; 0 turns either off.
-var elbow_clear := 0.55
+var elbow_clear := 0.42
 var fist_ahead := 0.24
 ## How far ahead of the eyes a clip may bring a shoulder before the chest
 ## is turned back (`_shoulders_back`), metres (below 0, behind them);
 ## `shoulders_back` false turns it off.
 var shoulders_back := true
 var shoulder_ahead_most := -0.04
-var shoulder_turn_most := 0.3
+var shoulder_turn_most := 0.5
 var shoulder_turn_rate := 14.0
 var _shoulder_turn := 0.0
 var soft_most := 0.93
@@ -2400,7 +2400,11 @@ func clip_reach(weight: float, places: Array = [], places_weight := 0.0) -> void
 		if which == 0:
 			# Never across the eyes (`_clear_of_face`), as any other reach.
 			var aim := Basis(Vector3.RIGHT, actor.cmd.pitch)
-			var at := actor.global_transform * _clear_of_face(actor.global_transform.affine_inverse() * (to_world * wrist.origin), aim)
+			# (A fist by the chin has its own rule, `_eye_clear`: pushed down
+			# with a weapon's hand, the guard sat on the chest.)
+			var at := to_world * wrist.origin
+			if not box:
+				at = actor.global_transform * _clear_of_face(actor.global_transform.affine_inverse() * at, aim)
 			_target.global_position = _target.global_position.lerp(at, weight)
 			_pole.global_position = _pole.global_position.lerp(to_world * pole, weight)
 			reach_ik.influence = lerpf(reach_ik.influence, 1.0, weight)
@@ -3445,9 +3449,12 @@ func _eye_clear(at: Vector3, to_world: Transform3D, fist: bool) -> Vector3:
 	var from_actor := actor.global_transform.affine_inverse() * to_world
 	var q := aim.inverse() * (from_actor * at - eye)
 	if fist:
-		if fist_ahead <= 0.0 or q.z < -fist_ahead or q.y < -0.3 or absf(q.x) > 0.3:
+		# Low by the chin it is under the view already; eased between, so a
+		# fist coming home never jumps.
+		var near := smoothstep(-0.27, -0.17, q.y) * (1.0 - smoothstep(0.22, 0.32, absf(q.x)))
+		if fist_ahead <= 0.0 or q.z < -fist_ahead or near <= 0.0:
 			return at
-		q.z = -fist_ahead
+		q.z = lerpf(q.z, -fist_ahead, near)
 	else:
 		var gap := q.length()
 		if elbow_clear <= 0.0 or gap >= elbow_clear or q.z > 0.15:
@@ -3464,7 +3471,9 @@ func _eye_clear(at: Vector3, to_world: Transform3D, fist: bool) -> Vector3:
 ## locks straight and pops as the reach comes and goes, the stiff arm of a
 ## puppet. Skeleton space in and out.
 func _soft_reach(at: Vector3, shoulder: Vector3, length: float, which: int) -> Vector3:
-	var most := soft_most if which == 0 else soft_most_off
+	# Bare hands punch with both: the off fist goes out as far as the other.
+	var striker := which == 0 or _boxing()
+	var most := soft_most if striker else soft_most_off
 	var knee := minf(soft_from, most - 0.12) * length
 	var top := most * length
 	var d := at.distance_to(shoulder)
@@ -3480,16 +3489,24 @@ func _soft_reach(at: Vector3, shoulder: Vector3, length: float, which: int) -> V
 	var folds: bool = actor != null and actor.get_active_weapon() is MeleeWeapon and not (look != null and look.is_two_handed(actor.get_active_weapon()))
 	if folds and d < lo_knee and lo_knee > lo:
 		var out := lo + (lo_knee - lo) * exp((d - lo_knee) / (lo_knee - lo))
-		out = lerpf(out, d, _cutting) if which == 0 else out
+		out = lerpf(out, d, _cutting) if striker else out
 		return shoulder + (at - shoulder) * (out / d)
 	if d <= knee or top <= knee:
 		return at
 	var eased := knee + (top - knee) * (1.0 - exp(-(d - knee) / (top - knee)))
 	# Through the cut itself the weapon arm drives out as far as the cut
 	# takes it: eased there, its path would bend off the way the edge leads.
-	if which == 0:
+	if striker:
 		eased = lerpf(eased, d, _cutting)
 	return shoulder + (at - shoulder) * (eased / d)
+
+
+## Whether the bare hands' clips have the arms: both hands are fists then.
+func _boxing() -> bool:
+	if clip_weight <= 0.0 or actor == null:
+		return false
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	return melee != null and melee.swing_style == "box"
 
 
 ## How long a gun's hand has been asked for in one place (`hand`, skeleton
@@ -3615,7 +3632,7 @@ func _ride(held: float) -> Vector3:
 		_ride_set = true
 	elif ready:
 		_ride_base = _ride_base.interpolate_with(now, 1.0 - exp(-8.0 * dt))
-	return (now.origin - _ride_base.origin) * held
+	return (now.origin - _ride_base.origin) * held * (1.0 - _clip_carries())
 
 
 ## A free off hand (its guard) rides the chest whole, turn and all, from
@@ -3624,7 +3641,15 @@ func _ride_off(at: Vector3, held: float) -> Vector3:
 	if not _ride_set:
 		return at
 	var moved := skeleton.get_bone_global_pose(_chest) * _ride_base.affine_inverse()
-	return at.lerp(moved * at, held)
+	return at.lerp(moved * at, held * (1.0 - _clip_carries()))
+
+
+## How far the bare hands' clips have both arms: keyed on the chest they
+## move, they are where they belong already. Carried along with it a second
+## time, the fists sank to the belly in the stance and the off arm was flung
+## out behind the body as a punch turned the chest.
+func _clip_carries() -> float:
+	return smoothstep(0.0, 1.0, clip_weight) if _boxing() else 0.0
 
 
 ## Metres in the skeleton's own space (the model is scaled to the body).

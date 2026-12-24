@@ -46,27 +46,39 @@ date in the same PR.
   (`stops_bullets` false) and a held or timed block lets a quarter of a
   blow through (`guard_stop` 0.75) for twice a blade's stamina; a parry is a
   parry. Their technique is "box" (`swing_style`), shown by the fists clips
-  (`MeleeClips.SETS["fists"]`), built from CMU boxing mocap
-  (`tools/blender/clips/mocap_fists.py`, retargeted by
-  `tools/blender/retarget.py`, Caleb's "mocap base, polished"): the
-  combo's three blows are the lead hand's jab, the rear hand's cross and the
-  lead hand's hook, the heavy a rear-hand haymaker, and the guard both
-  forearms up. The fists' stance is held between blows (the set's
-  `ready` clip, the guard's first frame, until a sprint), so a punch never
-  settles to a plain stand; the feet stay planted on that stance by IK
-  through every blow (the rear foot drives back `step`, the lead lifts
-  a little) and the legs give back to the gait over `legs_give_time`. Each
-  clip carries a reach track (`keyer.reach_track`: both wrists, forearms
-  and the hips each frame, in `marks.json` under "reach"), and on the move
-  `WeaponArm.clip_reach` lays the wrists on it from where the gait has the
-  hips, so a punch thrown walking lands where it lands standing (about
-  0.72 m ahead of the chest). The guard is raised in the build itself
-  (`GUARD_AT`, `COLLAR_LIFT`): fists at the chin in both views, never a
-  first-person offset. The same pose keeps the arms framing the first-person
+  (`MeleeClips.SETS["fists"]`), keyed as whole-body
+  poses in `tools/blender/clips/fists.py` (they replaced a set retargeted
+  from boxing mocap, whose arms whirled between blows and whose feet never
+  moved): the combo's three blows are the lead hand's jab, the rear hand's
+  cross and the lead hand's hook, the heavy a rear-hand haymaker, a
+  string's endings the back hand's hook ("opener") and the lead fist dug
+  into the ribs ("finish"), and the guard a tight shell, sunk on the knees.
+  What the poses keep to: each blow unwinds the last (jab right, cross
+  left, hook right), so a string needs no windups of its own; the hips go
+  before the chest and the chest before the fist; three frames out, one at
+  full reach, then straight on its way home; the fist not punching is by
+  the chin; nothing is ever held still. The stance between blows (the set's
+  `ready` clip, a loop, until a sprint) shifts its weight from foot to foot.
+  The feet step (`MeleeClips._step_feet`, any set that says "steps"): each
+  ball stands where it is on the ground while the blow carries the body over
+  it, then steps back under the stance, one at a time, the one on the side
+  the body goes to first. How far a blow carries the body is the game's, so
+  steps are worked out in the game and never keyed; the legs give back to
+  the gait over `legs_give_time`. Both hands are fists: `WeaponArm._boxing`
+  lets the off arm reach as far as the other (a free off hand stops at
+  `soft_most_off`), and keeps the clip's arms from being carried along with
+  the chest a second time (`_clip_carries`; a clip keyed on the chest moves
+  with it already). Each clip carries a reach track (`keyer.reach_track`:
+  both wrists, forearms, the hips and the shoulders each frame, in
+  `marks.json` under "reach"), and on the move `WeaponArm.clip_reach` lays
+  the wrists on it, carried with the shoulders (`MeleeClips.reach_places`),
+  so a punch thrown at a run goes out as far as one thrown standing. The guard is keyed
+  with the fists at the chin in both views, never a first-person offset. The same pose keeps the arms framing the first-person
   view rather than filling it (Caleb, backing up through a combo): with the
   fists up, the chest turns back over the hips until neither shoulder is
   ahead of the eyes (`WeaponArm._shoulders_back`, `shoulder_ahead_most`),
-  a fist up by the face is held `fist_ahead` out in front of them and an
+  a fist up by the face (not one low by the chin, under the view already)
+  is held `fist_ahead` out in front of them and an
   elbow nearer than `elbow_clear` is bent out and down (`_eye_clear`), in
   every view. On the move the fighting stance keeps the feet
   `Locomotion.fight_feet_apart` across the way the legs face, each leg
@@ -74,7 +86,10 @@ date in the same PR.
   (`_feet_apart`); a strafe's legs run along the travel and pass each
   other clear, as a runner's do. `MeleeWeapon.build_visual` builds no blade for them, and
   `Look.weapon_model` none. Checks: `tests/unarmed_tests.gd`,
-  `tests/melee_combo_feel_tests.gd`.
+  `tests/melee_combo_feel_tests.gd`, `tests/fist_flow_tests.gd`; by eye,
+  every frame of a string from the side, the front and the eyes, with
+  `visual_check.tscn -- <dir> --melee-flow-only held=fists` (run with
+  `--fixed-fps 60`).
 - Combo feel (Caleb's Sifu-style spec, every melee weapon). A light
   pressed during a recovery cancels it `light_cancel` (0.06 s) after the
   strike lands (`MeleeWeapon._cancel_recovery`), so a string runs pose to
@@ -222,7 +237,7 @@ date in the same PR.
   (`tests/fitted_grip_tests.gd` fails on a model without one). Check by eye
   with `visual_check.tscn -- <dir> --grips-only`.
 - Hand-keyed clips. A person's one-handed "slash" (the sword and the
-  hookblade), and the bare hands' "box" (`clips/mocap_fists.py`, `--set mocap_fists`,
+  hookblade), and the bare hands' "box" (`clips/fists.py`, `--set fists`,
   `verge_fists_<build>.glb`), are shown by clips keyed in Blender by the joints
   (`tools/blender/clips/sword.py`, Caleb's pass: the shoulder, elbow,
   forearm and wrist working together, a full-body swing with footwork, the
@@ -515,8 +530,9 @@ date in the same PR.
   string alive long enough for all three. A new melee type picks a `finish`
   (or keeps the sword's) and goes in `tests/melee_endings_tests.gd`. Bots
   press on after a light at `string_chance` by ring (`BotBrain._press_on`)
-  and rest longer for it. The one-handed sword shows the endings with clips
-  of their own (`Verge_Sword_Opener`, `Verge_Sword_Finish`), the axe and the
+  and rest longer for it. The one-handed sword and the bare hands show the endings with clips
+  of their own (`Verge_Sword_Opener`, `Verge_Sword_Finish`,
+  `Verge_Fists_Opener`, `Verge_Fists_Body`), the axe and the
   katana with a "finish" in `ActionPose.techniques`; the rest use their side
   and middle heavies. See them with `visual_check.tscn -- <dir>
   --melee-endings-only [only=axe_finish]`.

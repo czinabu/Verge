@@ -1,5 +1,5 @@
 extends RefCounted
-## The mocap fists' combo feel (Caleb's Sifu-style spec): blows chain pose
+## The fists' combo feel (Caleb's Sifu-style spec): blows chain pose
 ## to pose through a short cancel window, each light steps the body 20 cm,
 ## landed hits pause (hitstop), the fists' clips carry a reach track so a
 ## punch lands on the move, combo hits climb in pitch, and an enemy's
@@ -40,8 +40,8 @@ static func _data(t: Node) -> void:
 	if ok:
 		for clip: String in marks["clips"]:
 			var track: Array = marks["reach"].get(clip, [])
-			ok = ok and track.size() > 1 and track[0].size() == 15
-	t.check(ok, "every fists clip carries its reach track (wrists, forearms and hips a frame)")
+			ok = ok and track.size() > 1 and track[0].size() == 21
+	t.check(ok, "every fists clip carries its reach track (wrists, forearms, hips and shoulders a frame)")
 
 
 static func _in_raid(t: Node) -> void:

@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-24: Starts, stops and turns (movement rebuild, piece 5).
+- 2026-12-24: Melee rework, piece 1: the bare hands' swings, steps and guard.
 - 2026-12-24: Worn surfaces on armor plates.
 - 2026-12-24: Ground and surface detail.
 
