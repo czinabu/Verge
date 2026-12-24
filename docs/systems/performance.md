@@ -600,12 +600,6 @@ The view (each frame, on the main thread):
   views, main then the change: from the plaza 275 to 315 draws and 297,000
   to 512,000 primitives, at the rail 52 to 80 and 174,000 to 358,000. A
   design is 3,300 to 11,600 triangles near, 2,300 to 5,000 far off.
-- Dec 2026, the Concourse's night sky (`city_sky.gdshader` for the photo),
-  cloud renderer, nothing but sky at 1920x1080: 63.1 ms a frame before, 66.8
-  after, with the cloud map unpacked. (A software renderer unpacks a
-  compressed texture by hand, which alone reads as 300 ms there; a graphics
-  card does it for free.) No draws added; the map takes 4 MB of graphics
-  memory, the photo took 8. Not timed on the reference PC.
 - Dec 2026, the Armory's fit-out (`worlds/plaza/shop_kit.gd`), cloud
   renderer, `--market-only`, main then the change: up the street 465 to 444
   draws, its front 402 to 382, a window 485 to 473, the door 400 to 399, the
@@ -614,3 +608,9 @@ The view (each frame, on the main thread):
   goods for 18, drawn a kind at a time with no lighter version far off. The
   room is 13,200 triangles in one draw, with two real lights, as before.
   Not timed on the reference PC.
+- Dec 2026, the Concourse's night sky (`city_sky.gdshader` for the photo),
+  cloud renderer, nothing but sky at 1920x1080: 63.1 ms a frame before, 66.8
+  after, with the cloud map unpacked. (A software renderer unpacks a
+  compressed texture by hand, which alone reads as 300 ms there; a graphics
+  card does it for free.) No draws added; the map takes 4 MB of graphics
+  memory, the photo took 8. Not timed on the reference PC.
