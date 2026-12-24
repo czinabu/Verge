@@ -1556,6 +1556,11 @@ func _simulate_movement(delta: float) -> void:
 	# The air rising under an updraft carries the body along on top of its
 	# own climb or fall: added for the move and taken off again after it.
 	var rise := _ride_updraft(on_floor)
+	if _glide_high > -INF:
+		# What the air lifts a glide by is the wings' to keep: a later swoop
+		# may climb that much higher (Caleb's call: rising air earns back
+		# the height swoops cost).
+		_glide_high += rise * delta
 	velocity.y += rise
 	var fall_speed := -velocity.y
 	var gliding := flight.is_gliding
@@ -1938,7 +1943,7 @@ func _take_gusts(on_floor: bool, delta: float) -> void:
 	velocity += raid.weather.gust_at(global_position) * flight.gust_mult * delta
 
 
-## How fast the air carries the actor up where it is (`WorldDef.updraft_at`):
+## How fast the air carries the actor up where it is (`Raid.rise_at`):
 ## only in the air and out of a vehicle. Wings riding it spend no glide
 ## stamina (`FlightRig.in_updraft`). A matter of where the actor is only,
 ## so a client predicts it.
@@ -1949,7 +1954,7 @@ func _ride_updraft(on_floor: bool) -> float:
 	var raid := Raid.of(self)
 	if raid == null or raid.world == null:
 		return 0.0
-	var rise := raid.world.updraft_at(global_position)
+	var rise := raid.rise_at(global_position)
 	flight.in_updraft = rise > 0.0
 	return rise
 
