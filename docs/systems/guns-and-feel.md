@@ -424,6 +424,28 @@ date in the same PR.
   `SMOKE_RANGE` is one larger puff. `tests/ground_hits_tests.gd` holds
   these; look with `visual_check.tscn -- <dir> --ground-hits-only`
   (`--tag`, `--against`, `--kinds`, `--fx`).
+- Explosions (`ShotFx.blast`, view only: rockets, arc charges, and vehicles
+  going up through `ShotFx.wreck`) are filmed, not dots or a swelling ball.
+  A blast is one card playing the "burst" sheet (fire in the gun's own
+  colour, rolling up into dark smoke), a flash, a light and sparks; within
+  `IMPACT_RANGE` also the billows left hanging and, if there is ground close
+  under it, dust rolling out along it in that ground's colour
+  (`StruckGround`), clods and a scorch, and on loose ground (`LOOSE`) spikes
+  of earth. Its fire opens to about the splash radius, so it still shows
+  where it hurt, and it has thinned enough to see through within about two
+  seconds. Never add `Fx.burst` to one: that is the old ball, kept for small
+  magic-like pops (chips, relics, coins).
+  The pictures (`assets/textures/fx`, `ShotFx.book`) are gas simulations
+  drawn by `tools/blast_sheets/build_sheets.py` (about five minutes for all
+  four): "burst", "shell", "dirt" and sixteen still smoke billows, "puff".
+  A texel holds light from above, light from the right, heat and cover, and
+  `blast_book.gdshaderinc` turns that into lit smoke and coloured fire, so
+  one sheet serves every colour, world and time of day. All smoke `ShotFx`
+  draws uses "puff"; what hangs after a blast is lit by the world
+  (`shot_billow`), a muzzle's wisp is not (`shot_smoke`). They are layers
+  like the rest (`CAPS`), so a blast makes no node. `tests/blast_tests.gd`
+  holds these; look with `visual_check.tscn -- <dir> --blasts-only`
+  (`--tag`, `--against`, `--what`, `--film`).
 - Ammo is read on the gun itself (`Hud.AmmoScreen`, hung on the gun's
   visual as `Hud.AMMO_COUNTER`): a small slab of dark glass in a thin
   cyan frame with cut corners beside the top left of the receiver, between

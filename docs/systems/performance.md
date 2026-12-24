@@ -614,6 +614,14 @@ The view (each frame, on the main thread):
   compressed texture by hand, which alone reads as 300 ms there; a graphics
   card does it for free.) No draws added; the map takes 4 MB of graphics
   memory, the photo took 8. Not timed on the reference PC.
+- Dec 2026, filmed explosions (PR 760, guns-and-feel.md "Explosions"),
+  reference PC, 1920x1080, render thread, Test Range, `--blast-cost-only`,
+  two runs a build, old and new in turn. Graphics card time, median, old
+  against new: one rocket at 9 m 1.28 to 1.90 ms, four at once 1.31 to
+  2.76 ms, one shell at 26 m 1.45 to 1.59 ms, four 1.83 to 2.38 ms, the
+  empty view the same (1.27). Whole frames 9.1 to 10.3 ms old, 8.8 to
+  10.8 ms new, no steady change (the bench reads the card's timer every
+  frame, which slows both). Ashfront itself was not timed.
 - Dec 2026, the Concourse's flying craft (`skycar.gd`, `skycraft.gd`,
   `sky_lanes.gd`: about 1,300 cars, vans, buses and haulers and the
   trains), cloud renderer, `--traffic-only`, main then the change: over the
