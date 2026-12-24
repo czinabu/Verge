@@ -1313,6 +1313,36 @@ roll. Tests: `tests/vault_tests.gd`; renders: `visual_check.tscn -- <dir>
 - Bots go through the same command, so a bot stuck at a lip that presses
   jump while pushing on (`BotBrain._climb_out`) vaults or mantles it too.
 
+## The roll
+
+The ground roll (`tools/blender/clips/roll.py`, `verge_roll_*`) is a
+parkour shoulder roll: a low step in, a diagonal over one shoulder to the
+opposite hip, chin tucked to the other side, the feet landing one at a time
+so the body comes up into a stride.
+
+- Three clips: over the left shoulder, over the right (the legs and trunk
+  mirrored, the weapon hand always the right one) and a true roll backward,
+  which keeps the face to the foe. `ActorSkin._roll_side` picks the shoulder
+  by the way it goes and which foot is forward; a way more than
+  `roll_back_from` off the aim plays the backward one. So the body never
+  turns more than that, where a forward roll straight back had to whip
+  round twice (`roll_turn_in`, `roll_turn_out`).
+- The clip builder solves the hips' height from the lowest point of the
+  body's own mesh, so shoulder, back and foot touch the floor in turn on all
+  four builds. Never key the hips' height by hand: the old clip dived at
+  waist height and came down on the crown of the head.
+- In it blends fast (`roll_blend`), since an evade has to answer at once;
+  out of it slower (`roll_out_blend`), and the gait starts on the foot the
+  roll came up on, at full stride (`_stand_pace`), or the body glides
+  upright for a moment before the run starts again.
+- One clip drives both views. In first person the eyes duck and go ahead of
+  the body while it is over (`PlayerController.roll_eyes_*`,
+  `docs/systems/camera-and-views.md`).
+- Judge a change by tracing each tick, not by stills: how far a planted
+  foot slides and the sharpest turn of a leg or arm in a tick.
+  `tests/ground_roll_tests.gd` holds the slide, how high the body gets and the
+  crown clear of the floor.
+
 ## Momentum
 
 A body's flat velocity is put together in one place each tick

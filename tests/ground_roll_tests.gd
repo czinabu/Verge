@@ -63,6 +63,8 @@ static func run(t: Node) -> void:
 	t.check(is_zero_approx(bot.roll_low()), "after the roll it stands back up")
 	raid.queue_free()
 	await t.frames(2)
+	await chains(t)
+	await shown(t)
 
 
 ## Rolls `bot` forward, from a sprint or a stand, and returns how far the
@@ -117,3 +119,123 @@ static func _top(bot: Actor) -> float:
 	for zone: Array in HitBody.zones(bot):
 		top = maxf(top, maxf((zone[1] as Vector3).y, (zone[2] as Vector3).y) + float(zone[3]))
 	return top - bot.global_position.y
+
+
+## What a player holds at the end of a roll and presses during it: the burst
+## and the pace it comes up at, a second roll asked for early, and a blow
+## pressed on the way up.
+static func chains(t: Node) -> void:
+	print("Ground roll: chains")
+	var raid := Raid.new()
+	t.add_child(raid)
+	raid.start(Worlds.get_world("range"), 42)
+	await t.frames(3)
+	var p := raid.player
+	p.protected_left = 0.0
+	p.weapons_locked = false
+	p.max_stamina = 1000.0
+	p.stamina = p.max_stamina
+	p.global_position += Vector3(12.0, 0.0, 0.0)
+	p._draw_weapon(Actor.FISTS)
+	await t.frames(60)
+	p.cmd.move = Vector2(0.0, 1.0)
+	p.cmd.dash = true
+	await t.get_tree().physics_frame
+	p.cmd.dash = false
+	await t.get_tree().physics_frame
+	var off := Vector2(p.velocity.x, p.velocity.z).length()
+	t.check(off > p.roll_speed * 1.15, "a roll bursts off the line (%.1f m/s)" % off)
+	while p.dodge_left > 0.1:
+		await t.get_tree().physics_frame
+	p.cmd.primary_pressed = true
+	await t.get_tree().physics_frame
+	p.cmd.primary_pressed = false
+	t.check(p.fists.swing_arc() < 0.0 and not p.fists.is_winding_up(), "a blow pressed in the roll waits for the feet")
+	while p.dodge_left > 0.0:
+		await t.get_tree().physics_frame
+	var up := Vector2(p.velocity.x, p.velocity.z).length()
+	t.check(up < p.roll_speed * 0.85, "it comes up at about a run (%.1f m/s)" % up)
+	var threw := false
+	for i in 8:
+		await t.get_tree().physics_frame
+		threw = threw or p.fists.is_winding_up()
+	t.check(threw, "and the blow is thrown as the body comes up")
+	await t.frames(60)
+	# Asked for a moment before the last one has rested, the next still goes.
+	p.cmd.dash = true
+	await t.get_tree().physics_frame
+	p.cmd.dash = false
+	while p._dash_cd > 0.1:
+		await t.get_tree().physics_frame
+	p.cmd.dash = true
+	await t.get_tree().physics_frame
+	p.cmd.dash = false
+	var again := false
+	for i in 10:
+		await t.get_tree().physics_frame
+		again = again or p.dodge_left > 0.0
+	t.check(again, "a second roll pressed a moment early goes as soon as it can")
+	raid.queue_free()
+	await t.frames(2)
+
+
+## The model through each roll: on the ground all the way, over a shoulder and
+## never on the crown of the head, and no bone thrown about on the way out.
+static func shown(t: Node) -> void:
+	print("Ground roll: the body")
+	Look.enabled = true
+	var raid := Raid.new()
+	t.add_child(raid)
+	raid.start(Worlds.get_world("range"), 42)
+	for bot in raid.bots:
+		bot.get_node("Brain").set_physics_process(false)
+		bot.global_position += Vector3(0, -200, 0)
+	await t.frames(5)
+	var p := raid.player
+	p.protected_left = 0.0
+	p.max_stamina = 1000.0
+	p.stamina = p.max_stamina
+	var home := p.global_position + Vector3(12.0, 0.0, 4.0)
+	var skin := p.get_node("Skin")
+	var skeleton: Skeleton3D = skin._skeleton
+	var at := {}
+	skeleton.skeleton_updated.connect(func() -> void:
+		for bone: String in ["Head", "Hips", "Foot.L", "Foot.R", "UpperArm.L", "UpperArm.R"]:
+			at[bone] = skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)))
+	for way: Array in [[Vector2(0, 1), "ahead", ""], [Vector2(-1, 0), "left", "roll"], [Vector2(1, 0), "right", "roll_right"], [Vector2(0, -1), "back", "roll_back"]]:
+		p.global_position = home
+		p.cmd.move = way[0]
+		await t.frames(50)
+		p.cmd.dash = true
+		await t.frames(1)
+		p.cmd.dash = false
+		var key: String = skin._current
+		t.check(key in skin.ROLLS and (way[2] == "" or key == way[2]), "rolling %s goes over the right way (%s)" % [way[1], key])
+		var slid := 0.0
+		var high := 0.0
+		var crown := -1.0
+		var last := {}
+		while p.dodge_left > 0.0:
+			await t.frames(1)
+			var floor_y := p.global_position.y
+			var lowest := INF
+			for bone: String in at:
+				var pose: Transform3D = at[bone]
+				lowest = minf(lowest, pose.origin.y - floor_y)
+				if bone.begins_with("Foot") and last.has(bone) and pose.origin.y - floor_y < 0.13 \
+						and (last[bone] as Transform3D).origin.y - floor_y < 0.13:
+					var by := pose.origin - (last[bone] as Transform3D).origin
+					slid += Vector2(by.x, by.z).length()
+			high = maxf(high, lowest)
+			var head: Transform3D = at["Head"]
+			if head.origin.y - floor_y < 0.25:
+				crown = maxf(crown, -head.basis.orthonormalized().y.y)
+			last = at.duplicate()
+		t.check(high < 0.32, "it never leaves the ground (its lowest joint %.2f m up at most)" % high)
+		t.check(crown < 0.9, "it goes over a shoulder, not the crown of the head (%.2f)" % crown)
+		t.check(slid < 1.6, "planted feet slide little (%.2f m)" % slid)
+		p.cmd.move = Vector2.ZERO
+		await t.frames(50)
+	Look.enabled = false
+	raid.queue_free()
+	await t.frames(2)

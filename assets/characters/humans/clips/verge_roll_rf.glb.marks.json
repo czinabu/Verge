@@ -1,0 +1,17 @@
+{
+	"clips": {
+		"Verge_Roll_Back": {
+			"pace": 9.0,
+			"rate": 2
+		},
+		"Verge_Roll_L": {
+			"pace": 9.0,
+			"rate": 2
+		},
+		"Verge_Roll_R": {
+			"pace": 9.0,
+			"rate": 2
+		}
+	},
+	"fps": 30
+}

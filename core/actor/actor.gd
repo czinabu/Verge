@@ -197,9 +197,22 @@ var dash_cooldown := 0.8
 ## through a dodging body (`evade_left`, the dodge's middle `evade_share`
 ## of it), rounds do not, except a boots dash's graze. After it the body
 ## needs `dodge_recover` seconds before its weapon answers again, so a
-## dodge spent is a moment given away.
+## dodge spent is a moment given away. A blade or a fist answers sooner out of
+## a roll (`roll_recover`): the body comes up into the blow.
 var roll_speed := 9.0
 var roll_time := 0.45
+## A roll bursts away and slows as the feet come under the body: this many
+## times its speed as it starts and as it ends, straight between, so it goes
+## as far as at one speed, is off the line at once, and comes up at about a
+## run's pace.
+var roll_burst := Vector2(1.3, 0.7)
+var roll_recover := 0.05
+## A dodge pressed this long (s) before the body can take it (the last one
+## still resting, a stagger ending) is kept and goes then, the way the keys
+## point then; an attack pressed this long before the weapon answers out of a
+## roll is thrown as it does.
+var dodge_keep := 0.15
+var roll_press_keep := 0.3
 ## The share of a roll at each end spent going down and coming up.
 const ROLL_TUCK := 0.2
 var thrust_dodge_mult := 1.25
@@ -217,6 +230,8 @@ var dodge_shown := ""
 ## the body to it (`roll_heading`).
 var roll_dir := Vector3.ZERO
 var _dodge_rest := 0.0
+var _dodge_ask := 0.0
+var _roll_press := 0.0
 ## Landing faster than this (m/s, about a 6 m drop) hurts: `fall_damage`
 ## health for every m/s over it, scaled by the rig (`FlightRig.fall_damage_mult`).
 ## Landing out of a glide never hurts.
@@ -1385,7 +1400,10 @@ func _simulate_movement(delta: float) -> void:
 	evade_left = maxf(0.0, evade_left - delta)
 	dodge_left = maxf(0.0, dodge_left - delta)
 	_dodge_rest = maxf(0.0, _dodge_rest - delta)
-	if cmd.dash and _dash_cd <= 0.0 and not staggered and not _rig_dashes(on_floor) and spend_stamina(dash_stamina):
+	_dodge_ask = dodge_keep if cmd.dash and on_floor else maxf(0.0, _dodge_ask - delta)
+	if (cmd.dash or (_dodge_ask > 0.0 and on_floor)) and _dash_cd <= 0.0 and not staggered \
+			and not _rig_dashes(on_floor) and spend_stamina(dash_stamina):
+		_dodge_ask = 0.0
 		_dash_dir = wish.normalized() if wish.length() > 0.1 else yaw_basis * Vector3.FORWARD
 		var style := dodge_style(on_floor)
 		_dash_left = roll_time if style == "roll" else dash_time
@@ -1401,13 +1419,18 @@ func _simulate_movement(delta: float) -> void:
 		dodge_left = _dash_left
 		dodge_shown = style
 		roll_dir = _dash_dir
-		_dodge_rest = _dash_left + dodge_recover
 		var melee := get_active_weapon() as MeleeWeapon
+		_dodge_rest = _dash_left + (roll_recover if style == "roll" and melee != null else dodge_recover)
+		_roll_press = 0.0
 		if melee != null:
 			melee.on_dodge()
 	if _dash_left > 0.0:
+		var pace := 1.0
+		if dodge_shown == "roll":
+			# The middle of this tick's stretch, so it goes as far at any step.
+			pace = lerpf(roll_burst.y, roll_burst.x, clampf((_dash_left - delta * 0.5) / maxf(roll_time, 0.001), 0.0, 1.0))
 		_dash_left -= delta
-		horizontal = _dash_dir * _dash_speed_now
+		horizontal = _dash_dir * _dash_speed_now * pace
 		slide_left = 0.0
 		_dash_spent = true
 	horizontal = _simulate_slide(horizontal, on_floor, staggered, delta)
@@ -3324,6 +3347,8 @@ func _simulate_weapons(delta: float) -> void:
 	_swap_primary_and_heavy()
 	materialize_left = maxf(0.0, materialize_left - delta)
 	var weapon := get_active_weapon()
+	# An attack pressed as the body comes up out of a roll waits for the weapon.
+	_roll_press = roll_press_keep if dodging() and cmd.primary_pressed else maxf(0.0, _roll_press - delta)
 	if weapon and heal_time_left <= 0.0 and stagger_left <= 0.0 and not weapons_locked and not drew_on_pull \
 			and not visor.is_zoomed() and materialize_left <= 0.0 and _storing == null and not dodging() \
 			and vault_left <= 0.0:
@@ -3338,9 +3363,13 @@ func _simulate_weapons(delta: float) -> void:
 			if fire_safe:
 				_handle_input_safe(weapon, delta)
 			else:
+				var pressed := cmd.primary_pressed
+				cmd.primary_pressed = pressed or _roll_press > 0.0
 				weapon.handle_input(cmd, delta)
+				cmd.primary_pressed = pressed
 		else:
 			weapon.drop_aim()
+		_roll_press = 0.0
 		# A power weapon with nothing left is thrown away. The authority
 		# decides; a client hears it through `power_changed`.
 		if gun and gun.is_power() and gun.is_spent() and Combat.authoritative:

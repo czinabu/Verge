@@ -100,7 +100,7 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"stand_legs": "Idle_Neutral", "walk": "Walk", "walk_gun": "Walk_Gun", "jog": "Jog", "jog_gun": "Jog_Gun",
 	"run": "Run", "death": "Death", "idle_melee": "Idle_Sword", "attack": "Sword_Slash", "move_gun": "Run_Shoot",
 	"run_back": "Run_Back", "run_back_gun": "Run_Back_Gun", "jog_back": "Jog_Back", "jog_back_gun": "Jog_Back_Gun",
-	"run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll",
+	"run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll", "roll_right": "Roll_Right", "roll_back": "Roll_Back",
 	"kick": "Kick_Right", "slide": "Slide_L", "slide_start": "Slide_Start_L",
 	"slide_exit": "Slide_Exit_L", "air_legs": "Jump", "fist": "Sword_Idle",
 	"knock_fall": "Hit_Knockback", "knock_rise": "LayToIdle",
@@ -5897,6 +5897,9 @@ const GAIT_CLIPS := {"Walk": "Verge_Walk", "Walk_Gun": "Verge_Walk_Gun", "Jog": 
 const CROUCH_CLIPS := {"Crouch_Idle": "Verge_Crouch_Idle", "Crouch_Fwd": "Verge_Crouch_Fwd", "Crouch_Bwd": "Verge_Crouch_Back",
 	"Crouch_Left": "Verge_Crouch_Left", "Crouch_Right": "Verge_Crouch_Right",
 	"Slide_Start_L": "Verge_Slide_In", "Slide_L": "Verge_Slide", "Slide_Exit_L": "Verge_Slide_Out"}
+## The ground roll over the left shoulder, over the right, and backward
+## (`tools/blender/clips/roll.py`, the "roll" set).
+const ROLL_CLIPS := {"Roll": "Verge_Roll_L", "Roll_Right": "Verge_Roll_R", "Roll_Back": "Verge_Roll_Back"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest
 ## and shoulders rising with each breath and a barely seen drift over an
@@ -5926,6 +5929,7 @@ func use_gait(rig: Node, build: String) -> void:
 			library.add_animation(clip, idle)
 	_use_clips(library, "gait", GAIT_CLIPS, build)
 	_use_clips(library, "crouch", CROUCH_CLIPS, build)
+	_use_clips(library, "roll", ROLL_CLIPS, build)
 
 
 ## Puts the clips of the set `set_name` in a body's library, by `clips`: the

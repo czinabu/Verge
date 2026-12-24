@@ -3171,18 +3171,21 @@ movement keys are for moving and dodging.
   the guard, for stamina (`feint_stamina`), to bait an early parry.
 - **Strings.** A heavy thrown straight off a light comes quicker and from
   the side the next cut would (`combo_heavy_speed`).
-- **The dodge (Alt).** On the ground it is always a roll (the pack's Roll
-  clip), whatever rig is worn (Caleb's call, so Alt is the dash in the air
+- **The dodge (Alt).** On the ground it is always a low shoulder
+  roll, whatever rig is worn (Caleb's call, so Alt is the dash in the air
   and the roll on the ground for everyone), any way the move keys point
-  (the body turns to roll that way, even straight back, and turns to the
-  aim again as it stands): about 4 m, keeping a run's pace
+  (the body turns to roll that way, and rolls backward with its face to the
+  foe when it goes back): about 4 m, keeping a run's pace
   up to a sprint, and the body is hit as low as it tumbles (crouched hit
   zones through the middle of the roll). In the air a rig with an air dash
   dashes; otherwise boots jet sidestep (with their graze window against
   rounds), a jetpack bursts and wings flap. Swings pass through a dodging
   body; rounds do not (except the boots' graze), so melee players do not
   shrug off gunfire. A short recovery after
-  it keeps the weapon quiet (`dodge_recover`), and it draws on the same
+  it keeps a gun quiet (`dodge_recover`); a blade or a fist answers almost
+  at once (`roll_recover`), so a roll can come up into a blow. A second roll
+  or a blow pressed a moment early is kept and thrown when it can be. It is
+  a commitment: a swing begun is never taken back by it. And it draws on the same
   stamina as the guard, so defence is a stamina game won by timing.
 - **It looks like a fight** (Caleb's ask, view only, the same in both
   views): a guarded strike holds a moment while both blades meet at one

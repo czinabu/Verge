@@ -326,6 +326,17 @@ var pullback_fade_pitch := 0.45
 ## gone: a body leaning into a hover or laid flat in flight has its back
 ## where the camera would be pulled back to.
 var pullback_fade_tilt := 0.35
+## Through a ground roll first person leaves the head, which goes under the
+## body and round behind it (a metre back and forth, with the chest and the legs
+## across the view): the eyes duck to this height and this far ahead of the
+## body (first as it reaches for the ground, then as it goes over), the way the
+## view looks, never through a wall, over the first `roll_eyes_in` of the roll,
+## and are back in the head as it comes up (from and to these shares of it).
+var roll_eyes_up := 0.62
+var roll_eyes_ahead := Vector2(0.62, 0.38)
+var roll_eyes_in := 0.2
+var roll_eyes_out := Vector2(0.62, 0.95)
+var _roll_eyes_w := 0.0
 ## First person: how far the eyes move ahead, level, looking straight down,
 ## as a head bowing forward does, so the chest is seen from the front and
 ## never from over the shoulders.
@@ -1968,6 +1979,13 @@ func _process(delta: float) -> void:
 			upright = minf(upright, cos(pullback_fade_tilt))
 		pull *= smoothstep(cos(pullback_fade_tilt), cos(pullback_fade_tilt * 0.3), upright)
 		offset += ahead * (down * look_down_lean - pull)
+		_roll_eyes_w = 0.0
+		if actor.dodge_left > 0.0 and actor.dodge_shown == "roll":
+			var done := 1.0 - actor.dodge_left / maxf(actor.roll_time, 0.001)
+			_roll_eyes_w = smoothstep(0.0, roll_eyes_in, done) * (1.0 - smoothstep(roll_eyes_out.x, roll_eyes_out.y, done))
+			var low := actor.global_position + Vector3.UP * roll_eyes_up
+			var reach := lerpf(roll_eyes_ahead.x, roll_eyes_ahead.y, smoothstep(0.2, 0.5, done))
+			offset = offset.lerp(low + ahead * _open_way(low, ahead, reach) - pivot, _roll_eyes_w)
 	_eye_offset = _eye_offset.lerp(offset, 1.0 - exp(-18.0 * delta)) if first_person and not settling else offset
 	# The easing may only trail the eyes so far: a quick move of the head (a
 	# hard landing, springing up from it, a dive pulled out of, the view
@@ -2052,6 +2070,13 @@ func _process(delta: float) -> void:
 	ship_view.show(self, delta)
 
 
+## How far of `reach` is open from `from` along `way`, stopping short of what is solid.
+func _open_way(from: Vector3, way: Vector3, reach: float) -> float:
+	var ray := PhysicsRayQueryParameters3D.create(from, from + way * (reach + 0.15), Actor.LAYER_WORLD, [actor.get_rid()])
+	var hit := actor.get_world_3d().direct_space_state.intersect_ray(ray)
+	return reach if hit.is_empty() else maxf(from.distance_to(hit["position"]) - 0.15, 0.0)
+
+
 ## The head was posed after the camera was placed from it (`ActorSkin.head_posed`):
 ## first person follows it by as much, this same frame, and ADS tracks the
 ## newly posed sight so there is no 1-frame lag behind weapon recoil/sway.
@@ -2059,7 +2084,7 @@ func _on_head_posed(by: Vector3) -> void:
 	if camera == null:
 		return
 	if _eyes_weight > 0.0:
-		camera.global_position += by * _eyes_weight
+		camera.global_position += by * _eyes_weight * (1.0 - _roll_eyes_w)
 	if _ads_up > 0.0 and is_instance_valid(_ads_gun) and _ads_gun.visual != null and _ads_gun.visual.visible \
 			and actor != null and is_instance_valid(actor):
 		_ads_base_xform.origin += by * _ads_eye_w

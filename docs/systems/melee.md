@@ -102,7 +102,7 @@ date in the same PR.
   commitment and always runs out (`_past_impact_hold`, Caleb's call in the
   combat plan). A dodge started in a recovery past that same impact hold
   cuts it short too, light or heavy (`MeleeWeapon.on_dodge`, called by
-  `Actor` as the dash starts; the weapon still waits out `dodge_recover`),
+  `Actor` as the dash starts; the weapon still waits out the dodge and its recovery),
   and the same two-hander rule applies. A dodge never takes back a windup:
   a swing begun is thrown; the clips blend `blend_time` (0.06 s) between blows and
   `settle_time` (0.22 s) back to ready; brief press-and-release holds under
@@ -656,15 +656,24 @@ date in the same PR.
   ground, rig or none, at `roll_speed` or the run's pace up to a sprint,
   its hit body low through it, `Actor.roll_low` in `HitBody.zones`; the
   rig's own dodge only in the air): swings pass through it (`evade_left`),
-  rounds do not, and the weapon waits out `dodge_recover`. The roll goes
+  rounds do not. The roll goes
   the way the move keys point as it starts, any of eight, straight ahead
-  with none (`Actor.roll_dir`); the view turns the whole body to that way,
-  straight back too, rolls it forward over it and turns it back to the
-  aim as it comes up (`Actor.roll_heading`, `Locomotion.roll_turn`, eased
-  by `ActorSkin.roll_turn_in` and `roll_turn_out`). The camera never turns
+  with none (`Actor.roll_dir`), and bursts away and slows as the feet come
+  under the body (`roll_burst`, the same distance as at one speed). A
+  blade or a fist answers `roll_recover` (0.05 s) after a roll; a gun, and
+  any weapon after another dodge, waits out `dodge_recover` (0.2 s). It
+  chains: a dodge pressed up to `dodge_keep` early (the last still resting,
+  a stagger ending) goes as soon as it can, the way the keys point then,
+  and an attack pressed in the roll's last `roll_press_keep` is thrown as
+  the weapon answers. Presses kept longer feel like the game acting on its
+  own, so keep both windows short. The view shows one of three clips
+  (`ActorSkin._show_roll`; how they are made and blended is in
+  `bodies-and-animation.md` "The roll"). The camera never turns
   with it, and both views show the same body. See the roll in first
   person, third person and side on with `visual_check.tscn -- <dir>
-  --roll-only` (`--dirs f,l,r,b,bl` for each way from behind and above);
+  --roll-only` (`--dirs f,l,r,b,bl` for each way from behind and above),
+  and every frame of it chained with a run, a blow, a shot or a crouch with
+  `--roll-flow-only` (`tests/visual/roll_flow.gd`);
   `tests/ground_roll_tests.gd` checks it. What a guarded strike,
   a reel and the feet look like is view only: `ActionPose.bind` (both
   blades meet at `ActorSkin.bind_point`, at the defender's guard, at most

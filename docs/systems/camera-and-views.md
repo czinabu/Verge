@@ -80,6 +80,12 @@ date in the same PR.
   stride `skate_bob`). The phone's "Camera motion
   in flight" slider (`GameSettings.flight_camera_motion`) scales it, down
   to none.
+- A ground roll in first person: the view stays level and never tumbles,
+  but the eyes cannot ride the drawn head, which goes through the body. They
+  duck to `PlayerController.roll_eyes_up` and move ahead of the body
+  (`roll_eyes_ahead`), easing in and out over the roll (`roll_eyes_in`,
+  `roll_eyes_out`), and a ray against the world stops them short of a wall
+  (`_open_way`). View only: shots and blows still come from the actor.
 - Pace feel (`tests/camera_pace_tests.gd`): the third-person camera eases
   back `sprint_pullback` m in a ground sprint and `boost_pullback` m in a
   boosted flight (`_update_pullback`, none aimed, riding or down); first
