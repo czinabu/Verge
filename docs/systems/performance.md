@@ -587,3 +587,9 @@ The view (each frame, on the main thread):
   views, main then the change: from the plaza 275 to 315 draws and 297,000
   to 512,000 primitives, at the rail 52 to 80 and 174,000 to 358,000. A
   design is 3,300 to 11,600 triangles near, 2,300 to 5,000 far off.
+- Dec 2026, the Concourse's flying cars (`skycar.gd`, `sky_lanes.gd`, about
+  1,300 cars), cloud renderer, `--traffic-only`, main then the change: over
+  the rail 105 to 108 draws and 396,000 to 1,382,000 primitives. A car is
+  3,262 triangles within 105 m (156 cars carry that mesh), 346 past it. The
+  roads take about half a second to work out, off the frame under the lane.
+  Not timed on the reference PC.
