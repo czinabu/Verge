@@ -169,6 +169,25 @@ def _ik(arm, bone: str, target, pole, chain: int) -> bpy.types.Constraint:
 	return c
 
 
+## How often a knee's pole is set right for a "knee_L_way", and by how much of
+## what it is off: the knee goes about half as far as its pole.
+KNEE_PASSES = 6
+KNEE_GAIN = 1.6
+
+
+def _turn_knee(arm, pole, s: str, way: float) -> None:
+	"""Swings a knee's pole about the leg toward where the knee points `way`."""
+	hip, knee, ankle = (vb.bone_world(arm, b + s).translation for b in ("UpperLeg.", "LowerLeg.", "Foot."))
+	line = (ankle - hip).normalized()
+	bow = knee - hip
+	bow -= line * bow.dot(line)
+	if bow.length < 0.01:
+		return
+	off = math.remainder(way - math.atan2(bow.x, -bow.y), math.tau)
+	middle = (hip + ankle) * 0.5
+	pole.location = middle + Matrix.Rotation(off * KNEE_GAIN, 3, "Z") @ (pole.location - middle)
+
+
 def _tail_goal(arm, bone: str, world: Matrix) -> Matrix:
 	"""The IK target for a bone whose head should sit at `world`: the same
 	turn, moved out to where its tail would be."""
@@ -329,11 +348,11 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	if "loose_fist" in spec or "arm" in keys:
 		_close_off_hand(arm, spec.get("loose_fist", 0.75))
 	aims = []
-	# "by_head" (channel -> [(frame, share, ease), ...]): the share of the way
-	# the head has gone from the clip's first pose that a fist goes with it,
-	# its elbow too: one held by the chin stays there as the body leans and
-	# turns into the other's blow. The pose before the first key is where the
-	# head is measured from.
+	# "by_head" (channel -> [(frame, (along, up), ease), ...]): the shares of
+	# the way the head has gone from the clip's first pose, along the ground
+	# and up or down, that a fist goes with it, its elbow too: one held by the
+	# chin stays there as the body leans and turns into the other's blow. The
+	# pose before the first key is where the head is measured from.
 	by_head = spec.get("by_head", {})
 	head_home = None
 	for frame in ([-100] if by_head else []) + list(range(0, spec["frames"] + 1)):
@@ -412,7 +431,11 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			if spec.get("hands_from_shoulder", False):
 				pos = Vector(_from_blender(arm.matrix_world.inverted() @ vb.bone_world(arm, "UpperArm." + s).translation)) \
 						+ pos * arm_scale
-			with_head = (head - head_home) * sample_value(by_head[key], frame) if key in by_head else Vector()
+			with_head = Vector()
+			if key in by_head:
+				along, up = sample_point(by_head[key], frame).to_tuple()[:2]
+				gone = head - head_home
+				with_head = Vector((gone.x * along, gone.y * up, gone.z * along))
 			pos = pos + with_head
 			grip.translation = arm.matrix_world @ to_blender(pos)
 			wrist = grip @ grip_in_wrist[s].inverted()
@@ -501,6 +524,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 				for s in ("R", "L"):
 					_keep_wrist(arm, goals[s], s)
 				bpy.context.view_layer.update()
+		# "knee_L_way" / "knee_R_way" (radians to the left of straight ahead):
+		# which way each knee points off the line from hip to ankle. The pole
+		# only leans the leg that way, so it is swung until the knee is there.
+		for _pass in range(KNEE_PASSES):
+			for s in ("R", "L"):
+				if "knee_" + s + "_way" in keys:
+					_turn_knee(arm, knees[s], s, sample_point(keys["knee_" + s + "_way"], frame).x)
+			bpy.context.view_layer.update()
 		for name in list(trunk_base.keys()) + ["Toe." + s for s in soles]:
 			pb = arm.pose.bones[name]
 			pb.keyframe_insert("rotation_quaternion", frame=frame)
