@@ -28,6 +28,7 @@ const Onboarding := preload("res://core/progression/onboarding.gd")
 const RaceLeague := preload("res://core/race/race_league.gd")
 const Contracts := preload("res://core/economy/contracts.gd")
 const ArmyStanding := preload("res://core/economy/army_standing.gd")
+const BeaconRun := preload("res://core/raid/beacon_run.gd")
 ## Given once to every new player: a first gun, a frame, some healing and the
 ## starter motorbike (DESIGN.md section 8).
 const WELCOME_CRATE: Array[String] = ["rifle_carbine", "frame_trooper", "medkit", "medkit", "bike_scrapper"]
@@ -129,6 +130,8 @@ var blueprints: Array[String] = []
 ## Standing with each army a contractor has worked for ({army: points},
 ## `ArmyStanding`). Never lost.
 var army_standing := {}
+## The most legs of a beacon run brought home in one life (`BeaconRun`).
+var deepest_run := 0
 ## The contract board's jobs played solo (`Contracts`: offers, held jobs and
 ## their progress), taken at the records board in the base. Solo play is
 ## offline play: these count only here and never move to an online account
@@ -223,6 +226,7 @@ func reset() -> void:
 	base_plan = BasePlan.clean(null)
 	blueprints.clear()
 	army_standing = {}
+	deepest_run = 0
 	contracts = {}
 	insurance = SafetyNets.fresh()
 	onboarding = Onboarding.fresh() if tour_on_reset else Onboarding.finished()
@@ -556,6 +560,11 @@ func record_raid(result: Dictionary) -> void:
 	var ranked := ArmyStanding.settle(army_standing, result, stash)
 	if not (ranked.items as Array).is_empty():
 		add_to_stash(ranked.items)
+	# The deepest beacon run, and the paint for a whole one.
+	var ran := BeaconRun.settle(deepest_run, result, stash)
+	deepest_run = ran.deepest
+	if not (ran.items as Array).is_empty():
+		add_to_stash(ran.items)
 	# The solo contract board's jobs count a sign-out and pay at once, as
 	# the server's do (`StashService.settle`).
 	var paid := Contracts.settle(contracts_state(), result, Contracts.today(), blueprints)
@@ -653,6 +662,7 @@ func to_dict() -> Dictionary:
 		"base_plan": base_plan,
 		"blueprints": blueprints,
 		"army_standing": army_standing,
+		"deepest_run": deepest_run,
 		"contracts": contracts,
 		"insurance": insurance,
 		"onboarding": onboarding,
@@ -740,6 +750,7 @@ func load_dict(data: Dictionary) -> void:
 	blueprints = Crafting.clean(data.get("blueprints"))
 	Crafting.learn(stash, blueprints)
 	army_standing = ArmyStanding.clean(data.get("army_standing"))
+	deepest_run = BeaconRun.clean(data.get("deepest_run"))
 	contracts = data.get("contracts", {}).duplicate(true) if typeof(data.get("contracts")) == TYPE_DICTIONARY else {}
 	insurance = SafetyNets.clean(data.get("insurance"))
 	validate_loadout()

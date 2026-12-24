@@ -163,6 +163,7 @@ extends RefCounted
 ##     faster for each other player powering the same beacon
 ##     (`beacon_join_bonus`, up to `beacon_join_cap` times as fast). It is
 ##     still `Raid.begin_sign_out`, so a fight cancels it as anywhere.
+##     Meta "run" (1, 2, ...) puts it on the beacon run (`run_legs`).
 ##
 ## The Raid marks each spawned bot with the tier it arrived in (meta "zone")
 ## before `equip_bot`, so a world can make bots tougher further in.
@@ -280,6 +281,14 @@ var sign_out_at_beacons := false
 var beacon_sign_out_time := 20.0
 var beacon_join_bonus := 0.5
 var beacon_join_cap := 2.0
+## Beacon runs (`BeaconRun`): what each leg from one beacon to the next asks
+## and pays, first to last. Each is {"work" (kills and caches before the next
+## beacon pays), "cold" (times the cold), "harm" (times what enemies' hits do),
+## "pay" (item ids)}. Empty (the default) has none. The map's "beacon"
+## markers give their order in the meta "run" (1 for the first).
+var run_legs: Array[Dictionary] = []
+## The paint item a player who brings home every leg in one life gets, once.
+var run_paint := ""
 ## Tracks (DESIGN.md "Frostline"): with `tracks` on, people on foot leave
 ## footprints and ground vehicles wheel tracks in the open ground (the map's
 ## `ground_height`, never a roof or a floor), kept by the authority for

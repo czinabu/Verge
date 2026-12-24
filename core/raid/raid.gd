@@ -157,6 +157,7 @@ const MasteryTracker := preload("res://core/progression/mastery_tracker.gd")
 const RenownLedger := preload("res://core/progression/renown_ledger.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const ArmyStanding := preload("res://core/economy/army_standing.gd")
+const BeaconRun := preload("res://core/raid/beacon_run.gd")
 const WarSchedule := preload("res://core/war/war_schedule.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
@@ -355,6 +356,8 @@ var outposts: Array[Node3D] = []
 ## `WorldDef.sign_out_at_beacons` lets players sign out (Marker3D, metas
 ## "name" and "radius").
 var beacons: Array[Node3D] = []
+## Runs from beacon to beacon (`WorldDef.run_legs`).
+var beacon_run := BeaconRun.new()
 ## Whether gate outposts shelter anyone and hazards burn. Only the test suite
 ## turns it off, for the checks written before risk zones that need a player
 ## ready to fight where they spawn and unhurt by the ground.
@@ -679,6 +682,7 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	_build_posts()
 	line_posts = _map_nodes("line_post")
 	beacons = _map_nodes("beacon")
+	beacon_run.build(self)
 	warmth = _map_nodes("warmth")
 	rooms = _map_nodes("indoors")
 	rising = RisingAir.of(_map_nodes("rising_air"))
@@ -802,6 +806,7 @@ func _physics_process(delta: float) -> void:
 	if world.shelling > 0.0 and zone_rules:
 		shelling.tick(self, delta)
 	smoke.tick(delta)
+	beacon_run.tick(delta)
 	_tick_cold(delta)
 	if not world.grudge_factions.is_empty() and zone_rules:
 		_tick_grudges(delta)
@@ -4331,7 +4336,7 @@ func _tick_cold(delta: float) -> void:
 		var room := indoors_at(at)
 		var warm := warmth_at(actor)
 		actor.warming = warm > 0.0
-		var cold := world.cold_at(at) * (1.0 - insulation_of(actor))
+		var cold := world.cold_at(at) * (1.0 - insulation_of(actor)) * beacon_run.cold_of(actor)
 		var storm := weather.cold_at(at)
 		var change: float
 		if room == null:
@@ -4626,6 +4631,8 @@ func zone_label(actor: Actor) -> String:
 		label += " · shelter"
 	if label != "" and weather.strength_at(actor.global_position) >= 0.3:
 		label += " · " + world.weather_name.to_lower()
+	if label != "" and beacon_run.line(actor) != "":
+		label += " · " + beacon_run.line(actor)
 	return label
 
 
@@ -6107,6 +6114,11 @@ func _count(state: PlayerState, stat: String, amount := 1) -> void:
 	_field_progress(state, stat, amount)
 
 
+## A leg of a beacon run finished (`BeaconRun`), for the contracts.
+func count_run_leg(state: PlayerState) -> void:
+	_count(state, "run_legs")
+
+
 ## Scrip a living player earned. It is carried, so it is at stake.
 func _pay_scrip(state: PlayerState, amount: int) -> void:
 	if mode == Mode.CLIENT or world.safe_zone or not world.gear_at_risk or amount <= 0 \
@@ -6375,6 +6387,9 @@ func _finish_player(state: PlayerState, outcome: String, cause: String, killed_b
 		# gains only on a sign-out), and each army's paint for its top rank.
 		"standing": state.standing_delta.duplicate(),
 		"standing_paints": world.army_paints.duplicate(),
+		# The world's paint for a whole beacon run (`BeaconRun.settle`).
+		"run_paint": world.run_paint if not world.run_legs.is_empty()
+				and int(state.tally.get(BeaconRun.DEPTH, 0)) >= world.run_legs.size() else "",
 		# Given up on the watch (`abandon`): a death, but the game goes
 		# straight home instead of offering a new life.
 		"abandoned": state.abandoned and outcome == "died",

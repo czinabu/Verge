@@ -48,6 +48,7 @@ const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 const BasePlan := preload("res://core/base/base_plan.gd")
 const Contracts := preload("res://core/economy/contracts.gd")
 const ArmyStanding := preload("res://core/economy/army_standing.gd")
+const BeaconRun := preload("res://core/raid/beacon_run.gd")
 const RaceLeague := preload("res://core/race/race_league.gd")
 const Crafting := preload("res://core/progression/crafting.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
@@ -213,6 +214,8 @@ class Account:
 	var blueprints: Array[String] = []
 	## Standing with each army ({army: points}, `ArmyStanding`). Never lost.
 	var army_standing := {}
+	## The most legs of a beacon run brought home in one life (`BeaconRun`).
+	var deepest_run := 0
 	## The insurance policy (`SafetyNets`): {"item", "ready_at"}.
 	var insurance := SafetyNets.fresh()
 	## What the player's offline play counts for here (`OfflineRecord`): the
@@ -261,6 +264,7 @@ class Account:
 			"contracts": contracts,
 			"blueprints": blueprints,
 			"army_standing": army_standing,
+			"deepest_run": deepest_run,
 			"insurance": insurance,
 			"offline": offline,
 		}
@@ -313,6 +317,7 @@ class Account:
 		blueprints = Crafting.clean(data.get("blueprints"))
 		Crafting.learn(stash, blueprints)
 		army_standing = ArmyStanding.clean(data.get("army_standing"))
+		deepest_run = BeaconRun.clean(data.get("deepest_run"))
 		insurance = SafetyNets.clean(data.get("insurance"))
 		offline = OfflineRecord.clean(data.get("offline"))
 
@@ -525,6 +530,7 @@ func snapshot(account_id: String) -> Dictionary:
 		"contracts": _contracts_of(account).duplicate(true),
 		"blueprints": account.blueprints.duplicate(),
 		"army_standing": account.army_standing.duplicate(),
+		"deepest_run": account.deepest_run,
 		"insurance": account.policy().duplicate(),
 		"offline": account.offline.duplicate(true),
 	}
@@ -978,6 +984,10 @@ func settle(account_id: String, result: Dictionary) -> Dictionary:
 	# Standing with the armies (`ArmyStanding`), and an army's paint at its top rank.
 	var ranked := ArmyStanding.settle(account.army_standing, result, account.stash)
 	account.add_items(ranked.items)
+	# The deepest beacon run, and the paint for a whole one.
+	var ran := BeaconRun.settle(account.deepest_run, result, account.stash)
+	account.deepest_run = ran.deepest
+	account.add_items(ran.items)
 	var gained: Variant = result.get("mastery_xp", {})
 	if typeof(gained) == TYPE_DICTIONARY:
 		for track: Variant in gained:
