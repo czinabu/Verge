@@ -1,272 +1,292 @@
-"""The bare hands' clips (the "box" technique), keyed for `keyer.py`.
+"""The bare hands' clips (the "box" technique), blocked from whole-body key
+poses for `keyer.py`.
 
-Same frame as the sword's (`clips/sword.py`): 30 frames a second, the fist's
-grip in the actor frame (x right, y up, z back, metres from the ground). A
-hand key is (frame, position, thumb direction, knuckle direction, ease), the
-knuckles being the face that lands. "hand" is the right (rear) fist, "off"
-the left (lead) one, in an orthodox stance: the left foot ahead.
+Every blow is a few poses of the entire body, the way an animator blocks one:
+the load, the hit, the pull back. A pose says where both fists, both elbows,
+the hips, the chest and both feet are at once (`pose`), so nothing is left to
+drift: the fist that is not punching is always home by the chin, and the
+chest never turns further than a fighter's does. Same frame as the sword's
+(`clips/sword.py`): 30 frames a second, x right, y up, z back, metres.
 
-The combo the game throws (`docs/systems/melee.md`, fists): the jab with the
-lead hand, the cross with the rear hand, the hook with the lead hand, and a
-heavy that is a rear-hand haymaker. The guard is both forearms up, fists at
-the cheekbones. Every punch turns the body behind it, the rear heel lifting
-on the rear hand's punches, and the other fist stays home by the chin.
+What the poses are built on (the research behind them is in the PR that made
+them; numbers from boxing studies):
+
+- **Each blow unwinds the last.** The jab turns the chest right behind the
+  lead shoulder, the cross turns it left, the hook right again, so a string
+  is one body rocking to and fro and the end of each blow is the load of the
+  next. No blow needs a windup of its own, which is what lets a string
+  answer a tap at once.
+- **The ground comes first.** The back heel lifts and the hips go before the
+  chest, the chest before the fist (`keyer.TRUNK` leads the hips by two
+  frames; the fists' keys ease in late, "in2").
+- **Fast out, a breath at the end, back at once.** Three frames to the
+  target, one at full reach so the eye reads it, then the fist is already on
+  its way home. Nothing is ever held still: a pose that stops dead between
+  blows reads as a slide show.
+
+Where the feet are is the stance's plus a pivot; the steps under a blow are
+the game's (`MeleeClips`, "Steps"), which knows how far the body really goes.
 Marks as the sword's: windup start, lead (the punch leaves), hit, end of the
 follow-through, back at ready.
 """
-
-# The boxer's stance (orthodox, from boxing coaching references: expertboxing
-# "The perfect boxing stance"): the feet a little wider than the shoulders,
-# the left a step ahead, the back heel up on the ball of the foot, the
-# knees bent and the weight a touch onto the back leg, the shoulders
-# turned a little side-on so the lead arm covers the body and the chin
-# sits behind the lead shoulder.
-FOOT_L = (-0.12, 0.0, -0.2)
-FOOT_R = (0.15, 0.0, 0.18)
-HIPS_SET = (0.0, -0.06, -0.02)
-# The side-on turn of the stance (yaw, right) and the back heel's lift,
-# both added under every clip's own keys so every clip starts, ends and
-# chains from the same stance.
-BLADE = -0.3
-HEEL_UP = 0.35
-# The trunk leaned a little forward over the hips (pitch, forward), the hips
-# set under the shoulders, so the back stays straight with the chin down
-# rather than arched with the hips pushed back.
-STOOP = -0.04
-
-# Home: fists up by the cheekbones, the lead one a little out, thumbs back
-# toward the face and knuckles up and forward, elbows down over the ribs.
-HOME_R = (0.13, 1.6, -0.2)
-HOME_L = (-0.08, 1.6, -0.36)
-HOME_THUMB_R = (-0.25, 0.35, 0.9)
-HOME_THUMB_L = (0.25, 0.35, 0.9)
-HOME_KNUCKLES = (0.0, 0.93, -0.36)
-ELBOW_R = (0.35, 1.12, -0.05)
-ELBOW_L = (-0.35, 1.12, -0.12)
-
-# A straight punch lands palm down: the thumb turned in to the middle, the
-# knuckles flat on the line.
-JAB_THUMB = (1.0, 0.0, 0.0)
-CROSS_THUMB = (-1.0, 0.0, 0.0)
-STRAIGHT = (0.0, 0.0, -1.0)
-
-
-def stance(keys: dict, frames: int) -> dict:
-	keys.setdefault("foot_L", [(0, FOOT_L, "inout"), (frames, FOOT_L, "inout")])
-	keys.setdefault("foot_R", [(0, FOOT_R, "inout"), (frames, FOOT_R, "inout")])
-	keys.setdefault("hips", [(0, HIPS_SET, "inout"), (frames, HIPS_SET, "inout")])
-	keys.setdefault("turn", [(0, (0.0, 0.0, 0.0), "inout"), (frames, (0.0, 0.0, 0.0), "inout")])
-	keys.setdefault("foot_R_turn", [(0, (0.0, 0.0, 0.0), "inout"), (frames, (0.0, 0.0, 0.0), "inout")])
-	keys["turn"] = [(f, (v[0] + BLADE, v[1] + STOOP, v[2]), e) for f, v, e in keys["turn"]]
-	# The back heel stays up; a pivot lifts it further.
-	keys["foot_R_turn"] = [(f, (v[0], max(v[1], HEEL_UP), v[2]), e) for f, v, e in keys["foot_R_turn"]]
-	return keys
-
-
-def _home_r(frame: int, ease: str = "inout") -> tuple:
-	return (frame, HOME_R, HOME_THUMB_R, HOME_KNUCKLES, ease)
-
-
-def _home_l(frame: int, ease: str = "inout") -> tuple:
-	return (frame, HOME_L, HOME_THUMB_L, HOME_KNUCKLES, ease)
-
-
-# The jab: the lead fist snapped straight out to the end of the arm and
-# straight back, the lead shoulder and hip turned in behind it (the chin
-# tucked behind that shoulder), a half step in, and a little bounce back to
-# the stance.
-JAB = {
-	"name": "Verge_Fists_Jab",
-	"frames": 14,
-	"arm_reach": 0.99,
-	"marks": {"windup_start": 0, "lead": 2, "hit": 5, "follow_end": 7, "ready": 14},
-	"keys": {
-		"off": [
-			_home_l(0),
-			(2, (-0.09, 1.6, -0.4), (0.6, 0.2, 0.75), (0.0, 0.5, -0.86), "out"),
-			(5, (-0.02, 1.6, -0.9), JAB_THUMB, STRAIGHT, "in2"),
-			(7, (-0.03, 1.6, -0.86), JAB_THUMB, STRAIGHT, "out"),
-			(11, (-0.1, 1.6, -0.36), HOME_THUMB_L, HOME_KNUCKLES, "out2"),
-			_home_l(14),
-		],
-		"hand": [_home_r(0), (5, (0.12, 1.6, -0.24), HOME_THUMB_R, HOME_KNUCKLES, "inout"), _home_r(14)],
-		"off_elbow": [(0, ELBOW_L, "inout"), (5, (-0.5, 1.35, -0.3), "in"), (9, (-0.45, 1.2, -0.2), "out"),
-				(14, ELBOW_L, "inout")],
-		"elbow": [(0, ELBOW_R, "inout")],
-		# The jab keeps the hips square (turning them in would make it a
-		# left cross and slow the right that follows): the lead shoulder
-		# alone turns in and lifts to cover the chin, the weight left on
-		# the back leg to drive the cross.
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (2, (0.05, 0.0, 0.0), "out"), (5, (-0.32, -0.08, -0.04), "in2"),
-				(8, (-0.3, -0.07, -0.04), "out"), (12, (0.05, 0.02, 0.0), "out2"), (14, (0.0, 0.0, 0.0), "inout")],
-		"off_shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (5, (0.55, 0.28, 0.0), "in2"), (8, (0.5, 0.25, 0.0), "out"),
-				(14, (0.0, 0.0, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (2, (0.0, -0.07, 0.03), "out"), (5, (-0.01, -0.075, -0.05), "in"),
-				(9, (-0.01, -0.075, -0.045), "out"), (12, (0.0, -0.055, 0.03), "out2"), (14, HIPS_SET, "inout")],
-		"foot_L": [(0, FOOT_L, "inout"), (2, (FOOT_L[0], 0.05, FOOT_L[2] - 0.05), "out"),
-				(5, (FOOT_L[0], 0.0, FOOT_L[2] - 0.13), "in"), (10, (FOOT_L[0], 0.0, FOOT_L[2] - 0.13), "inout"),
-				(14, FOOT_L, "inout")],
-	},
-}
-
-# The cross: the rear fist driven straight down the middle to the end of
-# the arm, the rear hip and shoulder thrown through behind it, the rear heel
-# up and the foot pivoting on its ball, the weight onto the front leg.
-CROSS = {
-	"name": "Verge_Fists_Cross",
-	"frames": 16,
-	"arm_reach": 0.99,
-	"marks": {"windup_start": 0, "lead": 3, "hit": 6, "follow_end": 8, "ready": 16},
-	"keys": {
-		"hand": [
-			_home_r(0),
-			(3, (0.13, 1.58, -0.3), (-0.6, 0.2, 0.75), (0.0, 0.5, -0.86), "out"),
-			(6, (-0.04, 1.6, -0.95), CROSS_THUMB, STRAIGHT, "in2"),
-			(8, (-0.03, 1.6, -0.9), CROSS_THUMB, STRAIGHT, "out"),
-			(13, (0.12, 1.6, -0.28), HOME_THUMB_R, HOME_KNUCKLES, "out2"),
-			_home_r(16),
-		],
-		# The lead fist comes home tight to the chin as the right goes out.
-		"off": [_home_l(0), (6, (-0.11, 1.62, -0.18), HOME_THUMB_L, HOME_KNUCKLES, "inout"), _home_l(16)],
-		"elbow": [(0, ELBOW_R, "inout"), (6, (0.5, 1.35, -0.4), "in"), (10, (0.45, 1.2, -0.2), "out"),
-				(16, ELBOW_R, "inout")],
-		"off_elbow": [(0, ELBOW_L, "inout"), (6, (-0.3, 1.15, -0.05), "inout"), (16, ELBOW_L, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (3, (-0.15, 0.02, 0.0), "out"), (6, (0.95, -0.12, 0.06), "in2"),
-				(9, (0.92, -0.1, 0.05), "out"), (14, (-0.06, 0.0, 0.0), "out2"), (16, (0.0, 0.0, 0.0), "inout")],
-		"shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (6, (0.55, 0.15, 0.0), "in2"), (9, (0.5, 0.12, 0.0), "out"),
-				(16, (0.0, 0.0, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (3, (0.01, -0.045, 0.03), "out"), (6, (-0.04, -0.075, -0.12), "in"),
-				(10, (-0.04, -0.07, -0.11), "out"), (14, (0.0, -0.025, 0.0), "out2"), (16, HIPS_SET, "inout")],
-		"foot_R_turn": [(0, (0.0, 0.0, 0.0), "inout"), (3, (0.0, 0.0, 0.0), "inout"), (6, (0.75, 0.6, 0.0), "in"),
-				(10, (0.75, 0.55, 0.0), "out"), (16, (0.0, 0.0, 0.0), "inout")],
-		"foot_L_turn": [(0, (0.0, 0.0, 0.0), "inout"), (6, (0.2, 0.0, 0.0), "in"), (16, (0.0, 0.0, 0.0), "inout")],
-	},
-}
-
-# The hook: the lead fist round flat from the side at head height, the
-# elbow up level with it, the whole trunk turning it through from a load on
-# the lead hip; palm down, the lead foot pivoting with the hips.
-HOOK = {
-	"name": "Verge_Fists_Hook",
-	"frames": 18,
-	"arm_reach": 0.97,
-	"marks": {"windup_start": 0, "lead": 4, "hit": 8, "follow_end": 10, "ready": 18},
-	"keys": {
-		"off": [
-			_home_l(0),
-			# Loaded: dipped to the lead side, the fist turning over.
-			(4, (-0.34, 1.54, -0.28), (0.3, 0.2, 0.93), (0.6, 0.6, -0.5), "out"),
-			(6, (-0.26, 1.6, -0.55), (0.4, 0.0, 0.92), (0.92, 0.0, -0.4), "in"),
-			(8, (0.06, 1.6, -0.58), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0), "in"),
-			(10, (0.14, 1.58, -0.5), (-0.2, 0.0, 0.98), (0.98, 0.0, -0.2), "out"),
-			(15, (-0.12, 1.6, -0.34), HOME_THUMB_L, HOME_KNUCKLES, "out2"),
-			_home_l(18),
-		],
-		"hand": [_home_r(0), (8, (0.17, 1.62, -0.26), HOME_THUMB_R, HOME_KNUCKLES, "inout"), _home_r(18)],
-		"elbow": [(0, ELBOW_R, "inout"), (8, (0.45, 1.15, -0.1), "inout"), (18, ELBOW_R, "inout")],
-		"off_elbow": [(0, ELBOW_L, "inout"), (4, (-0.7, 1.25, -0.1), "out"), (8, (-0.62, 1.62, -0.35), "in"),
-				(11, (-0.5, 1.55, -0.2), "out"), (18, ELBOW_L, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (4, (0.4, 0.02, 0.1), "out"), (8, (-0.6, -0.06, -0.08), "in"),
-				(11, (-0.62, -0.06, -0.08), "out"), (16, (0.06, 0.0, 0.0), "out2"), (18, (0.0, 0.0, 0.0), "inout")],
-		"off_shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (4, (-0.15, 0.0, 0.0), "out"), (8, (0.4, 0.2, 0.0), "in"),
-				(11, (0.35, 0.18, 0.0), "out"), (18, (0.0, 0.0, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (4, (-0.05, -0.075, 0.01), "out"), (8, (0.03, -0.06, -0.05), "in"),
-				(12, (0.03, -0.06, -0.05), "out"), (16, (0.0, -0.03, 0.0), "out2"), (18, HIPS_SET, "inout")],
-		"foot_L_turn": [(0, (0.0, 0.0, 0.0), "inout"), (4, (0.0, 0.0, 0.0), "inout"), (8, (-0.7, 0.4, 0.0), "in"),
-				(12, (-0.7, 0.35, 0.0), "out"), (18, (0.0, 0.0, 0.0), "inout")],
-	},
-}
-
-# The haymaker: the rear fist cocked back by the ear with the shoulders
-# turned well away and the weight on the back foot, then thrown round in a
-# big flat arc at head height with the whole body behind it, the rear heel
-# up, and carried on across and down; the lead fist stays home.
-HAYMAKER = {
-	"name": "Verge_Fists_Haymaker",
-	"frames": 30,
-	"arm_reach": 0.97,
-	"marks": {"windup_start": 0, "lead": 11, "hit": 15, "follow_end": 19, "ready": 30},
-	"keys": {
-		"hand": [
-			_home_r(0),
-			(8, (0.3, 1.47, 0.02), (-0.4, 0.3, 0.87), (0.1, 0.5, -0.86), "out"),
-			(11, (0.34, 1.45, 0.05), (-0.3, 0.2, 0.93), (0.2, 0.2, -0.96), "out2"),
-			(13, (0.42, 1.52, -0.36), (-0.4, 0.0, 0.92), (-0.92, 0.0, -0.4), "in"),
-			(15, (0.04, 1.54, -0.64), (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0), "in"),
-			(19, (-0.24, 1.36, -0.4), (0.3, -0.2, 0.93), (-0.9, -0.3, 0.3), "out"),
-			(26, (0.14, 1.58, -0.26), HOME_THUMB_R, HOME_KNUCKLES, "out2"),
-			_home_r(30),
-		],
-		"off": [_home_l(0), (11, (-0.14, 1.62, -0.38), HOME_THUMB_L, HOME_KNUCKLES, "inout"),
-				(16, (-0.13, 1.62, -0.2), HOME_THUMB_L, HOME_KNUCKLES, "inout"), _home_l(30)],
-		"elbow": [(0, ELBOW_R, "inout"), (10, (0.5, 1.05, 0.4), "out"), (15, (0.65, 1.4, -0.2), "in"),
-				(19, (0.3, 1.2, -0.45), "out"), (30, ELBOW_R, "inout")],
-		"off_elbow": [(0, ELBOW_L, "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (-0.5, 0.05, 0.0), "out2"), (15, (0.85, -0.1, 0.0), "in"),
-				(19, (1.1, -0.16, 0.0), "out"), (25, (0.4, -0.06, 0.0), "inout"), (30, (0.0, 0.0, 0.0), "inout")],
-		"shoulder": [(0, (0.0, 0.0, 0.0), "inout"), (11, (-0.35, 0.0, 0.0), "out2"), (15, (0.4, 0.05, 0.0), "in"),
-				(19, (0.45, 0.0, 0.0), "out"), (30, (0.0, 0.0, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (11, (0.05, -0.055, 0.08), "out2"), (15, (-0.04, -0.08, -0.12), "in"),
-				(21, (-0.05, -0.08, -0.14), "out"), (27, (0.0, -0.03, -0.02), "inout"), (30, HIPS_SET, "inout")],
-		"foot_L": [(0, FOOT_L, "inout"), (11, FOOT_L, "inout"), (13, (FOOT_L[0], 0.05, FOOT_L[2] - 0.08), "out"),
-				(15, (FOOT_L[0] - 0.02, 0.0, FOOT_L[2] - 0.16), "in"), (24, (FOOT_L[0] - 0.02, 0.0, FOOT_L[2] - 0.16), "inout"),
-				(30, FOOT_L, "inout")],
-		"foot_L_turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (0.0, -0.3, 0.0), "out2"), (15, (0.2, 0.0, 0.0), "in"),
-				(30, (0.0, 0.0, 0.0), "inout")],
-		"foot_R_turn": [(0, (0.0, 0.0, 0.0), "inout"), (11, (0.0, 0.0, 0.0), "inout"), (15, (0.8, 0.6, 0.0), "in"),
-				(22, (0.85, 0.55, 0.0), "out"), (30, (0.0, 0.0, 0.0), "inout")],
-	},
-}
-
-# The guard: both forearms up in front of the face, fists at the temples,
-# elbows in over the ribs, chin tucked, held (the game holds the "up" mark).
-GUARD = {
-	"name": "Verge_Fists_Guard",
-	"frames": 12,
-	"marks": {"up": 6},
-	"keys": {
-		"hand": [_home_r(0), (6, (0.1, 1.63, -0.27), (-0.3, 0.2, 0.93), (0.0, 1.0, -0.2), "out2"),
-				(12, (0.1, 1.63, -0.27), (-0.3, 0.2, 0.93), (0.0, 1.0, -0.2), "inout")],
-		"off": [_home_l(0), (6, (-0.09, 1.63, -0.31), (0.3, 0.2, 0.93), (0.0, 1.0, -0.2), "out2"),
-				(12, (-0.09, 1.63, -0.31), (0.3, 0.2, 0.93), (0.0, 1.0, -0.2), "inout")],
-		"elbow": [(0, ELBOW_R, "inout"), (6, (0.2, 1.23, -0.3), "out2"), (12, (0.2, 1.23, -0.3), "inout")],
-		"off_elbow": [(0, ELBOW_L, "inout"), (6, (-0.2, 1.23, -0.32), "out2"), (12, (-0.2, 1.23, -0.32), "inout")],
-		"turn": [(0, (0.0, 0.0, 0.0), "inout"), (6, (0.0, -0.12, 0.0), "out2"), (12, (0.0, -0.12, 0.0), "inout")],
-		"hips": [(0, HIPS_SET, "inout"), (6, (0.0, -0.06, 0.02), "out2"), (12, (0.0, -0.06, 0.02), "inout")],
-	},
-}
-
-# The parry: from the guard, the lead forearm snaps out and across to knock
-# the blow aside, then back up.
-_UP_R = (0.1, 1.63, -0.27)
-_UP_L = (-0.09, 1.63, -0.31)
-PARRY = {
-	"name": "Verge_Fists_Parry",
-	"frames": 14,
-	"marks": {"beat": 2, "ready": 14},
-	"keys": {
-		"hand": [(0, _UP_R, (-0.3, 0.2, 0.93), (0.0, 1.0, -0.2), "inout"),
-				(14, _UP_R, (-0.3, 0.2, 0.93), (0.0, 1.0, -0.2), "inout")],
-		"off": [(0, _UP_L, (0.3, 0.2, 0.93), (0.0, 1.0, -0.2), "inout"),
-				(2, (0.08, 1.65, -0.44), (0.5, 0.2, 0.84), (0.3, 0.9, -0.3), "out2"),
-				(5, (0.06, 1.65, -0.42), (0.5, 0.2, 0.84), (0.3, 0.9, -0.3), "out"),
-				(14, _UP_L, (0.3, 0.2, 0.93), (0.0, 1.0, -0.2), "inout")],
-		"elbow": [(0, (0.2, 1.23, -0.3), "inout")],
-		"off_elbow": [(0, (-0.2, 1.23, -0.32), "inout"), (2, (-0.3, 1.33, -0.45), "out2"), (14, (-0.2, 1.23, -0.32), "inout")],
-		"turn": [(0, (0.0, -0.12, 0.0), "inout"), (2, (-0.25, -0.12, 0.0), "out2"), (14, (0.0, -0.12, 0.0), "inout")],
-		"hips": [(0, (0.0, -0.06, 0.02), "inout"), (14, (0.0, -0.06, 0.02), "inout")],
-	},
-}
+import math
 
 WEAPON = ""
 
-CLIPS = [JAB, CROSS, HOOK, HAYMAKER, GUARD, PARRY]
-for _clip in CLIPS:
-	# Both hands shut tight: the sword grip's curl carried on to a fist.
-	_clip["fist_tight"] = 1.7
-	_clip["knees_follow"] = True
-	_clip["knee_out"] = 0.5
-	# The pelvis tucked under: a flat lower back, not a swayback.
-	_clip["tuck"] = 0.3
-	_clip["loose_fist"] = 1.0
-	stance(_clip["keys"], _clip["frames"])
+# The stance (orthodox): the lead (left) foot ahead, the back one out to its
+# side on the ball of its foot, knees bent, the chest a quarter side-on.
+FOOT_L = (-0.10, 0.0, -0.20)
+FOOT_R = (0.12, 0.0, 0.20)
+FOOT_L_TURN = (-0.15, 0.0, 0.0)
+FOOT_R_TURN = (-0.55, 0.30, 0.0)
+# Which way each knee points, radians to the left of straight ahead.
+KNEE_L = -0.35
+KNEE_R = -0.21
+HIPS = (0.0, -0.085, 0.01)
+CHEST = (-0.20, -0.17, 0.0)
+# The hips' own share of a turn of the chest (`keyer.TRUNK`).
+HIPS_OF_CHEST = 0.25
+
+# A fist's way round: (thumb, knuckles).
+UPRIGHT_R = ((-0.30, 0.35, 0.88), (0.0, 0.88, -0.47))
+UPRIGHT_L = ((0.30, 0.35, 0.88), (0.0, 0.88, -0.47))
+# Palm down, the knuckles flat on the line of a straight punch.
+STRAIGHT_R = ((-1.0, 0.0, 0.0), (0.0, 0.0, -1.0))
+STRAIGHT_L = ((1.0, 0.0, 0.0), (0.0, 0.0, -1.0))
+# Palm down, the knuckles leading across.
+ROUND_R = ((0.0, 0.25, 0.97), (-1.0, 0.0, 0.0))
+ROUND_L = ((0.0, 0.25, 0.97), (1.0, 0.0, 0.0))
+
+READY = {
+	"hand": ((0.15, 1.41, -0.27),) + UPRIGHT_R,
+	"off": ((-0.11, 1.445, -0.285),) + UPRIGHT_L,
+	"elbow": (0.54, 0.87, -0.12),
+	"off_elbow": (-0.32, 0.915, -0.18),
+	# Both shoulders rolled forward: with the back one hanging where the chest
+	# has it, its elbow could only clear the ribs winged out level with it.
+	"shoulder": (0.30, 0.06),
+	"off_shoulder": (0.12, 0.06),
+	"chest": (0.0, 0.0, 0.0),
+	"pelvis": (0.0, 0.0),
+	"hips": (0.0, 0.0, 0.0),
+	"foot_L": (0.0, 0.0, 0.0),
+	"foot_R": (0.0, 0.0, 0.0),
+	"foot_L_turn": (0.0, 0.0),
+	"foot_R_turn": (0.0, 0.0),
+	# The shares of the head's way, along the ground and up or down, a fist
+	# goes with it ("by_head", `keyer.py`): one at rest all of it, one sent
+	# somewhere none.
+	"hand_by_head": (1.0, 1.0),
+	"off_by_head": (1.0, 1.0),
+}
+# The fist that is not punching, tight to the chin wherever the blow takes
+# the head, its shoulder rolled well forward: as the chest turns that
+# shoulder away, the arm would else be stretched after the fist and the elbow
+# come up level with it.
+COVER_R = {"hand": ((0.15, 1.425, -0.185),) + UPRIGHT_R, "shoulder": (0.48, 0.10), "hand_by_head": (0.8, 1.0)}
+COVER_L = {"off": ((-0.11, 1.43, -0.18),) + UPRIGHT_L, "off_shoulder": (0.42, 0.10), "off_by_head": (0.8, 1.0)}
+# Behind a hook, which throws the head furthest from the other shoulder:
+# half the way with it, or that arm is stretched straight after it.
+COVER_R_HOOK = dict(COVER_R, hand_by_head=(0.45, 1.0))
+COVER_L_HOOK = dict(COVER_L, off_by_head=(0.45, 1.0))
+_STANCE = {"chest": CHEST, "hips": HIPS, "foot_L": FOOT_L, "foot_R": FOOT_R, "foot_L_turn": FOOT_L_TURN,
+		"foot_R_turn": FOOT_R_TURN}
+
+
+def pose(base: dict = READY, **changes) -> dict:
+	"""A whole-body pose: `base` with `changes`. Fists and elbows are where
+	they are; the chest, pelvis, hips and feet are changes to the stance."""
+	sent = {fist + "_by_head": (0.0, 0.0) for fist in ("hand", "off") if fist in changes}
+	return dict(base, **dict(sent, **changes))
+
+
+def clip(name: str, frames: int, marks: dict, poses: list, **more) -> dict:
+	"""A clip through `poses`: (frame, pose, ease into it, ease of the fists
+	into it when it is another)."""
+	keys = {}
+	by_head = {}
+	for entry in poses:
+		frame, at, ease = entry[:3]
+		fists = entry[3] if len(entry) > 3 else ease
+		for channel, value in at.items():
+			if channel.endswith("_by_head"):
+				by_head.setdefault(channel.split("_")[0], []).append((frame, value + (0.0,), fists))
+				continue
+			if channel in ("hand", "off"):
+				keys.setdefault(channel, []).append((frame,) + tuple(value) + (fists,))
+				continue
+			value = tuple(value) + (0.0,) * (3 - len(value))
+			value = tuple(a + b for a, b in zip(value, _STANCE.get(channel, (0.0, 0.0, 0.0))))
+			key = "turn" if channel == "chest" else channel
+			keys.setdefault(key, []).append((frame, value, fists if "elbow" in channel else ease))
+		# The knees go with the hips over them, and a little with a foot that
+		# pivots: each further the way its thigh has less room to be wrung (the
+		# game throws a knee round its leg where that runs out, `JointLimits`).
+		hips = at["pelvis"][0] + at["chest"][0] * HIPS_OF_CHEST
+		for side, home, with_hips in (("L", KNEE_L, 0.65 if hips > 0.0 else 0.45), ("R", KNEE_R, 0.25 if hips > 0.0 else 0.55)):
+			way = home + with_hips * hips + 0.1 * at["foot_%s_turn" % side][0]
+			keys.setdefault("knee_%s_way" % side, []).append((frame, (way, 0.0, 0.0), ease))
+	spec = {"name": name, "frames": frames, "marks": marks, "keys": keys, "arm_reach": 0.985, "soft_reach": 0.93,
+			"keyed_elbows": True, "fist_tight": 1.7, "loose_fist": 1.0, "knees_follow": True, "knee_out": 0.12, "tuck": 0.2,
+			"feet_flat": True, "by_head": by_head, "soft_wrist": 8.0, "wrist_most": 20.0, "fit_body": True}
+	spec.update(more)
+	return spec
+
+
+# The jab: the lead fist straight out from where it hangs, the lead shoulder
+# rolled up over the chin behind it. No draw back at all: it is 11 cm on its
+# way by the time the windup is over, so the hand answers the button.
+_JAB_HIT = pose(off=((0.0, 1.49, -0.80),) + STRAIGHT_L, off_elbow=(-0.36, 1.10, -0.45), off_shoulder=(0.45, 0.22), **COVER_R,
+		chest=(-0.28, -0.04, -0.04), pelvis=(-0.10, 0.0), hips=(0.0, -0.01, -0.06), foot_R_turn=(0.0, 0.25))
+JAB = clip("Verge_Fists_Jab", 16, {"windup_start": 0, "lead": 1, "hit": 4, "follow_end": 9, "ready": 16}, [
+	(0, READY, "inout"),
+	(1, pose(off=((-0.10, 1.455, -0.40),) + UPRIGHT_L, off_elbow=(-0.33, 0.95, -0.24), off_shoulder=(0.20, 0.10),
+			hips=(0.0, -0.015, -0.02), chest=(-0.03, -0.01, 0.0), foot_R_turn=(0.0, 0.05)), "linear"),
+	(4, _JAB_HIT, "out", "in"),
+	(5, pose(_JAB_HIT, off=((0.005, 1.49, -0.82),) + STRAIGHT_L), "out"),
+	(9, pose(off=((-0.08, 1.46, -0.46),) + UPRIGHT_L, **COVER_R, chest=(-0.10, -0.03, 0.0), off_shoulder=(0.18, 0.10),
+			hips=(0.0, -0.005, -0.04), foot_R_turn=(0.0, 0.1)), "inout"),
+	(16, READY, "out"),
+])
+
+# The cross: the back fist straight down the middle, the back heel out and
+# the hip thrown through behind it, the weight over the lead knee.
+_CROSS_HIT = pose(hand=((-0.03, 1.49, -0.89),) + STRAIGHT_R, elbow=(0.40, 1.12, -0.45), shoulder=(0.42, 0.18), **COVER_L,
+		off_elbow=(-0.30, 0.985, -0.18), chest=(1.02, -0.09, 0.05), pelvis=(0.45, 0.0), hips=(-0.03, -0.03, -0.09),
+		foot_R_turn=(0.75, 0.45))
+CROSS = clip("Verge_Fists_Cross", 18, {"windup_start": 0, "lead": 1, "hit": 4, "follow_end": 9, "ready": 18}, [
+	(0, READY, "inout"),
+	(1, pose(hand=((0.14, 1.45, -0.30),) + UPRIGHT_R, elbow=(0.52, 0.92, -0.06), off=((-0.10, 1.45, -0.28),) + UPRIGHT_L,
+			chest=(0.12, -0.02, 0.0), pelvis=(0.05, 0.0), hips=(0.0, -0.02, -0.01), foot_R_turn=(0.18, 0.12)), "linear"),
+	(4, _CROSS_HIT, "linear", "in"),
+	(5, pose(_CROSS_HIT, hand=((-0.035, 1.49, -0.91),) + STRAIGHT_R, chest=(1.06, -0.09, 0.05)), "out"),
+	(9, pose(hand=((0.06, 1.45, -0.44),) + UPRIGHT_R, **COVER_L, chest=(0.62, -0.08, 0.02), pelvis=(0.20, 0.0), shoulder=(0.34, 0.08),
+			hips=(-0.02, -0.02, -0.06), foot_R_turn=(0.5, 0.28)), "inout"),
+	(18, READY, "out"),
+])
+
+# The hook: the lead elbow comes up level with the fist and stays bent at a
+# right angle, and the whole body turns the arm across from where the cross
+# left it, the lead foot pivoting with it.
+_HOOK_HIT = pose(off=((0.09, 1.475, -0.385),) + ROUND_L, off_elbow=(-0.62, 1.42, -0.52), off_shoulder=(0.30, 0.20), **COVER_R_HOOK,
+		chest=(-0.36, -0.05, -0.06), pelvis=(-0.32, 0.0), hips=(0.02, -0.02, -0.05), foot_L_turn=(-0.70, 0.35),
+		foot_R_turn=(-0.1, 0.0))
+HOOK = clip("Verge_Fists_Hook", 20, {"windup_start": 0, "lead": 2, "hit": 5, "follow_end": 11, "ready": 20}, [
+	(0, READY, "inout"),
+	(2, pose(off=((-0.27, 1.40, -0.20), (0.18, 0.32, 0.93), (0.45, 0.75, -0.48)), off_elbow=(-0.80, 1.20, 0.05), **COVER_R,
+			chest=(0.32, -0.03, 0.08), pelvis=(0.12, 0.0), hips=(-0.05, -0.045, -0.02)), "out"),
+	(3.6, pose(off=((-0.25, 1.455, -0.275),) + ROUND_L, off_elbow=(-0.80, 1.40, -0.20), **COVER_R, chest=(0.10, -0.05, 0.02),
+			pelvis=(-0.10, 0.0), hips=(-0.02, -0.03, -0.04), foot_L_turn=(-0.35, 0.2)), "in"),
+	(5, _HOOK_HIT, "linear"),
+	(7.5, pose(_HOOK_HIT, off=((0.21, 1.45, -0.315),) + ROUND_L, off_elbow=(-0.45, 1.38, -0.75), chest=(-0.52, -0.05, -0.06)), "out"),
+	(11, pose(off=((0.0, 1.415, -0.30),) + UPRIGHT_L, off_elbow=(-0.40, 1.115, -0.35), **COVER_R, chest=(-0.32, -0.04, -0.02),
+			pelvis=(-0.18, 0.0), hips=(0.01, -0.02, -0.03), foot_L_turn=(-0.4, 0.15)), "inout"),
+	(20, READY, "out"),
+])
+
+# The heavy, a haymaker: the weight sat back over the back leg, the fist out
+# behind the shoulder, then the whole body thrown over the lead knee.
+_HAY_LOAD = pose(hand=((0.39, 1.45, 0.17),) + UPRIGHT_R, elbow=(0.70, 1.02, 0.50), shoulder=(-0.30, 0.0),
+		off=((-0.115, 1.44, -0.26),) + UPRIGHT_L, chest=(-0.48, 0.06, 0.05), pelvis=(-0.15, 0.0), hips=(0.05, -0.07, 0.08),
+		foot_R_turn=(-0.1, -0.3))
+_HAY_HIT = pose(hand=((-0.05, 1.475, -0.69),) + ROUND_R, elbow=(0.65, 1.42, -0.62), shoulder=(0.42, 0.18), **COVER_L_HOOK,
+		chest=(1.10, -0.18, 0.04), pelvis=(0.48, 0.0), hips=(-0.04, -0.07, -0.14), foot_R_turn=(0.85, 0.5))
+HAYMAKER = clip("Verge_Fists_Haymaker", 34, {"windup_start": 0, "lead": 11, "hit": 15, "follow_end": 21, "ready": 34}, [
+	(0, READY, "inout"),
+	(8, pose(_HAY_LOAD, chest=(-0.40, 0.05, 0.05)), "inout"),
+	(11, _HAY_LOAD, "out"),
+	(13.2, pose(_HAY_LOAD, hand=((0.38, 1.455, -0.29),) + ROUND_R, elbow=(0.90, 1.32, 0.0), shoulder=(0.05, 0.10), chest=(0.42, -0.06, 0.05),
+			pelvis=(0.25, 0.0), hips=(0.0, -0.08, -0.04), foot_R_turn=(0.5, 0.2)), "in"),
+	(15, _HAY_HIT, "out"),
+	(18, pose(_HAY_HIT, hand=((-0.30, 1.225, -0.62),) + ROUND_R, elbow=(0.40, 1.265, -0.70), chest=(1.38, -0.24, 0.0),
+			hips=(-0.05, -0.08, -0.15)), "out"),
+	(21, pose(_HAY_HIT, hand=((-0.24, 1.165, -0.48),) + UPRIGHT_R, elbow=(0.34, 1.015, -0.50), shoulder=(0.34, 0.06),
+			chest=(1.25, -0.22, 0.0), hips=(-0.05, -0.08, -0.13)), "inout"),
+	(27, pose(hand=((0.03, 1.365, -0.24),) + UPRIGHT_R, **COVER_L, chest=(0.50, -0.08, 0.0), pelvis=(0.12, 0.0), hips=(-0.02, -0.03, -0.05),
+			foot_R_turn=(0.4, 0.25)), "inout"),
+	(34, READY, "out"),
+])
+
+# A string's opener, straight off the jab: the back hand's hook, flat and
+# short, that knocks a guard across.
+_OPEN_HIT = pose(hand=((-0.04, 1.485, -0.555),) + ROUND_R, elbow=(0.60, 1.40, -0.60), shoulder=(0.35, 0.15), **COVER_L_HOOK,
+		chest=(0.95, -0.10, 0.05), pelvis=(0.42, 0.0), hips=(-0.03, -0.04, -0.09), foot_R_turn=(0.75, 0.45))
+OPENER = clip("Verge_Fists_Opener", 26, {"windup_start": 0, "lead": 6, "hit": 10, "follow_end": 16, "ready": 26}, [
+	(0, READY, "inout"),
+	(6, pose(hand=((0.40, 1.42, 0.05),) + UPRIGHT_R, elbow=(0.80, 1.08, 0.35), shoulder=(-0.2, 0.0), off=((-0.11, 1.44, -0.27),) + UPRIGHT_L,
+			chest=(-0.36, 0.02, 0.06), pelvis=(-0.10, 0.0), hips=(0.04, -0.045, 0.05)), "inout"),
+	(8.4, pose(hand=((0.35, 1.455, -0.235),) + ROUND_R, elbow=(0.90, 1.35, -0.05), shoulder=(0.10, 0.08), **COVER_L, chest=(0.36, -0.04, 0.05),
+			pelvis=(0.18, 0.0), hips=(0.0, -0.04, -0.03), foot_R_turn=(0.45, 0.25)), "in"),
+	(10, _OPEN_HIT, "out"),
+	(12.5, pose(_OPEN_HIT, hand=((-0.21, 1.435, -0.485),) + ROUND_R, elbow=(0.40, 1.33, -0.75), chest=(1.20, -0.12, 0.03)), "out"),
+	(16, pose(_OPEN_HIT, hand=((-0.10, 1.365, -0.32),) + UPRIGHT_R, elbow=(0.36, 1.045, -0.40), shoulder=(0.34, 0.08), chest=(0.95, -0.10, 0.0)),
+			"inout"),
+	(26, READY, "out"),
+])
+
+# A string's finish, straight off the cross: down under the guard and the
+# lead fist dug up into the ribs, which takes the breath
+# (`MeleeWeapon.finish` "wind"). It rises through the hit: that low it is
+# under a first person view, and comes up into it as it lands.
+_BODY_LOAD = pose(off=((-0.28, 1.055, -0.01),) + ((0.45, 0.50, 0.74), (0.0, 0.83, -0.56)), off_elbow=(-0.45, 0.88, 0.42),
+		off_shoulder=(-0.15, -0.1), **dict(COVER_R, hand=((0.15, 1.425, -0.285),) + UPRIGHT_R), chest=(0.72, -0.22, 0.16), pelvis=(0.15, 0.0), hips=(-0.08, -0.17, -0.02),
+		foot_L_turn=(0.15, 0.0), foot_R_turn=(0.2, 0.25))
+_BODY_HIT = pose(off=((-0.01, 1.14, -0.535),) + ((-0.35, 0.90, 0.25), (0.15, 0.20, -0.97)), off_elbow=(-0.42, 0.77, -0.20),
+		off_shoulder=(0.35, 0.0), **dict(COVER_R_HOOK, hand=((0.15, 1.385, -0.22),) + UPRIGHT_R), chest=(-0.36, -0.12, -0.08), pelvis=(-0.32, 0.0), hips=(0.0, -0.09, -0.10),
+		foot_L_turn=(-0.55, 0.35), foot_R_turn=(0.0, 0.25))
+BODY = clip("Verge_Fists_Body", 30, {"windup_start": 0, "lead": 8, "hit": 12, "follow_end": 18, "ready": 30}, [
+	(0, READY, "inout"),
+	(6, pose(_BODY_LOAD, chest=(0.62, -0.20, 0.14)), "inout"),
+	(8, _BODY_LOAD, "out"),
+	(12, _BODY_HIT, "in", "in2"),
+	(15, pose(_BODY_HIT, off=((0.03, 1.36, -0.56),) + ((-0.35, 0.60, 0.72), (0.10, 0.80, -0.60)), off_elbow=(-0.34, 0.90, -0.42),
+			chest=(-0.54, -0.02, -0.08), hips=(0.0, -0.035, -0.10)), "out"),
+	(19, pose(off=((-0.02, 1.36, -0.40),) + UPRIGHT_L, off_elbow=(-0.34, 0.93, -0.28), **COVER_R, chest=(-0.36, -0.05, -0.04),
+			pelvis=(-0.18, 0.0), hips=(0.0, -0.025, -0.06), foot_L_turn=(-0.35, 0.2)), "inout"),
+	(30, READY, "out"),
+])
+
+# Between blows: up on the feet, the weight never quite still.
+READY_FRAMES = 40
+
+
+def _bob(frame: float) -> dict:
+	t = math.tau * frame / READY_FRAMES
+	down = 0.5 - 0.5 * math.cos(2.0 * t)
+	late = 0.5 - 0.5 * math.cos(2.0 * t - 0.7) - (0.5 - 0.5 * math.cos(0.7))
+	sway = math.sin(t)
+	(rx, ry, rz), (lx, ly, lz) = READY["hand"][0], READY["off"][0]
+	return pose(hips=(0.006 * sway, -0.012 * down, -0.012 * sway), chest=(0.03 * sway, -0.012 * down, 0.0),
+			hand=((rx, ry - 0.012 * late, rz - 0.010 * sway),) + UPRIGHT_R,
+			off=((lx, ly - 0.014 * late, lz - 0.016 * sway),) + UPRIGHT_L, foot_R_turn=(0.0, 0.05 * sway))
+
+
+STANCE = clip("Verge_Fists_Ready", READY_FRAMES, {"loop": READY_FRAMES},
+		[(f, _bob(f), "linear") for f in range(0, READY_FRAMES + 1, 2)])
+
+# The guard: a shell. Both forearms up tight in front of the face, the chin
+# down behind them, the knees bent deeper: told from the ready stance at a
+# glance, from any side.
+_SHELL = pose(hand=((0.10, 1.495, -0.27),) + ((-0.45, 0.25, 0.86), (0.0, 0.97, -0.25)),
+		off=((-0.10, 1.495, -0.29),) + ((0.45, 0.25, 0.86), (0.0, 0.97, -0.25)), elbow=(0.17, 0.865, -0.22), off_elbow=(-0.17, 0.865, -0.26),
+		shoulder=(0.34, 0.15), off_shoulder=(0.28, 0.15), chest=(0.20, -0.16, 0.0), hips=(0.0, -0.085, 0.03))
+GUARD = clip("Verge_Fists_Guard", 12, {"up": 4}, [
+	(0, READY, "inout"),
+	(4, _SHELL, "out2"),
+	(12, _SHELL, "inout"),
+])
+
+# The parry: out of the shell, the lead forearm knocks the blow across and
+# the body turns with it, loaded for the answer.
+PARRY = clip("Verge_Fists_Parry", 14, {"beat": 2, "ready": 14}, [
+	(0, _SHELL, "inout"),
+	(2, pose(_SHELL, off=((0.10, 1.485, -0.50),) + ((0.50, 0.30, 0.80), (0.35, 0.88, -0.32)), off_elbow=(-0.28, 1.015, -0.60),
+			hand=((0.17, 1.415, -0.16),) + UPRIGHT_R, elbow=(0.36, 0.965, 0.05), chest=(-0.24, -0.08, 0.0), pelvis=(-0.10, 0.0),
+			hips=(0.02, -0.05, 0.03)), "out2"),
+	(5, pose(_SHELL, off=((0.08, 1.445, -0.50),) + ((0.50, 0.30, 0.80), (0.35, 0.88, -0.32)), off_elbow=(-0.28, 0.985, -0.56),
+			hand=((0.16, 1.415, -0.17),) + UPRIGHT_R, elbow=(0.36, 0.965, 0.0), chest=(-0.20, -0.07, 0.0), pelvis=(-0.08, 0.0),
+			hips=(0.02, -0.045, 0.02)), "out"),
+	(14, READY, "inout"),
+])
+
+CLIPS = [JAB, CROSS, HOOK, HAYMAKER, OPENER, BODY, STANCE, GUARD, PARRY]

@@ -64,7 +64,8 @@ date in the same PR.
   of it in the sights, none crouched, sliding, airborne, riding or dead
   (`_run_lean_wanted`). Only the spine leans from `_spine[0]`: the whole
   body pitched from the hips straightened the knees and pushed ankles into
-  clamping. Switching between gaits blends over `ActorSkin.gait_blend`
+  clamping. Legs a melee clip has (`clip_legs`) are left as keyed. Switching
+  between gaits blends over `ActorSkin.gait_blend`
   (0.26 s) while preserving stride phase, uses a `1.04` hysteresis floor
   in `_sprinting`, eases any residual stride-stretch lean
   (`_stride_lean_w`), and skips transient walk flashes during
@@ -491,7 +492,9 @@ date in the same PR.
   in the air and the other was inside the ground. Two rays a foot (its ball
   and its heel, whichever is on the higher step) find the ground; the foot
   goes to its height and lies along it, no further up or down than `fit_most`
-  (over a ledge it stays as posed), and the hips come down as far as the
+  (over a ledge it stays as posed), its knee pointed ahead only as far as
+  the leg was moved (the body rests a hair over the ground, and a fighting
+  stance's knees twitched as that came and went), and the hips come down as far as the
   lower leg needs (`fit_drop`, less running, where the trailing heel comes up
   for the rest). A step's edge passing under a foot is made up over a moment,
   and as steeply as the foot swings on (`fit_climb`, `fit_descend`). Hopping down a flight (`fit_hop`) the
@@ -515,6 +518,9 @@ date in the same PR.
     is carried as an offset and settled. Joints and hands stay where the
     pose put them; a hand on a gun's foregrip, or cutting with a blade, is
     never eased (`eased_hands`).
+  - `MeleeClips` keeps it for a change of clip (`_leave`; melee.md, "A blow
+    flows into the next pose"): the new blow runs from its first frame and
+    only the old pose's difference from it fades.
   - When a gesture lets an arm go (a kick, a roll, a heal over), "ArmsFollow"
     has the arm follow on to its hold instead of appearing there.
   - The layers a dodge roll or a kick owns the legs through (the look, the
@@ -953,7 +959,12 @@ date in the same PR.
   `tests/melee_orientation_tests.gd`; the elbow's swing (`_swivel_clear`)
   still reads it as touching and holds its turn there, or a pistol's
   upper arm eased back into the chest's side on a strafe,
-  `tests/hold_steady_tests.gd`). Before
+  `tests/hold_steady_tests.gd`). Bare hands, whose covering elbow lies right
+  by the ribs, are reckoned finer (`_close`): the outline eased between two
+  bins (`_between`), the upper arm as thick as this body's own (`_slim`) and
+  an armor pad only at the elbow it is worn on, or a woman's covering elbow
+  was lifted level with the shoulder off a chest it did not touch
+  (`tests/fist_flow_tests.gd`). Before
   each arm reaches (`_keep_clear`) the weapon hand rides the chest's lunge
   (`_ride`: a step in leans the chest into where the hand was), a free off
   hand rides its turn too (`_ride_off`, every frame, cleared or not: held

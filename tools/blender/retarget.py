@@ -418,7 +418,8 @@ def _raise_guard(arm, home: dict, guard_at: dict, collar_lift: float) -> dict:
 
 
 def build(spec: dict, body: str = "m", arm=None) -> tuple:
-	"""Builds the clip `spec` names from its take (see `clips/mocap_fists.py`)
+	"""Builds the clip `spec` names from its take (the last was `clips/mocap_fists.py`,
+	in the git history)
 	on `body` (or on `arm`, already loaded); returns (armature, action).
 
 	Every clip stands in one shared stance, `spec["home"]` (a frame of a

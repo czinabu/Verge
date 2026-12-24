@@ -20,6 +20,9 @@ extends Node
 ##     the reach's targets (`WeaponArm.clip_reach`, the off arm's in
 ##     "ClipOffReach"), so the arms still keep out of the trunk and its
 ##     armor and never lock out straight.
+##   "ClipSteps" once the legs are laid: the feet of a set that "steps"
+##     stand where they are on the ground while the blow carries the body
+##     over them, and step after it one at a time (`_step_feet`).
 ##   "ClipHands" after the arms have reached, before the fist closes: the
 ##     wrists turned as the clip has them, its fingers, and the weapon put
 ##     back in the clip's hand (`WeaponArm.clip_hands`).
@@ -35,8 +38,9 @@ const WeaponArm := preload("res://core/visual/weapon_arm.gd")
 ## round in the fist and its striking face still leads, `WeaponArm.clip_edge`).
 ## "sword" is a one-handed blade's (`tools/blender/clips/sword.py`); "fists"
 ## the bare hands' "box" technique (`clips/fists.py`): the jab, the cross
-## and the hook as a combo's three blows, a haymaker for the heavy, one
-## high guard for every side.
+## and the hook as a combo's three blows, a haymaker for the heavy, the back
+## hand's hook and a blow to the body for a string's two endings, one high
+## guard for every side.
 const SETS := {
 	"sword": {
 		"swings": {
@@ -64,7 +68,8 @@ const SETS := {
 			MeleeWeapon.Dir.LEFT: "Verge_Fists_Cross",
 			MeleeWeapon.Dir.OVERHEAD: "Verge_Fists_Hook",
 			"heavy": "Verge_Fists_Haymaker",
-			"opener": "Verge_Fists_Hook",
+			"opener": "Verge_Fists_Opener",
+			"finish": "Verge_Fists_Body",
 		},
 		"guards": {
 			MeleeWeapon.Dir.RIGHT: "Verge_Fists_Guard",
@@ -74,9 +79,11 @@ const SETS := {
 		"parry": "Verge_Fists_Parry",
 		"backhands": [],
 		# Between blows the fists stand in the stance every clip starts and
-		# ends in (`clips/mocap_fists.py`), so a blow never snaps out of a
-		# plain stand and the legs never jump back to one after it.
-		"ready": "Verge_Fists_Guard",
+		# ends in, so a blow never snaps out of a plain stand and the legs
+		# never jump back to one after it. It loops: the weight shifts from
+		# foot to foot, never a held frame.
+		"ready": "Verge_Fists_Ready",
+		"steps": true,
 	},
 }
 ## The techniques the sword set is keyed for (`ActionPose.technique`), and
@@ -105,6 +112,24 @@ var charge_heavy_from := 0.35
 ## Below this speed (m/s) the clip has the legs; above it the gait has them.
 var still_speed := 0.6
 var legs_give_time := 0.14
+## Steps (`_step_feet`): a foot left more than `step_from` m behind where the
+## stance has it steps there, one foot at a time, the one on the side the
+## body goes to first; a small one left behind once the body is still is made
+## up past `step_rest`. A step takes `step_time` s (a longer one no longer,
+## only quicker), lifts `step_lift` m and `step_lift_far` more for each metre
+## it covers, and lands `step_ahead` s of the body's travel in front. Neither
+## foot trails by more than `step_most` m: past it both are off the ground at
+## once, a lunge.
+var step_from := 0.05
+var step_rest := 0.03
+var step_time := 0.13
+var step_lift := 0.025
+var step_lift_far := 0.12
+var step_ahead := 0.05
+var step_most := 0.32
+## The most of its length a leg left behind reaches, so its knee eases into
+## the bend it keeps and never locks.
+var leg_reach := 0.985
 
 var actor: Actor
 var skeleton: Skeleton3D
@@ -120,29 +145,39 @@ var frame := 0.0
 var _anims := {}
 ## The set shown now (a key of `SETS`), "" for none.
 var _set := ""
-## The hips and the spine bone over them, and each clip's track turning the
-## hips (`_lay_body`).
+## The hips and the spine's bones over them, and each clip's track turning
+## the hips (`_lay_body`).
 var _hips := -1
-var _spine_root := -1
+var _spine: Array[int] = []
 var _hips_track := {}
+## The shoulders (the weapon arm's and the off arm's), which carry the fists'
+## places on the move (`reach_places`).
+var _shoulders := [-1, -1]
 var _marks := {}
 ## Clip name -> each frame's wrists and elbows as the whole clip puts them
-## (`keyer.reach_track`: 15 numbers a frame, the weapon wrist and elbow,
-## the off ones and the hips, in the skeleton's space).
+## (`keyer.reach_track`: 21 numbers a frame, the weapon wrist and elbow, the
+## off ones, the hips and the two shoulders, in the skeleton's space; the
+## first 15 only in a set not exported since the shoulders were added).
 var _reach := {}
-## The places last aimed at, and the ones a change of clip blends from.
+## The places last aimed at, [] while standing, and what carried them then:
+## the hips' height and the middle of the shoulders, as posed. (Between two
+## poses the skeleton has the gait's own back, without the lean or the clip:
+## measured from that, a punch at a run began 5 cm out along its way and
+## the fists came home the same way.)
 var _places_shown := []
+var _carriers := [Vector3.ZERO, Vector3.ZERO]
 ## How long the blend now running takes (`blend_time` or `settle_time`).
 var _blend_len := 0.06
-var _places_from := []
 var _fps := 30.0
 ## Clip name -> [[bone, track, type, part]], part 0 the trunk, 1 the legs,
 ## 2 the arms, 3 the fingers.
 var _tracks := {}
-## The pose last laid over the body, bone -> [position, rotation], and the
-## one a change of clip blends from with how far it has blended.
+## The pose last laid over the body, bone -> [position, rotation]. What is
+## left of it over the clip now shown, bone -> [shift, turn] and the places',
+## fades as `_blend` goes to 1 (`_leave`).
 var _shown := {}
-var _from := {}
+var _left := {}
+var _places_left := []
 var _blend := 1.0
 ## Bone -> the turn from the body's pose to the clip's as last taken
 ## (`_toward`).
@@ -152,12 +187,26 @@ var _way := {}
 var _windup_from := 0.0
 var _windup_clip := ""
 var _guard_clock := 0.0
+## How long the stance between blows has been stood in (its loop's clock).
+var _ready_clock := 0.0
+var _steps: Array[Step] = [Step.new(), Step.new()]
+var _step_delta := 0.0
 ## The clip recovering, the frame its follow-through had reached and how far
 ## the recovery already was then.
 var _recover_clip := ""
 var _recover_from := 0.0
 var _recover_at := 0.0
 var _parry_left := 0.0
+
+
+## One foot of a set that "steps" (`_step_feet`).
+class Step extends RefCounted:
+	## Where its ball stands on the ground, INF when nothing holds it.
+	var at := Vector3.INF
+	## How far through a step it is (0..1), below 0 standing, and how far
+	## from where the stance has it the step began.
+	var through := -1.0
+	var from := Vector3.ZERO
 
 
 ## Learns the clips made for this body's build; false when there are none
@@ -177,7 +226,8 @@ func setup(build: String, look: Node) -> bool:
 		return false
 	var legs_root := skeleton.find_bone("Hips")
 	_hips = legs_root
-	_spine_root = skeleton.find_bone("Abdomen")
+	_spine = [skeleton.find_bone("Abdomen"), skeleton.find_bone("Torso"), skeleton.find_bone("Chest")]
+	_shoulders = [skeleton.find_bone("UpperArm.R"), skeleton.find_bone("UpperArm.L")]
 	for clip_name: String in _anims:
 		var anim: Animation = _anims[clip_name]
 		var tracks := []
@@ -204,6 +254,7 @@ func setup(build: String, look: Node) -> bool:
 				_hips_track[clip_name] = track
 		_tracks[clip_name] = tracks
 	_hook("ClipBody", _lay_body, "StandLegs", 1)
+	_hook("ClipSteps", _step_feet, "PlantFeet", 0)
 	_hook("ClipReach", _lay_arms, "ClearReach", 0)
 	_hook("ClipOffReach", _reach_off, "ClearOffReach", 0)
 	_hook("ClipHands", _lay_hands, "Grip", 0)
@@ -263,13 +314,15 @@ func parried() -> void:
 ## after the last pose.
 func step(delta: float) -> void:
 	_parry_left = maxf(_parry_left - delta, 0.0)
+	_step_delta += delta
 	var melee := actor.get_active_weapon() as MeleeWeapon if actor != null else null
 	var want := wanted(melee, delta)
 	if not want.is_empty():
-		if want[0] != clip and weight > 0.01:
-			# From whatever was shown, so a string of cuts flows into the next.
-			_from = _shown.duplicate()
-			_places_from = _places_shown.duplicate()
+		if weight > 0.01 and (want[0] != clip or want[1] < frame - 1.0):
+			# From whatever was shown, so a string of cuts flows into the
+			# next, the same one thrown again too (every light from one side
+			# in a strafe).
+			_leave(want[0], want[1])
 			_blend = 0.0
 			_blend_len = settle_time if _set != "" and want[0] == SETS[_set].get("ready", "") else blend_time
 		clip = want[0]
@@ -282,7 +335,7 @@ func step(delta: float) -> void:
 	var still := not want.is_empty() and actor.vehicle == null and not actor.crouched and not actor.is_sliding() \
 			and actor.airborne_time <= 0.0 \
 			and (Vector2(actor.velocity.x, actor.velocity.z).length() < still_speed \
-			or (melee.is_lunging() and melee.lunge_walk < still_speed))
+			or (melee.is_lunging() and melee.lunge_walk < still_speed) or _carried_by_blow(melee))
 	# The legs come to the clip at once, and go back to the gait over
 	# `legs_give_time`, so a blow that ends on the move never snaps them.
 	legs = move_toward(legs, weight if still else 0.0, delta * (take_rate if still else 1.0 / maxf(legs_give_time, 0.001)))
@@ -292,6 +345,38 @@ func step(delta: float) -> void:
 		arm.clip_thrust = _set != "" and clip in SETS[_set].get("thrusts", [])
 	if locomotion != null:
 		locomotion.set("clip_legs", legs)
+
+
+## Keeps how far the pose shown is from where clip `to` has it on its frame
+## `at`: that difference is what fades, while the new clip already runs. Faded
+## from the old pose itself, the clip's first frames hardly showed and a blow
+## answered its button two frames late.
+func _leave(to: String, at: float) -> void:
+	_left.clear()
+	var anim: Animation = _anims[to]
+	var time := clampf(at / _fps, 0.0, anim.length)
+	for entry: Array in _tracks[to]:
+		var bone: int = entry[0]
+		if not _shown.has(bone):
+			continue
+		if not _left.has(bone):
+			_left[bone] = [Vector3.ZERO, Quaternion.IDENTITY]
+		if entry[2] == Animation.TYPE_ROTATION_3D:
+			_left[bone][1] = (_shown[bone][1] as Quaternion) * anim.rotation_track_interpolate(entry[1], time).inverse()
+		else:
+			_left[bone][0] = (_shown[bone][0] as Vector3) - anim.position_track_interpolate(entry[1], time)
+	_places_left = []
+	var places := _places_of(to, at)
+	if places.size() == _places_shown.size():
+		for i in places.size():
+			_places_left.append((_places_shown[i] as Vector3) - (places[i] as Vector3))
+
+
+## True while a blow alone moves a body whose set steps under it: letting the
+## gait have the legs for those few frames dragged the feet along the ground.
+func _carried_by_blow(melee: MeleeWeapon) -> bool:
+	return SETS[_set].get("steps", false) and actor.cmd.move.length() < 0.1 \
+			and (melee.is_winding_up() or melee.swing_arc() >= 0.0)
 
 
 ## The clip and frame `melee`'s state asks for now, [name, frame], or []
@@ -316,11 +401,13 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 		return [key, swing_frame(_marks[key], arc)]
 	if melee.is_winding_up() and _marks.has(key):
 		_guard_clock = 0.0
+		var m: Dictionary = _marks[key]
 		if _windup_clip != key:
 			# Drawn on from where a charge left it, else from the start.
-			_windup_from = frame if clip == key else 0.0
+			# (Not from the same blow's end: run back through its hit, the arm
+			# shot out and in again before each jab of a strafe.)
+			_windup_from = frame if clip == key and frame <= float(m["lead"]) else 0.0
 			_windup_clip = key
-		var m: Dictionary = _marks[key]
 		return [key, lerpf(_windup_from, float(m["lead"]), melee.windup_coil())]
 	_windup_clip = ""
 	var parry: String = clips["parry"]
@@ -334,8 +421,13 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	_guard_clock = 0.0
 	var charge := ActionPose.charge_amount(melee)
 	if charge > 0.0:
-		if charge < charge_heavy_from and _marks.has(key):
-			return [key, lerpf(0.0, float(_marks[key]["lead"]) * 0.45, charge / maxf(charge_heavy_from, 0.01))]
+		# So short a hold may still be a tap: the light it would bring is
+		# begun. Never `key`, which is the heavy's own by now: drawn on that
+		# clip and then from its start again, the hand jumped back 40 cm in a
+		# frame, 80 ms into every held heavy.
+		var light: String = swings.get(MeleeWeapon.swing_from(melee.next_stance(actor.cmd.move.x)), "")
+		if charge < charge_heavy_from and _marks.has(light):
+			return [light, float(_marks[light]["lead"]) * 0.45 * charge / maxf(charge_heavy_from, 0.01)]
 		# Drawn toward the heavy it would be: a string's ending, or the plain one.
 		var heavy: String = swings.get(ends, swings["heavy"])
 		if _marks.has(heavy):
@@ -363,7 +455,8 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	var ready: String = clips.get("ready", "")
 	if ready != "" and _anims.has(ready) and not actor.cmd.sprint and not actor.crouched \
 			and not actor.is_sliding() and actor.airborne_time <= 0.0:
-		return [ready, 0.0]
+		_ready_clock = _ready_clock + delta if clip == ready else 0.0
+		return [ready, fposmod(_ready_clock * _fps, maxf(float(_marks[ready].get("loop", 1)), 1.0))]
 	return []
 
 
@@ -385,7 +478,7 @@ static func swing_frame(m: Dictionary, arc: float) -> float:
 
 ## The trunk, and the legs while standing.
 func _lay_body() -> void:
-	if not _lay([0, 1]) or _hips < 0 or _spine_root < 0:
+	if not _lay([0, 1]) or _hips < 0 or _spine.has(-1):
 		return
 	# On the move the gait keeps the hips: the turn the clip has in them
 	# goes onto the spine instead, so the chest (and the arms and blade
@@ -396,9 +489,136 @@ func _lay_body() -> void:
 		return
 	var anim: Animation = _anims[clip]
 	var wanted := anim.rotation_track_interpolate(track, clampf(frame / _fps, 0.0, anim.length))
-	var fix := skeleton.get_bone_pose_rotation(_hips).inverse() * wanted
-	var spine := skeleton.get_bone_pose_rotation(_spine_root)
-	skeleton.set_bone_pose_rotation(_spine_root, spine.slerp(fix * spine, keep))
+	var above := skeleton.get_bone_global_pose(skeleton.get_bone_parent(_hips)).basis.get_rotation_quaternion()
+	var fix := above * wanted * (above * skeleton.get_bone_pose_rotation(_hips)).inverse()
+	# Shared by the spine's joints: one alone was turned further than a back
+	# goes, and `JointLimits` took it back after the arms had reached.
+	var part := Quaternion.IDENTITY.slerp(-fix if fix.w < 0.0 else fix, keep / _spine.size())
+	for bone in _spine:
+		var pose := skeleton.get_bone_global_pose(bone)
+		pose.basis = Basis(part) * pose.basis
+		skeleton.set_bone_global_pose(bone, pose)
+
+
+## The feet under a set that "steps", standing still or carried by a blow:
+## each ball stays where it stands on the ground, the foot pivoting on it as
+## the clip turns it, while the body goes over it; then steps after. How far
+## a blow carries the body is the game's (a jab's 20 cm, a lunge's metre), so
+## the steps are worked out here and never keyed.
+func _step_feet() -> void:
+	var delta := _step_delta
+	_step_delta = 0.0
+	var toes: Array = locomotion.get("_toes") if locomotion != null else []
+	if legs <= 0.01 or toes.size() != 2 or _set == "" or not SETS[_set].get("steps", false):
+		for step: Step in _steps:
+			step.at = Vector3.INF
+			step.through = -1.0
+		return
+	var share := smoothstep(0.0, 1.0, legs)
+	var to_world := skeleton.global_transform
+	var to_skeleton := to_world.affine_inverse()
+	var carried := actor.get_platform_velocity() * delta
+	var going := actor.velocity - actor.get_platform_velocity()
+	going.y = 0.0
+	var turning: Array = locomotion.get("_foot_step")
+	var limbs := [locomotion.get("_lead"), locomotion.get("_trail")]
+	var wants: Array[Vector3] = []
+	for i in 2:
+		var ball := to_world * skeleton.get_bone_global_pose(toes[i]).origin
+		wants.append(ball)
+		var step := _steps[i]
+		if step.at == Vector3.INF or float(turning[i]) >= 0.0 or step.at.distance_to(ball) > 2.0:
+			step.at = ball
+			step.through = -1.0
+		step.at += carried
+		step.at.y = ball.y
+	_choose_step(wants, going)
+	for i in 2:
+		var step := _steps[i]
+		var shift := step.at - wants[i]
+		var lift := 0.0
+		if step.through >= 0.0:
+			step.through += delta / maxf(step_time, 0.01)
+			var ahead := to_world.basis * _landing(limbs[i], to_skeleton.basis * going * step_ahead)
+			shift = step.from.lerp(ahead, smoothstep(0.0, 1.0, step.through))
+			lift = sin(clampf(step.through, 0.0, 1.0) * PI) * (step_lift + step_lift_far * step.from.distance_to(ahead))
+			step.at = wants[i] + shift
+			if step.through >= 1.0:
+				step.through = -1.0
+				lift = 0.0
+		var leg: Array[int] = limbs[i]
+		if leg.size() != 3:
+			continue
+		if shift.dot(going) > 0.0:
+			shift = to_world.basis * _landing(leg, to_skeleton.basis * shift)
+		var by := (shift + Vector3.UP * lift) * share
+		if by.length_squared() < 0.000001:
+			continue
+		var foot := skeleton.get_bone_global_pose(leg[2])
+		var toe := skeleton.get_bone_global_pose(toes[i])
+		var hip := skeleton.get_bone_global_pose(leg[0]).origin
+		var knee := skeleton.get_bone_global_pose(leg[1]).origin - hip
+		var posed := hip.distance_to(foot.origin)
+		foot.origin += to_skeleton.basis * by
+		toe.origin += to_skeleton.basis * by
+		# Left further behind than the clip has it, the leg eases short of
+		# straight and the heel comes up over the ball, the toes still on the
+		# ground. (One set down in front stays flat, `_landing`.)
+		var out := hip.distance_to(foot.origin)
+		var heel := 0.0
+		if out > posed and shift.dot(going) <= 0.0:
+			var length: float = locomotion.call("_leg_length", leg)
+			var room := maxf(length * leg_reach - posed, 0.005)
+			var sole := toe.origin - foot.origin
+			var up := (to_skeleton.basis * Vector3.UP).normalized()
+			var side := up.cross(sole - up * up.dot(sole)).normalized()
+			heel = locomotion.call("_heel_up", hip, toe.origin, sole, side, posed + room * (1.0 - exp((posed - out) / room)))
+			var roll := Basis(side, heel)
+			foot = Transform3D(roll * foot.basis, toe.origin - roll * sole)
+		locomotion.call("_reach", leg, foot.origin, knee)
+		foot.origin = skeleton.get_bone_global_pose(leg[2]).origin
+		skeleton.set_bone_global_pose(leg[2], foot)
+		if heel > 0.0:
+			skeleton.set_bone_global_pose(toes[i], Transform3D(toe.basis, skeleton.get_bone_global_pose(toes[i]).origin))
+
+
+## How much of `ahead` (skeleton space) a step of `leg` lands in front: no
+## further than it reaches with the foot flat. Further out the foot could
+## only come down on tiptoe, and slapped flat as the body went over it.
+func _landing(leg: Array[int], ahead: Vector3) -> Vector3:
+	if leg.size() != 3 or ahead.length_squared() < 0.000001:
+		return ahead
+	var out := skeleton.get_bone_global_pose(leg[2]).origin - skeleton.get_bone_global_pose(leg[0]).origin
+	var most: float = locomotion.call("_leg_length", leg) * leg_reach
+	var room := most * most - out.length_squared()
+	var along := out.dot(ahead) / ahead.length()
+	if room <= 0.0:
+		return Vector3.ZERO
+	return ahead.limit_length(sqrt(along * along + room) - along)
+
+
+## Lifts the foot whose turn it is to step after the body, if one is left
+## behind where the stance has it (`wants`).
+func _choose_step(wants: Array[Vector3], going: Vector3) -> void:
+	var gaps: Array[Vector3] = [_steps[0].at - wants[0], _steps[1].at - wants[1]]
+	for i in 2:
+		if _steps[i].through < 0.0 and gaps[i].length() > step_most:
+			_lift(i, gaps[i])
+	if _steps[0].through >= 0.0 or _steps[1].through >= 0.0:
+		return
+	var from := step_from if going.length() > 0.3 else step_rest
+	var way := going if going.length() > 0.3 else -(gaps[0] + gaps[1])
+	# The foot already nearest the way it goes leads, so they never cross.
+	var next := 0 if wants[0].dot(way) > wants[1].dot(way) else 1
+	if gaps[next].length() < from or gaps[1 - next].length() > gaps[next].length() + 0.04:
+		next = 1 - next
+	if gaps[next].length() >= from:
+		_lift(next, gaps[next])
+
+
+func _lift(i: int, gap: Vector3) -> void:
+	_steps[i].through = 0.0
+	_steps[i].from = gap
 
 
 ## Both arms as the clip has them, just before the weapon arm reaches: the
@@ -411,6 +631,8 @@ func _lay_arms() -> void:
 		# On the move the gait has the hips and legs, so the arms are aimed
 		# at the clip's own wrists and elbows (`reach_places`).
 		var moving := 1.0 - smoothstep(0.0, 1.0, legs)
+		if moving <= 0.0:
+			_places_shown = []
 		arm.clip_reach(smoothstep(0.0, 1.0, weight), reach_places() if moving > 0.0 else [], moving)
 
 
@@ -418,27 +640,46 @@ func _lay_arms() -> void:
 ## (its hips and legs too) puts them, in the skeleton's space: [weapon
 ## wrist, elbow, off wrist, elbow], or [] when the clip has no track.
 func reach_places() -> Array:
-	var track: Array = _reach.get(clip, [])
+	_carriers = [Vector3.ZERO, Vector3.ZERO]
+	if _hips >= 0:
+		_carriers[0].y = skeleton.get_bone_global_pose(_hips).origin.y
+	for bone: int in _shoulders:
+		if bone >= 0:
+			_carriers[1] += skeleton.get_bone_global_pose(bone).origin * 0.5
+	var out := _places_of(clip, frame)
+	if _blend < 1.0 and _places_left.size() == out.size():
+		for i in out.size():
+			out[i] += (_places_left[i] as Vector3) * (1.0 - smoothstep(0.0, 1.0, _blend))
+	_places_shown = out
+	return out
+
+
+## `reach_places` of any clip and frame, before what is left of the last one.
+func _places_of(clip_name: String, on: float) -> Array:
+	var track: Array = _reach.get(clip_name, [])
 	if track.is_empty():
 		return []
-	var at := clampf(frame, 0.0, float(track.size() - 1))
+	var at := clampf(on, 0.0, float(track.size() - 1))
 	var a: Array = track[int(floor(at))]
 	var b: Array = track[mini(int(floor(at)) + 1, track.size() - 1)]
 	var t: float = at - floor(at)
 	var out := []
 	# Carried up and down with the hips as the gait has them (a stride's
 	# bounce), measured against where the clip has its own.
-	var rise := 0.0
-	if a.size() >= 15 and _hips >= 0:
-		rise = skeleton.get_bone_global_pose(_hips).origin.y - lerpf(float(a[13]), float(b[13]), t)
+	var carry := Vector3.ZERO
+	if a.size() >= 21 and _shoulders[0] >= 0 and _shoulders[1] >= 0 and SETS.get(_set, {}).get("steps", false):
+		# Both fists go with the shoulders they are thrown from, lean and
+		# all: left behind where the clip stood, the shoulders ran up on
+		# them, a punch at a run stopped half bent and the elbows winged.
+		carry = _carriers[1]
+		for i in [15, 18]:
+			carry -= Vector3(a[i], a[i + 1], a[i + 2]).lerp(Vector3(b[i], b[i + 1], b[i + 2]), t) * 0.5
+	elif a.size() >= 15 and _hips >= 0:
+		carry.y = _carriers[0].y - lerpf(float(a[13]), float(b[13]), t)
 	for i in 4:
 		var pa := Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2])
 		var pb := Vector3(b[i * 3], b[i * 3 + 1], b[i * 3 + 2])
-		var p := pa.lerp(pb, t) + Vector3.UP * rise
-		if _places_from.size() == 4 and _blend < 1.0:
-			p = (_places_from[i] as Vector3).lerp(p, smoothstep(0.0, 1.0, _blend))
-		out.append(p)
-	_places_shown = out
+		out.append(pa.lerp(pb, t) + carry)
 	return out
 
 
@@ -464,7 +705,7 @@ func _lay(parts: Array) -> bool:
 	var anim: Animation = _anims[clip]
 	var time := clampf(frame / _fps, 0.0, anim.length)
 	var w := smoothstep(0.0, 1.0, weight)
-	var blend := smoothstep(0.0, 1.0, _blend)
+	var left := 1.0 - smoothstep(0.0, 1.0, _blend)
 	for entry: Array in _tracks[clip]:
 		var part: int = entry[3]
 		if part not in parts:
@@ -475,14 +716,14 @@ func _lay(parts: Array) -> bool:
 		var bone: int = entry[0]
 		if entry[2] == Animation.TYPE_ROTATION_3D:
 			var q := anim.rotation_track_interpolate(entry[1], time)
-			if blend < 1.0 and _from.has(bone):
-				q = (_from[bone][1] as Quaternion).slerp(q, blend)
+			if left > 0.0 and _left.has(bone):
+				q = Quaternion.IDENTITY.slerp(_left[bone][1], left) * q
 			_keep(bone, 1, q)
 			skeleton.set_bone_pose_rotation(bone, _toward(bone, skeleton.get_bone_pose_rotation(bone), q, minf(amount, 1.0)))
 		else:
 			var p := anim.position_track_interpolate(entry[1], time)
-			if blend < 1.0 and _from.has(bone):
-				p = (_from[bone][0] as Vector3).lerp(p, blend)
+			if left > 0.0 and _left.has(bone):
+				p += (_left[bone][0] as Vector3) * left
 			_keep(bone, 0, p)
 			skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone).lerp(p, minf(amount, 1.0)))
 	return true
