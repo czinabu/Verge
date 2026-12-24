@@ -382,6 +382,11 @@ var _guard := 0.0
 ## one-handed blade held ready in both hands (the katana), 0..1.
 var _hilt := 0.0
 var _off_weight := 0.0
+## How far the off hand on a haft is eased short of it, for a blow
+## (`_hand_on_haft`), and how fast that comes and goes (a second).
+var _haft_ease := 0.0
+var haft_ease_rate := 20.0
+var haft_ease_back := 5.0
 ## Which side of the arm the off elbow of a weapon in both hands is on (the
 ## actor's frame), how fast it may come round (radians a second), and how far
 ## off the arm's line (a share, none to all) the pole must lie to say which.
@@ -980,6 +985,8 @@ func step(delta: float) -> void:
 	# moment after) the arm keeps clear at the cut's quick pace; only held
 	# at rest does it take the slower held rates (`_quick`).
 	var busy := swinging != null and (swinging.is_busy() or arc >= 0.0)
+	var blow := swinging != null and (swinging.is_winding_up() or arc >= 0.0)
+	_haft_ease = move_toward(_haft_ease, 1.0 if blow else 0.0, delta * (haft_ease_rate if blow else haft_ease_back))
 	_fight_left = fight_linger if busy else maxf(_fight_left - delta, 0.0)
 	_hip_dt += delta
 	_off_slide_dt += delta
@@ -3133,6 +3140,9 @@ func _keep_clear_now(which: int) -> void:
 		if taken > held and not on_handle and not sighted:
 			ik.influence = taken
 			at = hand + bulk if free_off else hand
+		if on_handle and not gun and _off_weight > 0.5:
+			target.global_position = skeleton.global_transform * _hand_on_haft(at, shoulder, upper_len_now(upper, fore, wrist))
+			return
 		if gun and on_handle:
 			target.global_position = skeleton.global_transform * _short_of_straight(at, shoulder, upper_len_now(upper, fore, wrist))
 			return
@@ -3178,7 +3188,7 @@ func _keep_clear_now(which: int) -> void:
 	elif _off_weight > 0.5:
 		# As with nothing in the way (above): left out here, the hand jumped
 		# and the elbow with it each time the clear came in or let go.
-		target.global_position = from * _soft_reach(to_skeleton * target.global_position, shoulder, _clear_reach / 0.97, which)
+		target.global_position = from * _hand_on_haft(to_skeleton * target.global_position, shoulder, _clear_reach / 0.97)
 	# Taken over from the clip gradually too (`clear_take_rate`).
 	# (Not through a cut: the swing carries the arm into the armor in a
 	# few frames, and eased in it was through before the reach had it,
@@ -3194,6 +3204,15 @@ func _keep_clear_now(which: int) -> void:
 func _short_of_straight(at: Vector3, shoulder: Vector3, length: float, share := -1.0) -> Vector3:
 	var most := length * (ads_reach if share < 0.0 else share)
 	return at if at.distance_to(shoulder) <= most else shoulder + (at - shoulder).normalized() * most
+
+
+## The off hand of a weapon in both hands: held or on guard it stays right
+## on the haft (eased in short of straight like a free hand, it sat 5 cm off
+## a hammer's, `tests/grip_tests.gd`); through a blow it is eased in short,
+## so the elbow keeps its bend as the haft whips round (`_haft_ease`).
+func _hand_on_haft(at: Vector3, shoulder: Vector3, length: float) -> Vector3:
+	var held := _short_of_straight(at, shoulder, length)
+	return held.lerp(_soft_reach(at, shoulder, length, 1), _haft_ease)
 
 
 ## `_keep_clear` with nothing to keep clear of: the free off hand rides the

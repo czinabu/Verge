@@ -429,6 +429,8 @@ date in the same PR.
   (`WeaponArm._carry_off_elbow`); the forearm rolls at `swing_roll_rate` at
   most; and a clip that drives the point straight out is listed in its
   set's "thrusts" (`MeleeClips.SETS`), so no edge lead rolls its wrist.
+  The off hand sits right on the haft held and on guard, and is eased a
+  little short of it only through a blow (`_hand_on_haft`).
   Look for new flips with `anim_bench.tscn -- --kits hammer,blade --only
   light,combo,heavy --trace Wrist.R,UpperArm.L`.
 - Hits land on the foe (Caleb's call, the reactive melee pass; DESIGN.md
