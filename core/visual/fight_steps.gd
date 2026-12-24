@@ -23,6 +23,17 @@ var quick := 6.0
 ## at `quick`.
 var close_slow := 0.36
 var close_quick := 0.22
+## The furthest the body goes over a standing foot, metres, and over the one in
+## front before the other closes up: any faster it stands for less time.
+var over_most := 0.5
+var close_most := 0.38
+## A foot left this far behind the body, metres, comes up however long it was
+## meant to stand (a blow threw the body on): any further its leg would drag it.
+var trail_most := 0.48
+## The furthest from the body a foot is set down, metres: a leg's reach, flat.
+var land_most := 0.45
+## The fastest a foot in the air goes past the body, m/s.
+var swing_most := 11.0
 ## How much of the stance's own length along the travel is kept at `quick`
 ## (creeping, all of it), and how far short of the other the foot closing up
 ## comes down, metres, going ahead or back and going sideways: side by side
@@ -32,16 +43,17 @@ var short_ahead := 0.08
 var short_aside := 0.2
 ## Going ahead at `quick` the feet come down this much further back under the
 ## body, metres, so it drives over them instead of sitting back.
-var drive := 0.14
+var drive := 0.2
 ## How high a foot is lifted, metres, creeping and at `quick`.
 var lift_slow := 0.03
 var lift_quick := 0.075
+var lift_rate := 1.6
 ## The body under way: how much lower it sits at `quick`, how far it rises
 ## and falls with each step, metres, and how far it leans into the travel,
 ## radians.
 var sink := 0.08
 var bob := 0.016
-var lean := 0.10
+var lean := 0.13
 ## A blow lands as the foot it is thrown off is set down: the steps hurry or
 ## wait for it by no more than this.
 var hurry := 1.5
@@ -61,7 +73,12 @@ var pace := 0.0
 var way := Vector3.ZERO
 var running := false
 
+## How the feet stand to each other, the left from the right, evened out over
+## the turns of the blows (which would change the leading foot mid step).
+var _between := Vector3.ZERO
 var _through: Array[float] = [0.0, 0.0]
+## Where in its own step each foot in the air left the ground.
+var _off: Array[float] = [0.0, 0.0]
 var _close := 0.36
 
 
@@ -85,27 +102,30 @@ func start(balls: Array[Vector3], through: Array[float], homes: Array[Vector3], 
 		up[i] = through[i] >= 0.0
 		_through[i] = maxf(through[i], 0.0)
 	way = velocity.normalized()
-	leading = 0 if (homes[0] - homes[1]).dot(way) >= 0.0 else 1
-	_close = lerpf(close_slow, close_quick, clampf(velocity.length() / quick, 0.0, 1.0))
-	phase = _nearest_phase(_down(velocity.length()))
+	_between = homes[0] - homes[1]
+	leading = 0 if _between.dot(way) >= 0.0 else 1
+	_close = _closes(velocity.length())
+	var down := _down(velocity.length())
+	_off = [down, down]
+	phase = _nearest_phase(down)
 
 
 ## A step on by `delta`: `homes` is where the stance has each ball now,
-## `velocity` how the body goes over the ground, `carried` what the ground
-## itself moved, `aside` how far that is sideways (0..1)
-## and `forward` how far ahead (-1..1). `until` is how long until a blow lands (below 0 none) and
-## `on` the foot it is thrown off.
-func advance(delta: float, homes: Array[Vector3], velocity: Vector3, carried: Vector3, aside: float, forward: float, until := -1.0, on := 0) -> void:
+## `body` where the body is, `velocity` how it goes over the ground, `carried`
+## what the ground itself moved, `aside` how far that is sideways (0..1) and
+## `forward` how far ahead (-1..1). `until` is how long until a blow lands
+## (below 0 none) and `on` the foot it is thrown off.
+func advance(delta: float, homes: Array[Vector3], body: Vector3, velocity: Vector3, carried: Vector3, aside: float, forward: float, until := -1.0, on := 0) -> void:
 	var speed := velocity.length()
 	var share := clampf(speed / quick, 0.0, 1.0)
 	way = velocity / maxf(speed, 0.001)
 	pace = move_toward(pace, share, delta * 6.0)
 	var down := _down(speed)
-	_close = lerpf(close_slow, close_quick, share)
-	var between := homes[0] - homes[1]
-	var ahead := between.dot(way)
-	var leads := 0 if ahead > 0.0 else 1
-	if leads != leading and absf(ahead) > 0.06:
+	_close = _closes(speed)
+	_between = _between.lerp(homes[0] - homes[1], 1.0 - exp(-4.0 * delta))
+	var ahead := (homes[0] - homes[1]).dot(way)
+	var leads := 0 if _between.dot(way) > 0.0 else 1
+	if leads != leading and absf(_between.dot(way)) > 0.1:
 		leading = leads
 		phase = _nearest_phase(down)
 	var time := lerpf(time_slow, time_quick, share)
@@ -118,35 +138,43 @@ func advance(delta: float, homes: Array[Vector3], velocity: Vector3, carried: Ve
 			left += 1.0
 		rate = clampf(left / usual, wait, hurry)
 	time /= rate
-	phase = fposmod(phase + delta / time, 1.0)
-	var apart := absf(ahead)
+	var on_by := delta / time
+	phase = fposmod(phase + on_by, 1.0)
+	var apart := ahead if leading == 0 else -ahead
 	# The body goes on over the foot in front while the other closes up.
-	var spread := maxf(apart * lerpf(1.0, length_quick, share), speed * _close * time + lerpf(short_ahead, short_aside, aside))
+	var spread := maxf(absf(apart) * lerpf(1.0, length_quick, share), speed * _close * time + lerpf(short_ahead, short_aside, aside))
 	for i in 2:
 		var front := i == leading
 		var here := fposmod(phase - (0.0 if front else _close), 1.0)
 		at[i] += carried
-		if here < down:
+		var behind := body - at[i]
+		behind.y = 0.0
+		if not up[i] and here > 0.8:
+			# Set down a touch early: its next step is not begun yet.
+			here = 0.0
+		var strained := here > 0.1 and behind.dot(way) > 0.0 and behind.length() > trail_most
+		if here < down and not (strained or (up[i] and _off[i] < here)):
 			up[i] = false
 			_through[i] = 0.0
-			lift[i] = 0.0
+			lift[i] = move_toward(lift[i], 0.0, lift_rate * delta)
 			at[i].y = homes[i].y
 			continue
-		var through := (here - down) / (1.0 - down)
-		if not up[i] or through < _through[i] - 0.5:
+		if not up[i] or here < _off[i]:
 			up[i] = true
-			_through[i] = 0.0
-		var was := smoothstep(0.0, 1.0, _through[i])
-		var now := smoothstep(0.0, 1.0, maxf(through, _through[i]))
+			_off[i] = minf(here, down)
+		_through[i] = (here - _off[i]) / (1.0 - _off[i])
+		var was := _gone((here - on_by - _off[i]) / (1.0 - _off[i]))
+		var now := _gone(_through[i])
 		# Where the body will have it as it comes down, half its time on the
 		# ground ahead of its own place.
-		var place := homes[i] + way * (spread - apart) * (0.5 if front else -0.5)
-		place += velocity * (1.0 - through) * (1.0 - down) * time + way * speed * down * time * 0.5
+		var place := homes[i] + way * (spread - apart) * (0.5 if front else -0.5) + way * speed * down * time * 0.5
 		place -= way * drive * share * maxf(forward, 0.0)
-		at[i] = at[i].lerp(place, clampf((now - was) / maxf(1.0 - was, 0.001), 0.0, 1.0))
+		var under := Vector3(body.x, place.y, body.z)
+		place = under + (place - under).limit_length(land_most) + velocity * (1.0 - here) * time
+		var step := (place - at[i]) * clampf((now - was) / maxf(1.0 - was, 0.001), 0.0, 1.0)
+		at[i] += velocity * delta + (step - velocity * delta).limit_length(swing_most * delta)
 		at[i].y = homes[i].y
-		_through[i] = maxf(through, _through[i])
-		lift[i] = sin(_through[i] * PI) * lerpf(lift_slow, lift_quick, share)
+		lift[i] = move_toward(lift[i], sin(_through[i] * PI) * lerpf(lift_slow, lift_quick, share), lift_rate * delta)
 
 
 ## How far the body is off its stance's height now, metres: lowest as the
@@ -155,8 +183,22 @@ func height() -> float:
 	return pace * (-sink + bob * cos(TAU * (phase + 0.12)))
 
 
+## How much of its way a foot has gone, `through` (0..1) its time in the air:
+## off the ground at once, or it trailed the body further yet, and set down
+## softly.
+static func _gone(through: float) -> float:
+	var left := 1.0 - clampf(through, 0.0, 1.0)
+	return 1.0 - left * left * (1.6 - 0.6 * left)
+
+
 func _down(speed: float) -> float:
-	return lerpf(down_slow, down_quick, clampf(speed / quick, 0.0, 1.0))
+	var share := clampf(speed / quick, 0.0, 1.0)
+	return minf(lerpf(down_slow, down_quick, share), over_most / maxf(speed * lerpf(time_slow, time_quick, share), 0.001))
+
+
+func _closes(speed: float) -> float:
+	var share := clampf(speed / quick, 0.0, 1.0)
+	return minf(lerpf(close_slow, close_quick, share), close_most / maxf(speed * lerpf(time_slow, time_quick, share), 0.001))
 
 
 ## The place in the step the feet are nearest to as they are: a foot in the

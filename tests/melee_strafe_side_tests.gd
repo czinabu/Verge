@@ -1,6 +1,7 @@
 extends RefCounted
 ## Movement picks the side of a light (Caleb's call): thrown while strafing
-## left the swing comes from the left, strafing right from the right, and
+## left the swing goes to the left (so it starts on the right), strafing right
+## to the right, and
 ## standing (or moving straight) the combo keeps its left, right, overhead
 ## order. The guard still turns to meet whatever comes (`_guard_toward`).
 
@@ -22,12 +23,12 @@ static func run(t: Node) -> void:
 
 	# Pure: the side asked for at each strafe.
 	blade.combo_step = 0
-	t.check(blade.next_stance(-1.0) == MeleeWeapon.mirror(D.LEFT), "strafing left asks for a swing from the left")
-	t.check(blade.next_stance(1.0) == MeleeWeapon.mirror(D.RIGHT), "strafing right asks for a swing from the right")
+	t.check(blade.next_stance(-1.0) == D.LEFT, "strafing left asks for a swing to the left")
+	t.check(blade.next_stance(1.0) == D.RIGHT, "strafing right asks for a swing to the right")
 	t.check(blade.next_stance(0.2) == D.LEFT and blade.next_stance(0.0) == D.LEFT,
 			"a slight lean or none keeps the combo's own first side")
 
-	# Played: each light swings from the side moved toward.
+	# Played: each light swings the way moved.
 	for move: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(-1, 0), Vector2(1, 0)]:
 		await t.frames(60)
 		Arsenal._reset(foe)
@@ -37,7 +38,7 @@ static func run(t: Node) -> void:
 		await Feel._tap(t, p, 1)
 		var from := blade.attack_dir
 		p.cmd.move = Vector2.ZERO
-		var want: int = D.LEFT if move.x < 0.0 else D.RIGHT
+		var want: int = D.RIGHT if move.x < 0.0 else D.LEFT
 		t.check(from == want, "a light thrown while moving %s comes from the %s (%s)"
 				% ["left" if move.x < 0.0 else "right", MeleeWeapon.DIR_NAMES[want], MeleeWeapon.DIR_NAMES[from]])
 

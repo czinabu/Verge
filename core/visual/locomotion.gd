@@ -2888,10 +2888,12 @@ func _sink(drop_m: float, lean: float, weight: float, heel := 0.0, across := Vec
 	var meter := 1.0 / skeleton.global_basis.get_scale().y
 	var pivot := skeleton.global_transform.affine_inverse() * actor.global_position
 	var feet: Array[Transform3D] = [skeleton.get_bone_global_pose(_lead[2]), skeleton.get_bone_global_pose(_trail[2])]
-	# Which way each knee bends as keyed, for a strafe (below).
+	# Which way each knee bends as keyed, for a strafe or a melee clip that is
+	# taking the legs (below).
+	var own := maxf(_strafing, clip_legs)
 	var hips: Array[Vector3] = []
 	var knees: Array[Vector3] = []
-	if _strafing > 0.0:
+	if own > 0.0:
 		for leg: Array[int] in [_lead, _trail]:
 			hips.append(skeleton.get_bone_global_pose(leg[0]).origin)
 			knees.append(skeleton.get_bone_global_pose(leg[1]).origin)
@@ -2915,14 +2917,15 @@ func _sink(drop_m: float, lean: float, weight: float, heel := 0.0, across := Vec
 		var leg: Array[int] = legs[i]
 		var out := signf((feet[i].origin - pivot).dot(aside))
 		var toward := ahead + aside * out * knee_out
-		if _strafing > 0.0:
+		if own > 0.0:
 			# Running sideways a leg says which way its knee bends all through
-			# the stride, turning from one side to the other included.
+			# the stride, turning from one side to the other included; so does
+			# one a clip has, or the knees swung round as it got all of them.
 			var hip := hips[i]
 			var line := (feet[i].origin - hip).normalized()
 			var bow := knees[i] - hip
 			bow = (bow - line * line.dot(bow)) / _leg_length(leg) + ahead * 0.05
-			toward = toward.lerp(bow.normalized(), _strafing)
+			toward = toward.lerp(bow.normalized(), own)
 		_reach(leg, feet[i].origin, toward)
 		skeleton.set_bone_global_pose(leg[2], feet[i])
 
