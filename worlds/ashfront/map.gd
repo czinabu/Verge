@@ -504,6 +504,7 @@ func _ready() -> void:
 		await step.call()
 	_mark_zones()
 	_add_rising_air()
+	_place_lore()
 	if _spread:
 		Look.built(self)
 		_spread = false
@@ -1392,6 +1393,27 @@ func _mark_zones() -> void:
 	boss.set_meta("radius", 30.0)
 	# He serves neither army: both fight him for the Foundry.
 	boss.set_meta("faction", "warlord")
+
+
+## The things left to read (`LoreObject`, `lore.json`): each stands where its
+## words are about, with no random numbers of its own.
+func _place_lore() -> void:
+	# The storm warning is posted inside every gate, where players arrive.
+	for gate: Dictionary in OUTPOSTS:
+		var dir := Vector2.from_angle(TAU * (float(gate["spawn"]) + 0.5) / PLAYER_SPAWNS)
+		var yard := dir * SPAWN_RING
+		_read("ash_storm_watch_note", yard - dir * 7.0 + dir.orthogonal() * 7.0, atan2(dir.x, dir.y))
+	_read("ash_forge_shift_plate", FORGE_AT + Vector2(0.0, 12.0), 0.0)
+	# In the Breach's forward trench, which the Legion dug.
+	_read("ash_legion_dog_tag", Vector2(-114.0, 101.0), 0.4)
+	# In the old front's southern trench, on the Tide's half.
+	_read("ash_tide_radio_log", Vector2(14.0, 68.0), 0.0)
+	_read("ash_diesel_mechanic_page", (SITES[2]["at"] as Vector2) + Vector2(-5.0, 7.0), -0.6)
+
+
+## Stands a note at the open spot nearest `at`.
+func _read(id: String, at: Vector2, yaw: float) -> void:
+	nav_region.add_child(LoreObject.make(id, _open(at, 0.9), yaw))
 
 
 ## Air rising off the burning wrecks, where the way up is clear: placed from

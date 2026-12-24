@@ -140,6 +140,10 @@ var racing := RaceLeague.fresh()
 ## How far through the new player's tour this player is (`Onboarding`). A
 ## view of their own progress, kept only here: a server never reads it.
 var onboarding := Onboarding.fresh()
+## The notes read out in the worlds (ids in their `lore.json`, `Lore`), in
+## the order found. The player's own record and never worth anything, so it
+## is kept here online too and no server reads it.
+var lore_found: Array[String] = []
 
 
 func _ready() -> void:
@@ -212,6 +216,16 @@ func reset() -> void:
 	contracts = {}
 	insurance = SafetyNets.fresh()
 	onboarding = Onboarding.fresh() if tour_on_reset else Onboarding.finished()
+	lore_found.clear()
+
+
+## Keeps a note read out in a world. True the first time.
+func find_lore(id: String) -> bool:
+	if id in lore_found:
+		return false
+	lore_found.append(id)
+	save()
+	return true
 
 
 func record_arena(won: bool) -> void:
@@ -632,6 +646,7 @@ func to_dict() -> Dictionary:
 		"contracts": contracts,
 		"insurance": insurance,
 		"onboarding": onboarding,
+		"lore_found": lore_found,
 	}.duplicate(true)
 
 
@@ -718,6 +733,11 @@ func load_dict(data: Dictionary) -> void:
 	contracts = data.get("contracts", {}).duplicate(true) if typeof(data.get("contracts")) == TYPE_DICTIONARY else {}
 	insurance = SafetyNets.clean(data.get("insurance"))
 	validate_loadout()
+	lore_found.clear()
+	if typeof(data.get("lore_found")) == TYPE_ARRAY:
+		for note: Variant in data.lore_found:
+			if note is String and note not in lore_found:
+				lore_found.append(note)
 	# A save from before the tour existed gets it only if it is a brand new
 	# player's (nothing played, nothing on); anyone else already knows the way.
 	if data.has("onboarding"):

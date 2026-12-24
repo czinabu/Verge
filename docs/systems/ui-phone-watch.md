@@ -169,6 +169,9 @@ date in the same PR.
   label, default and range or choices) plus its typed var, and the phone
   draws every tab's settings from that table (`Phone._draw_setting_rows`),
   so a new setting never touches the phone.
+- The Notes app holds what you have read out in the worlds; its rules are in
+  `lore.md`. With the phone in hand the line under the crosshair offers
+  nothing to use (`Hud`), since no key reaches out then.
 - Emotes (DESIGN.md "Emotes", `core/visual/emotes.gd`): picked on the
   emote key's quick wheel (below; they left the watch, Caleb's call), played by the
   controller as the held `ActorCommand.emote` (in the stance's byte,

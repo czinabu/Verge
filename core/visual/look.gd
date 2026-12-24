@@ -983,6 +983,8 @@ func _on_node_added(node: Node) -> void:
 		dress = _dress_cache
 	elif node is SalvageCrate:
 		dress = _dress_salvage_crate
+	elif node is LoreObject:
+		dress = LoreView.dress
 	elif node is Depot:
 		dress = _dress_depot
 	elif node is CharacterBody3D and node.get_script() != null \

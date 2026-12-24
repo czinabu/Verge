@@ -228,8 +228,9 @@ func _process(delta: float) -> void:
 	elif p.heal_time_left > 0.0:
 		_prompt.text = "Healing %.1f" % p.heal_time_left
 	else:
-		# On a vehicle, F gets you off, so nothing else is offered.
-		var target := p.find_interactable() if p.vehicle == null else null
+		# On a vehicle, F gets you off, so nothing else is offered, and with
+		# the phone in hand (a note just read, `LoreObject`) no key reaches out.
+		var target := p.find_interactable() if p.vehicle == null and not p.cmd.phone else null
 		_prompt.text = with_keys(target.get_prompt()) if target else reload_prompt(p)
 		if _prompt.text == "" and not (controller != null and controller.wrist_raised):
 			_prompt.text = tour_hint

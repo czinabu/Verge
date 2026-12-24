@@ -451,6 +451,7 @@ func _ready() -> void:
 	_build_beacons()
 	_build_deep_beacon()
 	_place_bot_spots()
+	_place_lore()
 	_dress()
 	if Look.enabled:
 		add_child(make_soundscape())
@@ -1989,6 +1990,31 @@ func _place_bot_spots() -> void:
 		guard.set_meta("faction", spot.faction)
 		guard.set_meta("pocket", spot.pocket)
 		guard.set_meta("radius", spot.radius)
+
+
+## The things left to read (`LoreObject`, `lore.json`): each stands where its
+## words are about, with no random numbers of its own.
+func _place_lore() -> void:
+	# What the beacons are for, at the first one up from the camp.
+	var mouth := _beacons[0]
+	_read("frost_beacon_manual", Vector2(mouth.x + 3.0, mouth.z + 2.0), 0.3)
+	# The sled that never reached the third beacon.
+	_read("frost_expedition_radio", Vector2(centre(-40.0) - 27.0, -40.0), 0.6)
+	# In the dry corner of the ruin under the west wall, across from its cache.
+	var ruin: Dictionary = RUINS[1]
+	var turn := PI / 2.0 * -float(ruin["side"])
+	_read("frost_climber_tag", shelf_point(ruin["z"], ruin["side"])
+			+ _flat(Basis(Vector3.UP, turn) * Vector3(2.5, 0.0, -2.0)), turn)
+	# Beside the Engine's hatch, facing whoever comes up to it.
+	_read("frost_stilled_engine_log", _flat(engine_frame() * Vector3(-ENGINE_RADIUS - 5.0, 0.0, HATCH_Z - 8.0)),
+			ENGINE_YAW - PI / 2.0)
+	# The Wardens' own, in Echo Post's yard.
+	var echo := _posts[0]
+	_read("frost_warden_plate", Vector2(echo.x, echo.z + 4.8), PI / 2.0)
+
+
+func _read(id: String, at: Vector2, yaw: float) -> void:
+	nav_region.add_child(LoreObject.make(id, _ground(at), yaw))
 
 
 func _cylinder(parent: Node3D, radius: float, length: float, at: Vector3, material: Material) -> void:

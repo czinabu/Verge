@@ -86,14 +86,14 @@ const Contracts := preload("res://core/economy/contracts.gd")
 const MirrorScript := preload("res://core/visual/mirror.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
 
-const APPS := ["contacts", "messages", "invites", "news", "racing", "servers", "mirror", "settings", "report",
+const APPS := ["contacts", "messages", "invites", "news", "racing", "servers", "notes", "mirror", "settings", "report",
 		"console"]  # DEV MODE: "console"
 const APP_NAMES := {"contacts": "Contacts", "messages": "Messages", "invites": "Invites",
-		"news": "News", "racing": "Racing", "servers": "Servers", "mirror": "Mirror",
+		"news": "News", "racing": "Racing", "servers": "Servers", "notes": "Notes", "mirror": "Mirror",
 		"settings": "Settings", "report": "Report a bug", "console": "Dev console"}
 ## The names under the home screen's icons.
 const NAV_NAMES := {"contacts": "People", "messages": "Chat", "invites": "Invites",
-		"news": "News", "racing": "Racing", "servers": "Servers", "mirror": "Mirror",
+		"news": "News", "racing": "Racing", "servers": "Servers", "notes": "Notes", "mirror": "Mirror",
 		"settings": "Settings", "report": "Report", "console": "Console"}
 ## The screen's colours: the dark glass, the panels on it, and the dimmer
 ## ink for secondary text. The device's body is gunmetal.
@@ -412,6 +412,9 @@ var settings_tab := "view"
 var news_tab := "updates"
 ## The Contacts app's open tab (`CONTACTS_TABS`).
 var contacts_tab := "people"
+## The Notes app: the found note being read (its id in a world's
+## `lore.json`), or "" for the list of them.
+var note_open := ""
 var _tabs: HBoxContainer
 var _chassis: Control
 ## Who holds this phone (your own actor, `set_holder`): their character's
@@ -1206,6 +1209,8 @@ func go_home() -> void:
 func go_back() -> void:
 	if app == "messages" and chat_with != "":
 		open_app("messages")
+	elif app == "notes" and note_open != "":
+		open_app("notes")
 	elif app != HOME:
 		go_home()
 
@@ -1217,6 +1222,7 @@ func open_app(p_app: String) -> void:
 		return
 	app = p_app
 	chat_with = ""
+	note_open = ""
 	mirror_picking = false
 	rebinding = ""
 	swap_note = ""
@@ -1950,6 +1956,7 @@ func refresh(redraw := true) -> void:
 		"news": _draw_news()
 		"racing": _draw_racing()
 		"servers": _draw_servers()
+		"notes": _draw_notes()
 		"mirror": _draw_mirror()
 		"settings": _draw_settings()
 		"report": _draw_report()
@@ -2394,6 +2401,54 @@ func _draw_roadmap() -> void:
 			box.add_child(_label(str(item.body), 14, UiTheme.INK))
 			_body.add_child(card)
 	_body.add_child(_label("Plans change as we playtest, and nothing here has a date yet.", 13, DIM_INK))
+
+
+# ----------------------------------------------------------------- notes ----
+
+## Takes the phone out at a note found out in the world (`LoreObject`).
+func read_note(id: String) -> void:
+	_open_note(id)
+	open()
+
+
+func _open_note(id: String) -> void:
+	open_app("notes")
+	note_open = id
+	refresh.call_deferred()
+
+
+## The Notes app: what you have read out in the worlds (`Lore`), a world at
+## a time, each one there to read again. What is still out there shows only
+## as how many, never where.
+func _draw_notes() -> void:
+	var open_now := Lore.find(note_open) if note_open in Profile.lore_found else {}
+	if not open_now.is_empty():
+		_draw_note(open_now)
+		return
+	for world in Lore.worlds():
+		var notes := Lore.of(world)
+		var found := notes.filter(func(note: Dictionary) -> bool: return note.id in Profile.lore_found)
+		var head := _section("%s  %d of %d" % [world.display_name, found.size(), notes.size()])
+		_body.add_child(head)
+		for note: Dictionary in found:
+			var row := _button(str(note.title), _open_note.bind(str(note.id)))
+			row.name = "Note_" + str(note.id)
+			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_body.add_child(row)
+		if found.is_empty():
+			_body.add_child(_label("Nothing found here yet.", 14, DIM_INK))
+	_body.add_child(_label("People leave words behind in the worlds, on a stake with a small blue lamp. Look at one and press %s to read it." % key_name("interact"),
+			13, DIM_INK))
+
+
+func _draw_note(note: Dictionary) -> void:
+	var card := _card()
+	var box: VBoxContainer = card.get_child(0)
+	var what := str(note.object)
+	box.add_child(_label("%s, %s" % [what.left(1).to_upper() + what.substr(1), str(note.place)], 13, DIM_INK))
+	box.add_child(_label(str(note.title), 20, SYS))
+	box.add_child(_label(str(note.text), 16, UiTheme.INK))
+	_body.add_child(card)
 
 
 # ---------------------------------------------------------------- racing ----
@@ -3840,6 +3895,16 @@ class AppIcon extends Control:
 					var r := (11.0 + i * 8.0) * k
 					draw_arc(c + Vector2(0, -6) * k, r, PI * 0.78, PI * 1.22, 10, Color(ink, 1.0 - i * 0.35), w, true)
 					draw_arc(c + Vector2(0, -6) * k, r, -PI * 0.22, PI * 0.22, 10, Color(ink, 1.0 - i * 0.35), w, true)
+			"notes":
+				# A sheet with a turned corner and lines of writing.
+				var sheet := PackedVector2Array([c + Vector2(-15, -20) * k, c + Vector2(6, -20) * k, c + Vector2(15, -11) * k,
+						c + Vector2(15, 20) * k, c + Vector2(-15, 20) * k, c + Vector2(-15, -20) * k])
+				draw_polyline(sheet, ink, w, true)
+				draw_polyline(PackedVector2Array([c + Vector2(6, -20) * k, c + Vector2(6, -11) * k,
+						c + Vector2(15, -11) * k]), ink, 2.0 * k, true)
+				for i in 3:
+					draw_line(c + Vector2(-8, -3 + i * 7) * k, c + Vector2(8 if i < 2 else 2, -3 + i * 7) * k,
+							Color(ink, 0.7), 2.0 * k, true)
 			"mirror":
 				var ring := PackedVector2Array()
 				for i in 33:
