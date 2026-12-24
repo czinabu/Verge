@@ -34,6 +34,9 @@ anything it covers, and keep it up to date in the same PR.
   `tests/dunes_tests.gd`, `tests/dunes_ground_tests.gd` (the ring meets the
   sand, the sand is drivable, a rover crosses it at speed with its wheels
   down) and by eye with `visual_check.tscn -- <dir> --dunes-only`.
+- Hot sand (`HOT_SAND`, DESIGN.md "Rising air"): twelve dark pans with air
+  rising over them, a ground mark and a little lifted sand each. Keep a new
+  one clear of the yards, the wreck fields and anything that stands.
 - Salvage crates are generic (`core/interact/salvage_crate.gd`): any map
   may put "spawn_crate" markers down, filled from `roll_loot("crate")`.
   Only the authority moves one (`Raid.lift_crate`, `set_down_crate`,

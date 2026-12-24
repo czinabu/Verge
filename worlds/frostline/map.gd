@@ -322,6 +322,13 @@ const HEATER := {"radius": 3.4, "warmth": 10.0}
 const VENT := {"radius": 3.5, "warmth": 6.0}
 const CAMP := {"radius": 7.0, "warmth": 10.0}
 const HATCH := {"radius": 5.0, "warmth": 8.0}
+## The air rising over a warm vent and, gentler and lower, over a beacon's
+## heat lamp (`RisingAir`): how wide, how fast, how high. Neither goes over
+## a jetpack's own ceiling, so no flier gets anywhere a rig could not.
+const VENT_AIR := {"radius": 12.0, "rise": 6.0, "top": 40.0}
+const BEACON_AIR := {"radius": 10.0, "rise": 5.0, "top": 32.0}
+## How much of the steam it carries up shows, at its thickest.
+const AIR_SHOWN := 0.11
 ## The warm beacons: the only way out of the valley (`WorldDef.sign_out_at_beacons`).
 ## A beacon is a mast on the floor whose heat lamp powers up the lift home
 ## while someone holds it, so each one is also somewhere warm to stand.
@@ -1926,6 +1933,7 @@ func _build_vents() -> void:
 		var at := _ground(Vector2(centre(z) + float(vent["off"]), z))
 		_vents.append(at)
 		_add_warmth(at, VENT)
+		_add_rising(at, VENT_AIR)
 
 
 ## The warm beacons: a mast to stand by (no random numbers, so the layout
@@ -1940,6 +1948,7 @@ func _build_beacons() -> void:
 		marker.set_meta("name", beacon["name"])
 		marker.set_meta("radius", BEACON["radius"])
 		_add_warmth(at, BEACON)
+		_add_rising(at, BEACON_AIR)
 		_beacon_masts.append(_box(Vector3(0.5, 5.0, 0.5), at + Vector3(0, 2.5, 0), striped if z > LAKE_Z else STEEL))
 		# Its face (the control box) toward the valley's middle.
 		var turn := PI * 0.5 * (1.0 if float(beacon["off"]) < 0.0 else -1.0)
@@ -1955,6 +1964,11 @@ func _add_warmth(at: Vector3, kind: Dictionary) -> void:
 	var marker := _add_marker("warmth", at + Vector3(0, 0.1, 0))
 	marker.set_meta("radius", kind["radius"])
 	marker.set_meta("warmth", kind["warmth"])
+
+
+## Warm air standing over a vent or a beacon (`RisingAir`).
+func _add_rising(at: Vector3, kind: Dictionary) -> void:
+	RisingAir.mark(_add_marker("rising_air", at), kind["radius"], kind["rise"], kind["top"])
 
 
 ## A spot of one of the valley's encounter pockets (`WorldDef.pocket_wake`):
@@ -2684,6 +2698,9 @@ func _dress_warmth(art: Node3D) -> void:
 		lamp.position = at + Vector3(0, 0.8, 0)
 		art.add_child(lamp)
 		art.add_child(_steam(at + Vector3(0, 0.2, 0), 1.0))
+		art.add_child(_warm_air(at, VENT_AIR))
+	for at in _beacons:
+		art.add_child(_warm_air(at + Vector3(0, BEACON_LAMP_UP, 0), BEACON_AIR))
 	# The camp: a fire drum, glowing through its holes.
 	var drum := MeshInstance3D.new()
 	var body := CylinderMesh.new()
@@ -2849,6 +2866,14 @@ func _steam(at: Vector3, size: float) -> CPUParticles3D:
 	quad.material = mat
 	puffs.mesh = quad
 	return puffs
+
+
+## What shows the air rising over `kind`'s spot: a little of its steam
+## carried on up, thin enough to look past.
+func _warm_air(at: Vector3, kind: Dictionary) -> Node3D:
+	var air := Look.rising_air(float(kind["top"]) - 6.0, float(kind["radius"]) * 0.3, Color(0.9, 0.93, 0.97, AIR_SHOWN))
+	air.position = at
+	return air
 
 
 ## A soft round puff, made once.

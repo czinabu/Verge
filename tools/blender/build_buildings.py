@@ -32,9 +32,10 @@ import shed  # noqa: E402
 import shopfront  # noqa: E402
 import spire  # noqa: E402
 import stack  # noqa: E402
+import steel  # noqa: E402
 import tower  # noqa: E402
 
-KINDS = {"block": block, "civic": civic, "hall": hall, "residence": residence, "shed": shed, "shopfront": shopfront, "spire": spire, "stack": stack,
+KINDS = {"block": block, "civic": civic, "hall": hall, "residence": residence, "shed": shed, "shopfront": shopfront, "spire": spire, "stack": stack, "steel": steel,
 		"tower": tower}
 
 

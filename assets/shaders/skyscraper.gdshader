@@ -4,7 +4,7 @@ shader_type spatial;
 // what is behind and on the glass. Every storey is a real 3.8 m, cut into
 // bays about 1.6 m wide. A ray is followed through each pane into a room
 // with a floor, a ceiling with lamps, walls and furniture, so rooms shift as
-// you move past. The glass mirrors the dusk sky and the city across the way,
+// you move past. The glass mirrors the night sky and the city across the way,
 // each pane set at its own hair of an angle. Frames stand proud of the glass.
 // Whatever drops under about a pixel is drawn as its average, so nothing
 // shimmers far off. The haze is the megacity's own (`megacity.gdshader`):
@@ -31,18 +31,19 @@ uniform vec4 lamp : source_color = vec4(1.0, 0.72, 0.42, 1.0);
 // Each tower's own: its neon, and which of its rooms are lit.
 instance uniform vec4 accent : source_color = vec4(0.25, 0.9, 1.0, 1.0);
 instance uniform float seed = 0.0;
-uniform vec4 sky_high : source_color = vec4(0.27, 0.30, 0.66, 1.0);
-uniform vec4 sky_mid : source_color = vec4(0.50, 0.38, 0.74, 1.0);
-uniform vec4 sky_low : source_color = vec4(0.80, 0.47, 0.52, 1.0);
+// The sky the glass mirrors, kept near what `city_sky.gdshader` draws.
+uniform vec4 sky_high : source_color = vec4(0.14, 0.18, 0.36, 1.0);
+uniform vec4 sky_mid : source_color = vec4(0.24, 0.27, 0.45, 1.0);
+uniform vec4 sky_low : source_color = vec4(0.46, 0.37, 0.40, 1.0);
 // Where the last of the sunset is, seen from above (xz).
 uniform vec2 dusk_from = vec2(0.57, 0.82);
 uniform float lit_share = 0.5;
 // The light a face open to the whole sky gets.
-uniform vec4 sky_light : source_color = vec4(0.68, 0.65, 0.83, 1.0);
-uniform vec4 dusk_light : source_color = vec4(1.0, 0.70, 0.62, 1.0);
+uniform vec4 sky_light : source_color = vec4(0.53, 0.55, 0.75, 1.0);
+uniform vec4 dusk_light : source_color = vec4(0.72, 0.56, 0.54, 1.0);
 uniform float room_glow = 1.0;
-uniform vec4 haze : source_color = vec4(0.2, 0.15, 0.3, 1.0);
-uniform vec4 haze_low : source_color = vec4(0.5, 0.26, 0.28, 1.0);
+uniform vec4 haze : source_color = vec4(0.16, 0.18, 0.30, 1.0);
+uniform vec4 haze_low : source_color = vec4(0.30, 0.26, 0.33, 1.0);
 uniform float haze_reach = 510.0;
 uniform float haze_max = 0.85;
 uniform float low_from = -320.0;
@@ -72,7 +73,7 @@ float hash(vec2 p) {
 	return fract((q.x + q.y) * q.z);
 }
 
-// The dusk sky along `d`, with the towers across the way standing in it.
+// The night sky along `d`, with the towers across the way standing in it.
 vec3 mirrored(vec3 d, float blur) {
 	float up = d.y;
 	vec3 sky = mix(sky_low.rgb, sky_mid.rgb, smoothstep(-0.05, 0.38, up));
