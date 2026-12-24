@@ -1912,7 +1912,9 @@ func _update(delta: float) -> void:
 	var armed := weapon != null and melee == null and _anims.has("move_gun") and in_fight(weapon)
 	# Read from velocity alone, so a remote player, whose velocity comes with
 	# each state from the server, moves its legs the same as a local one.
-	var gait: Dictionary = {} if actor.vehicle != null or _glide > 0.0 else \
+	# Fighting on the move, the body shuffles in its stance instead, on steps
+	# of its own (`MeleeClips.shuffles`).
+	var gait: Dictionary = {} if actor.vehicle != null or _glide > 0.0 or (clips != null and clips.shuffles()) else \
 			locomotion.choose_now(armed, _current, _current_sign, _sprinting(weapon))
 	# Crouched on the ground, the hips and legs take the pack's crouch
 	# under whatever the arms are doing (`Locomotion._crouch_legs_clip`).

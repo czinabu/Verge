@@ -30,6 +30,7 @@ extends Node
 ## simulation, and a headless server never builds a skin.
 
 const WeaponArm := preload("res://core/visual/weapon_arm.gd")
+const FightSteps := preload("res://core/visual/fight_steps.gd")
 
 ## The clip sets and their clips, by the set's name: a swing for each side
 ## a blow comes from (`MeleeWeapon.Dir`) and "heavy", a guard for each side,
@@ -84,6 +85,9 @@ const SETS := {
 		# foot to foot, never a held frame.
 		"ready": "Verge_Fists_Ready",
 		"steps": true,
+		# The blows thrown off the back foot: on the move they land as that
+		# one is set down, the rest as the lead foot is.
+		"back_foot": ["Verge_Fists_Cross", "Verge_Fists_Haymaker", "Verge_Fists_Opener"],
 	},
 }
 ## The techniques the sword set is keyed for (`ActionPose.technique`), and
@@ -127,6 +131,14 @@ var step_lift := 0.025
 var step_lift_far := 0.12
 var step_ahead := 0.05
 var step_most := 0.32
+## Fighting on the move (`FightSteps`): the clips keep the legs and the body
+## shuffles in its stance while a blow or a guard is on, for `fight_linger` s
+## after it, and as long as a foe is in front within `fight_near` m (looked for
+## every `fight_look` s). Any faster than `fight_fastest` m/s it runs.
+var fight_linger := 1.2
+var fight_near := 7.0
+var fight_look := 0.2
+var fight_fastest := 9.5
 ## The most of its length a leg left behind reaches, so its knee eases into
 ## the bend it keeps and never locks.
 var leg_reach := 0.985
@@ -191,6 +203,10 @@ var _guard_clock := 0.0
 var _ready_clock := 0.0
 var _steps: Array[Step] = [Step.new(), Step.new()]
 var _step_delta := 0.0
+var _walk := FightSteps.new()
+var _fight_left := 0.0
+var _look_left := 0.0
+var _near_foe := false
 ## The clip recovering, the frame its follow-through had reached and how far
 ## the recovery already was then.
 var _recover_clip := ""
@@ -317,6 +333,7 @@ func step(delta: float) -> void:
 	_step_delta += delta
 	var melee := actor.get_active_weapon() as MeleeWeapon if actor != null else null
 	var want := wanted(melee, delta)
+	_follow_fight(melee, delta)
 	if not want.is_empty():
 		if weight > 0.01 and (want[0] != clip or want[1] < frame - 1.0):
 			# From whatever was shown, so a string of cuts flows into the
@@ -335,7 +352,7 @@ func step(delta: float) -> void:
 	var still := not want.is_empty() and actor.vehicle == null and not actor.crouched and not actor.is_sliding() \
 			and actor.airborne_time <= 0.0 \
 			and (Vector2(actor.velocity.x, actor.velocity.z).length() < still_speed \
-			or (melee.is_lunging() and melee.lunge_walk < still_speed) or _carried_by_blow(melee))
+			or (melee.is_lunging() and melee.lunge_walk < still_speed) or _carried_by_blow(melee) or shuffles())
 	# The legs come to the clip at once, and go back to the gait over
 	# `legs_give_time`, so a blow that ends on the move never snaps them.
 	legs = move_toward(legs, weight if still else 0.0, delta * (take_rate if still else 1.0 / maxf(legs_give_time, 0.001)))
@@ -345,6 +362,34 @@ func step(delta: float) -> void:
 		arm.clip_thrust = _set != "" and clip in SETS[_set].get("thrusts", [])
 	if locomotion != null:
 		locomotion.set("clip_legs", legs)
+
+
+## Whether a fight is on around `melee`, for the steps on the move.
+func _follow_fight(melee: MeleeWeapon, delta: float) -> void:
+	_fight_left = maxf(_fight_left - delta, 0.0)
+	_look_left -= delta
+	if melee == null or _set == "":
+		_fight_left = 0.0
+		_near_foe = false
+		return
+	if melee.is_busy() or melee.is_guard_shown() or ActionPose.charge_amount(melee) > 0.0 or actor.struck_left > 0.0:
+		_fight_left = fight_linger
+	if _look_left <= 0.0:
+		_look_left = fight_look
+		_near_foe = melee.foe_ahead(fight_near)
+
+
+## True while the body goes in its fighting stance, a shuffle of short steps
+## under the clips' own hips and legs, rather than at a run: the skin then
+## plays no gait under it.
+func shuffles() -> bool:
+	if _set == "" or not SETS[_set].get("steps", false) or (_fight_left <= 0.0 and not _near_foe):
+		return false
+	var speed := Vector2(actor.velocity.x, actor.velocity.z).length()
+	return not actor.cmd.sprint and speed < fight_fastest and (locomotion == null or locomotion.get("plant_fine")) \
+			and not actor.is_dead and actor.vehicle == null and not actor.crouched and not actor.is_sliding() \
+			and actor.airborne_time <= 0.0 and actor.dodge_left <= 0.0 and actor.vault_left <= 0.0 \
+			and actor.knocked_left <= 0.0 and actor.stagger_left <= 0.0
 
 
 ## Keeps how far the pose shown is from where clip `to` has it on its frame
@@ -513,6 +558,7 @@ func _step_feet() -> void:
 		for step: Step in _steps:
 			step.at = Vector3.INF
 			step.through = -1.0
+		_walk.stop()
 		return
 	var share := smoothstep(0.0, 1.0, legs)
 	var to_world := skeleton.global_transform
@@ -532,6 +578,15 @@ func _step_feet() -> void:
 			step.through = -1.0
 		step.at += carried
 		step.at.y = ball.y
+	if _walks(going):
+		_walk_feet(wants, going, carried, delta, share)
+		return
+	if _walk.running:
+		for i in 2:
+			_steps[i].at = _walk.at[i]
+			_steps[i].through = _walk.air(i)
+			_steps[i].from = _walk.at[i] - wants[i]
+		_walk.stop()
 	_choose_step(wants, going)
 	for i in 2:
 		var step := _steps[i]
@@ -580,6 +635,87 @@ func _step_feet() -> void:
 		skeleton.set_bone_global_pose(leg[2], foot)
 		if heel > 0.0:
 			skeleton.set_bone_global_pose(toes[i], Transform3D(toe.basis, skeleton.get_bone_global_pose(toes[i]).origin))
+
+
+## True while the feet go on their own steps under a body on the move, not
+## just after one carried by a blow or drifting to a stop.
+func _walks(going: Vector3) -> bool:
+	if not shuffles() or _carried_by_blow(actor.get_active_weapon() as MeleeWeapon):
+		return false
+	return going.length() > (still_speed * 0.5 if _walk.running else still_speed)
+
+
+## The shuffle (`FightSteps`): the hips sink and lean into the travel, and
+## each leg reaches for where its foot stands or is stepping to.
+func _walk_feet(wants: Array[Vector3], going: Vector3, carried: Vector3, delta: float, share: float) -> void:
+	var toes: Array = locomotion.get("_toes")
+	var limbs := [locomotion.get("_lead"), locomotion.get("_trail")]
+	var to_world := skeleton.global_transform
+	var to_skeleton := to_world.affine_inverse()
+	if not _walk.running:
+		var balls: Array[Vector3] = [_steps[0].at, _steps[1].at]
+		var through: Array[float] = [_steps[0].through, _steps[1].through]
+		_walk.start(balls, through, wants, going)
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	var until := -1.0
+	var on := _walk.leading
+	if melee != null and melee.is_winding_up():
+		until = melee.windup_left()
+		if SETS[_set].has("back_foot"):
+			on = 1 if clip in SETS[_set]["back_foot"] else 0
+	_walk.advance(delta, wants, going, carried, absf(going.normalized().dot(actor.global_basis.x)),
+			going.normalized().dot(-actor.global_basis.z), until, on)
+	var goals: Array[Transform3D] = []
+	var knees: Array[Vector3] = []
+	var soles: Array[Vector3] = []
+	var toe_turns: Array[Basis] = []
+	for i in 2:
+		var step := _steps[i]
+		step.at = _walk.at[i]
+		step.through = -1.0
+		var leg: Array[int] = limbs[i]
+		if leg.size() != 3:
+			return
+		var foot := skeleton.get_bone_global_pose(leg[2])
+		var toe := skeleton.get_bone_global_pose(toes[i])
+		soles.append(toe.origin - foot.origin)
+		toe_turns.append(toe.basis)
+		foot.origin += to_skeleton.basis * ((_walk.at[i] - wants[i] + Vector3.UP * _walk.lift[i]) * share)
+		goals.append(foot)
+		knees.append(skeleton.get_bone_global_pose(leg[1]).origin - skeleton.get_bone_global_pose(leg[0]).origin)
+	var up := (to_skeleton.basis * Vector3.UP).normalized()
+	var across := (to_skeleton.basis * _walk.way.cross(Vector3.UP)).normalized()
+	var ahead := (to_skeleton.basis * actor.global_basis * Vector3.FORWARD).normalized()
+	var hips := skeleton.get_bone_global_pose(_hips)
+	# Going back it stays over its feet, never falling away from the foe.
+	var tip := _walk.lean * _walk.pace * lerpf(0.3, 1.0, clampf(ahead.dot((to_skeleton.basis * _walk.way).normalized()) + 1.0, 0.0, 1.0))
+	hips.basis = Basis(across, -tip * share) * hips.basis
+	hips.origin += to_skeleton.basis * Vector3.UP * _walk.height() * share
+	skeleton.set_bone_global_pose(_hips, hips)
+	# The back straightens over them, or every blow would be thrown low.
+	if not _spine.has(-1):
+		for bone in _spine:
+			var pose := skeleton.get_bone_global_pose(bone)
+			pose.basis = Basis(across, tip * share * 0.5 / _spine.size()) * pose.basis
+			skeleton.set_bone_global_pose(bone, pose)
+	for i in 2:
+		var leg: Array[int] = limbs[i]
+		var foot := goals[i]
+		var hip := skeleton.get_bone_global_pose(leg[0]).origin
+		var ball := foot.origin + soles[i]
+		var most: float = locomotion.call("_leg_length", leg) * leg_reach
+		# A leg at its reach comes up on its ball, whichever way the foot is
+		# from the body: a fighter's weight is on the balls of the feet.
+		var side := up.cross(soles[i] - up * up.dot(soles[i])).normalized()
+		var heel: float = locomotion.call("_heel_up", hip, ball, soles[i], side, most)
+		if heel > 0.0:
+			var roll := Basis(side, heel)
+			foot = Transform3D(roll * foot.basis, ball - roll * soles[i])
+		locomotion.call("_reach", leg, foot.origin, knees[i])
+		foot.origin = skeleton.get_bone_global_pose(leg[2]).origin
+		skeleton.set_bone_global_pose(leg[2], foot)
+		if heel > 0.0 and _walk.lift[i] <= 0.0:
+			skeleton.set_bone_global_pose(toes[i], Transform3D(toe_turns[i], skeleton.get_bone_global_pose(toes[i]).origin))
 
 
 ## How much of `ahead` (skeleton space) a step of `leg` lands in front: no

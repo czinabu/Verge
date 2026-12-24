@@ -2008,14 +2008,16 @@ func _run_lean_pose() -> void:
 	if absf(_cut_lean) > 0.001:
 		var ahead := (skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized() * Vector3.FORWARD).normalized()
 		_turn_spine(Quaternion(ahead, _cut_lean))
-	if _run_lean <= 0.001:
+	# (A melee clip that has the legs has its own lean, `MeleeClips`.)
+	var run_lean := _run_lean * (1.0 - clip_legs)
+	if run_lean <= 0.001:
 		return
 	# From the lower back, so the legs keep the run's bend (tipped over the
 	# feet from the ground, they reached out straight for them,
 	# `tests/run_feel_tests.gd`).
 	# `run_lean_body` of it is the whole body's over the feet, the hips
 	# dropped `run_lean_drop` m a radian so the knees keep their bend.
-	var body := _run_lean * run_lean_body
+	var body := run_lean * run_lean_body
 	# (Not legs a melee clip has: `_sink` points the knees ahead whatever it
 	# drops, and a lunge's front knee swung 25 degrees in a frame as the lean
 	# came on.)
@@ -2023,7 +2025,7 @@ func _run_lean_pose() -> void:
 		_sink(body * run_lean_drop, body, 1.0)
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
 	var right := (to_skeleton * Vector3.RIGHT).normalized()
-	_turn_spine(Quaternion(right, -(_run_lean - body)))
+	_turn_spine(Quaternion(right, -(run_lean - body)))
 	# The chest itself turns `run_lean_chest_back` of it back up, so the
 	# shoulders come forward with the lean while the armpits keep their lie
 	# to the arms (tipped whole, the upper arms' plates sank into the
@@ -2031,7 +2033,7 @@ func _run_lean_pose() -> void:
 	if _spine.size() > 1 and run_lean_chest_back > 0.0:
 		var chest: int = _spine[_spine.size() - 1]
 		var top := skeleton.get_bone_global_pose(chest)
-		top.basis = Basis(right, (_run_lean - body) * run_lean_chest_back) * top.basis
+		top.basis = Basis(right, (run_lean - body) * run_lean_chest_back) * top.basis
 		skeleton.set_bone_global_pose(chest, top)
 
 
