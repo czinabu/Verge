@@ -1645,7 +1645,31 @@ standing kept on the account, as a follow-up).
   prompt and the watch's standing page show your rank. Standing with one
   army never lowers the other's.
 
-Strongpoints taken by a contractor still count for the player, not the army.
+A strongpoint a contractor takes is still theirs, not the army's, but it
+scores for the army they work for in the week's war (below).
+
+### The week's war
+
+Ashfront remembers. The small version, before launch (Caleb's go-ahead, 24
+December 2026); seasons (section 10) build on it later.
+
+*Built* (`WarWeek`, `core/war/war_week.gd`):
+
+- **The front is kept.** The server saves who holds each landmark, so a
+  restart puts the war back where it was.
+- **The score.** An army scores a point for each minute it holds a landmark
+  that is not being fought over, only while a player is alive in Ashfront,
+  so the bots never decide a week by themselves overnight. A landmark a
+  player holds scores for the army they work for, and for nobody if they
+  work for none: taking ground from an army always hurts it.
+- **The week** runs Monday to Sunday, US Eastern, and ends at midnight after
+  Sunday's War night. The army with more points wins it; level points are a
+  draw. The war feed says who won, and the scores start again.
+- **Where you see it.** The War Room's screen shows the score, how long is
+  left and last week's winner; its console and Marlo say the same.
+
+Open for Caleb: whether the week is scored this way, and what the winning
+army gets for the week after. Solo play keeps no war yet.
 
 ### Army commanders
 
@@ -4901,7 +4925,8 @@ set the pacing. Each season of 8 to 10 weeks is a war campaign built on a
 persistent war (fronts and a war score kept between days, a weekly result
 that changes something). A free cosmetic track is fed by contracts and army
 standing, with season leaderboards, and only session renown is reset.
-Nothing is built yet. Whether there is ever a paid track is a separate open
+The weekly war itself is built ("The week's war", section on Ashfront); the
+season around it is not. Whether there is ever a paid track is a separate open
 decision (section 13).
 
 ### Safety nets

@@ -223,6 +223,22 @@ date in the same PR.
   (`Raid._note_army_target`: a horn and ring at the site and a war feed
   line at most every `PUSH_EVERY`, an arrow on the watch map from
   `Raid.pushes`); clients hear of it through `NetSession._army_push`.
+- The week's war (DESIGN.md "The week's war", `core/war/war_week.gd`): a world
+  with `WorldDef.war_week` (Ashfront) has a `Raid.week`, a `WarWeek`: who
+  holds each strongpoint, each of `contract_armies`' score and last week's
+  winner. It has no nodes and never reads a file by itself in the raid:
+  `NetSession` makes it before `start_server`, loads it, and saves it
+  (`war_<world>.json` in the stash's `save_dir`) every `WEEK_SAVE_TICKS` and
+  when it stops, only where the stash persists. A raid with no `week` (solo,
+  most tests) keeps nothing. `Raid._tick_week` scores uncontested sites by
+  `Strongpoint.army` only while a player is alive in the world.
+  `Strongpoint.army` is the army that holds it, or the one its player holder
+  works for: `_claim_for_army` sets it while a contractor stands in a site
+  their side holds, `hold` and `betray` clear it. Weeks are Eastern
+  (`WarWeek.week_of`), on `WarSchedule.now`. The plaza hears it in
+  `Raid.status()` ("week", and "army" in `front`), checked by
+  `NetSession.clean_week`. A strongpoint is saved by its title, so renaming
+  one forgets who held it.
 - Where a player lands is the `Raid`'s call. `Raid.drop_choices(owner)` lists
   what is on offer (quiet, a held strongpoint, beside the fighting) and the
   chosen id goes into `add_player`'s `p_drop`, which falls back to a quiet

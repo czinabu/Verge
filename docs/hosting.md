@@ -248,6 +248,10 @@ free by being one program:
   again, and only then are the lives that were still being played handed
   their gear back.
 
+Each server also keeps Ashfront's war (who holds what, the week's score) in
+`war_ashfront.json` in the folder its `--accounts` names. Delete it while the
+server is stopped to start the war afresh; no account is touched.
+
 Accounts made on a one-program server are not carried over by themselves:
 the account service reads the same `accounts.sqlite`, so point its
 `--accounts` at the old folder to keep them. A world on another machine

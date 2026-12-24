@@ -576,6 +576,10 @@ var grudge_cap := 700.0
 ## `betrayal_damage` in one life turns it on them at `grudge_cap`. Empty: no
 ## posts and no contracts. Every faction here should be in `grudge_factions`.
 var contract_armies: Array[String] = []
+## True where the war is kept (DESIGN.md "The week's war"): the server saves
+## who holds each strongpoint, `contract_armies` score for holding them, and
+## each week has a winner (`core/war/war_week.gd`, `Raid.week`).
+var war_week := false
 var rival_grudge := 300.0
 var betrayal_damage := 40.0
 ## The paint item each army gives a contractor who reaches its top rank

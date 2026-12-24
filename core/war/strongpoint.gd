@@ -34,6 +34,9 @@ var holder := ""
 var holder_name := ""
 ## Whether the holder is a player side, for the beacon and the feed.
 var holder_is_player := false
+## The army the site scores for in the week's war (`WarWeek`): the army that
+## holds it, or the one its player holders work for ("" for none, `Raid`).
+var army := ""
 ## The side part of the way to taking it, and how far (0 to 1).
 var taker := ""
 var taker_name := ""
@@ -106,6 +109,7 @@ func hold(side: String, side_name: String, is_player: bool) -> void:
 	holder = side
 	holder_name = side_name
 	holder_is_player = is_player
+	army = side.trim_prefix("faction:") if side.begins_with("faction:") else ""
 	taker = ""
 	taker_name = ""
 	progress = 0.0

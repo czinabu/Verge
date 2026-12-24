@@ -205,6 +205,7 @@ const COMPRESSION := ENetConnection.COMPRESS_RANGE_CODER
 const StashService := preload("res://core/account/stash_service.gd")
 const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const ServerTrust := preload("res://core/net/server_trust.gd")
+const WarWeek := preload("res://core/war/war_week.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const Human := preload("res://core/visual/human.gd")
 const SocialService := preload("res://core/social/social_service.gd")
@@ -212,6 +213,9 @@ const MarketService := preload("res://core/economy/market_service.gd")
 const ArenaVenue := preload("res://core/arena/arena_venue.gd")
 ## Server physics ticks between asking the stash whether a backup is due.
 const BACKUP_CHECK_TICKS := 600
+## Ticks between saves of the war this world keeps (`WarWeek`): a crash loses
+## at most this much of the week's score.
+const WEEK_SAVE_TICKS := 3600
 ## Server physics ticks between arena board updates when nothing changed.
 const BOARD_RESEND_TICKS := 60
 ## Server physics ticks between state updates (2 = 30 a second).
@@ -574,6 +578,7 @@ func _exit_tree() -> void:
 	if is_server and is_instance_valid(stash):
 		# A server that stops mid-raid hands everyone's gear back.
 		stash.cancel_all_deploys()
+	_save_week()
 	_hosting.erase(self)
 	close()
 	if not is_server and my_actor_id >= 0:
@@ -848,7 +853,21 @@ func _start_server_raid() -> void:
 		# Kept ghosts go back to their racer, and friends' times to everyone.
 		race.ghost_kept.connect(_on_race_ghost_kept)
 		race.bests_changed.connect(_send_friend_bests_all)
+	if world.war_week:
+		raid.week = WarWeek.new(world.contract_armies)
+		if stash.persist:
+			raid.week.open(_week_path())
 	raid.start_server(world)
+
+
+## Server: the war this world keeps (`WarWeek`), beside the accounts.
+func _week_path() -> String:
+	return WarWeek.path_in(str(stash.save_dir), world_id)
+
+
+func _save_week() -> void:
+	if is_server and is_instance_valid(raid) and raid.week != null and is_instance_valid(stash) and stash.persist:
+		raid.week.save(_week_path())
 
 
 func _clear_tables() -> void:
@@ -2558,6 +2577,8 @@ func _server_late_tick(_delta: float) -> void:
 	_tick += 1
 	if _tick % BACKUP_CHECK_TICKS == 0:
 		stash.backup_if_due()
+	if _tick % WEEK_SAVE_TICKS == 0:
+		_save_week()
 	if lag_compensation:
 		var now := {}
 		for actor: Actor in _ids:
@@ -3149,12 +3170,13 @@ func _world_status(p_status: Dictionary) -> void:
 				"front": clean_front(entry.get("front", [])),
 				"moments": clean_moments(entry.get("moments", [])),
 				"hunted": clean_hunted(entry.get("hunted", [])),
-				"race": clean_race(entry.get("race", {}))}
+				"race": clean_race(entry.get("race", {})),
+				"week": clean_week(entry.get("week", {}))}
 	world_status_changed.emit(world_status)
 
 
 ## A world's landmarks as the server sent them (`Raid.front`), checked: at
-## most 16 of {name, x, z, holder, contested}.
+## most 16 of {name, x, z, holder, army, contested}.
 static func clean_front(raw: Variant) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if typeof(raw) != TYPE_ARRAY:
@@ -3167,8 +3189,23 @@ static func clean_front(raw: Variant) -> Array[Dictionary]:
 		out.append({"name": str(entry.get("name", "")).left(24),
 				"x": clampi(int(entry.get("x", 0)), -5000, 5000), "z": clampi(int(entry.get("z", 0)), -5000, 5000),
 				"holder": str(entry.get("holder", "")).left(16),
+				"army": str(entry.get("army", "")).left(16),
 				"contested": typeof(entry.get("contested")) == TYPE_BOOL and entry.contested})
 	return out
+
+
+## A world's week of war as the server sent it (`WarWeek.summary`), checked:
+## {points (at most 4 armies), ends, winner}, or {} for a world that keeps none.
+static func clean_week(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY or typeof(raw.get("points")) != TYPE_DICTIONARY or raw.points.is_empty():
+		return {}
+	var points := {}
+	for army: Variant in raw.points:
+		if points.size() < 4 and typeof(army) == TYPE_STRING and typeof(raw.points[army]) in [TYPE_INT, TYPE_FLOAT]:
+			points[army.left(16)] = clampi(int(raw.points[army]), 0, 999999)
+	var ends: Variant = raw.get("ends", 0)
+	return {"points": points, "ends": maxi(0, int(ends)) if typeof(ends) in [TYPE_INT, TYPE_FLOAT] else 0,
+			"winner": str(raw.get("winner", "")).left(16)}
 
 
 ## A world's big moments (`Raid.live_moments`), checked: at most
