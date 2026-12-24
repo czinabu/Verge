@@ -50,8 +50,6 @@ static func _panel(t: Node) -> void:
 		high = maxf(high, r)
 	t.check(absf(low - 0.058) < 0.0015 and absf(high - 0.07) < 0.0015,
 			"a plate runs from its foot to its raised face over a curve (%.1f to %.1f mm off it)" % [(low - 0.06) * 1000.0, (high - 0.06) * 1000.0])
-	var colors: PackedColorArray = plate.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-	t.check(colors.has(GearShapes.ON_EDGE) and colors.has(GearShapes.ON_FACE), "its edges are marked, so hits wear them first")
 	var backing := GearShapes.panel(round_a_pole, shape[0], shape[1], 0.003, -0.002, 0.006)
 	t.check(backing.get_aabb().size.y > plate.get_aabb().size.y + 0.003, "its backing shows as a rim round it")
 

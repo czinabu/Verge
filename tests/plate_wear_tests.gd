@@ -65,8 +65,8 @@ static func _check_body(t: Node) -> void:
 	skin._process(1.0 / 60.0)
 	var plain := func() -> bool:
 		return wear._drawn().all(func(m: MeshInstance3D) -> bool:
-			return range(m.mesh.get_surface_count()).all(func(s: int) -> bool: return not m.get_surface_override_material(s) is ShaderMaterial))
-	t.check(plain.call(), "whole armor is drawn in its own finishes")
+			return range(m.mesh.get_surface_count()).all(func(s: int) -> bool: return m.get_active_material(s) != GearShapes.hit_surface()))
+	t.check(plain.call(), "whole armor is drawn in the surface all worn gear shares")
 
 	# A round into the chest plate, and one past it.
 	var ahead := -p.global_basis.z

@@ -707,8 +707,8 @@ date in the same PR.
   every helmet but the scrap visor takes the frame's plate, trim and
   fabric colours in its paint (`ActorSkin.helmet_colors`), so helmet and
   plates read as one kit. Every helmet and armor piece is built with
-  `GearShapes` (`core/visual/gear_shapes.gd`), merged into one mesh per
-  material (`GearShapes.merge`: "Gear", and "Glass" with no shadow; the
+  `GearShapes` (`core/visual/gear_shapes.gd`), merged into one mesh in
+  one worn surface (`GearShapes.merge`: "Gear", and "Glass" with no shadow; the
   parts it was made of in its "parts" meta, `has_part`) and built once
   per kind, then shared (`GearShapes.cached`). The
   vitals strip and state light sit in a window made for them low on the back
@@ -902,8 +902,8 @@ date in the same PR.
   orange stripe that follows the lines. Their plates are drawn from curves
   (`ArmorModel.trunk_region`, `limb_region`, `trunk_ribbon`), edged with
   `edged` and lined with `line` (`GearShapes.bead`), and their finish is
-  smooth lacquer and ceramic ("sleek", `GearShapes.mat`): no paint texture
-  while whole, worn and broken like any plate once hit.
+  smooth lacquer and ceramic ("sleek", `GearShapes.mat`): finer grain and
+  less wear than field paint, broken like any plate once hit.
   `tests/armor_sets_tests.gd` holds them to that. The launch worlds' own frames (Gemini's draft) each have one too: the Legion Rivet Plate (`rivet`, blue enamel), Smelter's Slag-Guard (`slag_guard`, soot and lit vents), the Basalt-Weave Parka (`parka`, quilted) and the Beacon Warden Harness (`beacon_warden`, pale ceramic and heat coils). A new frame gets a
   `FRAME_LOOKS` entry (a test checks it). Frames can be painted
   (DESIGN.md "Armor paints", Caleb's call): `ArmorPaint`
@@ -1017,14 +1017,13 @@ date in the same PR.
   `ShotFx.armor_break` throws pieces in the plate's own paint. The wearer
   hears "armor_lost" and their visor's display dips twice
   (`VisorHud.steady`, from `Actor.armor_broke`), in the glass and nothing
-  over the screen. Whole armor is drawn in its own finishes, untouched: a
-  piece changes to `GearShapes.worn_mat` (`plate_wear.gdshader`, which draws
-  the finish exactly as before under the damage) at its first hit and back
-  when its armor is full again. That material is shared by every body, so
-  damage costs no draw calls (one on a broken body, the yoke's), each mesh
-  setting its own `hurt` and marks as instance uniforms. A new way to build
-  a plate must say how near an edge each corner is (`GearShapes.ON_EDGE`), or
-  its edges will not wear. A cloaked body drops the damage while cloaked and
+  over the screen. Whole armor is drawn in the worn surface
+  below: a piece changes to `GearShapes.hit_surface` (`plate_wear.gdshader`,
+  the same surface with the damage over it) at its first hit and back
+  when its armor is full again. That material is shared by every body too, so
+  damage costs no draw calls, each mesh setting its own `hurt` and marks as
+  instance uniforms. Whole armor must never use it: every mesh drawn with
+  instance uniforms takes room in a table a full battle would run out of. A cloaked body drops the damage while cloaked and
   a far baked copy never shows it. Pictures: `visual_check.tscn -- <dir>
   --plate-wear-only`. `tests/plate_wear_tests.gd`.
 - A frame going on (`core/visual/frame_draw_in.gd`, one `FrameDrawIn` for
@@ -1038,11 +1037,35 @@ date in the same PR.
   every machine works it out from the frame it is told of, so nothing is
   sent. It costs nothing but while it runs. Pictures: `visual_check.tscn --
   <dir> --frame-on-only`. `tests/frame_sound_tests.gd`.
-- Gear finishes. Armor frames, helmets and packs are built from flat
+- The worn surface ("Field-worn", the look Caleb picked for the guns). Every
+  piece `GearShapes.merge` makes (armor, yokes, helmets, packs) is one draw
+  in one material shared by all of them, `GearShapes.worn_surface`
+  (`armor_surface.gdshader`): paint worn to metal on the edges in bites,
+  dirt in the seams, cloth that fades, and a fine grain by what a part is
+  made of. A part is still asked for with `GearShapes.mat` or `glow`;
+  `GearShapes.surface` turns that into what the shader reads from the
+  vertices: the paint (colour), what it is made of (`KINDS`) and how worn
+  (the colour's alpha), dirt, openness, roughness and metal (CUSTOM1), and
+  how far it is from the piece's outward edges (CUSTOM2). Edges are found
+  from the shape, so a new way to build a plate marks nothing. How worn a
+  frame is is one number, "wear" in `ActorSkin.FRAME_STYLES`
+  (`GearShapes.WEAR_USUAL` without one); shins and thighs pick up dirt too
+  (`ArmorModel.SOIL_SHIN`). A new kind of part is a row in `KINDS`, one in
+  each table of `armor_surface.gdshaderinc` (the same order) and, for a new
+  grain, a square in `tools/materials/armor_detail.py`. Working it out takes
+  a frame's pieces about a quarter of a second, so a worker does it
+  (`Unfinished`): the piece is drawn plain in its paint until then and its
+  mesh is changed in place. Anything that reads such a mesh's corners once
+  and keeps them calls `GearShapes.settle` first. With "Fine surface detail
+  on gear" off it is flat paint and samples nothing. Pictures:
+  `visual_check.tscn -- <dir> --armor-only`. `tests/armor_surface_tests.gd`.
+- Gear finishes. Gear is asked for in flat
   materials (`GearShapes.mat`); a material asked for with a finish ("plate",
   "fabric", "webbing", "rubber", `GearShapes.FINISHES`) gets that surface's
   texture laid over its colour: painted plate with scratches, dents and
   chips worn through to bare metal, woven nylon, strap webbing, rubber.
+  Merged gear wears the surface above instead, so on armor these are seen
+  only on a piece left unmerged.
   The maps are made in Material Maker from the graphs in `tools/materials/`
   (its README says how to re-export them) and live in
   `assets/textures/gear/<finish>/`. They are neutral grey, projected three

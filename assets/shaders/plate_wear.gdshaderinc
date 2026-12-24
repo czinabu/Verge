@@ -1,5 +1,4 @@
-// The noise and the cracks of broken armor, shared by `plate_wear.gdshader`
-// and `plate_soot.gdshader`.
+// The noise and the cracks of broken armor (`plate_wear.gdshader`).
 
 float hash(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
