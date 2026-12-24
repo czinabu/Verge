@@ -469,6 +469,11 @@ func faction_color(faction: String) -> Color:
 	return super(faction)
 
 
+## The Legion's chevrons and the Tide's waves.
+func faction_emblem(faction: String) -> int:
+	return {"legion": 1, "tide": 2}.get(faction, 0)
+
+
 func contract_jobs() -> Dictionary:
 	return CONTRACTS
 

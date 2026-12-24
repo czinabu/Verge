@@ -29,6 +29,9 @@ var radius := 14.0
 ## The war intensity it waits on (a marker's "hot_at"): below it no army
 ## sends teams at it, above it only their elites (`WarCommander.plan`).
 var hot_at := 0.0
+## The week's prize (a marker's "week_prize"): the army that wins a week of
+## war is handed it as the next one starts (`Raid._on_week_ended`).
+var week_prize := false
 ## The side holding the site, "" for nobody, and the name to show for it.
 var holder := ""
 var holder_name := ""

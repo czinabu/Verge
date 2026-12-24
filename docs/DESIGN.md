@@ -522,6 +522,30 @@ down where it stands as anywhere. Only the authority decides it
 (`NetSession._sign_out`), so the client's numbers keep step. The watch's
 zone line names the beacon you stand at. Numbers are placeholders.
 
+The beacon run (built; the shape is Caleb's pick, the numbers placeholders):
+a reason to go deeper. At a warm beacon a player goes home, as ever, or uses
+the mast to push on. Pushing on starts a leg: the cold bites harder and
+enemies hit harder, for that player alone, until they have done the leg's
+work (kills and caches since they pushed on) and stand at a beacon further
+up. That beacon sets down a parcel of parts only they can open, the weight
+comes off, and the choice is there again. A leg can be called off at the
+beacon it started from, and signing out in the middle of one is allowed; it
+just pays nothing. Up to four legs in a life, from the Mouth Beacon to the
+deep beacon in the Heart, which lights only once the Heart Warden falls.
+Skipping a beacon is one leg, so the whole run means walking every one.
+
+| Leg | Kills or caches | Cold | Enemy hits | Parcel |
+| --- | --- | --- | --- | --- |
+| 1 | 2 | x1.2 | x1.1 | Cryo Core |
+| 2 | 3 | x1.35 | x1.2 | Cryo Core, Glacial Alloy |
+| 3 | 4 | x1.5 | x1.3 | 2 Glacial Alloy, Engine Coil |
+| 4 | 4 | x1.3 | x1.3 | 2 Engine Coils, Glacial Alloy, upgrade data |
+
+Parcels are carried loot: die and they are lost like the rest. The deepest
+run brought home shows on the base's records board, and bringing home all
+four legs in one life pays the Lamplighter armor paint, once. A new
+expedition daily asks for two legs.
+
 Tracks and gunshots (step 6): with `WorldDef.tracks` every body on foot
 leaves footprints, left and right in turn about every 0.8 m, and every
 ground vehicle wheel tracks (a hoverbike and an aircraft leave none). Only
@@ -1665,12 +1689,15 @@ December 2026); seasons (section 10) build on it later.
 - **The week** runs Monday to Sunday, US Eastern, and ends at midnight after
   Sunday's War night. The army with more points wins it; level points are a
   draw. The war feed says who won, and the scores start again.
+- **The prize** (Caleb's pick, 24 December 2026). The winning army starts the
+  next week holding the Foundry, whoever held it before; anyone can take it
+  back as ever. Its banners hang either side of the War Room's screen until
+  the week after. A draw gives nothing.
 - **Where you see it.** The War Room's screen shows the score, how long is
   left and last week's winner; its console and Marlo say the same.
 
 Scoring by ground held, only while people play, is Caleb's pick (24 December
-2026). Open for Caleb: what the winning army gets for the week after. Solo
-play keeps no war yet.
+2026). Solo play keeps no war yet.
 
 ### Army commanders
 

@@ -43,6 +43,7 @@ extends RefCounted
 ##     hold. Metas: "name" (String), "radius" (float, metres), and optionally
 ##     "holder" (a bot faction that holds it from the start) with
 ##     "holder_name" (what to call them). Put a depot near each one.
+##     "week_prize" (true) gives it to whoever wins the week (`war_week`).
 ##   - optionally `LoreObject` nodes: things left to read, one or more for
 ##     each note in the `lore.json` beside `world.gd` that has a "kind"
 ##     (docs/systems/lore.md).
@@ -162,6 +163,7 @@ extends RefCounted
 ##     faster for each other player powering the same beacon
 ##     (`beacon_join_bonus`, up to `beacon_join_cap` times as fast). It is
 ##     still `Raid.begin_sign_out`, so a fight cancels it as anywhere.
+##     Meta "run" (1, 2, ...) puts it on the beacon run (`run_legs`).
 ##
 ## The Raid marks each spawned bot with the tier it arrived in (meta "zone")
 ## before `equip_bot`, so a world can make bots tougher further in.
@@ -279,6 +281,14 @@ var sign_out_at_beacons := false
 var beacon_sign_out_time := 20.0
 var beacon_join_bonus := 0.5
 var beacon_join_cap := 2.0
+## Beacon runs (`BeaconRun`): what each leg from one beacon to the next asks
+## and pays, first to last. Each is {"work" (kills and caches before the next
+## beacon pays), "cold" (times the cold), "harm" (times what enemies' hits do),
+## "pay" (item ids)}. Empty (the default) has none. The map's "beacon"
+## markers give their order in the meta "run" (1 for the first).
+var run_legs: Array[Dictionary] = []
+## The paint item a player who brings home every leg in one life gets, once.
+var run_paint := ""
 ## Tracks (DESIGN.md "Frostline"): with `tracks` on, people on foot leave
 ## footprints and ground vehicles wheel tracks in the open ground (the map's
 ## `ground_height`, never a roof or a floor), kept by the authority for
@@ -821,6 +831,12 @@ func faction_color(faction: String) -> Color:
 	if faction == "":
 		return Color(0.6, 0.65, 0.7)
 	return Color.from_hsv(float(hash(faction) % 360) / 360.0, 0.6, 0.95)
+
+
+## The device on a bot faction's banner (`war_banner.gdshader`): 0 a plain
+## bar, 1 chevrons, 2 waves.
+func faction_emblem(_faction: String) -> int:
+	return 0
 
 
 ## Big moments a world keeps on the wall clock rather than in its `Raid`

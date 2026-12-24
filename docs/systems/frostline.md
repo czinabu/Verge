@@ -53,6 +53,19 @@ date in the same PR.
   and lamp-head solids (`BEACON_FOOT`, `BEACON_HEAD`, from the model's
   guides) turn with it and are built headless too. Without `Look` the
   mast box and glowing head box are drawn instead.
+- The beacon run (DESIGN.md "The beacon run"): `BeaconRun`
+  (`core/raid/beacon_run.gd`), the legs data in `WorldDef.run_legs`, the
+  order in each "beacon" marker's meta "run". It is one player's own: a leg
+  may only change what the cold (`BeaconRun.cold_of`, in `_tick_cold`) and
+  enemies' hits (`Actor.enemy_harm`) do to whoever pushed on, never the
+  world, its enemies or its loot for anyone else. A leg always asks for work
+  (kills and caches counted from the push), or a flier would collect the
+  valley in a minute, and a beacon already passed starts nothing. It pays
+  parts, never gear, in a parcel reserved for its owner. Authority only; the
+  owner reads it from `Actor.tally` ("run:..."), so it needs no message of
+  its own. The switch is an interact box round the mast with nothing drawn.
+  Only a sign-out keeps the record (`deepest_run`, on the records board) and
+  pays `WorldDef.run_paint`, once. Checks: `tests/beacon_run_tests.gd`.
 - Tracks (DESIGN.md "Frostline"): with `WorldDef.tracks` the authority's
   `Raid._tick_tracks` lays footprints (alternate feet) and ground vehicles'
   wheel tracks into `Raid.tracks` (a `Tracks` store in cells), only on open
