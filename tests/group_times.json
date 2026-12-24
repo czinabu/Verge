@@ -88,6 +88,7 @@
 	"crash_throw": 1.2,
 	"creature_model": 0.1,
 	"crosshair": 1.1,
+	"crouch_slide": 17.0,
 	"crouch_sprint_land": 10.8,
 	"cut_lean": 3.0,
 	"death_fall": 12.2,
