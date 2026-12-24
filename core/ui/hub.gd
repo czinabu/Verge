@@ -42,6 +42,7 @@ const RenownLedger := preload("res://core/progression/renown_ledger.gd")
 const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const ShopPanel := preload("res://core/economy/shop_panel.gd")
 const Economy := preload("res://core/economy/economy.gd")
+const BeaconRun := preload("res://core/raid/beacon_run.gd")
 const CraftPanel := preload("res://core/progression/craft_panel.gd")
 const InsurePanel := preload("res://core/economy/insure_panel.gd")
 const ContractPanel := preload("res://core/economy/contract_panel.gd")
@@ -382,7 +383,7 @@ func _refresh_pages() -> void:
 		offline_line = offline_text(account.get("offline"))
 	_stash_page.record_line = "Drops %d   Left alive %d   Kills %d   %s%s" % [
 		record.get("raids_played"), record.get("raids_extracted"), record.get("kills"),
-		renown_text(lifetime), offline_line]
+		renown_text(lifetime) + BeaconRun.record_text(int(record.get("deepest_run") if record.get("deepest_run") != null else 0)), offline_line]
 	_stash_page.refresh()
 	_shop.refresh()
 	_craft.refresh()

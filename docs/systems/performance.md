@@ -658,3 +658,7 @@ The view (each frame, on the main thread):
   craft is 2,300 to 3,400 triangles, further off 350 to 600; a train car
   370 to 580. The roads take about half a second to work out, off the frame
   under the lane. Not timed on the reference PC.
+- Dec 2026, Frostline's beacon run (`BeaconRun`), headless in the cloud, not
+  the reference PC, the same battle on main and with it (`--world frostline
+  --bots 8 --look --seed 7`): median 5.60 and 5.59 ms, 1% worst 9.84 and
+  9.64 ms, none over 50 ms. It draws nothing new but a parcel's box.

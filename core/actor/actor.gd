@@ -245,6 +245,9 @@ var rear_damage_mult := 1.0
 ## What a hit on a weak zone is multiplied by on a body whose world set no
 ## `rear_damage_mult`.
 const WEAK_SPOT_MULT := 1.5
+## How much harder enemies (never the cold, a fall or another player) hit this
+## body, in `modify_incoming`: a leg of a beacon run (`BeaconRun`). Authority only.
+var enemy_harm := 1.0
 ## Every hit is divided by this, in `modify_incoming`: a boss that grows
 ## tougher with the players round it (`WorldDef.boss_party_scale`). Only the
 ## authority sets it, since only the authority deals damage.
@@ -1184,6 +1187,9 @@ func modify_incoming(info: DamageInfo) -> void:
 		info.amount *= rear_damage_mult
 	if toughness > 1.0:
 		info.amount /= toughness
+	if enemy_harm != 1.0 and info.source is Actor and is_instance_valid(info.source) \
+			and (info.source as Actor).faction != faction:
+		info.amount *= enemy_harm
 
 
 ## Whether a hit comes at the body's back (within `rear_arc_deg` of straight

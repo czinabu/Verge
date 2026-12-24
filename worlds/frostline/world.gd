@@ -121,6 +121,16 @@ const VAULT_ARTIFACT := 0.05
 ## earned nowhere else (Caleb's call: special paints from the hardest
 ## fights).
 const VAULT_PAINT := 0.1
+## The beacon run (DESIGN.md "Frostline", "The beacon run"): four legs from
+## the river mouth to the Engine's Heart, each a player's own choice. The last
+## is long and has the Heart Warden at its end, so its cold is eased. Parts
+## only, never gear: they are what Frostline is for. Placeholders.
+const RUN_LEGS: Array[Dictionary] = [
+	{"work": 2, "cold": 1.2, "harm": 1.1, "pay": ["cryo_core"]},
+	{"work": 3, "cold": 1.35, "harm": 1.2, "pay": ["cryo_core", "glacial_alloy"]},
+	{"work": 4, "cold": 1.5, "harm": 1.3, "pay": ["glacial_alloy", "glacial_alloy", "engine_coil"]},
+	{"work": 4, "cold": 1.3, "harm": 1.3, "pay": ["engine_coil", "engine_coil", "glacial_alloy", "upgrade_data"]},
+]
 ## Whiteouts (DESIGN.md "Frostline", step 5): blizzards that come down the
 ## valley one at a time on the shared weather (`WorldDef.weather_*`), most
 ## of them off the glacier (a cold wind falls downhill), now and then one
@@ -153,6 +163,8 @@ const CONTRACTS := {
 			"scrip": 160},
 	"frost_cores": {"title": "Bring home 3 Cryo Cores", "stat": "item:cryo_core", "goal": 3, "kind": "daily",
 			"scrip": 170},
+	"frost_run": {"title": "Finish 2 legs of a beacon run", "stat": "run_legs", "goal": 2, "kind": "daily",
+			"scrip": 200},
 	"frost_sentinel": {"title": "Bring down the Engine Sentinel twice", "stat": "boss:sentinel", "goal": 2,
 			"kind": "weekly", "scrip": 900, "items": ["upgrade_data"], "reward_tag": "blueprint"},
 	"frost_coils": {"title": "Bring home 3 Engine Coils", "stat": "item:engine_coil", "goal": 3,
@@ -316,6 +328,9 @@ func _init() -> void:
 	# Getting out: only at a warm beacon, which a group powers up faster
 	# (DESIGN.md "Frostline", "Getting out").
 	sign_out_at_beacons = true
+	# Or push on up the valley from one, for better parts.
+	run_legs = RUN_LEGS
+	run_paint = "paint_lamplighter"
 	# The snow keeps a trail: footprints and wheel tracks, for a few minutes.
 	tracks = true
 	# Still, cold air: a shot carries twice as far (DESIGN.md "Frostline").
