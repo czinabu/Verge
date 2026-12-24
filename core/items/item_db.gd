@@ -874,7 +874,10 @@ func item_rarity(id: String) -> int:
 
 
 func has_tag(id: String, tag: String) -> bool:
-	return tag in get_item(id).get("tags", [])
+	# Asked many times a frame by every body's pose, so nothing is built for
+	# a missing answer.
+	var item: Variant = _items.get(id)
+	return item != null and tag in item["tags"]
 
 
 func item_stats(id: String) -> Dictionary:

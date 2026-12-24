@@ -148,7 +148,11 @@ class Joint:
 	var bone := 0
 	var name := ""
 	## Rest rotation and position, relative to the parent.
-	var rest := Quaternion.IDENTITY
+	var rest := Quaternion.IDENTITY:
+		set(value):
+			rest = value
+			to_rest = value.inverse()
+	var to_rest := Quaternion.IDENTITY
 	var at := Vector3.ZERO
 	## Unit directions across the bone (its rest frame): toward which it
 	## flexes, and toward which it swings to the side; `axis` is what it
@@ -755,7 +759,7 @@ func _steady_roll(at: int, turn: Quaternion) -> float:
 ## the swing as one turn, split toward `toward` and `across`, which has no
 ## seam anywhere it can reach.
 static func _read(joint: Joint, rotation: Quaternion) -> Vector3:
-	var turn := joint.rest.inverse() * rotation
+	var turn := joint.to_rest * rotation
 	if turn.w < 0.0:
 		turn = -turn
 	var twist := Quaternion(0.0, turn.y, 0.0, turn.w).normalized()
@@ -855,7 +859,7 @@ func _solve_limb(skeleton: Skeleton3D, limb: Limb, index: int, target: Array, ro
 	var keep := lerpf(maxf(absf(hinge_read.y), hinge_keep), hinge_keep, settle)
 	var hinge_twist := clampf(hinge_read.z, hinge.twist.x, hinge.twist.y)
 	var end_turn := end_pose.basis.get_rotation_quaternion()
-	var best := _lay(limb, parent_turn, hip, knee, foot, placed, end_turn, along, 0.0, hinge_twist, keep, _passed[index])
+	var best := _lay(limb, parent_turn, hip, knee, foot, placed, end_turn, along, 0.0, hinge_twist, keep, _passed[index], false)
 	if best.is_empty():
 		for swivel: float in SWIVELS:
 			var answer := _lay(limb, parent_turn, hip, knee, foot, placed, end_turn, along, swivel, hinge_twist, keep,
@@ -918,9 +922,12 @@ func _pass_twist(skeleton: Skeleton3D, limb: Limb, index: int, hinge_twist: floa
 ## forearm was turned for the hand], or [] when the hinge cannot bend its
 ## own way there or the hip or shoulder would turn past its range. The cost
 ## is how far (radians) the upper bone and the end are out of range, and a
-## little for each radian of swing.
+## little for each radian of swing; where there is nothing to weigh it
+## against, `weighed` false leaves it out (0). Last comes the end as `_read`
+## has it.
 func _lay(limb: Limb, parent: Quaternion, hip: Vector3, knee: Vector3, foot: Vector3, placed: Quaternion,
-		end_turn: Quaternion, along: Vector3, swivel: float, hinge_twist: float, keep: float, last_pass: float) -> Array:
+		end_turn: Quaternion, along: Vector3, swivel: float, hinge_twist: float, keep: float, last_pass: float,
+		weighed := true) -> Array:
 	var hinge := limb.hinge
 	var end := limb.end
 	if absf(swivel) > 1e-5:
@@ -933,11 +940,14 @@ func _lay(limb: Limb, parent: Quaternion, hip: Vector3, knee: Vector3, foot: Vec
 		return []
 	var upper_global := Quaternion(length, found) * placed
 	var upper := (parent.inverse() * upper_global).normalized()
-	var upper_read := _read(limb.upper, upper)
-	# The hip or shoulder turned past what it turns: not a way to lay it.
-	if absf(found) > 0.001 and _excess_twist(limb.upper, upper_read.z) > 0.0:
-		return []
-	var cost := _excess(limb.upper, upper_read)
+	var cost := 0.0
+	if weighed or absf(found) > 0.001:
+		var upper_read := _read(limb.upper, upper)
+		# The hip or shoulder turned past what it turns: not a way to lay it.
+		if absf(found) > 0.001 and _excess_twist(limb.upper, upper_read.z) > 0.0:
+			return []
+		if weighed:
+			cost = _excess(limb.upper, upper_read)
 	var toward_end := ((upper_global * hinge.rest).inverse() * (foot - knee)).normalized()
 	var lower := hinge.rest * Quaternion(Vector3.UP, toward_end) * Quaternion(Vector3.UP, hinge_twist)
 	var end_rotation := ((upper_global * lower).inverse() * end_turn).normalized()
@@ -955,8 +965,9 @@ func _lay(limb: Limb, parent: Quaternion, hip: Vector3, knee: Vector3, foot: Vec
 			lower = lower * turn
 			end_rotation = turn.inverse() * end_rotation
 			end_read = _read(end, end_rotation)
-	cost += _excess(end, end_read) + absf(swivel) * swivel_cost
-	return [cost, upper, lower, end_rotation, swivel, passed]
+	if weighed:
+		cost += _excess(end, end_read) + absf(swivel) * swivel_cost
+	return [cost, upper, lower, end_rotation, swivel, passed, end_read]
 
 
 ## How far (radians) a turn about a joint's length is past its range.
@@ -1006,15 +1017,19 @@ static func _plane_turn(placed: Quaternion, hinge: Joint, length: Vector3, lower
 	var spread := acos(clampf((off - c) / r, -1.0, 1.0))
 	var zero := placed * hinge.rest_up
 	var flexes := placed * hinge.rest_toward
-	var best := NAN
-	for turn: float in [phase + spread, phase - spread]:
-		turn = wrapf(turn, -PI, PI)
-		var bent := atan2(lower.dot(flexes.rotated(length, turn)), lower.dot(zero.rotated(length, turn)))
-		if bent < hinge.flex.x:
-			continue
-		if is_nan(best) or absf(turn) < absf(best):
-			best = turn
-	return best
+	# The smaller of the two turns first: it is the one wherever it bends
+	# the right way.
+	var turn := wrapf(phase + spread, -PI, PI)
+	var other := wrapf(phase - spread, -PI, PI)
+	if absf(other) < absf(turn):
+		var less := other
+		other = turn
+		turn = less
+	for way in 2:
+		if atan2(lower.dot(flexes.rotated(length, turn)), lower.dot(zero.rotated(length, turn))) >= hinge.flex.x:
+			return turn
+		turn = other
+	return NAN
 
 
 ## How far (radians) a cone joint may swing toward `way` (radians round

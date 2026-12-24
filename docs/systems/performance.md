@@ -662,3 +662,16 @@ The view (each frame, on the main thread):
   the reference PC, the same battle on main and with it (`--world frostline
   --bots 8 --look --seed 7`): median 5.60 and 5.59 ms, 1% worst 9.84 and
   9.64 ms, none over 50 ms. It draws nothing new but a parcel's box.
+- Dec 2026, posing the bodies near a third-person camera, cloud, headless,
+  against main 388ec86. One dressed body with a rifle on the Test Range,
+  nine moves: 1.27 to 1.12 ms a pose, every bone where it was (six weapons
+  compared bone by bone over about 990 frames each: within 0.02 mm, the
+  pistol within 0.35 mm on single frames). The third-person fade
+  (`PlayerController.PeekFade`) in Ashfront: 0.29 to 0.08 ms a frame.
+  Ashfront battles, third person, 24 bots, both builds at the same moment,
+  median frame: seed 3, 10.7 to 10.3 ms; 5, 14.9 to 13.3; 7, 11.3 to 9.7;
+  11, 12.0 to 11.7; 13, 13.3 to 11.8 (on average 12.4 to 11.4). The 1%
+  worst was level or better on four and worse on seed 5 (23.0 to 30.1).
+  The battles do not play out quite the same twice: a copy of the same
+  code read 25% apart at 120 bots, so time such a change on several seeds
+  and beside an unchanged copy. Not timed on the reference PC.
