@@ -45,51 +45,56 @@ date in the same PR.
   (`armor_pierce` 0, plates soak a punch), their guard stops no round
   (`stops_bullets` false) and a held or timed block lets a quarter of a
   blow through (`guard_stop` 0.75) for twice a blade's stamina; a parry is a
-  parry. Their technique is "box" (`swing_style`), shown by the fists clips
-  (`MeleeClips.SETS["fists"]`), keyed as whole-body
-  poses in `tools/blender/clips/fists.py` (they replaced a set retargeted
-  from boxing mocap, whose arms whirled between blows and whose feet never
-  moved): the combo's three blows are the lead hand's jab, the rear hand's
-  cross and the lead hand's hook, the heavy a rear-hand haymaker, a
-  string's endings the back hand's hook ("opener") and the lead fist dug
-  into the ribs ("finish"), and the guard a tight shell, sunk on the knees.
-  What the poses keep to: each blow unwinds the last (jab right, cross
-  left, hook right), so a string needs no windups of its own; the hips go
-  before the chest and the chest before the fist; three frames out, one at
-  full reach, then straight on its way home; the fist not punching is by
-  the chin; nothing is ever held still. The stance between blows (the set's
-  `ready` clip, a loop, until a sprint) shifts its weight from foot to foot.
-  The feet step (`MeleeClips._step_feet`, any set that says "steps"): each
-  ball stands where it is on the ground while the blow carries the body over
-  it, then steps back under the stance, one at a time, the one on the side
-  the body goes to first. How far a blow carries the body is the game's, so
-  steps are worked out in the game and never keyed; the legs give back to
-  the gait over `legs_give_time`. Both hands are fists: `WeaponArm._boxing`
-  lets the off arm reach as far as the other (a free off hand stops at
-  `soft_most_off`), and keeps the clip's arms from being carried along with
-  the chest a second time (`_clip_carries`; a clip keyed on the chest moves
-  with it already). Each clip carries a reach track (`keyer.reach_track`:
-  both wrists, forearms, the hips and the shoulders each frame, in
-  `marks.json` under "reach"), and on the move `WeaponArm.clip_reach` lays
-  the wrists on it, carried with the shoulders (`MeleeClips.reach_places`),
-  so a punch thrown at a run goes out as far as one thrown standing. The guard is keyed
-  with the fists at the chin in both views, never a first-person offset. The same pose keeps the arms framing the first-person
-  view rather than filling it (Caleb, backing up through a combo): with the
-  fists up, the chest turns back over the hips until neither shoulder is
-  ahead of the eyes (`WeaponArm._shoulders_back`, `shoulder_ahead_most`),
-  a fist up by the face (not one low by the chin, under the view already)
-  is held `fist_ahead` out in front of them and an
-  elbow nearer than `elbow_clear` is bent out and down (`_eye_clear`), in
-  every view. On the move the fighting stance keeps the feet
+  parry. `MeleeWeapon.build_visual` builds no blade for them, and
+  `Look.weapon_model` none. Checks: `tests/unarmed_tests.gd`.
+- How the bare hands move (view only). Their technique is "box"
+  (`swing_style`), shown by the fists clips (`MeleeClips.SETS["fists"]`),
+  keyed as whole-body poses in `tools/blender/clips/fists.py` (a set
+  retargeted from boxing mocap came before: its arms whirled between blows
+  and its feet slid). The combo's three blows are the lead hand's jab, the
+  rear hand's cross and the lead hand's hook, the heavy a rear-hand
+  haymaker, a string's endings the back hand's hook ("opener") and the lead
+  fist dug into the ribs ("finish"), and the guard a tight shell, sunk on
+  the knees. What the poses keep to: each blow unwinds the last (jab right,
+  cross left, hook right), so a string needs no windups of its own; the
+  hips go before the chest and the chest before the fist; three frames out,
+  one at full reach, then straight on its way home; a jab and a cross land
+  on a straight arm, a hook on a bent one; the wrist runs on from the
+  forearm; the fist not punching stays by the chin, its elbow hanging;
+  nothing is ever held still. The stance between blows (the set's `ready`
+  clip, a loop, until a sprint) shifts its weight from foot to foot. Both
+  hands are fists: `WeaponArm._boxing` lets the off arm reach as far as the
+  other (a free off hand stops at `soft_most_off`), and keeps the clip's
+  arms from being carried along with the chest a second time
+  (`_clip_carries`; a clip keyed on the chest moves with it already).
+  Checks: `tests/fist_flow_tests.gd`, `tests/melee_combo_feel_tests.gd`; by
+  eye, every frame of a string from the side, the front, the eyes and the
+  game's own third-person camera, with `visual_check.tscn -- <dir>
+  --melee-flow-only held=fists` (run with `--fixed-fps 60`).
+- The bare hands' feet step (`MeleeClips._step_feet`, any set that says
+  "steps"): each ball stands where it is on the ground while the blow
+  carries the body over it, then steps back under the stance, one at a
+  time, the one on the side the body goes to first. A step lands no further
+  out than the leg reaches with the foot flat (`_landing`; past it the foot
+  came down on tiptoe and slapped flat), and only a foot left behind rises
+  on its ball. How far a blow carries the body is the game's, so steps are
+  worked out in the game and never keyed; the legs give back to the gait
+  over `legs_give_time`. On the move the fighting stance keeps the feet
   `Locomotion.fight_feet_apart` across the way the legs face, each leg
   swung out at the hip, so the legs never tangle under a punch
-  (`_feet_apart`); a strafe's legs run along the travel and pass each
-  other clear, as a runner's do. `MeleeWeapon.build_visual` builds no blade for them, and
-  `Look.weapon_model` none. Checks: `tests/unarmed_tests.gd`,
-  `tests/melee_combo_feel_tests.gd`, `tests/fist_flow_tests.gd`; by eye,
-  every frame of a string from the side, the front and the eyes, with
-  `visual_check.tscn -- <dir> --melee-flow-only held=fists` (run with
-  `--fixed-fps 60`).
+  (`_feet_apart`); a strafe's legs run along the travel and pass each other
+  clear, as a runner's do.
+- The bare hands in front of the eyes. The guard is keyed with the fists at
+  the chin in both views, never a first-person offset, and the arms frame
+  the first-person view rather than fill it (Caleb, backing up through a
+  combo): with the fists up, the chest turns back over the hips until
+  neither shoulder is ahead of the eyes (`WeaponArm._shoulders_back`,
+  `shoulder_ahead_most`), a fist up by the face (not one low by the chin,
+  under the view already) is held `fist_ahead` out in front of them and an
+  elbow nearer than `elbow_clear` is bent out and down (`_eye_clear`), in
+  every view. Anything more than 40 degrees under the eye line is off the
+  screen, so a blow aimed low has to rise into the view as it lands: the
+  body blow is keyed that way.
 - Combo feel (Caleb's Sifu-style spec, every melee weapon). A light
   pressed during a recovery cancels it `light_cancel` (0.06 s) after the
   strike lands (`MeleeWeapon._cancel_recovery`), so a string runs pose to
@@ -101,9 +106,10 @@ date in the same PR.
   and the same two-hander rule applies. A dodge never takes back a windup:
   a swing begun is thrown; the clips blend `blend_time` (0.06 s) between blows and
   `settle_time` (0.22 s) back to ready; brief press-and-release holds under
-  `MeleeClips.charge_heavy_from` preview the light windup instead of snapping
-  briefly into the heavy clip, and `MeleeClips` fades out in crouch, slide,
-  and air so standing boxing poses never fight locomotion. The old whole-body
+  `MeleeClips.charge_heavy_from` preview the light a tap would bring instead
+  of snapping briefly into the heavy clip (never the heavy's own first
+  frames: 80 ms into a hold the hand jumped back 40 cm), and `MeleeClips`
+  fades out in crouch, slide, and air so standing boxing poses never fight locomotion. The old whole-body
   `"attack"` clip plays only while standing still on foot and clears on
   stagger, feint, finish, or movement past walk speed. Every light on the ground drives
   the body `strike_step` (0.2 m) forward through its windup
@@ -266,13 +272,29 @@ date in the same PR.
 - A blow flows into the next pose. A recovery starts from the frame the clip
   is showing, whichever way the swing ended, runs on to `ready` no faster
   than `recover_rate` clip frames a second, and plays out even when the
-  weapon is free again first; a new blow takes over at once. The clip's
+  weapon is free again first; a new blow takes over at once. What fades is
+  how far the old pose was from the new clip's (`_leave`), while the new
+  clip already runs, so the first frame after a press is the blow's own; the
+  same blow twice in a row blends into its own start the same way, never
+  back through its hit. The clip's
   weight comes in and out turning the short way it started
   (`MeleeClips._toward`), so an arm half way round never swaps sides. The
   edge turns to lead the cut quickly but not in one frame
   (`WeaponArm.clip_lead_rate`), and only as far as the tip travels across
   the blade (`clip_lead_across`): a thrust has no leading edge. Timing is the weapon's: none of this
   changes when a blow lands, cancels or can be parried.
+- A clip on the move. The gait has the hips and the legs, so the turn the
+  clip has in the hips goes onto the spine, shared by its three joints
+  (`MeleeClips._lay_body`; on one of them it was more than a back turns, and
+  strafing left `JointLimits` took it back once the arms had reached: the
+  head and chest looked away from the foe and the lead arm locked out). Each
+  clip carries a reach track (`keyer.reach_track`: both wrists, forearms,
+  the hips and the shoulders each frame, in `marks.json` under "reach"), and
+  `WeaponArm.clip_reach` lays the wrists on it: a set that "steps" carries
+  it with the shoulders, lean and all, so a punch at a run goes out as far
+  as one thrown standing, any other only up and down with the hips
+  (`MeleeClips.reach_places`). What carries it is read as last posed
+  (`_carriers`): between two poses the skeleton has the gait's own back.
 - A beast's attack is the same kind of clip, keyed on the walking
   skeleton every beast rides (`tools/blender/creatures/attacks.py`,
   `creature_attacks.glb`), three to a set: from the right, from the left
@@ -307,8 +329,9 @@ date in the same PR.
   Hookblade is a one-hander with a look of its own ("hookblade" tag, its
   `Look.MELEE_MODELS` row): the plain sword with its point curled back over
   the spine into a hook (`Look._hook_bits`), held and swung like a sword.
-  The keys are a bare body's; worn armor and the chest's lean are made
-  room for as the arms reach (`WeaponArm._keep_clear`, see
+  The keys are a bare body's (the bare hands' are fitted to each build's
+  own head and shoulders as they are exported, `fit_body` in `keyer.py`);
+  worn armor and the chest's lean are made room for as the arms reach (`WeaponArm._keep_clear`, see
   bodies-and-animation.md), so a technique never needs keys per frame
   weight, and `--swing-clip-only` measures every swing in every frame for
   arms through the armor. `swing_scale` draws a small weapon's keys in toward

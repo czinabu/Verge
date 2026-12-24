@@ -5,7 +5,7 @@ extends RefCounted
 ## foot that slides under one shows.
 ##
 ##   godot --fixed-fps 60 --path . res://tests/visual_check.tscn -- <dir> --melee-flow-only \
-##       [tag=before] [held=fists,blade_scrap] [only=combo,combo_jog] [views=side,front,first,third] [body=f]
+##       [tag=before] [held=fists,blade_scrap] [only=combo,combo_jog] [views=side,front,first,third] [body=f] [size=480]
 ##
 ## Saves `<dir>/<tag>/<held>_<row>_<view>/NNN.jpg`. The camera travels with the
 ## body, never with its turn. `tests/anim_bench.gd` puts numbers on the same.
@@ -29,16 +29,16 @@ const ROWS := [
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
-	var opts := {"tag": "now", "held": "fists,blade_scrap", "only": "", "views": "side,front", "body": ""}
+	var opts := {"tag": "now", "held": "fists,blade_scrap", "only": "", "views": "side,front", "body": "", "size": "480"}
 	for arg in args:
 		var key := arg.get_slice("=", 0)
 		if opts.has(key) and "=" in arg:
 			opts[key] = arg.get_slice("=", 1)
 	for held: String in opts["held"].split(",", false):
-		await _film(v, held, opts["only"].split(",", false), opts["views"].split(",", false), out_dir.path_join(opts["tag"]), opts["body"])
+		await _film(v, held, opts["only"].split(",", false), opts["views"].split(",", false), out_dir.path_join(opts["tag"]), opts["body"], int(opts["size"]))
 
 
-static func _film(v: Node, held: String, only: PackedStringArray, views: PackedStringArray, dir: String, build: String) -> void:
+static func _film(v: Node, held: String, only: PackedStringArray, views: PackedStringArray, dir: String, build: String, size: int) -> void:
 	var raid := Raid.new()
 	v.add_child(raid)
 	raid.start(Worlds.get_world("range"), 42, [] if held == "fists" else [held])
@@ -114,7 +114,7 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 				var shot := v.get_viewport().get_texture().get_image()
 				var side := mini(shot.get_height(), shot.get_width())
 				shot = shot.get_region(Rect2i((shot.get_width() - side) / 2, 0, side, side))
-				shot.resize(480, 480)
+				shot.resize(size, size)
 				shot.save_jpg(into.path_join("%03d.jpg" % i), 0.9)
 	RenderingServer.render_loop_enabled = true
 	raid.queue_free()
