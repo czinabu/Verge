@@ -79,6 +79,7 @@ class Fit:
 	var forms: Array[Array] = []
 	## Models of the base's kit (`Look.base_kit`): file -> where each stands.
 	var pieces := {}
+	var leafy := {}
 	## Machines on show: [item id, where, yaw]; solid as they stand.
 	var rides: Array[Array] = []
 
@@ -259,8 +260,11 @@ class Fit:
 		forms.append([spec, Transform3D(Basis(Vector3.UP, yaw), at)])
 		bulk(Vector3(0.6, 1.8, 0.6), at + Vector3(0, 0.9, 0))
 
-	## A model of the base's kit; `solid` its box, standing on `at`.
-	func piece(file: String, at: Vector3, yaw := 0.0, solid := Vector3.ZERO) -> void:
+	## A model of the base's kit; `solid` its box, standing on `at`. `leaves`
+	## for a plant: only its box is solid, its leaves give way.
+	func piece(file: String, at: Vector3, yaw := 0.0, solid := Vector3.ZERO, leaves := false) -> void:
+		if leaves:
+			leafy[file] = true
 		if not pieces.has(file):
 			pieces[file] = [] as Array[Transform3D]
 		(pieces[file] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, yaw), at))
