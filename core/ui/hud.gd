@@ -271,7 +271,7 @@ func _process(delta: float) -> void:
 		world_prompt.offer(target, offered, "Watch up, then click: pack it" if offered.contains("Ride ") else "")
 	if not p.is_dead:
 		life_time += delta
-	race_line = Race.run_line((raid as Race).view_run()) if raid is Race else ""
+	race_line = Race.run_line((raid as Race).view_run()) if raid is Race else raid.ring_races.line()
 	if raid is Race:
 		_guide_to_pits((raid as Race).view_run())
 	wrist.objective = race_line if race_line != "" else (objective if GameSettings.is_tracked(GameSettings.TOUR_KEY) else "")

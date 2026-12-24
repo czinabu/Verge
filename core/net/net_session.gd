@@ -206,6 +206,7 @@ const StashService := preload("res://core/account/stash_service.gd")
 const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const ServerTrust := preload("res://core/net/server_trust.gd")
 const WarWeek := preload("res://core/war/war_week.gd")
+const RingBoards := preload("res://core/race/ring_boards.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const Human := preload("res://core/visual/human.gd")
 const SocialService := preload("res://core/social/social_service.gd")
@@ -213,9 +214,9 @@ const MarketService := preload("res://core/economy/market_service.gd")
 const ArenaVenue := preload("res://core/arena/arena_venue.gd")
 ## Server physics ticks between asking the stash whether a backup is due.
 const BACKUP_CHECK_TICKS := 600
-## Ticks between saves of the war this world keeps (`WarWeek`): a crash loses
-## at most this much of the week's score.
-const WEEK_SAVE_TICKS := 3600
+## Ticks between saves of what this world keeps (`_save_kept`): a crash loses
+## at most this much of the week's score or the ring races' laps.
+const KEPT_SAVE_TICKS := 3600
 ## Server physics ticks between arena board updates when nothing changed.
 const BOARD_RESEND_TICKS := 60
 ## Server physics ticks between state updates (2 = 30 a second).
@@ -578,7 +579,7 @@ func _exit_tree() -> void:
 	if is_server and is_instance_valid(stash):
 		# A server that stops mid-raid hands everyone's gear back.
 		stash.cancel_all_deploys()
-	_save_week()
+	_save_kept()
 	_hosting.erase(self)
 	close()
 	if not is_server and my_actor_id >= 0:
@@ -857,6 +858,10 @@ func _start_server_raid() -> void:
 		raid.week = WarWeek.new(world.contract_armies)
 		if stash.persist:
 			raid.week.open(_week_path())
+	raid.ring_races.news.connect(_on_ring_news)
+	raid.ring_races.boards_changed.connect(_send_ring_boards)
+	if stash.persist:
+		raid.ring_races.boards.open(_rings_path())
 	raid.start_server(world)
 
 
@@ -865,9 +870,18 @@ func _week_path() -> String:
 	return WarWeek.path_in(str(stash.save_dir), world_id)
 
 
-func _save_week() -> void:
-	if is_server and is_instance_valid(raid) and raid.week != null and is_instance_valid(stash) and stash.persist:
+## Server: the laps of this world's ring races (`RingBoards`), beside them too.
+func _rings_path() -> String:
+	return RingBoards.path_in(str(stash.save_dir), world_id)
+
+
+## Server: writes what this world keeps between restarts, where it changed.
+func _save_kept() -> void:
+	if not is_server or not is_instance_valid(raid) or not is_instance_valid(stash) or not stash.persist:
+		return
+	if raid.week != null:
 		raid.week.save(_week_path())
+	raid.ring_races.boards.save(_rings_path())
 
 
 func _clear_tables() -> void:
@@ -2181,6 +2195,9 @@ func _send_world(peer: int) -> void:
 	for kind: String in raid.keepers:
 		if int(raid.keepers[kind]) != 1:
 			_keeper.rpc_id(peer, kind, int(raid.keepers[kind]))
+	if not raid.ring_races.courses.is_empty():
+		var state := raid.state_for(_peer_actor.get(peer))
+		_ring_boards.rpc_id(peer, raid.ring_races.boards.shown(), raid.ring_races.boards.mine(state.owner if state != null else ""))
 	if raid is Race:
 		_race_board.rpc_id(peer, (raid as Race).public_board())
 		_race_heats.rpc_id(peer, (raid as Race).public_heats())
@@ -2359,6 +2376,22 @@ func _on_race_run_changed(actor: Actor) -> void:
 	var peer: int = _actor_peer.get(actor, 0)
 	if peer in _api.get_peers():
 		_race_run.rpc_id(peer, (raid as Race).run_view(actor))
+
+
+## What the judge of the ring races made of someone's run goes to them alone.
+func _on_ring_news(actor: Actor, what: Dictionary) -> void:
+	var peer := _owner_peer(actor)
+	if peer in _joined_peers:
+		_ring_news.rpc_id(peer, what)
+
+
+## A new best lap goes up on everyone's boards, each with their own place.
+func _send_ring_boards() -> void:
+	var shown: Dictionary = raid.ring_races.boards.shown()
+	for state in raid.players:
+		var peer := _owner_peer(state.actor) if is_instance_valid(state.actor) else 0
+		if peer in _joined_peers:
+			_ring_boards.rpc_id(peer, shown, raid.ring_races.boards.mine(state.owner))
 
 
 ## A rival's line goes to the racer it was said to.
@@ -2577,8 +2610,8 @@ func _server_late_tick(_delta: float) -> void:
 	_tick += 1
 	if _tick % BACKUP_CHECK_TICKS == 0:
 		stash.backup_if_due()
-	if _tick % WEEK_SAVE_TICKS == 0:
-		_save_week()
+	if _tick % KEPT_SAVE_TICKS == 0:
+		_save_kept()
 	if lag_compensation:
 		var now := {}
 		for actor: Actor in _ids:
@@ -4365,6 +4398,20 @@ func _race_friends(rows: Array) -> void:
 	var race := raid as Race
 	if race != null:
 		race.set_friend_bests(rows)
+
+
+## Ring races: what the server made of your own run (`RingRaces.news`).
+@rpc("authority", "call_remote", "reliable")
+func _ring_news(what: Dictionary) -> void:
+	if raid != null:
+		raid.ring_races.heard(what)
+
+
+## Ring races: the flight club's boards, and where you stand on each.
+@rpc("authority", "call_remote", "reliable")
+func _ring_boards(shown: Dictionary, own: Dictionary) -> void:
+	if raid != null:
+		raid.ring_races.hear_boards(shown, own)
 
 
 ## Race: your own run, as the server judged it.

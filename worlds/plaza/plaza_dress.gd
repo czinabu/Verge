@@ -126,10 +126,10 @@ static func dress(art: Node3D, planters: Array, stages: Array, row: Dictionary, 
 ## radius] each): a bright tube with a faint ribbon of scan lines under it,
 ## pulses running round both; the crest over its cap, three rings wheeling
 ## round each other (turned on the GPU, `halo_ring.gdshader`'s `tumble`);
-## and the flight club's start ring standing in its gate (`gate`: [centre,
-## facing, radius, colour]). Light only: nothing here is solid. Each ring
-## is one draw.
-static func spire_halos(halos: Array, crest: Array, gate: Array) -> Node3D:
+## and the rings the flight club's races start through (`starts`: [centre,
+## facing, radius, colour] each). Light only: nothing here is solid. Each
+## ring is one draw.
+static func spire_halos(halos: Array, crest: Array, starts: Array) -> Node3D:
 	var root := Node3D.new()
 	root.name = "SpireHalos"
 	root.set_meta("walk_through", "rings of light, not things")
@@ -164,10 +164,9 @@ static func spire_halos(halos: Array, crest: Array, gate: Array) -> Node3D:
 				Vector3(0, y, 0)), white, k * 2.1)
 		ring.set_instance_shader_parameter("tumble", [0.35, -0.5, 0.7][k])
 		root.add_child(ring)
-	if not gate.is_empty():
-		var facing: Basis = gate[1]
-		root.add_child(_ring(float(gate[2]), 0.2, Transform3D(facing, gate[0]),
-				_halo_material(gate[3], 2.4, 0.0), 0.0))
+	for start: Array in starts:
+		if not start.is_empty():
+			root.add_child(_ring(float(start[2]), 0.2, Transform3D(start[1], start[0]), _halo_material(start[3], 2.4, 0.0), 0.0))
 	return root
 
 

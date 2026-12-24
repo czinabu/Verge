@@ -40,6 +40,7 @@ const PLAZA_DRESS := preload("res://worlds/plaza/plaza_dress.gd")
 const PLAZA_KIT := preload("res://worlds/plaza/plaza_kit.gd")
 const SHOP_KIT := preload("res://worlds/plaza/shop_kit.gd")
 const PLAZA_LIGHTS := preload("res://worlds/plaza/plaza_lights.gd")
+const RINGS := preload("res://worlds/plaza/ring_courses.gd")
 
 ## The balcony rail, where the deck ends.
 const RADIUS := 240.0
@@ -167,9 +168,10 @@ const TALKERS := {
 	"rook": [Vector3(129.5, 0, 35.0), -0.1, "Rook", "Odd jobs", [], ""],
 	"marlo": [Vector3(-44.0, 0, -168.0), PI + 0.35, "Marlo", "Dispatcher", [], "worlds"],
 	"wren": [Vector3(-175.6, 0, 6.0), -PI / 2.0, "Wren", "Club steward",
-			["Welcome to the flight club. The rings go up on the skyline soon.",
-			"One board for each rig, and one for bikes. Every name on them is still blank.",
-			"Start gate's on the roof. Wings, a jetpack or boots will get you up there."], ""],
+			["Start gate's on the roof. Fly through it towards the world gates and the clock's running.",
+			"Each rig gets its own course. The next ring always burns brightest.",
+			"Bikes start under the arch on the loop road, round the back.",
+			"The pale flier out ahead is me. Beat my time and you'll be chasing your own."], ""],
 	"sola": [Vector3(117.0, 0, 126.9), PI / 4.0, "Sola", "Promoter",
 			["Bouts in the Pit, any hour. Nobody loses their kit in there, only their pride.",
 			"Bring a blade. The crowd likes a blade.",
@@ -1794,25 +1796,25 @@ func _build_residences() -> void:
 ## leaderboards on its front, one per rig and one for bikes (DESIGN.md
 ## section 2, "Ring races and time trials"), and the start gate on its roof
 ## with a ring of light standing in it (`PLAZA_DRESS.spire_halos`). The
-## races themselves are still to build, so each board says so.
+## boards' lines are written by the view (`RingView`) at the markers in
+## group "ring_board".
 func _build_flight_club(at: Vector3, blue: Color) -> void:
 	var foot := at + Vector3(-9, 0, 0)
 	var yaw := PI / 2.0
 	_building("civic", 32.0, 14.0, 12.0, foot, yaw, blue, 4.0, {"bay": 10.0, "style": "club"})
 	var turn := Basis(Vector3.UP, yaw)
 	var face := 7.0 + 0.12
-	var boards := [["WINGS", -11.6, CYAN], ["JETPACK", -7.4, Color(1.0, 0.7, 0.35)], ["BOOTS", 7.4, MAGENTA],
-			["BIKE", 11.6, Color(0.6, 1.0, 0.55)]]
-	for board: Array in boards:
-		var color: Color = board[2]
-		var x: float = board[1]
-		var mid := foot + turn * Vector3(x, 2.6, face)
+	var places := {"wings": -11.6, "jetpack": -7.4, "boots": 7.4, "bike": 11.6}
+	for course: Dictionary in RINGS.COURSES:
+		var color: Color = course["color"]
+		var mid := foot + turn * Vector3(places[course["kind"]], 2.6, face)
 		_solid(Vector3(3.6, 2.6, 0.14), mid, DARK, yaw, false)
 		_part(self, Vector3(3.4, 2.4, 0.04), mid + turn * Vector3(0, 0, 0.08), color.darkened(0.88), true, yaw)
 		_part(self, Vector3(3.6, 0.06, 0.06), mid + turn * Vector3(0, 1.32, 0.1), color, true, yaw)
-		_sign(str(board[0]), mid + turn * Vector3(0, 0.85, 0.12), yaw, 0.42, color)
-		_sign("1   ---   --:--.--\n2   ---   --:--.--\n3   ---   --:--.--\nRings open soon", mid
-				+ turn * Vector3(0, -0.35, 0.12), yaw, 0.2, Color(0.85, 0.9, 1.0))
+		_sign(str(course["title"]), mid + turn * Vector3(0, 0.92, 0.12), yaw, 0.42, color)
+		var board := _add_marker("ring_board", mid + turn * Vector3(0, 0, 0.12))
+		board.rotation.y = yaw
+		board.set_meta("course", course["id"])
 	# The start gate on the roof (`_style_features` "club"): a lamp on
 	# its deck, its ring of light drawn by the dressing.
 	var gate := _club_gate()
@@ -1826,6 +1828,29 @@ func _club_gate() -> Array:
 		if str(b["model"].get("style", "")) == "club":
 			return b["model"]["gate"]
 	return [11.0, 4.8, 7.0]
+
+
+## The courses for the ring races (the map contract in `WorldDef`).
+func ring_courses() -> Array[Dictionary]:
+	return RINGS.COURSES
+
+
+## Wren's own laps of them, for a new racer to chase.
+func ring_coach() -> Dictionary:
+	return {"name": "Wren", "runs": "res://worlds/plaza/ring_coach.json"}
+
+
+## The rings of light the races start through, for the dressing, each
+## [centre, facing (its axis along the way through), radius, colour]: the
+## one in the flight club's gate, and the bikes' over the loop road behind
+## it, which stands in the ground like an arch.
+func _start_rings() -> Array:
+	var out := [_club_ring()]
+	for course: Dictionary in RINGS.COURSES:
+		if course["kind"] == "bike":
+			var ring: Array = course["rings"][0]
+			out.append([ring[0], Basis(Vector3.RIGHT, PI / 2.0), ring[1], course["color"]])
+	return out
 
 
 ## The ring of light in the flight club's start gate, for the dressing:
@@ -2366,7 +2391,7 @@ func _dress(art: Node3D) -> void:
 		[_at(PLAZA_RING + 6.0, 278.0), PI / 2.0, "RESIDENCES", Color(0.55, 1.0, 0.8)],
 	]
 	PLAZA_DRESS.dress(art, _planters, _stages, {"from": ROW_FROM + 6.0, "to": ROW_TO - 4.0, "half": STREET_HALF, "height": 6.8}, ways)
-	art.add_child(PLAZA_DRESS.spire_halos(SPIRE_HALOS, SPIRE_CREST, _club_ring()))
+	art.add_child(PLAZA_DRESS.spire_halos(SPIRE_HALOS, SPIRE_CREST, _start_rings()))
 
 
 ## A district building (the clan hall, the quarters, the apartment blocks,
