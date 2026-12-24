@@ -1,5 +1,5 @@
 extends RefCounted
-## The run and the sprint are keyed at the speed the game plays them
+## The run (empty-handed and with a gun up) and the sprint are keyed at the speed the game plays them
 ## (Caleb: the jog and run look completely off). A body's shape changes
 ## with its speed, not only its tempo: the first mocap cycles were a jogger
 ## at 3.4 m/s and a runner at 4.2, played 1.6 times faster with the stride
@@ -14,7 +14,7 @@ const Locomotion := preload("res://core/visual/locomotion.gd")
 const PLAYBACK := [0.9, 1.15]
 ## Steps a second: a runner at 6 m/s takes a little over three, a sprinter
 ## a little under five.
-const CADENCE := {"run": [2.9, 3.8], "sprint": [4.0, 5.0]}
+const CADENCE := {"run": [2.9, 3.8], "move_gun": [2.9, 3.8], "sprint": [4.0, 5.0]}
 
 
 static func run(t: Node) -> void:
@@ -34,9 +34,9 @@ static func run(t: Node) -> void:
 		return
 	var player := skin.get("_player") as AnimationPlayer
 	var anims: Dictionary = skin.get("_anims")
-	for key: String in ["run", "sprint"]:
-		var speed: float = p.walk_speed if key == "run" else p.sprint_speed
-		var got: Dictionary = loco.choose(Vector3(0, 0, -speed), false, "", 1.0, key == "sprint")
+	for key: String in ["run", "move_gun", "sprint"]:
+		var speed: float = p.sprint_speed if key == "sprint" else p.walk_speed
+		var got: Dictionary = loco.choose(Vector3(0, 0, -speed), key == "move_gun", "", 1.0, key == "sprint")
 		var clip: float = loco.gaits[key].length()
 		var seconds: float = player.get_animation(anims[key]).length
 		var steps: float = 2.0 * absf(float(got.get("speed", 0.0))) / maxf(seconds, 0.001)

@@ -5850,7 +5850,8 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 ## clip that takes its place. The library's jog kept a foot down only about
 ## a quarter of the time and locked the knees; these keep one down most of
 ## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
-const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint",
+## "Run_Shoot" is the run with a gun up: the same legs under the gun's hold.
+const GAIT_CLIPS := {"Run": "Verge_Run", "Sprint": "Verge_Sprint", "Run_Shoot": "Verge_Run_Gun",
 	"Run_Left": "Verge_Strafe_L", "Run_Right": "Verge_Strafe_R"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest

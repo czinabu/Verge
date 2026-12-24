@@ -1,11 +1,11 @@
 """The run cycles (the jog, the sprint and the strafes), for
-`keyer.py`. The sprint is posed from scratch (`keyposes.py`); the others
-are taken from motion capture of real runners.
+`keyer.py`. The run and the sprint are posed from scratch (`keyposes.py`);
+the strafes are taken from motion capture of real runners.
 
 Hand-keyed cycles never looked like running (Caleb: the arms stayed up at
 the chest, the hips turned with the shoulders, and it must look
 symmetrical, swing every joint as a runner's does and never read as a
-speed walk). So each of those comes from the CMU Graphics Lab Motion Capture
+speed walk). So the strafes come from the CMU Graphics Lab Motion Capture
 Database (free for commercial use, no credit required; assets/LICENSES.md):
 `tools/blender/mocap/gait_cycle.py` averages every stride of a runner's
 takes into one table (`mocap/*.json`), the left side made the mirror of
@@ -24,7 +24,7 @@ import json
 import math
 import os
 
-from clips.keyposes import cycle
+from clips.keyposes import SPRINT_LEG, cycle
 
 WEAPON = ""
 
@@ -496,16 +496,32 @@ def _sideways(spec: dict, way: float) -> dict:
 # `Locomotion.measure` then reads that pace off the clip and plays it at
 # its own speed with its own stride.
 
-# The run, at 6 m/s: three and a third steps a second (18 frames a cycle),
-# each foot down a little over a fifth of the cycle and the rest in the
-# air; the trunk leaning in from the ankles, the heel coming up toward the
-# seat behind and the knee driving forward, elbows near a right angle.
-RUN_TABLE = _table("cmu_run", plant=0.030, stance=0.22)
-RUN = _from_mocap("Verge_Run", RUN_TABLE, 18, lean=0.20, pace=6.0,
-		lift=1.18, knee_drive=0.18, hips_ahead=0.02, hips_up=0.0,
-		arm_swing=1.5, arm_ahead=0.14, arm_out=0.10, across=0.45,
-		elbow_keep=0.45, elbow_open=0.08, back_open=0.12,
-		twist=0.9, chest=0.6, bounce=1.25, pelvis=1.1)
+# The run, at 6 m/s, posed from scratch as the sprint below is. The one
+# before it was a 4.2 m/s runner's capture bent to this speed: it ran sitting
+# down, the knees never straighter than 32 degrees and the thigh pushing only
+# 13 back. This one is a runner's key poses at 6 m/s: three and a third
+# steps a second, each foot down a little over an eighth of a second, the
+# knee bent about 20 degrees landing and 50 under the body, the thigh pushing
+# well back and driving up less than a sprinter's, the heel coming up to the
+# knee's height and no higher, and the hands swinging from the hip to the chest.
+_RUN = dict(frames=18, pace=6.0, down=0.25, land_ahead=0.43,
+		hips=[(0.0, 0.911), (0.10, 0.896), (0.25, 0.900), (0.38, 0.945)],
+		heel=[(0.0, 0.0), (0.09, 3.0), (0.16, 18.0), (0.25, 56.0)],
+		thigh=[(0.315, -26.0), (0.41, -10.0), (0.52, 21.0), (0.64, 45.0), (0.74, 53.0), (0.83, 49.0), (0.93, 39.0)],
+		knee=[(0.315, 45.0), (0.39, 80.0), (0.46, 102.0), (0.54, 112.0), (0.64, 104.0), (0.74, 78.0), (0.83, 50.0), (0.92, 28.0)],
+		ankle=[(0.32, 10.0), (0.50, 2.0), (0.72, 0.0), (0.83, 2.0), (0.92, 7.0)],
+		arm=[(0.24, -46.0), (0.49, -10.0), (0.74, 22.0), (0.99, -10.0)],
+		elbow=[(0.24, 95.0), (0.44, 91.0), (0.74, 109.0), (0.98, 100.0)],
+		arm_out=[(0.24, 16.0), (0.74, 12.0)],
+		hand_in=[(0.24, 3.0), (0.49, 8.0), (0.74, 20.0), (0.99, 8.0)],
+		lean=11.0, hips_turn=5.0, hips_drop=3.0, chest_turn=3.0, turn_at=0.76, feet_apart=0.08)
+RUN = cycle("Verge_Run", **_RUN)
+# The run with a gun up: the same legs, under the library's gun hold. The
+# library's own run ("Run_Shoot") was keyed at 2.8 m/s, played over twice as
+# fast with its stride stretched, and swung the chest 27 degrees each way
+# under a gun that has to stay on its aim; here the chest and the arms keep
+# where they stand in it on average and `sway` of their swing.
+RUN_GUN = dict(cycle("Verge_Run_Gun", **_RUN), upper_from={"clip": "Run_Shoot", "lands": 0.43, "sway": 0.25})
 # The sprint, at 9.5 m/s, posed from scratch (Caleb: strip it and make our
 # own so it looks normal). The one before it was the run's capture (a 4.2 m/s
 # runner) bent to this speed: hunched 23 degrees over, its elbows never came
@@ -526,7 +542,7 @@ SPRINT = cycle("Verge_Sprint", frames=14, pace=9.5, down=0.20, land_ahead=0.40,
 		elbow=[(0.24, 86.0), (0.44, 72.0), (0.74, 108.0), (0.98, 88.0)],
 		arm_out=[(0.24, 16.0), (0.74, 12.0)],
 		hand_in=[(0.24, 2.0), (0.49, 6.0), (0.74, 18.0), (0.99, 6.0)],
-		lean=6.0, hips_turn=8.0, hips_drop=3.0, chest_turn=11.0, turn_at=0.76, feet_apart=0.08)
+		lean=6.0, hips_turn=8.0, hips_drop=3.0, chest_turn=11.0, turn_at=0.76, feet_apart=0.08, leg=SPRINT_LEG)
 
 
 # The strafes, at 6 m/s. Nobody shuffles sideways that fast: the hips turn
@@ -549,4 +565,4 @@ def _strafe(name: str, way: float) -> dict:
 			bounce=0.8, pelvis=0.8, sway=0.5, ahead_share=0.5, trail=0.15), way)
 
 
-CLIPS = [RUN, SPRINT, _strafe("Verge_Strafe_L", 1.0), _strafe("Verge_Strafe_R", -1.0)]
+CLIPS = [RUN, RUN_GUN, SPRINT, _strafe("Verge_Strafe_L", 1.0), _strafe("Verge_Strafe_R", -1.0)]

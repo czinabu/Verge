@@ -3123,6 +3123,11 @@ func _keep_clear_now(which: int) -> void:
 	# to reach the fore end, and slower the hand fell short of it.)
 	var slow := not _quick() and not gun and not on_handle
 	var push_rate := clear_hold_push_rate if slow else clear_push_rate
+	# (Its weapon hand's push does not: with the stride at the edge of
+	# needing it, the gun went 5 cm out or back in two frames and threw the
+	# off arm's elbow, `tests/hold_steady_tests.gd`.)
+	if which == 0 and gun and not _quick():
+		push_rate = clear_hold_push_rate
 	if which == 0 and gun and _gun_settled and not _quick():
 		push_rate = gun_settle_rate
 	var forth_rate := clear_hold_forth_rate if slow else clear_forth_rate
