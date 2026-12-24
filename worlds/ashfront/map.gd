@@ -300,6 +300,15 @@ const SMOKE_SCREENS := 8
 const SCREEN_RADIUS := 6.0
 const SCREEN_HEIGHT := 7.0
 const SCREEN_APART := 60.0
+## The air rising off a burning wreck (`RisingAir`), to a jetpack's own
+## ceiling and no higher. It leans with the wreck's smoke (`_smoke`: the
+## same drift, measured), so the smoke is the sign of it; `AIR_APART` is how
+## far apart two rising fires stand at least.
+const FIRE_AIR := {"radius": 11.0, "rise": 6.5, "top": 40.0}
+const FIRE_AIR_LEAN := Vector2(0.4, 0.15)
+const FIRE_AIR_BEND := Vector2(0.0165, 0.0065)
+const AIR_APART := 45.0
+const TITAN_CLEAR := 28.0
 ## Skirmish lines (the enemy AI pass, step 4): each army keeps soldiers in
 ## the front's trenches on its own half of the field, this far apart along
 ## a line, on a "line_post" marker. A line well inside an army's half is
@@ -494,6 +503,7 @@ func _ready() -> void:
 			return
 		await step.call()
 	_mark_zones()
+	_add_rising_air()
 	if _spread:
 		Look.built(self)
 		_spread = false
@@ -1382,6 +1392,53 @@ func _mark_zones() -> void:
 	boss.set_meta("radius", 30.0)
 	# He serves neither army: both fight him for the Foundry.
 	boss.set_meta("faction", "warlord")
+
+
+## Air rising off the burning wrecks, where the way up is clear: placed from
+## the layout alone, with no random numbers of its own. A column's foot is
+## the wreck's top, where its smoke starts, so whoever stands on the wreck
+## is under it.
+func _add_rising_air() -> void:
+	var taken := PackedVector2Array()
+	for wreck: Dictionary in _wrecks:
+		var tall: float = (wreck["size"] as Vector3).y
+		var at: Vector3 = wreck["at"] + Vector3(0, tall, 0)
+		var flat := Vector2(at.x, at.z)
+		if not wreck["burning"] or not _air_clear(at):
+			continue
+		var near := false
+		for other in taken:
+			near = near or other.distance_to(flat) < AIR_APART
+		if near:
+			continue
+		taken.append(flat)
+		RisingAir.mark(_add_marker("rising_air", at), FIRE_AIR["radius"], FIRE_AIR["rise"], float(FIRE_AIR["top"]) - tall,
+				FIRE_AIR_LEAN, FIRE_AIR_BEND)
+
+
+## Whether nothing people stand on (a roof, higher ground) reaches into the
+## air rising from `foot`, so a jump up there stays a jump.
+func _air_clear(foot: Vector3) -> bool:
+	var reach: float = FIRE_AIR["radius"]
+	# The fallen titans are climbed, and are no box in `_buildings`.
+	for titan: Vector2 in TITAN_SPOTS:
+		if titan.distance_to(Vector2(foot.x, foot.z)) < TITAN_CLEAR:
+			return false
+	for step in int(float(FIRE_AIR["top"]) / 4.0):
+		var up := RisingAir.FOOT + step * 4.0
+		var aside := FIRE_AIR_LEAN * up + FIRE_AIR_BEND * up * up
+		var middle := Vector2(foot.x, foot.z) + aside
+		for k in 8:
+			var edge := middle + Vector2.from_angle(TAU * k / 8.0) * reach
+			if _ground(edge).y > foot.y + up:
+				return false
+		for b: Dictionary in _buildings:
+			var center: Vector3 = b["center"]
+			var size: Vector3 = b["size"]
+			if center.y + size.y + 2.0 > foot.y + up \
+					and Vector2(center.x, center.z).distance_to(middle) < reach + Vector2(size.x, size.z).length() * 0.5:
+				return false
+	return true
 
 
 func _build_field() -> void:
@@ -3244,6 +3301,8 @@ func _smoke_bank(at: Vector3, radius: float) -> GPUParticles3D:
 	return bank
 
 
+## Fire smoke drifting downwind. The air rising off a burning wreck leans
+## with it: change its drift and `FIRE_AIR_LEAN` and `FIRE_AIR_BEND` follow.
 func _smoke(at: Vector3, width: float) -> GPUParticles3D:
 	var smoke := GPUParticles3D.new()
 	smoke.amount = 36

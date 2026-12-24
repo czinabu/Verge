@@ -444,3 +444,8 @@ date in the same PR.
   litter behind them (`_dress_field` reads only the layout's cover spots).
   The approach cover once added about 1,600 surfaces to the dressed map
   (2,935 to 4,536), and that showed up as a slower frame on a real GPU.
+- Rising air (DESIGN.md "Rising air", `_add_rising_air`): off the burning
+  wrecks at least `AIR_APART` apart whose way up is clear of roofs, high
+  ground and the titans (`_air_clear`). The column starts at the wreck's top
+  and leans with `_smoke`, whose drift it copies (`FIRE_AIR_LEAN`,
+  `FIRE_AIR_BEND`): the smoke is its only sign, so change them together.
