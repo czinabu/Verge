@@ -195,6 +195,7 @@ func _process(delta: float) -> void:
 	var p := raid.player
 	_redeploy_wait = maxf(0.0, _redeploy_wait - delta)
 	_hurt_flash.color.a = maxf(0.0, _hurt_flash.color.a - delta * 0.9)
+	fit_words(_prompt, 18, 300.0)
 
 	_update_ammo_counters(p)
 	if crosshair:
@@ -236,7 +237,7 @@ func _process(delta: float) -> void:
 
 	if progress_ring:
 		progress_ring.show_progress(-1.0 if p.is_dead else (leaving if leaving >= 0.0 else (banking if banking > 0.0 else -1.0)),
-				ProgressRing.LEAVING if leaving >= 0.0 else ProgressRing.BANKING)
+				GameSettings.seen(ProgressRing.LEAVING) if leaving >= 0.0 else ProgressRing.BANKING)
 	for m in _messages:
 		m.time -= delta
 	_messages = _messages.filter(func(m: Dictionary) -> bool: return m.time > 0.0)
@@ -812,9 +813,27 @@ static func with_keys(text: String) -> String:
 
 ## The colour a word of light is drawn in, so it reads against a bright sky:
 ## `color` taken `white` of the way to white and a little more solid. The
-## visor, the watch and the pop-ups all letter their words with it.
+## visor, the watch and the pop-ups all letter their words with it. High
+## contrast takes it further, still short of losing what its colour says.
 static func word_ink(color: Color, white: float) -> Color:
+	if GameSettings.high_contrast:
+		white = lerpf(white, 1.0, 0.4)
+		color.a = lerpf(color.a, 1.0, 0.5) if color.a > 0.3 else color.a
 	return Color(color.lerp(Color(0.95, 1.0, 1.0), white), minf(color.a * 1.15, 1.0))
+
+
+## Letters a line in the middle of the view (`half_width` pixels to each side
+## of it) at `font_size` times the player's text size, its dark rim wider in
+## high contrast. Cheap to call every frame: it only acts on a change.
+static func fit_words(label: Label, font_size: int, half_width: float, outline := 5) -> void:
+	var want := [GameSettings.text_share(), GameSettings.high_contrast]
+	if label.get_meta("fitted", []) == want:
+		return
+	label.set_meta("fitted", want)
+	label.add_theme_font_size_override("font_size", roundi(font_size * float(want[0])))
+	label.add_theme_constant_override("outline_size", outline * 2 if want[1] else outline)
+	label.offset_left = -half_width * float(want[0])
+	label.offset_right = half_width * float(want[0])
 
 
 ## The key cap hint ("key:F") for input action `action`, read from the keys
@@ -1396,7 +1415,7 @@ static func feels_cold(p: Actor) -> bool:
 ## Keeps a small screen on each carried gun's model (`AmmoScreen`): rounds
 ## in the magazine over what is in reserve.
 func _update_ammo_counters(p: Actor) -> void:
-	var colors := CrosshairScript.palette(GameSettings.crosshair_colors)
+	var colors := CrosshairScript.colors_now()
 	for w in p.weapons:
 		var gun := w as Gun
 		if gun == null or gun.visual == null or not is_instance_valid(gun.visual):
@@ -1426,7 +1445,7 @@ func _update_heat_display(p: Actor) -> void:
 	var room: float = readout.get_meta("bar_height")
 	fill.scale.y = maxf(0.001, heat)
 	fill.position.y = readout.get_meta("bar_bottom") + room * heat * 0.5
-	var color := heat_color(heat, p.flight.overheated)
+	var color := GameSettings.seen(heat_color(heat, p.flight.overheated))
 	var word := readout.get_node("Word") as Label3D
 	word.text = heat_text(p.flight)
 	# The landing warning pulses the screen: the word flashes LAND and the
@@ -1513,7 +1532,7 @@ static func ammo_text(gun: Gun) -> String:
 
 func _on_hit_confirmed(_target: Actor, info: DamageInfo, lethal: bool) -> void:
 	var kind := HitMarker.kind_of(info, lethal)
-	_hit_marker.colors = CrosshairScript.palette(GameSettings.crosshair_colors)
+	_hit_marker.colors = CrosshairScript.colors_now()
 	_hit_marker.flash(kind)
 
 
@@ -2213,6 +2232,8 @@ class Wrist:
 	## amber and its words near white.
 	const CARD_TINT := Color(0.95, 1.0, 1.0, 0.96)
 	const GLOW_COLOR := Color(0.35, 0.95, 1.0)
+	## The sheets of glass behind the card (`GLASS_SHADER`), as made.
+	const SHEET := Color(0.016, 0.086, 0.11, 0.35)
 	## The card as projected light: faint scanlines that crawl up it, a
 	## brighter band sweeping through now and then, a slight flicker, edges
 	## that thin out, and a shimmer across it while it is still opening.
@@ -2366,6 +2387,11 @@ void fragment() {
 	## still runs up to it from the watch face.
 	var fp_at := Vector2(-0.26, 0.385)
 	var fp_screen := 0.295
+	## The most of the view's height the card ever takes, however big its words
+	## (`GameSettings.text_share`) and the opened map make it, from the eyes
+	## and from behind, where it must fit between the view's edge and the head.
+	var fp_most := 0.44
+	var tp_most := 0.46
 	## Third person: how big the card looks next to its first-person size
 	## (it grows with the camera's distance, so it reads the same from behind
 	## the shoulder), and where it hangs: in front of the character, beyond
@@ -2865,13 +2891,12 @@ void fragment() {
 					# brings the wrist up into view under it), as deep as the
 					# wrist and turned to the eye (`fp_at`, `fp_screen`).
 					var depth := _fp_depth(cam, wrist)
-					size = _tp_size(cam, depth, fp_screen * _grow)
-					# Grown for the map, it grows upwards: its lower edge
-					# stays clear of the hand.
-					spot = _fp_spot(cam, depth, fp_screen * (_grow - 1.0))
+					var place := fp_place(cam, depth)
+					spot = place[0]
+					size = place[1]
 				elif cam:
 					var depth := tp_depth(p, cam)
-					size = _tp_size(cam, depth) * _grow
+					size = _tp_size(cam, depth, minf(tp_screen * _grow * GameSettings.text_share(), tp_most))
 					spot = _clear_of_head(p, cam, _tp_spot(p, cam, depth), face_size.x * size * 0.5)
 					spot = _keep_on_screen(cam, spot, face_size.x * size * 0.5)
 					spot = _over_wrist(cam, spot, wrist, face_size.y * size * 0.5)
@@ -2885,7 +2910,7 @@ void fragment() {
 		var from_behind := third and cam != null and cam.global_position.distance_to(p.get_eye_position()) >= 0.7
 		_holo.material_override = _holo_behind if from_behind else _holo_over
 		(_holo.material_override as ShaderMaterial).set_shader_parameter("open", open)
-		(_holo.material_override as ShaderMaterial).set_shader_parameter("backing", tp_backing if from_behind else fp_backing)
+		(_holo.material_override as ShaderMaterial).set_shader_parameter("backing", GameSettings.glass(tp_backing if from_behind else fp_backing))
 		_place_layers(cam, open, from_behind, delta)
 		_draw_beam(third, open, 1.0 if from_behind else fp_beam)
 
@@ -2907,6 +2932,7 @@ void fragment() {
 			_sheets[i].position = (sheet_step + trail) * (i + 1) * open
 			_sheets[i].material_override = _sheet_mats[at]
 		_sheet_mats[at].set_shader_parameter("open", open)
+		_sheet_mats[at].set_shader_parameter("glass", Color(SHEET, GameSettings.glass(SHEET.a)))
 		var region := models.region(str(card.lift.get("id", "")))
 		_lift.visible = region.has_area()
 		if not _lift.visible:
@@ -2992,15 +3018,26 @@ void fragment() {
 		var at := cam.global_transform.affine_inverse() * wrist
 		return clampf(-at.z, 0.2, 0.6)
 
+	## From the eyes: where the card's centre stands, `depth` out, and its
+	## scale. Grown for the map or for bigger words it grows upwards, so its
+	## lower edge stays clear of the hand, and for bigger words left as well,
+	## so it never comes nearer the crosshair.
+	func fp_place(cam: Camera3D, depth: float) -> Array:
+		var words := GameSettings.text_share()
+		var share := minf(fp_screen * _grow * words, fp_most)
+		var left := fp_screen * (words - 1.0) * face_size.x / face_size.y
+		return [_fp_spot(cam, depth, share - fp_screen, left), _tp_size(cam, depth, share)]
+
 	## From the eyes: the card's centre, `depth` out along the view at
-	## `fp_at` of the way from the middle of the view to its edges.
-	func _fp_spot(cam: Camera3D, depth: float, lift := 0.0) -> Vector3:
+	## `fp_at` of the way from the middle of the view to its edges, moved `lift`
+	## up and `left` over (shares of half the view's height).
+	func _fp_spot(cam: Camera3D, depth: float, lift := 0.0, left := 0.0) -> Vector3:
 		var half_tall := depth * tan(deg_to_rad(cam.fov) * 0.5)
 		var vp := cam.get_viewport()
 		var aspect := 16.0 / 9.0
 		if vp != null and vp.get_visible_rect().size.y > 0.0:
 			aspect = vp.get_visible_rect().size.x / vp.get_visible_rect().size.y
-		return cam.global_transform * Vector3(fp_at.x * half_tall * aspect, (fp_at.y + lift) * half_tall, -depth)
+		return cam.global_transform * Vector3((fp_at.x * aspect - left) * half_tall, (fp_at.y + lift) * half_tall, -depth)
 
 	## Third person: where the card starts, `depth` out from the camera,
 	## level with the head (a little over it), before it slides clear of it.
@@ -3218,7 +3255,7 @@ void fragment() {
 
 	## The watch face's colour at a share of health.
 	static func face_tint(health: float) -> Color:
-		return Color(1.0, 0.2, 0.15).lerp(Color(0.3, 0.95, 1.0), clampf((health - 0.2) / 0.5, 0.0, 1.0))
+		return GameSettings.seen(Color(1.0, 0.2, 0.15)).lerp(Color(0.3, 0.95, 1.0), clampf((health - 0.2) / 0.5, 0.0, 1.0))
 
 	## The card's words: the death report while down, else the open icon's
 	## line first and then the others'.
@@ -3317,6 +3354,9 @@ void fragment() {
 		## or {} for none.
 		var lift := {}
 		var _ground: Relief
+		## The card's own glass, drawn again only when how solid it is changes.
+		var _sheet: Control
+		var _sheet_solid := -1.0
 		var _time := 0.0
 		## False while the card is folded away with the watch down: it is
 		## not redrawn then (`Wrist.show_card`).
@@ -3329,6 +3369,7 @@ void fragment() {
 			glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			glass.draw.connect(_draw_glass.bind(glass))
 			add_child(glass)
+			_sheet = glass
 			_ground = Relief.new()
 			_ground.name = "Ground"
 			_ground.show_behind_parent = true
@@ -3339,7 +3380,7 @@ void fragment() {
 		func _draw_glass(on: Control) -> void:
 			var box := Rect2(Vector2(3, 3), on.size - Vector2(6, 6))
 			var edge := clipped(box, CORNER)
-			on.draw_colored_polygon(edge, PLATE)
+			on.draw_colored_polygon(edge, Color(PLATE, GameSettings.glass(PLATE.a)))
 			edge.append(edge[0])
 			on.draw_polyline(edge, Color(INK, 0.5), 1.2, true)
 			var e := box.end
@@ -3360,6 +3401,9 @@ void fragment() {
 			_time += delta
 			if shown:
 				queue_redraw()
+				if not is_equal_approx(_sheet_solid, GameSettings.glass(PLATE.a)):
+					_sheet_solid = GameSettings.glass(PLATE.a)
+					_sheet.queue_redraw()
 
 		func focused_id() -> String:
 			return slots[focus].id if focus < slots.size() else ""
@@ -3518,7 +3562,7 @@ void fragment() {
 				var bar := Rect2(box.position + Vector2(10.0, box.size.y - 8.0), Vector2(box.size.x - 20.0, 4.0))
 				draw_rect(bar, Color(INK, 0.2))
 				bar.size.x *= clampf(progress, 0.0, 1.0)
-				draw_rect(bar, WARM if slot.alert else INK)
+				draw_rect(bar, GameSettings.seen(WARM) if slot.alert else INK)
 			if slot.value != "":
 				_text(font, Vector2(box.position.x - 8.0, box.end.y + 18.0), slot.value, HORIZONTAL_ALIGNMENT_CENTER,
 						box.size.x + 16.0, 18, color)
@@ -3611,10 +3655,10 @@ void fragment() {
 			var along := to - from
 			if along.length() < 4.0:
 				return
-			draw_dashed_line(from, to, Color(WARM, 0.85), 1.5, 4.0)
+			draw_dashed_line(from, to, Color(GameSettings.seen(WARM), 0.85), 1.5, 4.0)
 			var back := -along.normalized() * 7.0
 			var side := Vector2(-back.y, back.x) * 0.6
-			draw_colored_polygon(PackedVector2Array([to, to + back + side, to + back - side]), Color(WARM, 0.9))
+			draw_colored_polygon(PackedVector2Array([to, to + back + side, to + back - side]), Color(GameSettings.seen(WARM), 0.9))
 
 		## The map in `box`: the world from above, carved (`Relief`), with the
 		## risk zones as faint cells, the strongpoints as pins (filled where
@@ -3643,7 +3687,7 @@ void fragment() {
 				for i in zones.size():
 					if zones[i] > 0:
 						draw_rect(Rect2(box.position + Vector2(i % grid, floori(i / float(grid))) * cell, cell),
-								Color(WARM, 0.07 * zones[i]))
+								Color(GameSettings.seen(WARM), 0.07 * zones[i]))
 			# North, and a scale bar of a round length about a quarter across.
 			var top_mid := Vector2(centre.x, box.position.y + 11.0)
 			draw_colored_polygon(PackedVector2Array([top_mid + Vector2(0, -9), top_mid + Vector2(5, 0),
@@ -3675,17 +3719,17 @@ void fragment() {
 				# An officer hunt: a red ring where to look, with a dot.
 				var pulse := 0.6 + 0.4 * sin(_time * 4.0)
 				var hr := maxf(float(hunt.radius) * half, 4.0)
-				draw_arc(at.call(hunt.at), hr, 0.0, TAU, 28, Color(1.0, 0.3, 0.25, 0.55 + 0.35 * pulse), 2.0, true)
-				draw_circle(at.call(hunt.at), 2.5, Color(1.0, 0.3, 0.25, 0.9))
+				draw_arc(at.call(hunt.at), hr, 0.0, TAU, 28, GameSettings.seen(Color(1.0, 0.3, 0.25, 0.55 + 0.35 * pulse)), 2.0, true)
+				draw_circle(at.call(hunt.at), 2.5, GameSettings.seen(Color(1.0, 0.3, 0.25, 0.9)))
 			var war: Variant = map.get("war")
 			if war is Vector2:
 				var pulse := 0.5 + 0.5 * sin(_time * 3.0)
-				draw_arc(at.call(war), 11.0 + 6.0 * pulse, 0.0, TAU, 24, Color(WARM, 0.45 + 0.3 * pulse), 2.5, true)
+				draw_arc(at.call(war), 11.0 + 6.0 * pulse, 0.0, TAU, 24, Color(GameSettings.seen(WARM), 0.45 + 0.3 * pulse), 2.5, true)
 			for spot: Vector2 in map.get("outposts", []):
 				var c: Vector2 = at.call(spot)
-				draw_arc(c + Vector2(0, 3), 6.0, PI, TAU, 10, Color(0.5, 1.0, 0.65, 0.95), 2.0, true)
-				draw_line(c + Vector2(-6, 3), c + Vector2(-6, 7), Color(0.5, 1.0, 0.65, 0.95), 2.0)
-				draw_line(c + Vector2(6, 3), c + Vector2(6, 7), Color(0.5, 1.0, 0.65, 0.95), 2.0)
+				draw_arc(c + Vector2(0, 3), 6.0, PI, TAU, 10, GameSettings.seen(Color(0.5, 1.0, 0.65, 0.95)), 2.0, true)
+				draw_line(c + Vector2(-6, 3), c + Vector2(-6, 7), GameSettings.seen(Color(0.5, 1.0, 0.65, 0.95)), 2.0)
+				draw_line(c + Vector2(6, 3), c + Vector2(6, 7), GameSettings.seen(Color(0.5, 1.0, 0.65, 0.95)), 2.0)
 			for spot: Vector2 in map.get("depots", []):
 				var c: Vector2 = at.call(spot)
 				draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), Color(0.0, 0.05, 0.07, 0.8))
@@ -3697,14 +3741,14 @@ void fragment() {
 			var target: Variant = map.get("target")
 			if target is Vector2:
 				draw_line(you, at.call(target), Color(0.0, 0.03, 0.04, 0.7), 5.0, true)
-				draw_line(you, at.call(target), PICK, 2.6, true)
+				draw_line(you, at.call(target), GameSettings.seen(PICK), 2.6, true)
 			var target_pinned := false
 			for site: Dictionary in map.get("sites", []):
 				var c: Vector2 = at.call(site.at)
-				var color := Color(WARM, 1.0) if site.contested else Color(INK, 1.0)
+				var color := Color(GameSettings.seen(WARM), 1.0) if site.contested else Color(INK, 1.0)
 				var picked := target is Vector2 and c.distance_to(at.call(target)) < 2.0
 				if picked:
-					color = PICK
+					color = GameSettings.seen(PICK)
 					target_pinned = true
 				_draw_pin(c, color, site.held or picked, 1.25 if picked else 1.0)
 				var name := str(site.get("name", ""))
@@ -3715,8 +3759,8 @@ void fragment() {
 					_text(font, Vector2(x, maxf(c.y - 11.0, box.position.y + 14.0)), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, color)
 			for spot: Vector2 in map.get("pings", []):
 				var c: Vector2 = at.call(spot)
-				draw_circle(c, 3.0, Color(WARM, 0.95))
-				draw_arc(c, 7.0, 0.0, TAU, 12, Color(WARM, 0.7), 1.5, true)
+				draw_circle(c, 3.0, Color(GameSettings.seen(WARM), 0.95))
+				draw_arc(c, 7.0, 0.0, TAU, 12, Color(GameSettings.seen(WARM), 0.7), 1.5, true)
 			# The waypoint (only yours), with a line out from you.
 			var way: Variant = map.get("way")
 			if way is Vector2:
@@ -3724,7 +3768,7 @@ void fragment() {
 				draw_dashed_line(you, c, Color(1.0, 0.9, 0.4, 0.8), 1.5, 5.0)
 				_draw_star(c, 8.0, Color(1.0, 0.9, 0.4, 1.0))
 			if target is Vector2 and not target_pinned:
-				_draw_pin(at.call(target), PICK, true, 1.25)
+				_draw_pin(at.call(target), GameSettings.seen(PICK), true, 1.25)
 			if map.has("you"):
 				var f: Vector2 = map.get("facing", Vector2.UP)
 				var side := Vector2(-f.y, f.x)
@@ -3781,11 +3825,11 @@ void fragment() {
 				if lit and tabs:
 					# On the tab row the open tab is what the wheel moves: a
 					# pulsing amber line under its name, arrows to its sides.
-					draw_rect(Rect2(box.position.x, box.end.y - 1.5, each, 3.0), Color(PICK, 0.75 + 0.25 * sin(_time * 4.0)))
+					draw_rect(Rect2(box.position.x, box.end.y - 1.5, each, 3.0), Color(GameSettings.seen(PICK), 0.75 + 0.25 * sin(_time * 4.0)))
 					if i > 0:
-						_text(font, Vector2(box.position.x + 6.0, y), "<", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PICK)
+						_text(font, Vector2(box.position.x + 6.0, y), "<", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, GameSettings.seen(PICK))
 					if i < TABS.size() - 1:
-						_text(font, Vector2(box.end.x - 16.0, y), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PICK)
+						_text(font, Vector2(box.end.x - 16.0, y), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, GameSettings.seen(PICK))
 			y += 9.0
 			var line: String = summaries.get(open_tab, "")
 			if line != "":
@@ -3795,17 +3839,17 @@ void fragment() {
 			if popup != "":
 				y += 21.0
 				_text(font, Vector2(20, y), popup, HORIZONTAL_ALIGNMENT_CENTER, w - 40, 19,
-						Color(WARM, 0.95))
+						Color(GameSettings.seen(WARM), 0.95))
 			if objective != "":
 				y += 21.0
 				# A small diamond marks it as the thing to do next.
 				var text_w := minf(font.get_string_size(objective, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x, w - 70.0)
 				var x := (w - text_w) * 0.5
 				var c := Vector2(x - 12.0, y - 6.0)
-				var mark := Color(WARM, 0.75 + 0.25 * sin(_time * 3.0))
+				var mark := Color(GameSettings.seen(WARM), 0.75 + 0.25 * sin(_time * 3.0))
 				draw_polyline(PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0), c + Vector2(0, 5),
 						c + Vector2(-5, 0), c + Vector2(0, -5)]), mark, 1.5, true)
-				_text(font, Vector2(x, y), objective, HORIZONTAL_ALIGNMENT_LEFT, w - 70.0, 19, Color(WARM, 1.0))
+				_text(font, Vector2(x, y), objective, HORIZONTAL_ALIGNMENT_LEFT, w - 70.0, 19, Color(GameSettings.seen(WARM), 1.0))
 			return y
 
 		## `line`'s parts (split by " · ") as far as they fit whole in `width`:
@@ -3830,17 +3874,17 @@ void fragment() {
 				if value < 0.0:
 					continue
 				var thick := 6.0 if i == 0 else 3.0
-				draw_rect(Rect2(Vector2(24, y), Vector2(w - 48, thick)), Color(BAR_COLORS[i], 0.15))
-				draw_rect(Rect2(Vector2(24, y), Vector2((w - 48) * clampf(value, 0.0, 1.0), thick)), Color(BAR_COLORS[i], 0.9))
+				draw_rect(Rect2(Vector2(24, y), Vector2(w - 48, thick)), Color(GameSettings.seen(BAR_COLORS[i]), 0.15))
+				draw_rect(Rect2(Vector2(24, y), Vector2((w - 48) * clampf(value, 0.0, 1.0), thick)), Color(GameSettings.seen(BAR_COLORS[i]), 0.9))
 				y += thick + 4.0
 			return y
 
 		func _color_of(slot: Dictionary, looked: bool) -> Color:
 			if slot.alert:
-				return Color(WARM, 0.75 + 0.25 * sin(_time * 6.0))
+				return Color(GameSettings.seen(WARM), 0.75 + 0.25 * sin(_time * 6.0))
 			if slot.empty:
-				return Color(INK, 0.45 if looked else 0.28)
-			return Color(INK, 1.0 if looked else 0.7)
+				return Color(INK, (0.7 if looked else 0.55) if GameSettings.high_contrast else (0.45 if looked else 0.28))
+			return Color(INK, 1.0 if looked or GameSettings.high_contrast else 0.7)
 
 		## One icon, drawn in lines around `c` at radius `r`.
 		func _draw_icon(id: String, c: Vector2, r: float, color: Color, width: float) -> void:
