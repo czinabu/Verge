@@ -690,6 +690,10 @@ var land_depth := 0.0
 var land_ease := 0.3
 var land_run_squat := 0.6
 var _land_still := 1.0
+## A landing this light (as `touch_down`'s hardness) is a step down, which
+## only the knees give to; from the second on it has the landing's own pose.
+var land_light := Vector2(0.1, 0.25)
+var _land_share := 1.0
 var shiver := 0.0
 var shiver_ease := 0.8
 var shiver_hunch := 0.09
@@ -1661,8 +1665,11 @@ func _staying() -> float:
 	return 1.0 if Vector2(velocity.x, velocity.z).length() < 1.2 and (actor.cmd == null or actor.cmd.move.length() < 0.1) else 0.0
 
 
-func touch_down() -> void:
+## The feet meet the ground, `hardness` the speed down as a share of the
+## hardest landing's.
+func touch_down(hardness := 1.0) -> void:
 	_land_still = _staying()
+	_land_share = smoothstep(land_light.x, land_light.y, hardness)
 
 
 ## How far the landing's own pose is on. A body running on has none: it is
@@ -1670,7 +1677,7 @@ func touch_down() -> void:
 func _land_weight() -> float:
 	if landing < 0.0 or not knows_jump() or _lead.size() != 3 or _trail.size() != 3 or slide_shown() > 0.001 or skid_weight > 0.001:
 		return 0.0
-	return (1.0 - smoothstep(1.0 - land_ease, 1.0, landing)) * smoothstep(0.0, 1.0, _land_still) * (1.0 - crouch_layer()) \
+	return (1.0 - smoothstep(1.0 - land_ease, 1.0, landing)) * smoothstep(0.0, 1.0, _land_still) * _land_share * (1.0 - crouch_layer()) \
 			* (1.0 - legs_owned)
 
 
@@ -2890,7 +2897,7 @@ func _flinch_pose() -> void:
 ## The landing's give under a body the landing's own pose is not on (one that
 ## runs on, a skid, a machine): see `_sink`.
 func _squat_pose() -> void:
-	_sink(squat_drop, squat_lean, clampf(squat, 0.0, 1.0) * (1.0 - _land_weight()) * (land_run_squat if knows_jump() else 1.0))
+	_sink(squat_drop, squat_lean, clampf(squat, 0.0, 1.0) * (1.0 - _land_weight()) * (lerpf(land_run_squat, 1.0, _land_still) if knows_jump() else 1.0))
 
 
 ## The crouch, over the stand or the walk: see `_sink`. Not while sliding,

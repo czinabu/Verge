@@ -216,8 +216,9 @@ var leap_lean_speed := 8.0
 ## touchdown worth showing), let out over `land_time` seconds.
 var land_full_speed := 14.0
 var land_min := 0.3
-## (0.3 is a step down, 0.5 a jump on the spot, and `land_hard_time` what the
-## hardest takes).
+## A step down takes `land_light_time`, a jump on the spot `land_time` and the
+## hardest `land_hard_time`.
+var land_light_time := 0.4
 var land_time := 0.5
 var land_hard_time := 0.85
 ## Touching down out of a glide (or a boost) at speed is a run-out, not a
@@ -2415,7 +2416,12 @@ func _on_landed(impact_speed: float) -> void:
 	if _run_out:
 		_land_depth = minf(_land_depth, run_out_squat)
 	if locomotion != null:
-		locomotion.touch_down()
+		locomotion.touch_down(impact_speed / land_full_speed)
+
+
+## Seconds the landing being played out takes, by its depth.
+func _land_length() -> float:
+	return lerpf(lerpf(land_light_time, land_time, smoothstep(land_min, 0.5, _land_depth)), land_hard_time, smoothstep(0.5, 1.0, _land_depth))
 
 
 ## Eases the air pose in and out and between its shapes, and plays out the
@@ -2432,7 +2438,7 @@ func _update_air(delta: float, airborne: bool) -> void:
 		_air_push = move_toward(_air_push, 0.0, delta / takeoff_time)
 	_was_airborne = airborne
 	_update_takeoff(delta)
-	_land_left = move_toward(_land_left, 0.0, delta / lerpf(land_time, land_hard_time, smoothstep(0.5, 1.0, _land_depth)))
+	_land_left = move_toward(_land_left, 0.0, delta / _land_length())
 	if locomotion:
 		# Down fast, up slow: sin over the squat's life, peaking early.
 		var life := 1.0 - _land_left

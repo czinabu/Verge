@@ -156,6 +156,11 @@ static func _drops(t: Node, p: Actor, watch: Watch, home: Vector3, kit: String) 
 		lowest = minf(lowest, (row["Hips"] as Vector3).y)
 	t.check(stood - lowest > 0.28 and stood - lowest < 0.5, "it goes right down on the landing (hips down %.2f m)" % (stood - lowest))
 	t.check(absf((down.back()["Hips"] as Vector3).y - stood) < 0.02, "and is up again within a second")
+	var loco = p.get_node("Skin").locomotion
+	p.get_node("Skin")._on_landed(1.3)
+	await t.frames(3)
+	t.check(loco.landing >= 0.0 and loco._land_weight() < 0.01, "a few centimeters down is no landing, only a give in the knees")
+	await t.frames(40)
 	_no_snap(t, watch.rows)
 
 

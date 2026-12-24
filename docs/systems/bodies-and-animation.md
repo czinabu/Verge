@@ -854,7 +854,8 @@ date in the same PR.
   cycle at that foot's landing. The lean is in the pose (`air_lean`), so the
   skin does not tilt a person too. Running on, a landing is only a dip in the
   stride (`land_run_squat`); stopping, the knees take it, deeper and for
-  longer the harder it was (`land_depth`, `land_time` to `land_hard_time`).
+  longer the harder it was (`land_depth`, `land_time` to `land_hard_time`);
+  a step down has no landing pose, only a little give (`land_light`).
   With empty hands the whole body is laid; with a weapon only the hips, the
   legs and the lean, the arms keeping its hold and a sprint's carry. A gun's
   or a fighter's stance gives way meanwhile (`_stance_share`). "FitFeet" lets
