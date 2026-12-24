@@ -40,8 +40,17 @@ keep it up to date in the same PR.
 - Never `interior`: it drops the ambient light from the capture and the room
   comes out black.
 - The atlas (`project.godot`, `reflections/reflection_atlas`) holds 24 at
-  128 pixels. The base has 9 at most, Frostline 13. More than 24 in one
-  place throw each other out: raise the count if a world needs it.
+  64 pixels, about 20 MB of graphics memory taken whole at the first
+  capture, however many there are (24 at 128 pixels are 80 MB, Godot's own
+  setting 480 MB). 64 is enough: only a mirror would show the difference.
+  The base has 9 at most, Frostline 13. More than 24 in one place throw
+  each other out: raise the count if a world needs it.
+- Godot 4.7 never frees 7 textures of a 3D world that held a capture and
+  says so when it closes ("7 RIDs of type Texture were leaked"); a project
+  with nothing but one `ReflectionProbe` does it too. Every place the player
+  goes shares the one root world, so it happens once a session. Do not put
+  captures in a `SubViewport` with a world of its own that comes and goes:
+  each one would leave its own 7.
 - They show on polished metal and glass and hardly at all on rough walls, so
   a room of matt panels gains little.
 
@@ -59,7 +68,7 @@ keep it up to date in the same PR.
 ## Settings and checks
 
 - "Fine surface detail" (off on Low and Lowest) switches the stains and all
-  three ground steps; "bounce light" switches the reflections
+  three ground steps; "bounce light" (High only) switches the reflections
   (`SurfaceDetail.fit`, from `GameSettings.apply_graphics`).
 - Pictures, each view with it off and on in one run: `visual_check.tscn --
   <dir> --surface-detail-only --place base|frostline|ashfront [--views a,b]`.
