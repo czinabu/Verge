@@ -127,6 +127,9 @@ var step_lift := 0.025
 var step_lift_far := 0.12
 var step_ahead := 0.05
 var step_most := 0.32
+## The most of its length a leg left behind reaches, so its knee eases into
+## the bend it keeps and never locks.
+var leg_reach := 0.985
 
 var actor: Actor
 var skeleton: Skeleton3D
@@ -156,19 +159,20 @@ var _marks := {}
 ## off ones, the hips and the two shoulders, in the skeleton's space; the
 ## first 15 only in a set not exported since the shoulders were added).
 var _reach := {}
-## The places last aimed at, and the ones a change of clip blends from.
+## The places last aimed at.
 var _places_shown := []
 ## How long the blend now running takes (`blend_time` or `settle_time`).
 var _blend_len := 0.06
-var _places_from := []
 var _fps := 30.0
 ## Clip name -> [[bone, track, type, part]], part 0 the trunk, 1 the legs,
 ## 2 the arms, 3 the fingers.
 var _tracks := {}
-## The pose last laid over the body, bone -> [position, rotation], and the
-## one a change of clip blends from with how far it has blended.
+## The pose last laid over the body, bone -> [position, rotation]. What is
+## left of it over the clip now shown, bone -> [shift, turn] and the places',
+## fades as `_blend` goes to 1 (`_leave`).
 var _shown := {}
-var _from := {}
+var _left := {}
+var _places_left := []
 var _blend := 1.0
 ## Bone -> the turn from the body's pose to the clip's as last taken
 ## (`_toward`).
@@ -311,8 +315,7 @@ func step(delta: float) -> void:
 	if not want.is_empty():
 		if want[0] != clip and weight > 0.01:
 			# From whatever was shown, so a string of cuts flows into the next.
-			_from = _shown.duplicate()
-			_places_from = _places_shown.duplicate()
+			_leave(want[0], want[1])
 			_blend = 0.0
 			_blend_len = settle_time if _set != "" and want[0] == SETS[_set].get("ready", "") else blend_time
 		clip = want[0]
@@ -335,6 +338,31 @@ func step(delta: float) -> void:
 		arm.clip_thrust = _set != "" and clip in SETS[_set].get("thrusts", [])
 	if locomotion != null:
 		locomotion.set("clip_legs", legs)
+
+
+## Keeps how far the pose shown is from where clip `to` has it on its frame
+## `at`: that difference is what fades, while the new clip already runs. Faded
+## from the old pose itself, the clip's first frames hardly showed and a blow
+## answered its button two frames late.
+func _leave(to: String, at: float) -> void:
+	_left.clear()
+	var anim: Animation = _anims[to]
+	var time := clampf(at / _fps, 0.0, anim.length)
+	for entry: Array in _tracks[to]:
+		var bone: int = entry[0]
+		if not _shown.has(bone):
+			continue
+		if not _left.has(bone):
+			_left[bone] = [Vector3.ZERO, Quaternion.IDENTITY]
+		if entry[2] == Animation.TYPE_ROTATION_3D:
+			_left[bone][1] = (_shown[bone][1] as Quaternion) * anim.rotation_track_interpolate(entry[1], time).inverse()
+		else:
+			_left[bone][0] = (_shown[bone][0] as Vector3) - anim.position_track_interpolate(entry[1], time)
+	_places_left = []
+	var places := _places_of(to, at)
+	if places.size() == _places_shown.size():
+		for i in places.size():
+			_places_left.append((_places_shown[i] as Vector3) - (places[i] as Vector3))
 
 
 ## True while a blow alone moves a body whose set steps under it: letting the
@@ -384,8 +412,13 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	_guard_clock = 0.0
 	var charge := ActionPose.charge_amount(melee)
 	if charge > 0.0:
-		if charge < charge_heavy_from and _marks.has(key):
-			return [key, lerpf(0.0, float(_marks[key]["lead"]) * 0.45, charge / maxf(charge_heavy_from, 0.01))]
+		# So short a hold may still be a tap: the light it would bring is
+		# begun. Never `key`, which is the heavy's own by now: drawn on that
+		# clip and then from its start again, the hand jumped back 40 cm in a
+		# frame, 80 ms into every held heavy.
+		var light: String = swings.get(MeleeWeapon.swing_from(melee.next_stance(actor.cmd.move.x)), "")
+		if charge < charge_heavy_from and _marks.has(light):
+			return [light, float(_marks[light]["lead"]) * 0.45 * charge / maxf(charge_heavy_from, 0.01)]
 		# Drawn toward the heavy it would be: a string's ending, or the plain one.
 		var heavy: String = swings.get(ends, swings["heavy"])
 		if _marks.has(heavy):
@@ -477,8 +510,6 @@ func _step_feet() -> void:
 	var wants: Array[Vector3] = []
 	for i in 2:
 		var ball := to_world * skeleton.get_bone_global_pose(toes[i]).origin
-		# On the ground, however the clip has rolled the foot over its ball.
-		ball.y = (to_world * skeleton.get_bone_global_rest(toes[i]).origin).y
 		wants.append(ball)
 		var step := _steps[i]
 		if step.at == Vector3.INF or float(turning[i]) >= 0.0 or step.at.distance_to(ball) > 2.0:
@@ -493,7 +524,7 @@ func _step_feet() -> void:
 		var lift := 0.0
 		if step.through >= 0.0:
 			step.through += delta / maxf(step_time, 0.01)
-			var ahead := going * step_ahead
+			var ahead := to_world.basis * _landing(limbs[i], to_skeleton.basis * going * step_ahead)
 			shift = step.from.lerp(ahead, smoothstep(0.0, 1.0, step.through))
 			lift = sin(clampf(step.through, 0.0, 1.0) * PI) * (step_lift + step_lift_far * step.from.distance_to(ahead))
 			step.at = wants[i] + shift
@@ -503,14 +534,52 @@ func _step_feet() -> void:
 		var leg: Array[int] = limbs[i]
 		if leg.size() != 3:
 			continue
+		if shift.dot(going) > 0.0:
+			shift = to_world.basis * _landing(leg, to_skeleton.basis * shift)
+		var by := (shift + Vector3.UP * lift) * share
+		if by.length_squared() < 0.000001:
+			continue
 		var foot := skeleton.get_bone_global_pose(leg[2])
-		var ball_now := to_world * skeleton.get_bone_global_pose(toes[i]).origin
-		var by := (wants[i] + shift + Vector3.UP * lift - ball_now) * share
-		var knee := skeleton.get_bone_global_pose(leg[1]).origin - skeleton.get_bone_global_pose(leg[0]).origin
+		var toe := skeleton.get_bone_global_pose(toes[i])
+		var hip := skeleton.get_bone_global_pose(leg[0]).origin
+		var knee := skeleton.get_bone_global_pose(leg[1]).origin - hip
+		var posed := hip.distance_to(foot.origin)
 		foot.origin += to_skeleton.basis * by
+		toe.origin += to_skeleton.basis * by
+		# Left further behind than the clip has it, the leg eases short of
+		# straight and the heel comes up over the ball, the toes still on the
+		# ground. (One set down in front stays flat, `_landing`.)
+		var out := hip.distance_to(foot.origin)
+		var heel := 0.0
+		if out > posed and shift.dot(going) <= 0.0:
+			var length: float = locomotion.call("_leg_length", leg)
+			var room := maxf(length * leg_reach - posed, 0.005)
+			var sole := toe.origin - foot.origin
+			var up := (to_skeleton.basis * Vector3.UP).normalized()
+			var side := up.cross(sole - up * up.dot(sole)).normalized()
+			heel = locomotion.call("_heel_up", hip, toe.origin, sole, side, posed + room * (1.0 - exp((posed - out) / room)))
+			var roll := Basis(side, heel)
+			foot = Transform3D(roll * foot.basis, toe.origin - roll * sole)
 		locomotion.call("_reach", leg, foot.origin, knee)
 		foot.origin = skeleton.get_bone_global_pose(leg[2]).origin
 		skeleton.set_bone_global_pose(leg[2], foot)
+		if heel > 0.0:
+			skeleton.set_bone_global_pose(toes[i], Transform3D(toe.basis, skeleton.get_bone_global_pose(toes[i]).origin))
+
+
+## How much of `ahead` (skeleton space) a step of `leg` lands in front: no
+## further than it reaches with the foot flat. Further out the foot could
+## only come down on tiptoe, and slapped flat as the body went over it.
+func _landing(leg: Array[int], ahead: Vector3) -> Vector3:
+	if leg.size() != 3 or ahead.length_squared() < 0.000001:
+		return ahead
+	var out := skeleton.get_bone_global_pose(leg[2]).origin - skeleton.get_bone_global_pose(leg[0]).origin
+	var most: float = locomotion.call("_leg_length", leg) * leg_reach
+	var room := most * most - out.length_squared()
+	var along := out.dot(ahead) / ahead.length()
+	if room <= 0.0:
+		return Vector3.ZERO
+	return ahead.limit_length(sqrt(along * along + room) - along)
 
 
 ## Lifts the foot whose turn it is to step after the body, if one is left
@@ -554,10 +623,20 @@ func _lay_arms() -> void:
 ## (its hips and legs too) puts them, in the skeleton's space: [weapon
 ## wrist, elbow, off wrist, elbow], or [] when the clip has no track.
 func reach_places() -> Array:
-	var track: Array = _reach.get(clip, [])
+	var out := _places_of(clip, frame)
+	if _blend < 1.0 and _places_left.size() == out.size():
+		for i in out.size():
+			out[i] += (_places_left[i] as Vector3) * (1.0 - smoothstep(0.0, 1.0, _blend))
+	_places_shown = out
+	return out
+
+
+## `reach_places` of any clip and frame, before what is left of the last one.
+func _places_of(clip_name: String, on: float) -> Array:
+	var track: Array = _reach.get(clip_name, [])
 	if track.is_empty():
 		return []
-	var at := clampf(frame, 0.0, float(track.size() - 1))
+	var at := clampf(on, 0.0, float(track.size() - 1))
 	var a: Array = track[int(floor(at))]
 	var b: Array = track[mini(int(floor(at)) + 1, track.size() - 1)]
 	var t: float = at - floor(at)
@@ -578,11 +657,7 @@ func reach_places() -> Array:
 	for i in 4:
 		var pa := Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2])
 		var pb := Vector3(b[i * 3], b[i * 3 + 1], b[i * 3 + 2])
-		var p := pa.lerp(pb, t) + carry
-		if _places_from.size() == 4 and _blend < 1.0:
-			p = (_places_from[i] as Vector3).lerp(p, smoothstep(0.0, 1.0, _blend))
-		out.append(p)
-	_places_shown = out
+		out.append(pa.lerp(pb, t) + carry)
 	return out
 
 
@@ -608,7 +683,7 @@ func _lay(parts: Array) -> bool:
 	var anim: Animation = _anims[clip]
 	var time := clampf(frame / _fps, 0.0, anim.length)
 	var w := smoothstep(0.0, 1.0, weight)
-	var blend := smoothstep(0.0, 1.0, _blend)
+	var left := 1.0 - smoothstep(0.0, 1.0, _blend)
 	for entry: Array in _tracks[clip]:
 		var part: int = entry[3]
 		if part not in parts:
@@ -619,14 +694,14 @@ func _lay(parts: Array) -> bool:
 		var bone: int = entry[0]
 		if entry[2] == Animation.TYPE_ROTATION_3D:
 			var q := anim.rotation_track_interpolate(entry[1], time)
-			if blend < 1.0 and _from.has(bone):
-				q = (_from[bone][1] as Quaternion).slerp(q, blend)
+			if left > 0.0 and _left.has(bone):
+				q = Quaternion.IDENTITY.slerp(_left[bone][1], left) * q
 			_keep(bone, 1, q)
 			skeleton.set_bone_pose_rotation(bone, _toward(bone, skeleton.get_bone_pose_rotation(bone), q, minf(amount, 1.0)))
 		else:
 			var p := anim.position_track_interpolate(entry[1], time)
-			if blend < 1.0 and _from.has(bone):
-				p = (_from[bone][0] as Vector3).lerp(p, blend)
+			if left > 0.0 and _left.has(bone):
+				p += (_left[bone][0] as Vector3) * left
 			_keep(bone, 0, p)
 			skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone).lerp(p, minf(amount, 1.0)))
 	return true

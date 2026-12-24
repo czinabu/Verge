@@ -1921,7 +1921,11 @@ func _run_lean_pose() -> void:
 	# `run_lean_body` of it is the whole body's over the feet, the hips
 	# dropped `run_lean_drop` m a radian so the knees keep their bend.
 	var body := _run_lean * run_lean_body
-	_sink(body * run_lean_drop, body, 1.0)
+	# (Not legs a melee clip has: `_sink` points the knees ahead whatever it
+	# drops, and a lunge's front knee swung 25 degrees in a frame as the lean
+	# came on.)
+	if clip_legs <= 0.0:
+		_sink(body * run_lean_drop, body, 1.0)
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
 	var right := (to_skeleton * Vector3.RIGHT).normalized()
 	_turn_spine(Quaternion(right, -(_run_lean - body)))
@@ -3869,8 +3873,11 @@ func _fit_feet() -> void:
 				foot.origin = hip + (foot.origin - hip).normalized() * most
 		var knee := skeleton.get_bone_global_pose(leg[1]).origin - hip
 		var line := (skeleton.get_bone_global_pose(leg[2]).origin - hip).normalized()
-		# A foot left behind by a turn on the spot has its knee over it.
-		var bow := knee - line * line.dot(knee) + Basis(up, foot_behind[i] * 0.8) * ahead * _leg_length(leg) * 0.06
+		# A foot left behind by a turn on the spot has its knee over it. Only
+		# as far as the leg was moved: the body rests a millimetre over the
+		# ground, and a stance's knees twitched 5 degrees as that came and went.
+		var moved_by := (foot.origin - skeleton.get_bone_global_pose(leg[2]).origin).length() * meter
+		var bow := knee - line * line.dot(knee) + Basis(up, foot_behind[i] * 0.8) * ahead * _leg_length(leg) * 0.06 * clampf(moved_by / 0.02, 0.0, 1.0)
 		_reach(leg, foot.origin, bow)
 		skeleton.set_bone_global_pose(leg[2], foot)
 

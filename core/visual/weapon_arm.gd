@@ -499,7 +499,7 @@ var face_clear_ahead := 0.45
 ## down, and how far out in front of them a fist up by the face is held
 ## (`_eye_clear`), metres; 0 turns either off.
 var elbow_clear := 0.42
-var fist_ahead := 0.24
+var fist_ahead := 0.17
 ## How far ahead of the eyes a clip may bring a shoulder before the chest
 ## is turned back (`_shoulders_back`), metres (below 0, behind them);
 ## `shoulders_back` false turns it off.

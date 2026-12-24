@@ -5,7 +5,7 @@ extends RefCounted
 ## foot that slides under one shows.
 ##
 ##   godot --fixed-fps 60 --path . res://tests/visual_check.tscn -- <dir> --melee-flow-only \
-##       [tag=before] [held=fists,blade_scrap] [only=combo,combo_jog] [views=side,front,first]
+##       [tag=before] [held=fists,blade_scrap] [only=combo,combo_jog] [views=side,front,first,third]
 ##
 ## Saves `<dir>/<tag>/<held>_<row>_<view>/NNN.jpg`. The camera travels with the
 ## body, never with its turn. `tests/anim_bench.gd` puts numbers on the same.
@@ -71,6 +71,7 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 			p.cmd.secondary = false
 			p.cmd.primary = false
 			p.cmd.move = Vector2.ZERO
+			controller.view_mode = PlayerController.ViewMode.THIRD if view == "third" else PlayerController.ViewMode.FIRST
 			await v._settle(60)
 			p.cmd.move = row[1]
 			await v._settle(50 if row[1] != Vector2.ZERO else 5)
@@ -89,8 +90,8 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 				p.cmd.clear_one_shots()
 				var body := p.global_position + Vector3(0, 0.95, 0)
 				match view:
-					"first":
-						# The player's own eyes, as the game draws them.
+					"first", "third":
+						# The player's own camera, as the game draws it.
 						controller.camera.current = true
 					"side":
 						cam.look_at_from_position(body + Vector3(3.6, 0.1, -0.3), body + Vector3(0, 0, -0.3))
