@@ -33,12 +33,14 @@ const WeaponArm := preload("res://core/visual/weapon_arm.gd")
 ## Clips used for each pace. A key missing from the skin is skipped.
 const WALK_KEYS: Array[String] = ["walk", "walk_gun"]
 ## The slow run between the walk and the run (a gun aimed down its sights, a
-## patrol): it takes the forward run's place, the side and back clips stay.
-const JOG_KEYS: Array[String] = ["jog", "jog_gun", "run_back", "run_left", "run_right"]
-const RUN_KEYS: Array[String] = ["run", "run_back", "run_left", "run_right", "move_gun"]
+## patrol) and its own backing up: they take the runs' place there, the side
+## clips stay.
+const JOG_KEYS: Array[String] = ["jog", "jog_gun", "jog_back", "jog_back_gun", "run_back", "run_left", "run_right"]
+const RUN_KEYS: Array[String] = ["run", "run_back", "run_back_gun", "run_left", "run_right", "move_gun"]
 ## The clips with a gun up in the arms, and the empty-handed clip each
 ## stands in for.
-const GUN_KEYS := {"walk_gun": "walk", "jog_gun": "jog", "move_gun": "run"}
+const GUN_KEYS := {"walk_gun": "walk", "jog_gun": "jog", "move_gun": "run", "run_back_gun": "run_back",
+	"jog_back_gun": "jog_back"}
 ## The pack's sprint, chosen over the forward run only when the skin asks
 ## for a sprint (`choose`'s `sprint`).
 const SPRINT_KEYS: Array[String] = ["sprint"]
@@ -78,6 +80,11 @@ var stickiness := 0.15
 ## more there, so a backward diagonal takes the backpedal, its hips turned
 ## the other way.
 var strafe_back_cost := 0.5
+## And this much more for going forward as well, so a forward diagonal is
+## always the run with its hips turned into the travel: as near to the strafe,
+## it took whichever was playing before, and the strafe turned back that far
+## ran with its hips square to the aim and its legs crossing under them.
+var strafe_ahead_cost := 0.5
 ## The most the lower body turns from the aim, in radians.
 var max_twist := deg_to_rad(80.0)
 ## How quickly the lower body turns, and how quickly the gun-holding upper
@@ -757,7 +764,7 @@ var _turn_still := 0.0
 ## speeds and nothing turns.
 func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	_rig = rig_key(skeleton)
-	for key: String in WALK_KEYS + JOG_KEYS.slice(0, 2) + RUN_KEYS + SPRINT_KEYS:
+	for key: String in WALK_KEYS + JOG_KEYS.slice(0, 4) + RUN_KEYS + SPRINT_KEYS:
 		if not anims.has(key) or (player and not player.has_animation(anims[key])):
 			continue
 		var travel := Vector3.ZERO
@@ -782,7 +789,7 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	turned_strafes = _legs_yaw.values().any(func(yaw: float) -> bool: return yaw != 0.0)
 	if gaits.has("sprint"):
 		_sprint_name = anims["sprint"]
-	for key: String in JOG_KEYS.slice(0, 2) + RUN_KEYS + SPRINT_KEYS:
+	for key: String in JOG_KEYS.slice(0, 4) + RUN_KEYS + SPRINT_KEYS:
 		if player and gaits.has(key) and anims.has(key) and player.has_animation(anims[key]):
 			_settle_clips[anims[key]] = player.get_animation(anims[key])
 	if skeleton == null:
@@ -1197,7 +1204,7 @@ func choose(local_velocity: Vector3, armed: bool, current := "", current_sign :=
 		return {}
 	var walking: bool = gaits.has("walk") and speed < (walk_cutoff * 1.08 if strolling else walk_cutoff) \
 			and (strolling or goal < walk_cutoff) and goal >= move_threshold
-	var was_jog := current in ["jog", "jog_gun"]
+	var was_jog := current in ["jog", "jog_gun", "jog_back", "jog_back_gun"]
 	var jog_cutoff := _pace_top("jog", "run")
 	# Sped up through its pace, or slowing to a stop, the run plays on: only
 	# a body that means to go this slowly takes the slow run.
@@ -1211,6 +1218,8 @@ func choose(local_velocity: Vector3, armed: bool, current := "", current_sign :=
 		if key in GUN_KEYS and not armed:
 			continue
 		if armed and gaits.has(_with_gun(key)):
+			continue
+		if jogging and key == "run_back" and gaits.has("jog_back"):
 			continue
 		candidates.append(key)
 	if candidates.is_empty():
@@ -1226,7 +1235,8 @@ func choose(local_velocity: Vector3, armed: bool, current := "", current_sign :=
 			var off := wrapf(want - heading(travel), -PI, PI)
 			var cost := absf(off) + (reverse_cost if sign < 0.0 else 0.0)
 			if sign > 0.0 and key in ["run_left", "run_right"] and turned_strafes:
-				cost += strafe_back_cost * clampf(maxf(off * signf(heading(travel)), 0.0) / 0.4, 0.0, 1.0)
+				var past := off * signf(heading(travel)) / 0.4
+				cost += (strafe_back_cost if past > 0.0 else strafe_ahead_cost) * minf(absf(past), 1.0)
 			if key == current and sign == current_sign:
 				cost -= stickiness
 			if cost < best_cost:
@@ -1267,6 +1277,8 @@ static func _with_gun(key: String) -> String:
 		"walk": return "walk_gun"
 		"jog": return "jog_gun"
 		"run": return "move_gun"
+		"run_back": return "run_back_gun"
+		"jog_back": return "jog_back_gun"
 	return ""
 
 

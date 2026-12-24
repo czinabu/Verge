@@ -265,7 +265,7 @@ static func _check_clips(t: Node) -> void:
 		clips[Look.HUMAN_ANIMS[key]] = true
 	# The walk and the slow run last, as the game plays them (`Look.use_gait`),
 	# the rest as they come with the body.
-	var own := ["Walk", "Walk_Gun", "Jog", "Jog_Gun"]
+	var own := ["Walk", "Walk_Gun", "Jog", "Jog_Gun", "Run_Back", "Run_Back_Gun", "Jog_Back", "Jog_Back_Gun"]
 	for clip: String in own:
 		clips.erase(clip)
 	for clip: String in clips.keys() + own:

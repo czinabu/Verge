@@ -1,4 +1,4 @@
-"""The walk and run cycles (the walk, the slow run, the run, the sprint and the strafes), for
+"""The walk and run cycles (the walk, the slow run, the run, the runs back, the sprint and the strafes), for
 `keyer.py`. All but the strafes are posed from scratch (`keyposes.py`);
 the strafes are taken from motion capture of real runners.
 
@@ -558,6 +558,41 @@ _WALK = dict(frames=30, pace=1.5, down=0.60, land_ahead=0.485, steps=12,
 		lean=3.0, hips_turn=5.0, hips_drop=3.5, chest_turn=3.0, turn_at=0.97, feet_apart=0.07, closed=0.3)
 WALK = cycle("Verge_Walk", **_WALK)
 WALK_GUN = dict(cycle("Verge_Walk_Gun", **_WALK), upper_from={"clip": "Run_Shoot", "lands": 0.43, "sway": 0.12})
+# The run backward, at 6 m/s, posed from scratch. The library's was a trot
+# keyed at 3.9 m/s and played half as fast again with long steps: bolt upright
+# and lunging, the legs split wide fore and aft. Running backward is not a run
+# in reverse: the steps are quicker and shorter, the body sits a little and
+# leans over its toes so it does not topple, the foot reaches back and lands
+# on its ball with the knee bent, comes down flat under the body and pushes
+# off out in front, and the thigh never swings far behind.
+_BACK = dict(frames=16, pace=-6.0, down=0.27, land_ahead=-0.40,
+		hips=[(0.0, 0.872), (0.12, 0.858), (0.27, 0.872), (0.39, 0.898)],
+		heel=[(0.0, 46.0), (0.06, 24.0), (0.13, 6.0), (0.20, 0.0), (0.27, 0.0)],
+		thigh=[(0.35, 43.0), (0.47, 36.0), (0.60, 17.0), (0.74, -6.0), (0.86, -18.0), (0.94, -16.0)],
+		knee=[(0.35, 50.0), (0.47, 80.0), (0.60, 97.0), (0.74, 88.0), (0.86, 62.0), (0.94, 45.0)],
+		ankle=[(0.35, 2.0), (0.47, 8.0), (0.65, 10.0), (0.85, 3.0)],
+		arm=[(0.33, 4.0), (0.58, -13.0), (0.83, -32.0), (0.08, -13.0)],
+		elbow=[(0.33, 102.0), (0.58, 96.0), (0.83, 90.0), (0.08, 96.0)],
+		arm_out=[(0.33, 15.0), (0.83, 18.0)],
+		hand_in=[(0.33, 14.0), (0.58, 8.0), (0.83, 4.0), (0.08, 8.0)],
+		lean=13.0, hips_turn=5.0, hips_drop=3.0, chest_turn=3.0, turn_at=0.33, feet_apart=0.09)
+BACK = cycle("Verge_Back", **_BACK)
+BACK_GUN = dict(cycle("Verge_Back_Gun", **_BACK), upper_from={"clip": "Run_Shoot", "lands": 0.43, "sway": 0.2})
+# Backing up at 3.3 m/s, a gun aimed down its sights: the same, with shorter,
+# lower steps and a foot down two fifths of the stride.
+_BACK_SLOW = dict(frames=20, pace=-3.3, down=0.40, land_ahead=-0.42, steps=8,
+		hips=[(0.0, 0.884), (0.14, 0.876), (0.30, 0.882), (0.44, 0.896)],
+		heel=[(0.0, 40.0), (0.07, 20.0), (0.16, 4.0), (0.24, 0.0), (0.40, 0.0)],
+		thigh=[(0.48, 33.0), (0.58, 25.0), (0.68, 11.0), (0.79, -5.0), (0.89, -14.0)],
+		knee=[(0.48, 50.0), (0.58, 70.0), (0.68, 77.0), (0.79, 68.0), (0.89, 50.0)],
+		ankle=[(0.48, 0.0), (0.60, 5.0), (0.75, 7.0), (0.89, 2.0)],
+		arm=[(0.42, 0.0), (0.67, -11.0), (0.92, -24.0), (0.17, -11.0)],
+		elbow=[(0.42, 92.0), (0.67, 87.0), (0.92, 82.0), (0.17, 87.0)],
+		arm_out=[(0.42, 13.0), (0.92, 15.0)],
+		hand_in=[(0.42, 10.0), (0.67, 6.0), (0.92, 3.0), (0.17, 6.0)],
+		lean=9.0, hips_turn=4.0, hips_drop=3.0, chest_turn=2.0, turn_at=0.42, feet_apart=0.09)
+BACK_SLOW = cycle("Verge_Back_Slow", **_BACK_SLOW)
+BACK_SLOW_GUN = dict(cycle("Verge_Back_Slow_Gun", **_BACK_SLOW), upper_from={"clip": "Run_Shoot", "lands": 0.43, "sway": 0.15})
 # The sprint, at 9.5 m/s, posed from scratch (Caleb: strip it and make our
 # own so it looks normal). The one before it was the run's capture (a 4.2 m/s
 # runner) bent to this speed: hunched 23 degrees over, its elbows never came
@@ -601,4 +636,4 @@ def _strafe(name: str, way: float) -> dict:
 			bounce=0.8, pelvis=0.8, sway=0.5, ahead_share=0.5, trail=0.15), way)
 
 
-CLIPS = [RUN, RUN_GUN, JOG, JOG_GUN, WALK, WALK_GUN, SPRINT, _strafe("Verge_Strafe_L", 1.0), _strafe("Verge_Strafe_R", -1.0)]
+CLIPS = [RUN, RUN_GUN, JOG, JOG_GUN, WALK, WALK_GUN, BACK, BACK_GUN, BACK_SLOW, BACK_SLOW_GUN, SPRINT, _strafe("Verge_Strafe_L", 1.0), _strafe("Verge_Strafe_R", -1.0)]

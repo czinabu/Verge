@@ -29,7 +29,7 @@ const Handheld := preload("res://core/phone/handheld.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 ## Clips that loop and are cut between in step, keeping the stride's phase.
-const GAITS: Array[String] = ["walk", "walk_gun", "jog", "jog_gun", "run", "run_back", "run_left", "run_right", "move_gun", "sprint"]
+const GAITS: Array[String] = ["walk", "walk_gun", "jog", "jog_gun", "run", "run_back", "run_back_gun", "jog_back", "jog_back_gun", "run_left", "run_right", "move_gun", "sprint"]
 ## Standing clips. Cuts into and out of them blend for longer, so stopping
 ## settles into the stand instead of snapping.
 const STANDS: Array[String] = ["idle", "idle_gun", "aim_gun", "idle_melee"]
