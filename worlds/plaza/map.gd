@@ -35,6 +35,7 @@ extends Node3D
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const PlazaViewScript := preload("res://core/social/plaza_view.gd")
 const MEGACITY := preload("res://worlds/plaza/megacity.gd")
+const SKYSCRAPER := preload("res://worlds/plaza/skyscraper.gd")
 const PLAZA_DRESS := preload("res://worlds/plaza/plaza_dress.gd")
 const PLAZA_KIT := preload("res://worlds/plaza/plaza_kit.gd")
 const PLAZA_LIGHTS := preload("res://worlds/plaza/plaza_lights.gd")
@@ -322,7 +323,7 @@ var _shop_lights: Array[Array] = []
 var _foot_lights: Array[Vector3] = []
 ## The middle of each skybridge's underside, where its downlights hang.
 var _bridge_lights: Array[Transform3D] = []
-## The near towers' glass, lit floor by floor like the megacity's.
+## The near towers' glass, rooms behind it like the city's nearest towers.
 var _tower_glass: Material
 ## Each cart's customers, for the locals: see `locals_layout`'s "stops".
 var _stops: Array[Dictionary] = []
@@ -364,7 +365,7 @@ var _pieces := {}
 
 func _ready() -> void:
 	_art_rng.seed = LAYOUT_SEED
-	_tower_glass = MEGACITY.material_for(true)
+	_tower_glass = SKYSCRAPER.model_glass(4.0, TOWER_SIZE / 8.0)
 	_build_environment()
 	nav_region = NavigationRegion3D.new()
 	nav_region.name = "Geometry"

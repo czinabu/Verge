@@ -31,10 +31,12 @@ const FORM := {
 		"elbow": {"most": [110.0, 135.0], "least": [80.0, 110.0]},
 	},
 	"sprint": {
-		"thigh": {"ahead": [40.0, 75.0], "behind": [-45.0, -10.0]},
+		"thigh": {"ahead": [55.0, 80.0], "behind": [-45.0, -20.0]},
 		"knee": {"most": [110.0, 145.0], "least": [12.0, 50.0]},
-		"arm": {"ahead": [-5.0, 30.0], "behind": [-75.0, -40.0]},
-		"elbow": {"most": [115.0, 150.0], "least": [70.0, 105.0]},
+		# The elbow comes ahead of the body and the hand up to the shoulder,
+		# then back past the hip with the elbow opening.
+		"arm": {"ahead": [20.0, 45.0], "behind": [-75.0, -45.0]},
+		"elbow": {"most": [115.0, 150.0], "least": [55.0, 85.0]},
 	},
 }
 ## How far apart (degrees) the left and right may be at either end of a

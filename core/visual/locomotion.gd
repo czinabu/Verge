@@ -142,7 +142,7 @@ var sprint_lean := 0.25
 ## upright), eased at `run_lean_rate` a second. Aimed down the sights it
 ## keeps `run_lean_aimed` of it. The same body in every view.
 var jog_lean := 0.18
-var run_sprint_lean := 0.36
+var run_sprint_lean := 0.35
 var lean_from := 2.0
 var run_lean_rate := 4.0
 var run_lean_aimed := 0.5

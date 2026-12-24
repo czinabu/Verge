@@ -5808,9 +5808,25 @@ func use_gait(rig: Node, build: String) -> void:
 			# A strafe's way and which way its legs face (radians to the left).
 			anim.set_meta("heading", float((marks as Dictionary).get("heading", 0.0)))
 			anim.set_meta("legs_yaw", float((marks as Dictionary).get("legs_yaw", 0.0)))
+			_speed_up(anim, float((marks as Dictionary).get("rate", 1.0)))
 		if library.has_animation(clip):
 			library.remove_animation(clip)
 		library.add_animation(clip, anim)
+
+
+## Plays `anim` `rate` times faster, for a clip keyed that much more finely
+## than the 30 frames a second Blender writes (`keyposes.py`, `RATE`): a
+## sprint's stride is 14 frames, and in straight lines between so few each
+## limb changed its speed all at once at every key. Once a clip: every body
+## of a build shares it.
+static func _speed_up(anim: Animation, rate: float) -> void:
+	if rate <= 1.0 or anim.has_meta("rate"):
+		return
+	anim.set_meta("rate", rate)
+	for track in anim.get_track_count():
+		for key in anim.track_get_key_count(track):
+			anim.track_set_key_time(track, key, anim.track_get_key_time(track, key) / rate)
+	anim.length /= rate
 
 
 ## Keeps what a body clip from the library has: a turn for each bone and a

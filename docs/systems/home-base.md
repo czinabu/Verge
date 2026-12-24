@@ -304,6 +304,25 @@ date in the same PR.
   written on a board hung over the lane, never on the screen. Nothing on the
   range goes through `Combat.deal` or pays mastery, because nothing there is
   real damage; never add an Actor target that takes some.
+  The sparring room is the one place in a base where a hit is real (Caleb's
+  call: a separate room by the range for melee sparring). It stands off the
+  right of the range's lobby through a doorway in the side wall
+  (`core/base/spar_room.gd`, `HomeBase.spar_size`, `spar_door`,
+  `in_spar_room`), so it comes with the firing range. `HomeBase.can_damage`,
+  asked by `Combat.deal`, lets only you and the partner hurt each other,
+  only during a set, never a guest; both are held at 1 health and made
+  whole for every try, and it pays no mastery and goes on no record. Blades
+  swing in there and no gun comes out (`Actor.guns_locked`). The partner
+  throws the one move picked on the wall's plates, fifteen times a set, and
+  says over its head how each answer went. `Sparring` (`sparring.gd`) drives
+  it only through its `ActorCommand`, so its blows have the timing and the
+  warnings of anyone's, and judges by what the blades decided, never by
+  timings of its own. Putting the weapon away or walking out ends a set.
+  The partner is only in your own game: guests do not see it, and a base
+  you visit has none. It is made as you walk in and gone once you leave the
+  range, and the room is drawn only from the corridor, the range and itself.
+  Look at it with `visual_check.tscn -- <dir> --sparring-only`; checks:
+  `tests/base_sparring_tests.gd`.
   The starter bunker has no range: the same door opens on a small test
   lane (`HomeBase._build_test_lane`, `in_lane`), 3 m by 17 m, the gunsmith bench, a counter and
   three plates at 4, 8 and 12 m that drop and pop back up, a hit counter on
