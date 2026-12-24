@@ -99,7 +99,8 @@ const SURFACES := {
 const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "Idle_Gun_Pointing",
 	"stand_legs": "Idle_Neutral", "walk": "Walk", "walk_gun": "Walk_Gun", "jog": "Jog", "jog_gun": "Jog_Gun",
 	"run": "Run", "death": "Death", "idle_melee": "Idle_Sword", "attack": "Sword_Slash", "move_gun": "Run_Shoot",
-	"run_back": "Run_Back", "run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll",
+	"run_back": "Run_Back", "run_back_gun": "Run_Back_Gun", "jog_back": "Jog_Back", "jog_back_gun": "Jog_Back_Gun",
+	"run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll",
 	"kick": "Kick_Right", "slide": "Slide_L", "slide_start": "Slide_Start_L",
 	"slide_exit": "Slide_Exit_L", "air_legs": "Jump", "fist": "Sword_Idle",
 	"knock_fall": "Hit_Knockback", "knock_rise": "LayToIdle",
@@ -5862,9 +5863,11 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 ## the time, knees bent through the stride (`tests/run_feel_tests.gd`).
 ## "Run_Shoot" is the run with a gun up: the same legs under the gun's hold.
 ## The rest have no library clip of their own and are added: "Jog", the slow
-## run between the walk and the run, and the walk and the slow run with a gun up.
+## run between the walk and the run, "Jog_Back", backing up that slowly, and the
+## walk, the slow run and both runs back with a gun up.
 const GAIT_CLIPS := {"Walk": "Verge_Walk", "Walk_Gun": "Verge_Walk_Gun", "Jog": "Verge_Jog", "Jog_Gun": "Verge_Jog_Gun",
 	"Run": "Verge_Run", "Sprint": "Verge_Sprint", "Run_Shoot": "Verge_Run_Gun",
+	"Run_Back": "Verge_Back", "Run_Back_Gun": "Verge_Back_Gun", "Jog_Back": "Verge_Back_Slow", "Jog_Back_Gun": "Verge_Back_Slow_Gun",
 	"Run_Left": "Verge_Strafe_L", "Run_Right": "Verge_Strafe_R"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest

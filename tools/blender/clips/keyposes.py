@@ -116,7 +116,9 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 		feet_apart: float, leg: dict = LEG, marks: dict = None, steps: int = 6, closed: float = 0.48) -> dict:
 	"""A walking or running cycle as a `keyer.py` spec.
 
-	`frames` at 30 a second and `pace` (m/s) are what the game plays; the
+	`frames` at 30 a second and `pace` (m/s) are what the game plays (going
+	backward `pace` is negative and the foot lands behind: `land_ahead` below
+	0); the
 	clip is keyed `RATE` times as finely and the game plays it that much
 	faster (its marks' "rate", `Look.use_gait`): a sprint's stride is only 14
 	frames long, too few to swing a limb round smoothly. Each
@@ -194,7 +196,7 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 	return {
 		"name": name,
 		"frames": frames,
-		"marks": dict({"pace": pace, "rate": RATE}, **(marks or {})),
+		"marks": dict({"pace": abs(pace), "rate": RATE}, **({"heading": math.pi} if pace < 0.0 else {}), **(marks or {})),
 		"fist": "Sword_Idle",
 		"fist_tight": closed,
 		"mirror_fist": True,

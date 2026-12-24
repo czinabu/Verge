@@ -52,6 +52,20 @@ const FORM := {
 		"arm": {"ahead": [20.0, 45.0], "behind": [-75.0, -45.0]},
 		"elbow": {"most": [115.0, 150.0], "least": [55.0, 85.0]},
 	},
+	# Running backward the thigh swings ahead and hardly behind, the knee is
+	# bent landing and never folds as far as a run's, and the arms only rock.
+	"back": {
+		"thigh": {"ahead": [35.0, 52.0], "behind": [-25.0, -5.0]},
+		"knee": {"most": [80.0, 108.0], "least": [18.0, 42.0]},
+		"arm": {"ahead": [-10.0, 15.0], "behind": [-48.0, -22.0]},
+		"elbow": {"most": [92.0, 118.0], "least": [75.0, 98.0]},
+	},
+	"back_slow": {
+		"thigh": {"ahead": [25.0, 45.0], "behind": [-25.0, -5.0]},
+		"knee": {"most": [62.0, 90.0], "least": [15.0, 38.0]},
+		"arm": {"ahead": [-15.0, 10.0], "behind": [-42.0, -15.0]},
+		"elbow": {"most": [82.0, 108.0], "least": [65.0, 90.0]},
+	},
 }
 ## How far apart (degrees) the left and right may be at either end of a
 ## swing, and how far (share of a cycle) from half a cycle apart.
@@ -59,11 +73,15 @@ const SIDES := 4.0
 const PHASE := 0.06
 ## The least share of the cycle with both feet more than `CLEAR` metres up
 ## (a runner at 6 m/s is in the air about a third of the time, a sprinter
-## more; a walk never is).
-const FLIGHT := {"slow": 0.1, "jog": 0.15, "sprint": 0.25}
+## more; a walk never is; backing up slowly the feet only skim it, which
+## keeps a gun aimed over them level).
+const FLIGHT := {"slow": 0.1, "jog": 0.15, "sprint": 0.25, "back": 0.12}
+## The least and most the trunk leans over the toes (degrees) going backward,
+## so the body never topples after its feet.
+const BACK_LEAN := {"back": [6.0, 22.0], "back_slow": [3.0, 18.0]}
 const CLEAR := 0.02
 ## How fast each gait goes (m/s); the jog and the sprint are the player's own.
-const PACES := {"walk": 1.5, "slow": 3.3}
+const PACES := {"walk": 1.5, "slow": 3.3, "back_slow": -3.3, "back": -6.0}
 
 
 static func run(t: Node) -> void:
@@ -85,7 +103,7 @@ static func run(t: Node) -> void:
 	p._draw_weapon(-1)
 	p.set_physics_process(false)
 	await t.frames(30)
-	for gait: String in ["walk", "slow", "jog", "sprint"]:
+	for gait: String in ["walk", "slow", "jog", "sprint", "back", "back_slow"]:
 		var got := await measure(t, p, skin, float(PACES.get(gait, p.sprint_speed if gait == "sprint" else p.walk_speed)))
 		var form: Dictionary = FORM[gait]
 		for joint: String in form:
@@ -120,10 +138,15 @@ static func run(t: Node) -> void:
 				print("  %s: both feet up %.0f%% of the time" % [gait, share * 100.0])
 				if gait == "walk":
 					t.check(share <= 0.001, "walk: one foot is always on the ground (both up %.0f%% of the time)" % (share * 100.0))
-				else:
+				elif FLIGHT.has(gait):
 					t.check(share >= FLIGHT[gait], "%s: both feet are off the ground %.0f%% of the time (at least %.0f%%), a run, not a walk"
 							% [gait, share * 100.0, FLIGHT[gait] * 100.0])
 			t.check(absf(phase - 0.5) <= PHASE, "%s: the %s's two sides swing half a cycle apart (%.2f)" % [gait, joint, phase])
+		if BACK_LEAN.has(gait):
+			var least: float = got["lean"].min()
+			var most: float = got["lean"].max()
+			t.check(least >= BACK_LEAN[gait][0] and most <= BACK_LEAN[gait][1], "%s: the trunk leans over the toes (%.0f to %.0f deg)"
+					% [gait, least, most])
 	Look.enabled = false
 	raid.queue_free()
 
@@ -164,7 +187,7 @@ static func _phase(a: Array, b: Array) -> float:
 	return float(best_shift) / maxf(period, 1)
 
 
-## Runs `p` in place at `speed` and reads each joint's angle a frame:
+## Runs `p` in place at `speed` (backward below 0) and reads each joint's angle a frame:
 ## {"thigh.L": [...], "knee.L": [...], "arm.L": [...], "elbow.L": [...], ... }.
 static func measure(t: Node, p: Actor, skin: Node, speed: float) -> Dictionary:
 	var skeleton: Skeleton3D = skin._skeleton
@@ -173,7 +196,7 @@ static func measure(t: Node, p: Actor, skin: Node, speed: float) -> Dictionary:
 		for bone: String in ["UpperLeg", "LowerLeg", "Foot", "UpperArm", "LowerArm", "Wrist"]:
 			bones[bone + "." + side] = skeleton.find_bone(bone + "." + side)
 	bones["Neck"] = skeleton.find_bone("Neck")
-	var got := {"low": []}
+	var got := {"low": [], "lean": []}
 	var feet := [bones["Foot.L"], bones["Foot.R"]]
 	for foot in feet.duplicate():
 		feet.append_array(skeleton.get_bone_children(foot))
@@ -194,6 +217,7 @@ static func measure(t: Node, p: Actor, skin: Node, speed: float) -> Dictionary:
 			return (to_actor * skeleton.get_bone_global_pose(bones[name])).origin
 		var trunk: Vector3 = at.call("Neck") - (at.call("UpperLeg.L") + at.call("UpperLeg.R")) * 0.5
 		var lean := rad_to_deg(atan2(-trunk.z, trunk.y))
+		got["lean"].append(lean)
 		for side: String in ["L", "R"]:
 			var hip: Vector3 = at.call("UpperLeg." + side)
 			var knee: Vector3 = at.call("LowerLeg." + side)

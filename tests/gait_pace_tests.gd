@@ -13,12 +13,16 @@ const Locomotion := preload("res://core/visual/locomotion.gd")
 ## How far from its own speed a clip may be played (1 is as keyed).
 ## What the walk and the slow run are for: a stroll, and a gun aimed down its
 ## sights (`Gun.ads_move_mult`).
-const PACES := {"walk": 1.5, "walk_gun": 1.5, "jog": 3.3, "jog_gun": 3.3}
+const PACES := {"walk": 1.5, "walk_gun": 1.5, "jog": 3.3, "jog_gun": 3.3,
+	"jog_back": 3.3, "jog_back_gun": 3.3}
+## The clips that go backward.
+const BACK: Array[String] = ["run_back", "run_back_gun", "jog_back", "jog_back_gun"]
 const PLAYBACK := [0.9, 1.15]
 ## Steps a second: a runner at 6 m/s takes a little over three, a sprinter
 ## a little under five.
 const CADENCE := {"walk": [1.7, 2.2], "walk_gun": [1.7, 2.2], "jog": [2.5, 3.0], "jog_gun": [2.5, 3.0],
-	"run": [2.9, 3.8], "move_gun": [2.9, 3.8], "sprint": [4.0, 5.0]}
+	"run": [2.9, 3.8], "move_gun": [2.9, 3.8], "sprint": [4.0, 5.0],
+	"run_back": [3.4, 4.2], "run_back_gun": [3.4, 4.2], "jog_back": [2.7, 3.3], "jog_back_gun": [2.7, 3.3]}
 
 
 static func run(t: Node) -> void:
@@ -38,9 +42,9 @@ static func run(t: Node) -> void:
 		return
 	var player := skin.get("_player") as AnimationPlayer
 	var anims: Dictionary = skin.get("_anims")
-	for key: String in ["walk", "walk_gun", "jog", "jog_gun", "run", "move_gun", "sprint"]:
+	for key: String in ["walk", "walk_gun", "jog", "jog_gun", "run", "move_gun", "sprint"] + BACK:
 		var speed: float = PACES.get(key, p.sprint_speed if key == "sprint" else p.walk_speed)
-		var got: Dictionary = loco.choose(Vector3(0, 0, -speed), key in Locomotion.GUN_KEYS, "", 1.0, key == "sprint")
+		var got: Dictionary = loco.choose(Vector3(0, 0, speed if key in BACK else -speed), key in Locomotion.GUN_KEYS, "", 1.0, key == "sprint")
 		var clip: float = loco.gaits[key].length()
 		var seconds: float = player.get_animation(anims[key]).length
 		var steps: float = 2.0 * absf(float(got.get("speed", 0.0))) / maxf(seconds, 0.001)
@@ -68,6 +72,28 @@ static func run(t: Node) -> void:
 		if Locomotion.GUN_KEYS.get(up["key"]) != bare["key"]:
 			t.check(false, "%.1f m/s: %s with the gun up for %s" % [speed, up["key"], bare["key"]])
 	t.check(worst <= 1.5, "from 1.2 to 7 m/s a clip is never played further than %.2f times off its own speed" % worst)
+	# Backing up from a slow run's pace on, always a clip of its own.
+	for i in 40:
+		var speed := 2.5 + i * 0.1
+		var bare: Dictionary = loco.choose(Vector3(0, 0, speed), false)
+		var up: Dictionary = loco.choose(Vector3(0, 0, speed), true)
+		var off: float = speed / loco.gaits[bare["key"]].length()
+		if bare["key"] not in BACK or Locomotion.GUN_KEYS.get(up["key"]) != bare["key"] or maxf(off, 1.0 / off) > 1.5:
+			t.check(false, "backing up at %.1f m/s: %s, %s with the gun up, %.2f times its speed" % [speed, bare["key"], up["key"], off])
+	# A diagonal is the run (ahead or back) with the hips turned, whatever
+	# played before it, at every pace.
+	for speed: float in [3.3, p.walk_speed]:
+		for armed: bool in [false, true]:
+			for side: float in [-1.0, 1.0]:
+				for z: float in [-1.0, 1.0]:
+					for before: String in ["", "run_left", "run_right", "run", "run_back"]:
+						var got: Dictionary = loco.choose(Vector3(side, 0, z).normalized() * speed, armed, before)
+						var want: String = ("run" if z < 0.0 else "run_back") if speed > 5.0 else ("jog" if z < 0.0 else "jog_back")
+						var key: String = Locomotion.GUN_KEYS.get(got["key"], got["key"])
+						var turned: float = absf(rad_to_deg(float(got["twist"])))
+						if key != want or absf(turned - 45.0) > 1.0:
+							t.check(false, "%s diagonal at %.1f m/s after %s: %s turned %.0f deg" % ["ahead" if z < 0.0 else "back",
+									speed, before, got["key"], turned])
 	# Sped up through its pace or slowing to a stop the run plays on, and
 	# near a border the clip playing now is kept.
 	t.check(loco.choose(Vector3(0, 0, -3.3), false, "run", 1.0, false, p.walk_speed).get("key") == "run",

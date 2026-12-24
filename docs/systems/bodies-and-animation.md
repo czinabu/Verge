@@ -657,9 +657,9 @@ date in the same PR.
   zones baked and its armor fitted on the same pose as before. Caleb
   turned down a weight-shifted, re-keyed stand and the pack's idles
   (Dec 2026): keep the pose, add only life (`tests/stance_clips_tests.gd`).
-  The run back is
-  the pack's jog (`JOGS`, which still builds the run and the strafes the
-  Blender ones below replace), calmed for the
+  The body files' own "Run_Back" is
+  the pack's jog (`JOGS`, which still builds it, the run and the strafes; the
+  Blender ones below replace them all in the game), calmed for the
   first-person view (`_calm`): the hips keep `JOG_BOUNCE` of their rise
   and fall (from 24 cm to 8 cm, about the gun run's) with the legs bent
   again to reach where the clip put the feet, the trunk keeps `JOG_SWAY`
@@ -673,8 +673,8 @@ date in the same PR.
   are keyed in Blender (`tools/blender/clips/gait.py`, exported per build
   as `verge_gait_<build>.glb` beside the melee clips) and put in place of
   "Run" and "Sprint" in each body's library as it is built
-  (`Look.use_gait`, `GAIT_CLIPS`). The walk, the slow run, the run and the sprint are posed from
-  scratch (see "The walk's and the slow run's key poses", "The run's key poses" and "The sprint's key poses" below).
+  (`Look.use_gait`, `GAIT_CLIPS`). The walk, the slow run, the run, the runs back and the sprint are posed from
+  scratch (see "The walk's and the slow run's key poses", "The run's key poses", "Running backward and on the diagonals" and "The sprint's key poses" below).
   The run came from motion capture before that and the strafes still do
   (CMU's free database, `assets/LICENSES.md`): Caleb wanted it symmetrical,
   with the limbs swinging as a real runner's and never a speed walk, which
@@ -779,7 +779,8 @@ date in the same PR.
   `Locomotion.choose` picks by speed: a clip gives way to the next where both
   are as far off their own speed (`_pace_top`, about 2.2 and 4.4 m/s), so none
   plays further than 1.5 times off it (`tests/gait_pace_tests.gd`). The slow
-  run stands in for the run going ahead only; the side and back clips stay.
+  run stands in for the run going ahead, `Verge_Back_Slow` for it going back;
+  the side clips stay.
   Speeding up to a run or stopping from one never passes through the slower
   clips. A gun up takes the twin clip, never the overlay
   (`_overlay_upper`), which costs every body it is laid on. A new pace needs
@@ -788,6 +789,26 @@ date in the same PR.
   Sprinting, a long gun's pull toward the off shoulder
   (`WeaponArm._reach_pull`) is taken up softer (`reach_pull_gain_sprint`):
   at the full gain the gun and both arms hitched once a stride.
+  Running backward and on the diagonals. The library's run back was keyed at
+  3.9 m/s and played at 6: bolt upright, the legs split wide fore and aft.
+  `Verge_Back` (6 m/s) and `Verge_Back_Slow` (3.3 m/s, a gun aimed down its
+  sights) are posed like the run (`cycle` with `pace` below 0), each with a
+  twin for a gun up. Running backward is not a run in reverse: steps are
+  quicker and shorter (3.7 and 3 a second), the body sits a little and leans
+  over its toes, the foot lands behind on its ball with the knee bent, comes
+  down flat and pushes off out in front, and the thigh goes 42 degrees ahead
+  and only 18 behind (`tests/run_form_tests.gd`). Slow, the feet only skim the
+  floor, so an aimed gun stays level. Under about 2.2 m/s the walk plays in
+  reverse, which is what backing up at a stroll is. `run_lean` adds no lean
+  going back: the clip has all of it. A diagonal has no clip of its own: it is
+  the run or the run back with the hips turned 45 degrees into the travel and
+  the chest kept on the aim (`twist`). A strafe turned that far ran with its
+  hips square and its legs crossing, and a forward diagonal used to take
+  whichever was playing before, so a strafe costs more both ways off its own
+  heading (`strafe_ahead_cost`, `strafe_back_cost`;
+  `tests/gait_pace_tests.gd`). `--gait-draft-only`'s `--gaits` films them
+  (`back`, `ahead_left`, `back_right_slow` and so on); run it with Godot's
+  `--fixed-fps 60`, or a busy machine skips poses between frames.
   The sprint's key poses. Caleb asked to strip the old sprint and make our
   own so it looks normal: it was the run's capture (a 4.2 m/s runner) bent
   to 9.5 m/s, hunched 23 degrees over, its elbows never ahead of the body
