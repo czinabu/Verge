@@ -230,6 +230,37 @@ static func holder_color(world: WorldDef, holder: String) -> Color:
 	return world.faction_color(holder) if world != null else Strongpoint.BOTS
 
 
+## The armies of a week of war (`WarWeek.summary`), most points first.
+static func week_order(week: Dictionary) -> Array[String]:
+	var points: Dictionary = week.get("points", {})
+	var out: Array[String] = []
+	out.assign(points.keys())
+	out.sort_custom(func(a: String, b: String) -> bool:
+		return a < b if int(points[a]) == int(points[b]) else int(points[a]) > int(points[b]))
+	return out
+
+
+## How long a week of war has to run, said short: "3 days left", "5h left".
+static func week_left(week: Dictionary, unix: int) -> String:
+	var left := maxi(0, int(week.get("ends", 0)) - unix)
+	if left >= 2 * 86400:
+		return "%d days left" % (left / 86400)
+	if left >= 3600:
+		return "%dh left" % (left / 3600)
+	return "%dm left" % (left / 60)
+
+
+## The week of war in a line: "The Legion 412, The Tide 305, 3 days left".
+static func week_line(world: WorldDef, week: Dictionary, unix: int) -> String:
+	if week.is_empty():
+		return ""
+	var parts: Array[String] = []
+	for army in week_order(week):
+		parts.append("%s %d" % [holder_name(world, army), int(week.points[army])])
+	parts.append(week_left(week, unix))
+	return ",  ".join(parts)
+
+
 ## Draws a world's front on `canvas` inside `rect`: ground split by whoever
 ## holds the nearest landmark (where two sides meet is the front line), the
 ## world's risk zones as faint rings, and each landmark with its holder.
@@ -297,7 +328,10 @@ static func draw_front(canvas: CanvasItem, rect: Rect2, world: WorldDef, front: 
 		var name := str(site.name).to_upper()
 		canvas.draw_string(font, at + Vector2(-200, -r - 8), name, HORIZONTAL_ALIGNMENT_CENTER, 400, label_size,
 				Color(0.92, 0.96, 1.0))
-		var who := holder_name(world, holder) + ("  UNDER ATTACK" if bool(site.get("contested", false)) else "")
+		var who := holder_name(world, holder)
+		if holder == "players" and str(site.get("army", "")) != "":
+			who += " for " + (world.faction_title(str(site.army)) if world != null else str(site.army))
+		who += "  UNDER ATTACK" if bool(site.get("contested", false)) else ""
 		canvas.draw_string(font, at + Vector2(-200, r + label_size + 4), who, HORIZONTAL_ALIGNMENT_CENTER, 400,
 				int(label_size * 0.8), color.lightened(0.25))
 
@@ -455,13 +489,16 @@ class Feed:
 			draw_rect(Rect2(x, y - 30, 34, 34), color)
 			draw_string(font, Vector2(x + 50, y), "%s   %d of %d" % [WarRoom.holder_name(world, holder), int(held[holder]),
 					front.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 36, INK)
-			y += 58
-		y += 20
+			y += 50
+		var week: Dictionary = entry.get("week", {})
+		var floor_y := main.end.y - (290.0 if not week.is_empty() else 150.0)
 		for site: Variant in front:
-			if typeof(site) == TYPE_DICTIONARY and bool(site.get("contested", false)):
+			if y < floor_y and typeof(site) == TYPE_DICTIONARY and bool(site.get("contested", false)):
 				draw_string(font, Vector2(x, y), "%s is under attack" % str(site.name), HORIZONTAL_ALIGNMENT_LEFT, 600,
 						32, RED)
 				y += 44
+		if not week.is_empty():
+			_draw_week(Vector2(x, main.end.y - 262), world, week, int(now))
 		var war := clampf(float(entry.get("war", 0.0)), 0.0, 1.0)
 		var bar := Rect2(x, main.end.y - 100, 580, 28)
 		draw_string(font, bar.position + Vector2(0, -14), "WAR  %s" % str(entry.get("level", "Quiet")).to_upper(),
@@ -473,6 +510,32 @@ class Feed:
 		if str(entry.get("storm", "")) != "":
 			line += "   %s" % str(entry.storm)
 		draw_string(font, Vector2(x, main.end.y - 30), line, HORIZONTAL_ALIGNMENT_LEFT, 600, 30, DIM)
+
+	## The week's war: each army's points as its share of one bar, how long is
+	## left and who won the week before.
+	func _draw_week(at: Vector2, world: WorldDef, week: Dictionary, unix: int) -> void:
+		var wide := 580.0
+		draw_string(font, at, "THIS WEEK'S WAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, CYAN)
+		draw_string(font, at, WarRoom.week_left(week, unix), HORIZONTAL_ALIGNMENT_RIGHT, wide, 26, DIM)
+		# In a fixed order, so a side never jumps across the bar.
+		var armies: Array = (week.points as Dictionary).keys()
+		armies.sort()
+		var total := 0
+		for army: String in armies:
+			total += int(week.points[army])
+		var x := at.x
+		var slot := wide / armies.size()
+		for i in armies.size():
+			var army: String = armies[i]
+			var share := float(week.points[army]) / total if total > 0 else 1.0 / armies.size()
+			draw_rect(Rect2(x, at.y + 14, wide * share, 28), Color(WarRoom.holder_color(world, army), 1.0 if total > 0 else 0.35))
+			x += wide * share
+			draw_string(font, Vector2(at.x + slot * i, at.y + 76), "%s  %d" % [WarRoom.holder_name(world, army),
+					int(week.points[army])], HORIZONTAL_ALIGNMENT_RIGHT if i > 0 and i == armies.size() - 1
+					else HORIZONTAL_ALIGNMENT_LEFT, slot, 30, INK)
+		if str(week.get("winner", "")) != "":
+			draw_string(font, at + Vector2(0, 108), "Last week: %s" % WarRoom.holder_name(world, str(week.winner)),
+					HORIZONTAL_ALIGNMENT_LEFT, wide, 24, AMBER)
 
 	func _draw_race_segment(main: Rect2, id: String, world: WorldDef, entry: Dictionary) -> void:
 		var race: Dictionary = entry.get("race", {})

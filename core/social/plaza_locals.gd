@@ -539,6 +539,15 @@ static func dispatch_lines(world_status: Dictionary) -> Array[String]:
 		if event != "":
 			line += " There's a %s on." % event.to_lower()
 		out.append(line)
+		var week: Dictionary = status.get("week", {})
+		var order := WarRoom.week_order(week)
+		if order.size() > 1:
+			var world := Worlds.get_world(str(id))
+			if int(week.points[order[0]]) == int(week.points[order[1]]):
+				out.append("Nobody's ahead in this week's war yet.")
+			else:
+				out.append("%s is ahead in this week's war, %d to %d." % [WarRoom.holder_name(world, order[0]),
+						int(week.points[order[0]]), int(week.points[order[1]])])
 	out.append("Pick an arch and walk through it. It lights when you're in it. Your kit goes with you.")
 	out.append(schedule_line(WarSchedule.now()))
 	# For someone going in alone (docs/solo-and-community.md 1.2), the worlds

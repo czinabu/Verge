@@ -392,6 +392,8 @@ func _init() -> void:
 	# A player can sign on with either army for a life (DESIGN.md "Army
 	# contracts"), at its recruiter in any gate outpost.
 	contract_armies.assign(["legion", "tide"])
+	# The war is kept between restarts, and each week has a winner.
+	war_week = true
 	army_paints = {"legion": "paint_legion", "tide": "paint_tide"}
 	# Battles follow the ground (DESIGN.md "The enemy AI pass", step 4).
 	ground_styles = GROUND_STYLES

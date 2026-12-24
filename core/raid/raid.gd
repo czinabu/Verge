@@ -161,6 +161,7 @@ const WarSchedule := preload("res://core/war/war_schedule.gd")
 const SafetyNets := preload("res://core/economy/safety_nets.gd")
 const StashRules := preload("res://core/account/stash_rules.gd")
 const WarDirector := preload("res://core/war/war_director.gd")
+const WarWeek := preload("res://core/war/war_week.gd")
 const Strongpoint := preload("res://core/war/strongpoint.gd")
 const PowerArmory := preload("res://core/war/power_armory.gd")
 const Human := preload("res://core/visual/human.gd")
@@ -304,6 +305,10 @@ var warlords := {}
 ## The big moments of this world for the plaza's War Room, newest first:
 ## [{"kind", "text", "at" (unix seconds)}]. Authority only (`note_moment`).
 var moments: Array[Dictionary] = []
+## The war as it is kept (`WorldDef.war_week`), or null: who holds what, the
+## week's score and last week's winner. Whoever owns the save file sets it
+## before the start (`NetSession`); the raid only ticks it.
+var week: WarWeek
 var _event_in := 0.0
 ## The wall clock (Unix) the scheduled war events were last checked at
 ## (`_tick_schedule`), 0 before the first look.
@@ -666,6 +671,8 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 		if faction != "":
 			point.hold("faction:" + faction, marker.get_meta("holder_name", faction.capitalize()), false)
 		strongpoints.append(point)
+	if week != null and mode != Mode.CLIENT:
+		_restore_front()
 	_find_lifts()
 	outposts = _map_nodes("outpost")
 	_build_posts()
@@ -978,7 +985,62 @@ func _tick_strongpoints(delta: float) -> void:
 		# Players fighting over a site are part of the war.
 		if point.contested and present.values().any(func(who: Dictionary) -> bool: return who.player):
 			war.report_clash(point.global_position, delta)
+	_tick_week(delta)
 	_tick_assaults(delta)
+
+
+## The landmarks as they were when the war was last saved. One the save does
+## not name keeps the map's own holder.
+func _restore_front() -> void:
+	for point in strongpoints:
+		var row: Dictionary = week.sites.get(point.title, {})
+		if row.is_empty():
+			continue
+		point.hold(str(row.holder), str(row.name), bool(row.player))
+		if row.player:
+			point.army = str(row.army)
+
+
+## The week's war (`WarWeek`): turns the week over at its end, scores each
+## army for the landmarks it holds while a player is here, and notes who
+## holds what for the save.
+func _tick_week(delta: float) -> void:
+	if week == null:
+		return
+	var ended := week.turn(WarSchedule.now())
+	if not ended.is_empty():
+		_on_week_ended(ended)
+	var played := active_players().any(func(a: Actor) -> bool: return is_instance_valid(a) and not a.is_dead)
+	for point in strongpoints:
+		if played and not point.contested:
+			week.hold(point.army, delta)
+		week.note(point.title, point.holder, point.holder_name, point.holder_is_player, point.army)
+
+
+func _on_week_ended(ended: Dictionary) -> void:
+	var points: Dictionary = ended.points
+	var tally: Array = points.values()
+	tally.sort()
+	tally.reverse()
+	var score := " to ".join(tally.map(func(n: int) -> String: return str(n)))
+	var title := world.faction_title(str(ended.winner))
+	var line := "The week's war ended in a draw, %s" % score if ended.winner == "" \
+			else "%s won the week's war, %s" % [title.left(1).to_upper() + title.substr(1), score]
+	war_feed.emit(line)
+	note_moment("week", line)
+
+
+## Contractors standing in a landmark their side holds hold it for the army
+## they work for (`Strongpoint.army`).
+func _claim_for_army(point: Strongpoint, inside: Array[Actor]) -> void:
+	if not point.holder_is_player:
+		return
+	var working: Array[String] = []
+	for actor in inside:
+		if actor.allegiance != "" and side_of(actor)[0] == point.holder:
+			working.append(actor.allegiance)
+	if not working.is_empty() and point.army not in working:
+		point.army = working[0]
 
 
 ## Players standing in a site their side holds are holding the line: whole
@@ -986,6 +1048,7 @@ func _tick_strongpoints(delta: float) -> void:
 func _count_holding(point: Strongpoint, inside: Array[Actor], delta: float) -> void:
 	if point.holder == "":
 		return
+	_claim_for_army(point, inside)
 	for actor in inside:
 		var state := state_for(actor)
 		if state == null or side_of(actor)[0] != point.holder:
@@ -1009,6 +1072,8 @@ func _on_strongpoint_taken(point: Strongpoint, inside: Array[Actor], loser: Stri
 		note_moment("front", "%s took %s" % [point.holder_name.left(1).to_upper() + point.holder_name.substr(1),
 				point.title])
 	if point.holder_is_player:
+		_claim_for_army(point, inside)
+		var whose := " for %s" % world.faction_title(point.army) if week != null and point.army != "" else ""
 		for actor in inside:
 			var state := state_for(actor)
 			if state == null:
@@ -1016,7 +1081,7 @@ func _on_strongpoint_taken(point: Strongpoint, inside: Array[Actor], loser: Stri
 			var paid := renown.award(state.owner, renown.strongpoint_taken)
 			_pay_scrip(state, Economy.STRONGPOINT_SCRIP)
 			_count(state, "strongpoints")
-			actor.notice.emit("Took %s   +%d renown" % [point.title, paid])
+			actor.notice.emit("Took %s%s   +%d renown" % [point.title, whose, paid])
 		_publish_standing()
 	strongpoint_taken.emit(point)
 
@@ -2802,13 +2867,14 @@ func status() -> Dictionary:
 	return {"players": fighting.size(), "war": snappedf(war.intensity, 0.05), "level": war.level_name(),
 			"bounty": bounty, "event": str(event.get("title", "")),
 			"storm": world.weather_name if weather.active() else "", "wanted": wanted(),
-			"front": front(), "moments": live_moments(), "hunted": hunted()}
+			"front": front(), "moments": live_moments(), "hunted": hunted(),
+			"week": week.summary() if week != null else {}}
 
 
 ## The War Room's front line: each landmark of this world, where it stands
 ## (a landmark, never a person) and who holds it, as {name, x, z, holder
-## (an army's faction, "players" or ""), contested}. A player's own side key
-## never leaves the server.
+## (an army's faction, "players" or ""), army (who it scores for in the
+## week's war), contested}. A player's own side key never leaves the server.
 func front() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for point in strongpoints:
@@ -2821,7 +2887,7 @@ func front() -> Array[Dictionary]:
 			holder = point.holder.trim_prefix("faction:")
 		var at := point.global_position if point.is_inside_tree() else Vector3.ZERO
 		out.append({"name": point.title.left(24), "x": roundi(at.x), "z": roundi(at.z), "holder": holder,
-				"contested": point.contested})
+				"army": point.army, "contested": point.contested})
 	return out
 
 
@@ -7026,6 +7092,10 @@ func betray(actor: Actor) -> void:
 	_unmark_officer(actor.field_job)
 	actor.field_job = {}
 	state.turned_on[army] = true
+	# What they hold no longer scores for the army they turned on.
+	for point in strongpoints:
+		if point.holder_is_player and point.army == army and point.holder == side_of(actor)[0]:
+			point.army = ""
 	state.standing_delta[army] = int(state.standing_delta.get(army, 0)) - ArmyStanding.BETRAYAL
 	_show_standing(state)
 	if world.grudge_factions.has(army):

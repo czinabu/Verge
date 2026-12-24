@@ -99,6 +99,11 @@ static func news_lines(world_id: String, status: Dictionary) -> Array[String]:
 		for holder: String in held:
 			parts.append("%s %d" % [WarRoom.holder_name(world, holder), int(held[holder])])
 		out.append("Landmarks held:  " + ",  ".join(parts))
+	var week: Dictionary = entry.get("week", {})
+	if not week.is_empty():
+		out.append("This week's war:  " + WarRoom.week_line(world, week, int(Time.get_unix_time_from_system())))
+		if str(week.get("winner", "")) != "":
+			out.append("Last week's winner:  " + WarRoom.holder_name(world, str(week.winner)))
 	for moment: Variant in entry.get("moments", []):
 		if typeof(moment) == TYPE_DICTIONARY:
 			out.append(str(moment.text))
