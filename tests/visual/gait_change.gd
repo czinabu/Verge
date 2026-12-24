@@ -1,6 +1,6 @@
 extends RefCounted
 ## `--gait-change-only`, a mode `visual_check.gd` finds by itself: setting
-## off, pulling up, cutting and turning round, from real commands on the Test
+## off, pulling up, cutting and turning round, crouching and sliding, from real commands on the Test
 ## Range, frame by frame for a before and after film
 ## (docs/systems/bodies-and-animation.md, "Setting off, pulling up and turning").
 ##
@@ -15,7 +15,8 @@ extends RefCounted
 
 const KITS := {"bare": [], "rifle": ["rifle_carbine"], "rifle_up": ["rifle_carbine"], "blade": ["blade_scrap"]}
 ## Name: [the command before, the command after, ticks watched after]. A
-## command: {move, sprint, turn (radians a second), for (ticks of turning)}.
+## command: {move, sprint, crouch, slide (pressed until it starts), turn (radians
+## a second), for (ticks of turning)}.
 const MOVES := {
 	"start_jog": [{}, {"move": Vector2(0, 1)}, 48],
 	"start_sprint": [{}, {"move": Vector2(0, 1), "sprint": true}, 48],
@@ -30,6 +31,17 @@ const MOVES := {
 	"cut": [{"move": Vector2(0, 1), "sprint": true}, {"move": Vector2(0, 1), "sprint": true, "turn": -9.0, "for": 10}, 48],
 	"turn_back": [{"move": Vector2(0, 1), "sprint": true}, {"move": Vector2(0, 1), "sprint": true, "turn": -14.0, "for": 13}, 54],
 	"spin": [{}, {"turn": 5.0, "for": 38}, 60],
+	"crouch_down": [{}, {"crouch": true}, 48],
+	"crouch_up": [{"crouch": true}, {}, 48],
+	"crouch_walk": [{"crouch": true}, {"crouch": true, "move": Vector2(0, 1)}, 84],
+	"crouch_back": [{"crouch": true}, {"crouch": true, "move": Vector2(0, -1)}, 84],
+	"crouch_left": [{"crouch": true}, {"crouch": true, "move": Vector2(-1, 0)}, 84],
+	"crouch_right": [{"crouch": true}, {"crouch": true, "move": Vector2(1, 0)}, 84],
+	"crouch_stop": [{"crouch": true, "move": Vector2(0, 1)}, {"crouch": true}, 48],
+	"crouch_still": [{"crouch": true}, {"crouch": true}, 84],
+	"slide": [{"move": Vector2(0, 1), "sprint": true}, {"move": Vector2(0, 1), "sprint": true, "slide": true}, 96],
+	"slide_stop": [{"move": Vector2(0, 1), "sprint": true}, {"slide": true}, 96],
+	"slide_crouch": [{"move": Vector2(0, 1), "sprint": true}, {"slide": true, "crouch": true}, 96],
 }
 const LEAD := 12
 const SIZE := Vector2i(480, 440)
@@ -99,6 +111,8 @@ static func _shoot_kit(v: Node, dir: String, kit: String, moves: PackedStringArr
 			for i in LEAD + int(row[2]):
 				if i == LEAD:
 					_command(p, row[1])
+				elif i > LEAD and p.is_sliding():
+					p.cmd.slide = false
 				if i >= LEAD and i - LEAD < int(row[1].get("for", 0)):
 					p.cmd.yaw += float(row[1]["turn"]) / 60.0
 					controller.yaw = p.cmd.yaw
@@ -155,6 +169,8 @@ static func _floor(raid: Raid, at: Vector3) -> Vector3:
 static func _command(p: Actor, c: Dictionary) -> void:
 	p.cmd.move = c.get("move", Vector2.ZERO)
 	p.cmd.sprint = c.get("sprint", false)
+	p.cmd.crouch = c.get("crouch", false)
+	p.cmd.slide = c.get("slide", false)
 
 
 static func _arg(args: PackedStringArray, key: String, fallback: String) -> String:

@@ -929,6 +929,8 @@ static func _check_legs(t: Node, tag: String, player: Actor, skin: Node, skeleto
 		loco._advance_slide(1.0)
 		t.check(loco._slide_phase == loco.SLIDE_HOLD and is_equal_approx(loco.slide_weight(), 1.0),
 				tag + "then the slide is held")
+		var was_going := player.cmd.move
+		player.cmd.move = Vector2(0, 1)
 		player.slide_left = 0.0
 		player.airborne_time = 0.0
 		loco._advance_slide(0.0)
@@ -940,6 +942,7 @@ static func _check_legs(t: Node, tag: String, player: Actor, skin: Node, skeleto
 		t.check(fading > 0.01 and fading < 0.9, tag + "the rise fades into the run (%.2f)" % fading)
 		loco._advance_slide(exit_length)
 		t.check(loco._slide_phase == loco.SLIDE_NONE and loco.slide_weight() == 0.0, tag + "and is done")
+		player.cmd.move = was_going
 
 	# Off the ground the legs take the jump's, eased in and out, instead of
 	# snapping from a stride to a stand and back.

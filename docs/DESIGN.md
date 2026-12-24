@@ -93,6 +93,26 @@ new planet is a new folder under `worlds/`.
    skyline, one per rig plus a bike course. A cheap, small version of the
    racing mode (section 9) and a place for new players to practise each rig.
    Leaderboards per rig and for bikes on a screen at the start gate.
+   *Built, unplaytested:* four courses, each asking for what its rig does
+   best. The wings' dives and swoops round the whole city (1.2 km), the
+   jetpack's goes under a skybridge and round the spire (630 m), the boots'
+   runs between the apartment blocks, over a skybridge and down Market Row
+   (675 m), and the bikes' weaves on and off the loop road (1.35 km). There
+   is nothing to sign up for: fly through the start ring on the flight
+   club's roof (bikes: the one over the loop road behind it) on what the
+   course is for and the clock is running, take the rings in order, and the
+   start ring again closes the lap and starts the next. Flying off ends it
+   and costs nothing. The next three rings are lit for you alone, so the sky
+   stays clear for everyone else, with a soft chime at each; the visor and
+   the watch say how far round you are, your time and the gap to who you
+   chase. That is Wren, the club's steward, as the drills' faint figure
+   (section 5), and your own best once it is quicker. The server judges
+   every lap. Each course's board on the club's front shows the four fastest
+   players, the fastest on each Mk (or each bike), and where you stand. A
+   lap by the tests' pilot on everyone's first gear, flown well and holding
+   Shift: wings 53 and 56 s, jetpack 28 and 33, boots 33 and 35, bike 43.
+   Laps pay nothing yet. Still to come: racing others off one start,
+   friends' ghosts, and the contract that asks for one (section 10).
 3. **Toy RC arena** (later). Fight or race with toy vehicles from the watch.
    It is really a separate little game with its own controls and balance, so
    it waits.

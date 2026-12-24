@@ -175,6 +175,7 @@ A new system gets a new file and a line here.
 - `docs/systems/ui-phone-watch.md`: The phone and its settings, emotes and shortcut keys, bug and crash reports, the new player's tour, opening in the world, menus in the world and the watch.
 - `docs/systems/home-base.md`: The modular base, its rooms, the plan table, the bench, the range and course, and upgrades.
 - `docs/systems/arena-and-race.md`: The arena venue and its rules, and Meridian's races, league, ghosts and tuning.
+- `docs/systems/ring-races.md`: The ring races at the Concourse's flight club: the judge, the boards, a client's guesses, what the racer sees and the ghost, laying out a course.
 - `docs/systems/updates-and-dev-mode.md`: The self-updater, the installer, the temporary dev mode and its tools (capture and snapshot keys, the phone's console).
 - `docs/systems/dunes.md`: The Dune Sea: its map, salvage crates, carrying, cargo, banking a haul and losing it, sandstorms that bury and uncover the wreck fields, and convoys.
 - `docs/systems/launch-scope.md`: The first release's scope: the one switch (`LaunchScope`), the launch worlds, and the features and items it holds back.

@@ -14,8 +14,7 @@ extends Node3D
 ##
 ## The ghost is the coach's run (`COACH`, recorded with
 ## `tests/flight_drill_record.tscn` on a Mk1) until yours beats it, and then
-## your own best. It is one faint body, one draw, and only while you fly:
-## Caleb found the first flight cues far too distracting, so keep it quiet.
+## your own best (`FlightGhost`), and shows only while you fly.
 
 const COACH := "res://core/flight/drill_coach.json"
 ## Each drill, by the rig's signature move:
@@ -26,8 +25,6 @@ const DRILLS := {
 	"kick": {"title": "SLOPE KICK", "high": 9.0, "signal": "slope_kick_fired"},
 	"pull": {"title": "CLEAN PULL-OUT", "high": 30.0, "signal": "clean_pull_fired"},
 }
-const INK := Color(0.6, 0.95, 1.0)
-const FLASH := Color(1.0, 0.72, 0.22)
 
 ## Where best runs are kept (only while `Profile.persist`).
 static var save_path := "user://flight_drills.json"
@@ -47,11 +44,6 @@ var lift_speed := 9.0
 var lift_wait := 2.0
 ## A run is called off after this many seconds.
 var longest := 20.0
-## How long the ghost flares when its move is hit (s), how bright it is and
-## how bright it flares.
-var flare_time := 0.35
-var ghost_strength := 0.5
-var flare_strength := 1.4
 
 var base: HomeBase
 ## The start line's z, local to the base.
@@ -66,6 +58,7 @@ var last := {}
 var bests := {}
 var lift: AnimatableBody3D
 var boards: Array[Label3D] = []
+var ghost := FlightGhost.new()
 
 var _coach := {}
 var _want := 0.0
@@ -73,12 +66,6 @@ var _empty := 0.0
 var _aboard := ""
 var _tape: FlightTape
 var _rig: FlightRig
-var _skeleton: Skeleton3D
-var _pose := []
-var _ghost: FlightTape
-var _ghost_body: Skeleton3D
-var _ghost_size := Vector3.ONE
-var _ghost_mat: ShaderMaterial
 var _shown := ""
 
 
@@ -106,6 +93,7 @@ func setup(p_base: HomeBase, p_start: float) -> void:
 	start_z = p_start
 	name = "FlightDrills"
 	base.add_child(self)
+	add_child(ghost)
 	_coach = _read((load(COACH) as JSON).data if ResourceLoader.exists(COACH) else {})
 	if Profile.persist and FileAccess.file_exists(save_path):
 		bests = _read(JSON.parse_string(FileAccess.get_file_as_string(save_path)))
@@ -216,7 +204,7 @@ func _strip(size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
 
 
 func _board(on: Node3D, at: Vector3, tall: float) -> void:
-	var words := base._label("", INK, tall)
+	var words := base._label("", FlightGhost.INK, tall)
 	words.name = "DrillText"
 	words.outline_size = 0
 	words.position = at
@@ -301,7 +289,7 @@ func tick(player: Actor, delta: float) -> void:
 			_aboard = kind
 		return
 	time += delta
-	_tape.record(time, at, player.cmd.yaw, _pose)
+	_tape.record(time, at, player.cmd.yaw, ghost.held)
 	if kind != running or time > longest or at.z > start_z + 0.5 or not base.in_course(at):
 		_stop({})
 	elif at.z < start_z - reach:
@@ -316,10 +304,9 @@ func _begin(player: Actor, kind: String, at: Vector3) -> void:
 	_tape = FlightTape.new()
 	_rig = player.flight
 	_rig.connect(DRILLS[kind]["signal"], _on_hit)
-	_watch(player)
-	_tape.record(0.0, at, player.cmd.yaw, _pose)
-	_ghost = chased(kind)
-	_make_ghost(player)
+	ghost.watch(player)
+	_tape.record(0.0, at, player.cmd.yaw, ghost.held)
+	ghost.fly(chased(kind))
 	_write(kind)
 
 
@@ -360,8 +347,8 @@ func _stop(result: Dictionary) -> void:
 	if is_instance_valid(_rig) and _rig.is_connected(DRILLS[kind]["signal"], _on_hit):
 		_rig.disconnect(DRILLS[kind]["signal"], _on_hit)
 	_rig = null
-	_unwatch()
-	_clear_ghost()
+	ghost.unwatch()
+	ghost.clear()
 	_write(kind)
 
 
@@ -412,77 +399,6 @@ func _write(kind := "") -> void:
 		board.text = text
 
 
-# --- The ghost (view only) ----------------------------------------------------
-
-func _watch(player: Actor) -> void:
-	_pose = []
-	var skin := player.get_node_or_null("Skin")
-	_skeleton = skin.find_child("Skeleton3D", true, false) as Skeleton3D if skin != null else null
-	if _skeleton != null:
-		_skeleton.skeleton_updated.connect(_note_pose)
-		_note_pose()
-
-
-func _note_pose() -> void:
-	var player := base.player
-	if is_instance_valid(player) and is_instance_valid(_skeleton):
-		_pose = FlightTape.pose_of(_skeleton, player.global_position, player.cmd.yaw)
-
-
-func _unwatch() -> void:
-	if is_instance_valid(_skeleton) and _skeleton.skeleton_updated.is_connected(_note_pose):
-		_skeleton.skeleton_updated.disconnect(_note_pose)
-	_skeleton = null
-	_pose = []
-
-
-## The body you wear, on a skeleton of its own: one mesh, one draw.
-func _make_ghost(player: Actor) -> void:
-	_clear_ghost()
-	if _ghost == null or not Look.enabled or _skeleton == null:
-		return
-	var source := player.get_node("Skin").call("shadow_copy") as MeshInstance3D
-	if source == null:
-		return
-	_ghost_body = Skeleton3D.new()
-	_ghost_body.name = "DrillGhost"
-	for i in _skeleton.get_bone_count():
-		_ghost_body.add_bone(_skeleton.get_bone_name(i))
-	for i in _skeleton.get_bone_count():
-		_ghost_body.set_bone_parent(i, _skeleton.get_bone_parent(i))
-		_ghost_body.set_bone_rest(i, _skeleton.get_bone_rest(i))
-	_ghost_body.reset_bone_poses()
-	_ghost_size = _skeleton.global_basis.get_scale()
-	var body := MeshInstance3D.new()
-	body.mesh = source.mesh
-	body.skin = source.skin
-	body.transform = source.transform
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_ghost_mat = ShaderMaterial.new()
-	_ghost_mat.shader = load("res://assets/shaders/flight_ghost.gdshader")
-	_ghost_mat.set_shader_parameter("tint", INK)
-	body.material_override = _ghost_mat
-	_ghost_body.add_child(body)
-	add_child(_ghost_body)
-	body.skeleton = body.get_path_to(_ghost_body)
-	_ghost.pose(_ghost_body, 0.0, _ghost_size)
-
-
-func _clear_ghost() -> void:
-	if is_instance_valid(_ghost_body):
-		_ghost_body.queue_free()
-	_ghost_body = null
-	_ghost_mat = null
-
-
 func _process(_delta: float) -> void:
-	if not is_instance_valid(_ghost_body):
-		return
 	# Between ticks too, so it moves as smoothly as you do.
-	var now := time + Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second
-	_ghost_body.visible = now <= _ghost.seconds()
-	_ghost.pose(_ghost_body, now, _ghost_size)
-	var since := now - _ghost.hit_at
-	var flare := 1.0 - since / flare_time if _ghost.hit_at >= 0.0 and since >= 0.0 and since < flare_time else 0.0
-	_ghost_mat.set_shader_parameter("tint", INK.lerp(FLASH, flare))
-	_ghost_mat.set_shader_parameter("strength", lerpf(ghost_strength, flare_strength, flare))
+	ghost.show_at(time + Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second)

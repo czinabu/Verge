@@ -228,7 +228,7 @@ date in the same PR.
   holds each strongpoint, each of `contract_armies`' score and last week's
   winner. It has no nodes and never reads a file by itself in the raid:
   `NetSession` makes it before `start_server`, loads it, and saves it
-  (`war_<world>.json` in the stash's `save_dir`) every `WEEK_SAVE_TICKS` and
+  (`war_<world>.json` in the stash's `save_dir`) every `KEPT_SAVE_TICKS` and
   when it stops, only where the stash persists. A raid with no `week` (solo,
   most tests) keeps nothing. `Raid._tick_week` scores uncontested sites by
   `Strongpoint.army` only while a player is alive in the world.

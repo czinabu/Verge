@@ -582,18 +582,22 @@ func _update_ghost(view: Dictionary) -> void:
 	_ghost_node.global_transform = ghost.sample(time)
 
 
-## A machine and rider in see-through hard light: the ghost of a lap.
-static func build_ghost(machine: String) -> Node3D:
+## A machine and rider in see-through hard light: the ghost of a lap. `light`
+## draws it in some other light.
+static func build_ghost(machine: String, light: Material = null) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Ghost"
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(GHOST_COLOR, 0.4)
-	mat.emission_enabled = true
-	mat.emission = GHOST_COLOR
-	mat.emission_energy_multiplier = 1.4
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := light
+	if mat == null:
+		var hard := StandardMaterial3D.new()
+		hard.albedo_color = Color(GHOST_COLOR, 0.4)
+		hard.emission_enabled = true
+		hard.emission = GHOST_COLOR
+		hard.emission_energy_multiplier = 1.4
+		hard.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		hard.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		hard.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat = hard
 	var source = preload("res://core/vehicle/vehicle.gd").new()
 	source.setup(machine)
 	var body: Node3D = source.build_visual()

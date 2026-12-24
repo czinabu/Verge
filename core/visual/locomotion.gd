@@ -44,7 +44,7 @@ const GUN_KEYS := {"walk_gun": "walk", "jog_gun": "jog", "move_gun": "run", "run
 ## The pack's sprint, chosen over the forward run only when the skin asks
 ## for a sprint (`choose`'s `sprint`).
 const SPRINT_KEYS: Array[String] = ["sprint"]
-## The pack's crouched walk, one clip a way, laid under the hips while
+## The crouched walk, one clip a way, laid under the hips while
 ## crouched (`crouch_legs`); "crouch_idle" is the crouch standing still.
 const CROUCH_KEYS: Array[String] = ["crouch_fwd", "crouch_back", "crouch_left", "crouch_right"]
 
@@ -281,15 +281,30 @@ var foot_reach := 0.13
 ## (a short, careful step), so the bent legs reach them without splaying.
 var crouch_step := 0.55
 var slide_drop := 0.5
-## With the slide's own clips: how fast the drop into it plays (the pack's
-## takes 0.83 s; the slide lasts `Actor.slide_time`), how long it takes to
-## blend from the run into the drop (s), how fast the rise out plays, and
-## the last share of the rise that fades into whatever comes next, so the
-## legs pick up their run without a snap.
-var slide_in_rate := 1.6
+## With the slide's own clips (keyed at the speed they play,
+## `tools/blender/clips/gait.py`): how fast the drop into it plays, how long
+## it takes to blend from the run into the drop (s), how fast the rise into a
+## run plays, and the last share of that rise that fades into the run.
+var slide_in_rate := 1.0
 var slide_in_blend := 0.08
-var slide_out_rate := 1.3
+var slide_out_rate := 1.0
 var slide_out_fade := 0.45
+## A slide that ends in a stand or a crouch has no run to rise into: it plays
+## the same rise as far as `slide_settle_to` s (the body up over its left
+## foot) and eases off into it, from `slide_settle_from` to `slide_settle` s.
+var slide_settle_from := 0.08
+var slide_settle_to := 0.2
+var slide_settle := 0.42
+## Which point of the stride a slide's rise comes out at, past the end of the
+## left foot's time down (a share of the cycle), and how fast the run plays
+## on average while it speeds up from the slide's end.
+var slide_into_stride := 0.04
+var slide_into_pace := 0.75
+## Easing a keyed move on or off (`_lay_move`), a foot that has to go
+## somewhere else steps there: lifted by this share of the way, at most
+## `move_step_most` m.
+var move_step_lift := 0.3
+var move_step_most := 0.1
 var slide_lean := 0.18
 var slide_lead_thigh := Vector3(0.05, -0.45, -0.9)
 var slide_lead_shin := Vector3(0.0, -0.3, -0.95)
@@ -569,6 +584,7 @@ const SLIDE_NONE := 0
 const SLIDE_IN := 1
 const SLIDE_HOLD := 2
 const SLIDE_OUT := 3
+const SLIDE_SETTLE := 4
 ## Shivering in the cold (`Actor.shivering`): how far into it the body is
 ## (eased, so it comes on and goes off gently), the shoulders hunched in by
 ## `shiver_hunch` radians and the chest trembling by `shiver_shake` at
@@ -589,14 +605,12 @@ var sprint_ground := 0.25
 ## arm jerking with it).
 var grounded_sprint_ground := 0.06
 ## Crouched on the ground (`crouch_legs`, set by the skin each frame), the
-## hips and legs take the pack's crouched walk or crouched stand
+## hips and legs take the crouched walk or the crouched stand
 ## (`CROUCH_KEYS`, "crouch_idle"), eased in and out at `crouch_legs_rate` a
-## second, under whatever the upper body plays, so a gun or a blade keeps
-## its hold. The clip's own crouch is far deeper than the game's (its hips
-## come down by half), so the hips are lifted to where the crouch puts them
-## (`crouch_drop` below the stand) and the legs reach for the clip's feet
-## from there. The clip for the way the body goes is picked the way
-## `choose` picks a run and played at actual speed over its own; switching
+## second, under whatever the upper body plays (`_crouch_legs_clip`): the
+## weapon keeps its hold. The clips are keyed at the game's own crouch, the
+## hips `crouch_drop` under the stand, and at `Actor.crouch_speed`. The walk
+## is picked and timed from velocity the way a run is; a change between its
 ## clips keeps the point in the step and crosses over in `crouch_cross` s.
 var crouch_legs := false
 var crouch_legs_weight := 0.0
@@ -617,6 +631,9 @@ var _crouch_idle_time := 0.0
 var _crouch_was := ""
 var _crouch_was_sign := 1.0
 var _crouch_mix := 1.0
+## Which way each crouched walk's legs face (radians to the left, as
+## `_legs_yaw`), by key.
+var _crouch_yaw := {}
 var _sprint_name := ""
 ## Dead, the whole body turns by `death_turn` (radians, toward the left;
 ## set by the skin) over the first `death_turn_time` s of the fall.
@@ -926,7 +943,9 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 				continue
 			_crouch_clips[key] = [anim, tracks]
 			if key != "crouch_idle":
-				var travel := measure(anim, def.get("feet", ["Foot.L", "Foot.R"]))
+				var travel := measure(anim, def.get("feet", ["Foot.L", "Foot.R"])) if not anim.has_meta("pace") \
+						else Basis(Vector3.UP, float(anim.get_meta("heading", 0.0))) * Vector3(0.0, 0.0, -float(anim.get_meta("pace")))
+				_crouch_yaw[key] = float(anim.get_meta("legs_yaw", 0.0))
 				if travel.length() >= move_threshold * 0.25:
 					crouch_gaits[key] = travel
 
@@ -1380,7 +1399,7 @@ func update(delta: float) -> void:
 	_cut_velocity = Vector3(actor.velocity.x, 0.0, actor.velocity.z)
 	_advance_change(delta)
 	twist = move_toward(twist, twist_target, twist_rate * delta * maxf(absf(twist_target - twist), 0.15))
-	_legs_face = move_toward(_legs_face, 0.0 if crouch_legs else _legs_yaw.get(current_anim, 0.0), twist_rate * delta)
+	_legs_face = move_toward(_legs_face, _crouch_yaw.get(_crouch_key, 0.0) if crouch_legs else _legs_yaw.get(current_anim, 0.0), twist_rate * delta)
 	_strafing = move_toward(_strafing, 1.0 if not crouch_legs and _legs_yaw.get(current_anim, 0.0) != 0.0 else 0.0, twist_rate * delta)
 	overlay_weight = move_toward(overlay_weight, 1.0 if overlay and not _overlay_tracks.is_empty() else 0.0,
 			overlay_rate * delta)
@@ -1481,6 +1500,8 @@ func _sprint_clip() -> bool:
 func _advance_crouch(delta: float) -> void:
 	crouch_legs_weight = move_toward(crouch_legs_weight, 1.0 if crouch_legs and not _crouch_clips.is_empty() else 0.0,
 			maxf(crouch_legs_rate, 1.0 / maxf(tumble_ease, 0.001) if _tumbling() else 0.0) * delta)
+	if crouch_legs and _slide_phase == SLIDE_SETTLE:
+		crouch_legs_weight = clampf((_slide_time - slide_settle_from) / (slide_settle - slide_settle_from), 0.0, 1.0)
 	crouch_twist = 0.0
 	if crouch_legs_weight <= 0.0:
 		_crouch_key = ""
@@ -1526,27 +1547,60 @@ func crouch_layer() -> float:
 	return smoothstep(0.0, 1.0, crouch_legs_weight) if _crouch_clips.has(_crouch_key) else 0.0
 
 
-## Lays the crouched walk's hips and legs on, lifts the hips to the game's
-## crouch and has the legs reach the clip's feet from there, and keeps the
-## upper body as it was over the stand, only carried down with the hips.
+## Lays the crouched walk's hips and legs on and keeps the upper body as it
+## was over the stand, only carried down with the hips.
 func _crouch_legs_clip() -> void:
 	var weight := crouch_layer()
 	if weight <= 0.001 or actor == null or _lead.size() != 3 or _trail.size() != 3:
 		return
-	var hips := skeleton.find_bone(_hip_name)
-	if hips < 0:
-		return
-	var up := (skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized() * Vector3.UP).normalized()
-	var meter := 1.0 / skeleton.global_basis.get_scale().y
-	var stood := skeleton.get_bone_global_pose(hips).origin
-	var trunk := skeleton.get_bone_global_pose(_spine[0])
-	if _crouch_mix < 1.0 and _crouch_clips.has(_crouch_was):
-		_lay_crouch(_crouch_was, weight)
-		_lay_crouch(_crouch_key, weight * smoothstep(0.0, 1.0, _crouch_mix))
-	else:
-		_lay_crouch(_crouch_key, weight)
-	_lift_hips(hips, stood.dot(up) - crouch_drop * meter * weight * smoothstep(0.0, 1.0, actor.crouch), up)
+	var trunk := _trunk_turns()
+	_lay_move(_lay_crouch_clips, _crouch_clips[_crouch_key][1], weight, 1.0)
 	_keep_trunk(trunk, weight)
+
+
+func _lay_crouch_clips() -> void:
+	if _crouch_mix < 1.0 and _crouch_clips.has(_crouch_was):
+		_lay_crouch(_crouch_was, 1.0)
+		_lay_crouch(_crouch_key, smoothstep(0.0, 1.0, _crouch_mix))
+	else:
+		_lay_crouch(_crouch_key, 1.0)
+
+
+## Has `lay` pose the hips and legs (the bones of `tracks`) and keeps
+## `weight` of it. Part way between two poses the joints' turns alone swing
+## the feet through the floor and off it again, so each foot goes straight
+## from where it was to where the move has it, the leg reaching it, lifted
+## over the ground on the way by `stepping` of a step.
+func _lay_move(lay: Callable, tracks: Array, weight: float, stepping: float) -> void:
+	if weight >= 0.999:
+		lay.call()
+		return
+	var legs := [_lead, _trail]
+	var were: Array[Transform3D] = [skeleton.get_bone_global_pose(_lead[2]), skeleton.get_bone_global_pose(_trail[2])]
+	var turns: Array[Quaternion] = []
+	var spots: Array[Vector3] = []
+	for entry: Array in tracks:
+		turns.append(skeleton.get_bone_pose_rotation(entry[0]))
+		spots.append(skeleton.get_bone_pose_position(entry[0]))
+	lay.call()
+	var feet: Array[Transform3D] = [skeleton.get_bone_global_pose(_lead[2]), skeleton.get_bone_global_pose(_trail[2])]
+	for i in tracks.size():
+		var bone: int = tracks[i][0]
+		if tracks[i][2] == Animation.TYPE_ROTATION_3D:
+			skeleton.set_bone_pose_rotation(bone, turns[i].slerp(skeleton.get_bone_pose_rotation(bone), weight))
+		else:
+			skeleton.set_bone_pose_position(bone, spots[i].lerp(skeleton.get_bone_pose_position(bone), weight))
+	var up := (skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized() * Vector3.UP).normalized()
+	var most := move_step_most / skeleton.global_basis.get_scale().y
+	for i in 2:
+		var leg: Array[int] = legs[i]
+		var foot := were[i].interpolate_with(feet[i], weight)
+		if stepping > 0.0:
+			var way := feet[i].origin - were[i].origin
+			foot.origin += up * minf((way - up * way.dot(up)).length() * move_step_lift, most) * stepping * sin(PI * weight)
+		_reach(leg, foot.origin)
+		foot.origin = skeleton.get_bone_global_pose(leg[2]).origin
+		skeleton.set_bone_global_pose(leg[2], foot)
 
 
 ## Puts the hips `height` (skeleton space, along `up`) and has each leg
@@ -1563,13 +1617,34 @@ func _lift_hips(hips: int, height: float, up: Vector3) -> void:
 		skeleton.set_bone_global_pose(leg[2], feet[i])
 
 
-## Turns the bottom of the spine back to how it sat in `trunk` (skeleton
-## space), so a clip laid on the hips does not tip the upper body.
-func _keep_trunk(trunk: Transform3D, weight: float) -> void:
-	var now := skeleton.get_bone_global_pose(_spine[0])
-	var turn := now.basis.get_rotation_quaternion().slerp(trunk.basis.get_rotation_quaternion(), weight)
-	now.basis = Basis(turn).scaled_local(now.basis.get_scale())
-	skeleton.set_bone_global_pose(_spine[0], now)
+## How each bone of the spine sits now (its turn in skeleton space).
+func _trunk_turns() -> Array[Quaternion]:
+	var out: Array[Quaternion] = []
+	for bone in _spine:
+		out.append(skeleton.get_bone_global_pose(bone).basis.get_rotation_quaternion())
+	return out
+
+
+## The share of a turn of the hips each bone of the spine has given back by
+## then, from the bottom up: a crouched strafe turns them 50 degrees, too far
+## for the waist alone.
+const TRUNK_BACK: Array[float] = [0.38, 0.72, 1.0]
+
+
+## Turns the spine back to how it sat in `trunk` (each bone's turn in
+## skeleton space), so a clip laid on the hips does not tip or turn the chest.
+func _keep_trunk(trunk: Array[Quaternion], weight: float) -> void:
+	if trunk.is_empty():
+		return
+	var brought := skeleton.get_bone_global_pose(_spine[0]).basis.get_rotation_quaternion() * trunk[0].inverse()
+	if brought.w < 0.0:
+		brought = -brought
+	for i in trunk.size():
+		var now := skeleton.get_bone_global_pose(_spine[i])
+		var back: float = TRUNK_BACK[i] if trunk.size() == TRUNK_BACK.size() else 1.0
+		var turn := Quaternion.IDENTITY.slerp(brought, 1.0 - back * weight) * trunk[i]
+		now.basis = Basis(turn).scaled_local(now.basis.get_scale())
+		skeleton.set_bone_global_pose(_spine[i], now)
 
 
 func _lay_crouch(key: String, weight: float) -> void:
@@ -1618,12 +1693,15 @@ func _advance_slide(delta: float) -> void:
 	if _slide_anim == null or actor == null:
 		return
 	var sliding := actor.is_sliding() and actor.vehicle == null
-	if sliding and _slide_phase in [SLIDE_NONE, SLIDE_OUT]:
+	if sliding and _slide_phase in [SLIDE_NONE, SLIDE_OUT, SLIDE_SETTLE]:
 		_slide_phase = SLIDE_IN if not _slide_clips[0].is_empty() else SLIDE_HOLD
 		_slide_time = 0.0
 	elif not sliding and _slide_phase in [SLIDE_IN, SLIDE_HOLD]:
 		# Off the ground the body has left the slide: no getting up.
-		_slide_phase = SLIDE_OUT if not _slide_clips[2].is_empty() and actor.airborne_time <= 0.0 else SLIDE_NONE
+		_slide_phase = SLIDE_NONE
+		if actor.airborne_time <= 0.0:
+			var runs_on := actor.cmd != null and actor.cmd.move.length() > 0.3 and not actor.crouched
+			_slide_phase = SLIDE_OUT if runs_on and not _slide_clips[2].is_empty() else SLIDE_SETTLE
 		_slide_time = 0.0
 	match _slide_phase:
 		SLIDE_IN:
@@ -1637,6 +1715,11 @@ func _advance_slide(delta: float) -> void:
 		SLIDE_OUT:
 			_slide_time += delta * slide_out_rate
 			if _slide_time >= (_slide_clips[2][0] as Animation).length or actor.airborne_time > 0.0:
+				_slide_phase = SLIDE_NONE
+				_slide_time = 0.0
+		SLIDE_SETTLE:
+			_slide_time += delta
+			if _slide_time >= slide_settle or actor.airborne_time > 0.0:
 				_slide_phase = SLIDE_NONE
 				_slide_time = 0.0
 
@@ -1658,6 +1741,8 @@ func slide_weight() -> float:
 		SLIDE_OUT:
 			var length: float = (_slide_clips[2][0] as Animation).length
 			return 1.0 - smoothstep(length * (1.0 - slide_out_fade), length, _slide_time)
+		SLIDE_SETTLE:
+			return 1.0 - smoothstep(slide_settle_from, slide_settle, _slide_time)
 	return 0.0
 
 
@@ -1670,18 +1755,23 @@ func _slide_clip() -> void:
 	var clip: Array = _slide_clips[1]
 	if _slide_phase == SLIDE_IN:
 		clip = _slide_clips[0]
-	elif _slide_phase == SLIDE_OUT:
+	elif _slide_phase in [SLIDE_OUT, SLIDE_SETTLE] and not _slide_clips[2].is_empty():
 		clip = _slide_clips[2]
 	var anim: Animation = clip[0]
-	var time := minf(_slide_time, anim.length)
-	for entry: Array in clip[1]:
-		var bone: int = entry[0]
-		if entry[2] == Animation.TYPE_ROTATION_3D:
-			var q := anim.rotation_track_interpolate(entry[1], time)
-			skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone).slerp(q, weight))
-		else:
-			var at := anim.position_track_interpolate(entry[1], time)
-			skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone).lerp(at, weight))
+	var time := minf(_slide_time, slide_settle_to if _slide_phase == SLIDE_SETTLE else anim.length)
+	if _slide_phase != SLIDE_SETTLE or not crouch_legs:
+		_lay_move(_lay_legs.bind(anim, clip[1], time, 1.0), clip[1], weight, 1.0 if _slide_phase == SLIDE_SETTLE else 0.0)
+		return
+	# Into a crouch, whose own legs come in over these (`_advance_crouch`):
+	# the hips and legs stay the slide's until then, or the stand showed
+	# through between the two and the body bobbed up and down again. Only the
+	# trunk eases off.
+	var trunk := _trunk_turns()
+	_lay_legs(anim, clip[1], time, 1.0)
+	for i in _spine.size():
+		var now := skeleton.get_bone_global_pose(_spine[i])
+		now.basis = Basis(now.basis.get_rotation_quaternion().slerp(trunk[i], 1.0 - weight)).scaled_local(now.basis.get_scale())
+		skeleton.set_bone_global_pose(_spine[i], now)
 
 
 ## What the settle needs from a run clip, in skeleton space along `up`:
@@ -1879,8 +1969,13 @@ func matched_phase(from: String, to: String, phase: float) -> float:
 
 ## Where in clip `to` a body sets off from a stand: one foot under it and
 ## pushing back, the other swinging through. The foot further back along the
-## way it goes pushes.
-func first_step(to: String) -> float:
+## way it goes pushes. Out of a slide the rise (`SLIDE_OUT`) already carries
+## the body over its left foot: the stride (`length` s long) is set off so
+## that it gets to that foot's push as the rise fades into it.
+func first_step(to: String, length := 0.0) -> float:
+	if _slide_phase == SLIDE_OUT and length > 0.0:
+		var left: float = (_slide_clips[2][0] as Animation).length * (1.0 - slide_out_fade * 0.5) / slide_out_rate - _slide_time / slide_out_rate
+		return fposmod(float(FOOT_DOWN.get(to, 0.25)) + slide_into_stride - left * slide_into_pace / length, 1.0)
 	var middle := float(FOOT_DOWN.get(to, 0.25)) * 0.5
 	if _lead.size() != 3 or _trail.size() != 3 or actor == null or _plants[0].was == Vector3.INF or _plants[1].was == Vector3.INF:
 		return middle
@@ -2614,7 +2709,7 @@ func _land_legs() -> float:
 	var up := (skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized() * Vector3.UP).normalized()
 	var meter := 1.0 / skeleton.global_basis.get_scale().y
 	var stood := skeleton.get_bone_global_pose(hips).origin
-	var trunk := skeleton.get_bone_global_pose(_spine[0])
+	var trunk: Array[Quaternion] = [skeleton.get_bone_global_pose(_spine[0]).basis.get_rotation_quaternion()]
 	_lay_legs(anim, _land_clip[1], lerpf(minf(land_from, anim.length), anim.length, landing), weight)
 	_lift_hips(hips, stood.dot(up) - squat_drop * meter * clampf(squat, 0.0, 1.0) * weight, up)
 	_keep_trunk(trunk, weight)
@@ -2622,9 +2717,10 @@ func _land_legs() -> float:
 
 
 ## The crouch, over the stand or the walk: see `_sink`. Not while sliding,
-## which has its own pose, nor under the rise out of a slide.
+## which has its own pose; the lean comes in as a slide's clips ease off
+## into it.
 func _crouch_pose() -> void:
-	if actor == null or slide_shown() > 0.001 or skid_weight > 0.001:
+	if actor == null or (_slide_anim == null and slide_shown() > 0.001) or skid_weight > 0.001:
 		return
 	var weight := smoothstep(0.0, 1.0, actor.crouch) * (1.0 - slide_weight())
 	if weight <= 0.001:

@@ -159,8 +159,8 @@ date in the same PR.
   its sides, Wren its steward at the desk by the door, and on its roof a
   launch deck of runway lines and chevrons running to the start gate,
   whose pylons and lintel are solid (`_style_features` "gate") and whose
-  ring is light (`_club_ring`). The races are still to build, so the
-  boards are blank and say so. The spire (`spire`, `_build_spire`,
+  ring is light (`_club_ring`). The races, and what the boards say, are
+  `docs/systems/ring-races.md`. The spire (`spire`, `_build_spire`,
   Caleb's pick of a taller ringed landmark) is a faceted glass-and-alloy
   needle, an octagon all the way up (`SPIRE_SHAFT`): slim at the foot
   where people arrive round it, swelling to 13 m across over their heads
