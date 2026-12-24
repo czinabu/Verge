@@ -190,8 +190,15 @@ date in the same PR.
   stays open at the front, and the game still builds its windows, door,
   counter and pale lining. The fascia keeps to its 0.25 m face, where the
   game hangs the shop's name. A shop can have a fit-out of its own instead
-  (`worlds/plaza/shop_kit.gd`, `SHOP_KIT.has`; the Armory is the pilot and
-  the only one so far): its room, furniture, front and name board drawn up in the shop's own space
+  (`worlds/plaza/shop_kit.gd`, `SHOP_KIT.has`): the Armory's is in the
+  kit, the others a file each in `worlds/plaza/shops/`, every one fitted to
+  its trade and unlike its neighbours: the Outfitter (a white and birch
+  expedition store behind full-height glass, gear worn on dummies), the
+  Garage (an open bay under a rolled shutter, a bike on the turntable and
+  one on the lift, its counter to one side), the Furnisher (rooms set out on
+  parquet, small panes and striped awnings) and the Tailor (plum and brass
+  behind arched windows, cloth by the bolt). The Exchange has none yet: it
+  is shuttered at launch. A fit-out is its room, furniture, front and name board drawn up in the shop's own space
   through `Fit.block`, which draws a piece and makes it solid from the same
   numbers (`trim` only draws, `bulk` is only solid). All of it is one mesh
   in one material (`shop_room.gdshader`: each vertex says what its face is
@@ -199,7 +206,16 @@ date in the same PR.
   `MAX_STRIPS`) are worked out in that shader, so only the two `Fit.lamps`
   are real lights. Its goods (`Fit.show`) are dressed once a kind and every
   copy drawn with the first (`_display_all`, `Look._copy_still`, the display
-  meta "copies"). Keep the way from the door to the counter, round the cases
+  meta "copies"). Besides goods it can show dressed dummies (`Fit.form`,
+  `core/visual/show_form.gd`: a body posed once and turned into plain
+  meshes, wearing any outfit, frame, helmet, storage or flight rig), the
+  base kit's models (`Fit.piece`) and parked vehicles (`Fit.rides`).
+  Anything over 2,000 triangles is drawn in full only within `STILL_NEAR`
+  (13 m), with the usual level-of-detail steps, and past it as one light
+  copy in one draw (`Look._far_still`): never add goods without
+  `still_near`. Under the lane dummies are dressed one after another, their
+  heavy half off the frame (`Look._dress_forms`), and never hold up an
+  arrival. Keep the way from the door to the counter, round the cases
   and behind the counter clear (`tests/shop_kit_tests.gd`). Check by eye with
   `visual_check.tscn -- <dir> --market-only [--shop <id>] [--people]`. The near towers (`tower`, `_build_towers`,
   `TOWER_LOOKS`: steel `fins`, lit `bands` or a `diagrid`) keep their three

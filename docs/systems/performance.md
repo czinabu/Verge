@@ -611,6 +611,24 @@ The view (each frame, on the main thread):
   goods for 18, drawn a kind at a time with no lighter version far off. The
   room is 13,200 triangles in one draw, with two real lights, as before.
   Not timed on the reference PC.
+- Dec 2026, the Outfitter's, Garage's, Furnisher's and Tailor's fit-outs
+  and light copies of every shop's goods (`Look._far_still`), cloud
+  renderer, `--market-only`, main then the change, primitives in thousands.
+  The Armory, whose goods now have light copies: a view 1,965 to 2,269
+  before, 1,637 to 1,850 after, and 4 to 114 fewer draws. Outfitter: street
+  1,745 to 1,873, front 1,620 to 1,736, window 1,554 to 1,720, door 1,561
+  to 1,776, counter 1,549 to 1,610, left 1,728 to 1,877, right 1,570 to
+  1,765, back out 2,132 to 1,946; draws 681 to 720 up the street, 355 to
+  467 at the door, the dearest. Garage: 1,545 to 2,245 before, 1,637 to
+  1,890 after, up to 66 draws more. Furnisher: 1,479 to 2,161 before,
+  1,548 to 1,924 after, draws level or fewer. Tailor: 1,485 to 2,114
+  before, 1,562 to 1,996 after, draws level or fewer. The rooms are 6,700
+  to 33,300 triangles, one draw each. A dressed dummy is 25,000 to 70,000
+  triangles in full, 4,000 to 9,000 across the street. Dressed all at once
+  the dummies were a 5 s frame on arrival (headless); one after another,
+  their merging off the frame, none is over 160 ms there (main's longest
+  is 136). Not timed on the reference PC, where the Concourse was already
+  over its 11 ms.
 - Dec 2026, the Concourse's night sky (`city_sky.gdshader` for the photo),
   cloud renderer, nothing but sky at 1920x1080: 63.1 ms a frame before, 66.8
   after, with the cloud map unpacked. (A software renderer unpacks a
