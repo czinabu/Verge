@@ -666,6 +666,7 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 		point.title = marker.get_meta("name", "Strongpoint %d" % (point.index + 1))
 		point.radius = float(marker.get_meta("radius", point.radius))
 		point.hot_at = float(marker.get_meta("hot_at", 0.0))
+		point.week_prize = bool(marker.get_meta("week_prize", false))
 		marker.add_child(point)
 		var faction: String = marker.get_meta("holder", "")
 		if faction != "":
@@ -1028,6 +1029,15 @@ func _on_week_ended(ended: Dictionary) -> void:
 			else "%s won the week's war, %s" % [title.left(1).to_upper() + title.substr(1), score]
 	war_feed.emit(line)
 	note_moment("week", line)
+	if ended.winner == "":
+		return
+	# The winner starts the new week on the prize, whoever held it: anyone
+	# may take it back from there as ever.
+	for point in strongpoints:
+		if point.week_prize:
+			point.hold("faction:" + str(ended.winner), title, false)
+			strongpoint_taken.emit(point)
+			war_feed.emit("%s starts the week holding %s" % [title.left(1).to_upper() + title.substr(1), point.title])
 
 
 ## Contractors standing in a landmark their side holds hold it for the army

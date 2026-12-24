@@ -43,6 +43,7 @@ extends RefCounted
 ##     hold. Metas: "name" (String), "radius" (float, metres), and optionally
 ##     "holder" (a bot faction that holds it from the start) with
 ##     "holder_name" (what to call them). Put a depot near each one.
+##     "week_prize" (true) gives it to whoever wins the week (`war_week`).
 ##   - optionally `LoreObject` nodes: things left to read, one or more for
 ##     each note in the `lore.json` beside `world.gd` that has a "kind"
 ##     (docs/systems/lore.md).
@@ -821,6 +822,12 @@ func faction_color(faction: String) -> Color:
 	if faction == "":
 		return Color(0.6, 0.65, 0.7)
 	return Color.from_hsv(float(hash(faction) % 360) / 360.0, 0.6, 0.95)
+
+
+## The device on a bot faction's banner (`war_banner.gdshader`): 0 a plain
+## bar, 1 chevrons, 2 waves.
+func faction_emblem(_faction: String) -> int:
+	return 0
 
 
 ## Big moments a world keeps on the wall clock rather than in its `Raid`

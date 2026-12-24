@@ -114,6 +114,10 @@ static func _words(t: Node) -> void:
 	t.check("The Tide is ahead in this week's war, 8 to 3." in PlazaLocals.dispatch_lines(status), "and Marlo")
 	t.check(PlazaLocals.dispatch_lines({"frostline": {"players": 0}}).all(func(l: String) -> bool:
 		return not "week's war" in l), "a world that keeps no war has no score")
+	t.check(WarRoom.last_winner(status) == ["ashfront", "legion"] and WarRoom.last_winner({}).is_empty()
+			and WarRoom.last_winner({"ashfront": {"week": {"points": {}, "winner": "junk"}}}).is_empty(),
+			"the last winner's banners hang, and nobody else's")
+	t.check(ash.faction_emblem("legion") != ash.faction_emblem("tide"), "each army's banner has its own device")
 	var clean := NetSession.clean_week({"points": {"legion": 5, "tide": "x", 4: 4}, "ends": "soon", "winner": 7})
 	t.check(clean == {"points": {"legion": 5}, "ends": 0, "winner": "7"} and NetSession.clean_week([]).is_empty()
 			and NetSession.clean_week({}).is_empty(), "a client checks the week it is sent (%s)" % [clean])
@@ -187,15 +191,31 @@ static func _raid(t: Node) -> void:
 	raid.betray(ann)
 	t.check(point.army == "" and point.holder == "acct-ann", "turning on the army stops it scoring for them")
 
-	# The week ends.
+	# The week ends, and the winner is handed the prize even from a player.
+	var prize: Raid.Strongpoint = null
+	for p: Raid.Strongpoint in raid.strongpoints:
+		if p.week_prize:
+			prize = p
+	t.check(prize != null and prize.title == "The Foundry", "the Foundry is the week's prize")
+	prize.hold("acct-ann", "Ann", true)
 	feed.clear()
 	raid.week.hold("tide", 60000.0)
 	WarSchedule.frozen_at = MONDAY + 7 * DAY + 5
 	raid._tick_week(0.1)
-	t.check(feed.size() == 1 and feed[0].begins_with("The Tide won the week's war, 1"), "the winner is on the war feed (%s)" % [feed])
+	t.check(feed.size() == 2 and feed[0].begins_with("The Tide won the week's war, 1"), "the winner is on the war feed (%s)" % [feed])
 	t.check(raid.moments[0].kind == "week" and raid.status().week.winner == "tide" and raid.week.scores().tide == 0,
 			"and in the plaza, and a new week begins")
+	t.check(prize.holder == "faction:tide" and prize.army == "tide" and not prize.holder_is_player
+			and feed[1] == "The Tide starts the week holding The Foundry", "the winner starts the week holding the Foundry")
+	prize.hold("acct-ann", "Ann", true)
 	raid._tick_week(0.1)
-	t.check(feed.size() == 1, "told once")
+	t.check(feed.size() == 2 and prize.holder == "acct-ann", "once: it can be taken back")
+	# A draw hands nobody anything.
+	raid.week.held.clear()
+	raid.week.hold("tide", 60.0)
+	raid.week.hold("legion", 60.0)
+	WarSchedule.frozen_at = MONDAY + 14 * DAY + 5
+	raid._tick_week(0.0)
+	t.check(feed.size() == 3 and "draw" in feed[2] and prize.holder == "acct-ann", "a draw leaves it as it was (%s)" % [feed])
 	raid.queue_free()
 	await t.frames(2)
