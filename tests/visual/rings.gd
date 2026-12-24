@@ -3,13 +3,15 @@ extends RefCounted
 ## ring races (`RingView`).
 ##
 ##   visual_check.tscn -- <dir> --rings-only [--course wings,jetpack,boots,bike]
-##       [--views third,first] [--at 2.0,6.5] [--still]
+##       [--views third,first] [--at 2.0,6.5] [--still] [--film 12]
 ##
 ## (run with `--fixed-fps 60`) saves to `<dir>/rings/`: `boards.png`, the
 ## flight club's front with a few laps on its boards; `start_<view>.png`, on
 ## the roof facing the start gate; and `<course>_<view>_<n>.png`, each course
 ## flown by the tests' pilot behind Wren's ghost, at `AT` seconds into the
-## lap (or `--at`). `--still` stops after the boards and the start.
+## lap (or `--at`). `--still` stops after the boards and the start. `--film`
+## keeps every other tick of the first so many seconds of the lap instead,
+## numbered, in `<course>_<view>/`.
 
 const RingFlight := preload("res://tests/ring_flight.gd")
 const PlazaView := preload("res://core/social/plaza_view.gd")
@@ -36,7 +38,8 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	raid.add_child(plaza)
 	while plaza.rings == null:
 		await v.get_tree().process_frame
-	if args.find("--at") < 0:
+	var film := float(_list(args, "--film", [0])[0])
+	if args.find("--at") < 0 and film <= 0.0:
 		var seat := await _sit(v, raid)
 		# A slow machine starts on a smaller picture, which blurs the boards.
 		v.get_viewport().scaling_3d_scale = 1.0
@@ -68,7 +71,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 			plaza.rings.call("_unpack", course)
 			Drills.lead(plaza.rings.get("coach")[course.id].tape, 6)
 			for view: String in views:
-				await _fly(v, raid, course, view, dir, _list(args, "--at", AT[kind]))
+				await _fly(v, raid, course, view, dir, _list(args, "--at", AT[kind]), film)
 	v.get_viewport().disable_3d = false
 	raid.queue_free()
 	await v._settle(2)
@@ -92,20 +95,26 @@ static func _get_up(seat: Array) -> void:
 		node.queue_free()
 
 
-static func _fly(v: Node, raid: Raid, course: RingCourse, view: String, dir: String, at: Array) -> void:
+static func _fly(v: Node, raid: Raid, course: RingCourse, view: String, dir: String, at: Array, film: float) -> void:
 	var flight := await RingFlight.set_off(v, raid, course, "You", true, WORN)
 	var seat := await _sit(v, raid)
 	var controller: PlayerController = seat[0]
 	var hud: Hud = seat[1]
 	flight.pilot.set_off()
 	var shots := 0
-	while shots < at.size() and flight.secs < 0.0:
+	var ticks := 0
+	DirAccess.make_dir_recursive_absolute(dir.path_join("%s_%s" % [course.id, view]) if film > 0.0 else dir)
+	while flight.secs < 0.0 and (raid.ring_races.run_time() < film if film > 0.0 else shots < at.size()):
 		flight.pilot.press()
 		var p := flight.actor
 		var ahead := flight.pilot.line[(flight.pilot.here + 30) % flight.pilot.line.size()] - RingCourse.middle(p)
 		_look(controller, view, p.cmd.yaw, clampf(atan2(ahead.y, Vector2(ahead.x, ahead.z).length()), -0.5, 0.4))
 		await v.get_tree().physics_frame
-		if raid.ring_races.mine() != null and raid.ring_races.run_time() >= float(at[shots]):
+		ticks += 1
+		if film > 0.0:
+			if ticks % 2 == 0:
+				await _keep(v, dir.path_join("%s_%s/%04d.jpg" % [course.id, view, ticks / 2]), 1)
+		elif raid.ring_races.mine() != null and raid.ring_races.run_time() >= float(at[shots]):
 			await _keep(v, dir.path_join("%s_%s_%d.png" % [course.id, view, shots]), 1)
 			print("  %s at %.1f s: \"%s\", %d draws" % [course.id, raid.ring_races.run_time(), hud.race_line,
 					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
@@ -154,6 +163,10 @@ static func _keep(v: Node, file: String, frames := 3) -> void:
 	v.get_viewport().disable_3d = false
 	for i in frames:
 		await RenderingServer.frame_post_draw
-	v.get_viewport().get_texture().get_image().save_png(file)
-	print("saved ", file)
+	var picture := v.get_viewport().get_texture().get_image()
+	if file.ends_with(".jpg"):
+		picture.save_jpg(file, 0.92)
+	else:
+		picture.save_png(file)
+		print("saved ", file)
 	v.get_viewport().disable_3d = true

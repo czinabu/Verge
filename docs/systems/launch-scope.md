@@ -34,6 +34,8 @@ anything it covers, and keep it up to date in the same PR.
   trophy shelf and the artifact case none, and the stores build no shelf
   for them), "lounge" (`BasePlan.held`: its doorway is sealed with no room
   behind it, the plan table leaves it out, its upgrades are not ready).
+  The Concourse's ring races are not "races": they are part of a launch
+  world and ship with it (`docs/systems/ring-races.md`).
   Base visits ship at launch (Caleb's call, 3 December 2026): "base_visits"
   is off `HELD`, but its checks stay (`SocialService.invite` and `visit`,
   the phone's "Invite to base", Wren's line about visitors), so holding it
