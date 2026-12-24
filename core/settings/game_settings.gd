@@ -106,6 +106,22 @@ const WAR_SCENERY := [
 ## own, and one that keeps enemies and key marks apart for red-green colour
 ## blindness.
 const CROSSHAIR_COLORS := [["Standard"], ["Colour-blind friendly"]]
+## How big words are read: [name on the phone, how much bigger]. The whole
+## readout grows with its words (the visor's glass, the watch's card, the
+## phone's card), so nothing runs into anything else.
+const TEXT_SIZES := [["Standard", 1.0], ["Large", 1.15], ["Larger", 1.3], ["Largest", 1.45]]
+## The colours that carry a meaning, for each kind of eye (`seen`): [name on
+## the phone, danger (reds), warning (oranges), good (greens)]. Picked so
+## all three and the systems cyan stay apart when seen without red-green or
+## without blue-yellow sight (`tests/comfort_tests.gd` works it out).
+const COLOR_VISION := [
+	["Standard"],
+	["Red-green friendly", Color(1.0, 0.28, 0.05), Color(1.0, 0.9, 0.35), Color(0.45, 0.6, 1.0)],
+	["Blue-yellow friendly", Color(1.0, 0.1, 0.2), Color(1.0, 0.72, 0.3), Color(0.96, 0.98, 1.0)],
+]
+## How solid the dark glass behind a hologram's words is as the game was
+## made (the watch's card): `holo_opacity` starts here.
+const HOLO_OPACITY := 0.7
 const GRAPHICS_HIGH := 0
 const GRAPHICS_MEDIUM := 1
 const GRAPHICS_LOW := 2
@@ -137,6 +153,18 @@ const SCHEMA := [
 			"default": ANTI_ALIASING_DEFAULT, "choices": ANTI_ALIASING},
 	{"key": "edge_ink", "tab": "view", "section": "DISPLAY", "kind": "toggle",
 			"label": "Outline far shapes (not with MSAA)", "default": true},
+	{"key": "text_size", "tab": "view", "section": "COMFORT", "kind": "choice", "label": "Text size",
+			"default": 0, "choices": TEXT_SIZES},
+	{"key": "high_contrast", "tab": "view", "section": "COMFORT", "kind": "toggle",
+			"label": "High contrast words", "default": false},
+	{"key": "holo_opacity", "tab": "view", "section": "COMFORT", "kind": "slider",
+			"label": "Hologram opacity", "default": HOLO_OPACITY, "range": Vector2(0.4, 1.0), "step": 0.05,
+			"format": "percent"},
+	{"key": "color_vision", "tab": "view", "section": "COMFORT", "kind": "choice",
+			"label": "Colour-blind colours", "default": 0, "choices": COLOR_VISION},
+	{"key": "portal_flash", "tab": "view", "section": "COMFORT", "kind": "slider",
+			"label": "Portal flash", "default": 1.0, "range": Vector2(0.0, 1.0), "step": 0.05,
+			"format": "percent"},
 	{"key": "graphics", "tab": "view", "section": "PERFORMANCE", "kind": "choice",
 			"label": "Graphics quality (sets the rows below)", "default": GRAPHICS_HIGH, "choices": GRAPHICS},
 	{"key": "shadows", "tab": "view", "section": "PERFORMANCE", "kind": "choice", "label": "Shadows",
@@ -244,6 +272,59 @@ static var crosshair_dot_only: bool:
 static var crosshair_colors: int:
 	get: return _values["crosshair_colors"]
 	set(v): _values["crosshair_colors"] = v
+## Comfort: how big words are (an index into `TEXT_SIZES`, read through
+## `text_share`), words on darker backing, how solid holograms are (read
+## through `glass`), the colours that carry a meaning (an index into
+## `COLOR_VISION`, read through `seen`) and how bright a portal's flash is.
+static var text_size: int:
+	get: return _values["text_size"]
+	set(v): _values["text_size"] = v
+static var high_contrast: bool:
+	get: return _values["high_contrast"]
+	set(v): _values["high_contrast"] = v
+static var holo_opacity: float:
+	get: return _values["holo_opacity"]
+	set(v): _values["holo_opacity"] = v
+static var color_vision: int:
+	get: return _values["color_vision"]
+	set(v): _values["color_vision"] = v
+static var portal_flash: float:
+	get: return _values["portal_flash"]
+	set(v): _values["portal_flash"] = v
+
+
+## How much bigger than made words are drawn (`TEXT_SIZES`).
+static func text_share() -> float:
+	return TEXT_SIZES[clampi(text_size, 0, TEXT_SIZES.size() - 1)][1]
+
+
+## How solid a hologram's dark glass is drawn that was made `alpha` solid:
+## all as made at `HOLO_OPACITY`, clearer under it, up to solid at 1. High
+## contrast never lets it be clear.
+static func glass(alpha: float) -> float:
+	var out := alpha * holo_opacity / HOLO_OPACITY if holo_opacity <= HOLO_OPACITY \
+			else lerpf(alpha, 1.0, (holo_opacity - HOLO_OPACITY) / (1.0 - HOLO_OPACITY))
+	return maxf(out, 0.92) if high_contrast else clampf(out, 0.0, 1.0)
+
+
+## `color` as this player's eyes tell it from the others (`COLOR_VISION`):
+## a red, an orange or a green that means something takes the picked set's
+## colour for it, as solid as it was; anything else is left alone. For
+## marks and warnings only, never for how the world itself looks.
+static func seen(color: Color) -> Color:
+	var row: Array = COLOR_VISION[clampi(color_vision, 0, COLOR_VISION.size() - 1)]
+	if row.size() < 4 or color.s < 0.3:
+		return color
+	var hue := color.h * 360.0
+	if hue < 18.0 or hue > 335.0:
+		return Color(row[1], color.a)
+	if hue < 40.0:
+		return Color(row[2], color.a)
+	if hue > 80.0 and hue < 165.0:
+		return Color(row[3], color.a)
+	return color
+
+
 ## Field of view in first person, and in third person. Each applies only while
 ## that view is active. (The first-person one keeps the old saved key.)
 static var field_of_view: float:
@@ -716,6 +797,7 @@ static func apply_graphics() -> void:
 	RenderingServer.environment_set_volumetric_fog_volume_size(grid.x, grid.y)
 	GearShapes.set_detail(surface_detail)
 	Look.set_gear_detail(surface_detail)
+	HoloText.fit_glass()
 	tree.root.mesh_lod_threshold = VIEW_DISTANCE[view_distance][4]
 	for map: Node in tree.get_nodes_in_group(DRAWN_MAP_GROUP):
 		Look.fit_draw_distance(map as Node3D)

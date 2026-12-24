@@ -14,6 +14,8 @@ render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, shad
 uniform sampler2D lane : source_color, filter_linear;
 uniform vec3 tint : source_color = vec3(1.0, 0.6, 0.3);
 uniform float flare = 0.0;
+// How bright the flare burns (`GameSettings.portal_flash`): 1 as made, 0 none.
+uniform float flash = 1.0;
 uniform float focus = 0.65;
 uniform float radius = 0.2;
 uniform int mode = 0;
@@ -37,12 +39,15 @@ void fragment() {
 	float middle = 1.0 - smoothstep(0.0, 0.9, length((SCREEN_UV - 0.5) * vec2(1.6, 1.0)));
 	vec3 burn = tint * (0.7 + middle * 0.8) + vec3(0.35 + middle * 0.4);
 	col = mix(col, burn, clamp(flare * (0.55 + middle * 0.45), 0.0, 1.0));
+	// Softened by the player's setting: the flare still covers the change of
+	// place, but in the dark instead of in a flash.
+	col *= 1.0 - (1.0 - flash) * 0.93 * clamp(flare * 1.5, 0.0, 1.0);
 
 	// The rim: a band of the destination's light on the hole's edge, bright
 	// at the edge and fading off on both sides.
 	float band = max(edge_r * rim, 0.002);
 	float glow = exp(-pow((r - edge_r) / band, 2.0));
-	vec3 rim_col = tint * 1.8 + vec3(0.15);
+	vec3 rim_col = (tint * 1.8 + vec3(0.15)) * mix(0.35, 1.0, flash);
 	// Outside what is shown only the rim's own light, fading off.
 	ALBEDO = mix(col, rim_col, glow * (1.0 - shown * 0.4));
 	ALPHA = clamp(max(shown, glow * 0.85), 0.0, 1.0);

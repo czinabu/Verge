@@ -41,6 +41,7 @@ static var beam_share := 1.1
 static var beam_max := 2.5
 static var beam_glow := 0.3
 
+const GameSettings := preload("res://core/settings/game_settings.gd")
 const PLATE_NAME := "HoloPlate"
 
 static var _materials: Dictionary = {}
@@ -178,7 +179,14 @@ static func _material(billboard: int, no_depth: bool, both_sides: bool) -> Shade
 	# One drawn through everything covers other words behind it too.
 	mat.render_priority = 2 if no_depth else -1
 	_materials[key] = mat
+	mat.set_shader_parameter("solid", GameSettings.glass(plate_glass))
 	return mat
+
+
+## Fits every plate's glass to the hologram opacity and contrast settings.
+static func fit_glass() -> void:
+	for mat: ShaderMaterial in _materials.values():
+		mat.set_shader_parameter("solid", GameSettings.glass(plate_glass))
 
 
 static func _shader_for(billboard: int, no_depth: bool, both_sides: bool) -> Shader:
@@ -205,6 +213,8 @@ instance uniform vec2 plate_size = vec2(1.0, 0.4);
 instance uniform float beam = 0.0;
 instance uniform float glass = %.3f;
 uniform float beam_glow = %.3f;
+// How solid a plain plate is now; one with a glass of its own keeps in step.
+uniform float solid = %.3f;
 
 void vertex() {
 %s}
@@ -233,9 +243,10 @@ void fragment() {
 		float edge = min(to_edge.x, to_edge.y);
 		float px = max(fwidth(m.x), 0.0005);
 		// Soft dark glass, so the words stand out against any sky.
-		float alpha = glass * smoothstep(0.0, 0.08, edge);
+		float dark = clamp(glass + solid - %.3f, 0.0, 1.0);
+		float alpha = dark * smoothstep(0.0, 0.08, edge);
 		// The more solid the glass, the less of its own light it shows.
-		float lit = min(1.0, 0.25 / (glass * glass));
+		float lit = min(1.0, 0.25 / max(dark * dark, 0.01));
 		vec3 colour = vec3(0.0, 0.02, 0.035) + tint.rgb * 0.08 * lit;
 		// Light thrown up from the emitter, fading toward the top.
 		float low = 1.0 - m.y / max(plate_size.y, 0.001);
@@ -256,5 +267,5 @@ void fragment() {
 		ALPHA = max(alpha, max(frame * 0.35, max(corner, emitter)) * 0.9 * flicker);
 	}
 }
-""" % [modes, plate_glass, beam_glow, vertex]
+""" % [modes, plate_glass, beam_glow, plate_glass, vertex, plate_glass]
 	return shader

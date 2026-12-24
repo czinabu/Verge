@@ -3530,6 +3530,9 @@ func change_setting(key: String, value: Variant) -> void:
 	GameSettings.set_value(key, value)
 	_sync_setting_controls()
 	settings_changed.emit()
+	if key == "high_contrast":
+		# The page's own words change with it (deferred: the switch goes too).
+		refresh.call_deferred()
 
 
 # --------------------------------------------------------------- widgets ----
@@ -3539,7 +3542,8 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", roundi(font_size * text_scale))
-	label.add_theme_color_override("font_color", color)
+	# High contrast: the page's dim lines are lettered as brightly as the rest.
+	label.add_theme_color_override("font_color", UiTheme.INK if GameSettings.high_contrast and color == DIM_INK else color)
 	return label
 
 
@@ -3586,7 +3590,8 @@ class HoloScreen extends Node3D:
 	## Seen from further than this (m) from the eyes, the view is third person.
 	const THIRD_PERSON_AT := 0.7
 	const TINT := Color(0.92, 1.0, 1.0, 0.88)
-	## How tall the card stands, as a share of the view's height.
+	## How tall the card stands, as a share of the view's height, before the
+	## player's text size: the whole page grows, so no line is cut or wrapped.
 	var tall := 0.5
 	## How far (m) past the head, from the camera, it stands.
 	var behind := 0.25
@@ -3675,8 +3680,9 @@ class HoloScreen extends Node3D:
 		var half_tall := depth * tan(deg_to_rad(cam.fov) * 0.5)
 		var shown := cam.get_viewport().get_visible_rect().size if cam.get_viewport() else Vector2(16.0, 9.0)
 		var half_wide := half_tall * (shown.x / maxf(shown.y, 1.0))
-		var high := 2.0 * half_tall * tall
-		var middle := half_tall * lift
+		var high := 2.0 * half_tall * tall * GameSettings.text_share()
+		# Grown for bigger words it grows down, clear of the visor's top edge.
+		var middle := half_tall * (lift - tall * (GameSettings.text_share() - 1.0))
 		var size := Vector2(high * _aspect, high)
 		var x := minf(half_wide * (across + (side_across if side else 0.0)) + size.x * 0.5, half_wide * 0.97 - size.x * 0.5)
 		var spot := view * Vector3(x, middle, -depth)
@@ -4092,7 +4098,7 @@ void fragment() {
 		open = minf(arrive_open, clampf((alpha - 0.35) / 0.65, 0.0, 1.0))
 		_label.text = shown_words()
 		for label: Label3D in [_label, _measure]:
-			label.pixel_size = pixel
+			label.pixel_size = pixel * GameSettings.text_share()
 			label.width = width / pixel
 		var box := _measure.get_aabb()
 		var pad := Vector2(0.03, 0.012)

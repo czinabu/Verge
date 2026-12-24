@@ -80,6 +80,10 @@ var text_white := 0.6
 var text_white_tinted := 0.3
 var text_rim := 7
 var text_rim_dark := 0.85
+## High contrast (`GameSettings.high_contrast`): how much nearer solid every
+## line and word is drawn, and how dark the plate behind each word is.
+var contrast_lift := 0.5
+var contrast_plate := 0.62
 ## The view height the glass is laid out for, in pixels. A taller screen
 ## draws the whole glass that much bigger (`_fit_glass`), so a readout takes
 ## the same share of a 1440p or 4K picture as it does at 1080p.
@@ -130,6 +134,8 @@ const PILES_SHOWN := 4
 const TAG_INK := Color(1.0, 0.3, 0.2)
 ## The waypoint set on the watch map.
 const WAYPOINT_INK := Color(1.0, 0.9, 0.4)
+## The marks with a colour of their own; any other takes the glass's.
+const INKED := ["squad", "ping", "hot", "tag", "waypoint", "storm", "pile", "bounty"]
 ## How many degrees either side of straight ahead the heading strip shows.
 var strip_reach := 45.0
 ## How far the heading strip bows down at its ends, as a share of the
@@ -269,6 +275,8 @@ var _around_job := ViewBudget.job("visor")
 var _marks_job := ViewBudget.job("visor")
 var _marks: Array[Dictionary] = []
 var _since_switch := 99.0
+## The text size the glass was last laid out for (`_fit_glass`).
+var _fitted_text := 1.0
 
 
 ## A part of the glass drawn on a layer of its own and redrawn only when
@@ -370,14 +378,16 @@ func _ready() -> void:
 
 
 ## How much bigger than its own pixels the glass is drawn in a view
-## `height` pixels tall: never smaller, so a small window keeps its words.
+## `height` pixels tall: never smaller, so a small window keeps its words,
+## and bigger again by the player's text size, so the words' room grows too.
 func glass_scale(height: float) -> float:
-	return maxf(1.0, height / fit_height)
+	return maxf(1.0, height / fit_height) * GameSettings.text_share()
 
 
 ## Lays the glass out at `fit_height` and draws it bigger on a taller screen:
 ## `size` is then in the glass's own pixels, not the screen's.
 func _fit_glass() -> void:
+	_fitted_text = GameSettings.text_share()
 	var by := glass_scale(get_viewport_rect().size.y)
 	scale = Vector2.ONE * by
 	anchor_right = 1.0 / by
@@ -520,6 +530,8 @@ func _player() -> Actor:
 
 
 func _process(delta: float) -> void:
+	if _fitted_text != GameSettings.text_share():
+		_fit_glass()
 	_time += delta
 	var p := _player()
 	_wire(p)
@@ -929,7 +941,7 @@ func _new_tag_mark() -> Node3D:
 	mesh.bottom_radius = 0.0
 	mesh.height = 0.45
 	mesh.radial_segments = 4
-	mesh.material = _see_through(Color(1.0, 0.25, 0.15, 0.9))
+	mesh.material = _see_through(GameSettings.seen(Color(1.0, 0.25, 0.15, 0.9)))
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -954,7 +966,7 @@ func _new_glint() -> Node3D:
 func _new_ember() -> Node3D:
 	var node := _new_glint() as MeshInstance3D
 	var mat: StandardMaterial3D = node.mesh.material
-	mat.albedo_color = Color(1.0, 0.2, 0.08)
+	mat.albedo_color = GameSettings.seen(Color(1.0, 0.2, 0.08))
 	return node
 
 
@@ -963,7 +975,7 @@ func _new_threat_mark() -> Node3D:
 	var mesh := CapsuleMesh.new()
 	mesh.radius = Actor.BODY_RADIUS
 	mesh.height = Actor.BODY_HEIGHT
-	mesh.material = _see_through(Color(1.0, 0.2, 0.12, 0.5))
+	mesh.material = _see_through(GameSettings.seen(Color(1.0, 0.2, 0.12, 0.5)))
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1102,7 +1114,7 @@ func _draw() -> void:
 			_draw_target(ink)
 			_draw_loot(p, ink)
 			if v.is_sensing():
-				_draw_system(Color(1.0, 0.3, 0.2), v.active_left / maxf(v.threat_time, 0.01),
+				_draw_system(GameSettings.seen(Color(1.0, 0.3, 0.2)), v.active_left / maxf(v.threat_time, 0.01),
 						"THREATS %d" % v.threats.size(), true)
 			else:
 				_draw_system(ink, 1.0 - clampf(v.cooldown_left / maxf(v.cooldown, 0.01), 0.0, 1.0),
@@ -1115,8 +1127,8 @@ func _draw() -> void:
 	_draw_comms(ink)
 	_draw_crate(p, ink)
 	_draw_pickups(p, ink)
-	_draw_slivers(p, centre, felt, felt_time, Color(1.0, 0.2, 0.12), 0.4)
-	_draw_slivers(p, centre, hit_marks, hit_mark_time, Color(1.0, 0.6, 0.1), 0.34)
+	_draw_slivers(p, centre, felt, felt_time, GameSettings.seen(Color(1.0, 0.2, 0.12)), 0.4)
+	_draw_slivers(p, centre, hit_marks, hit_mark_time, GameSettings.seen(Color(1.0, 0.6, 0.1)), 0.34)
 
 
 ## True while a scrap visor's failing projector has dropped the picture.
@@ -1158,6 +1170,7 @@ func _layer_key(part: String, p: Actor, marks: Array[Dictionary]) -> Array:
 		return [false]
 	var v := p.visor
 	var key: Array = [true, size, scale.x, boot, steady(), roundi(alert * 32.0), flat_shown(), v.mode, v.glass_color,
+			GameSettings.high_contrast, GameSettings.color_vision,
 			Rect2(_clear_box.position.snappedf(4.0), _clear_box.size.snappedf(4.0))]
 	if part != "vitals" and v.mode == "":
 		return key
@@ -1276,6 +1289,9 @@ func reticle_shown() -> bool:
 ## on and while nothing needs the wearer's eye, the same in both views.
 func _lit(ink: Color, alpha: float, ambient := true) -> Color:
 	var level := boot * steady() * (lerpf(idle_dim, 1.0, alert) if ambient else 1.0)
+	if GameSettings.high_contrast:
+		alpha = lerpf(alpha, 1.0, contrast_lift)
+		level = boot * steady()
 	return Color(ink.r, ink.g, ink.b, clampf(alpha * level, 0.0, 1.0))
 
 
@@ -1302,6 +1318,11 @@ func _text(at: Vector2, text: String, color: Color, align := HORIZONTAL_ALIGNMEN
 		if _clear_box.intersects(Rect2(left, at.y - big * 0.8, wide, big)):
 			return
 	var ink := word_ink(color)
+	if GameSettings.high_contrast and shown != "":
+		var long := minf(font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x, width if width > 0.0 else INF)
+		var start := at.x - long * (0.0 if align == HORIZONTAL_ALIGNMENT_LEFT else 0.5 if align
+				== HORIZONTAL_ALIGNMENT_CENTER else 1.0)
+		_c.draw_rect(Rect2(start - 5.0, at.y - big * 0.8, long + 10.0, big * 1.04), Color(0.0, 0.02, 0.03, ink.a * contrast_plate))
 	# The letters are drawn at the size they land on the screen, not blown up.
 	var sharp := scale.x if scale.x > 1.0 else 0.0
 	_c.draw_string_outline(font, from, shown, align, width, big, text_rim,
@@ -1523,7 +1544,7 @@ func _draw_strip_mark(p: Actor, ink: Color, mark: Dictionary, off: float, waitin
 	var at := _strip_point(clampf(off, -strip_reach, strip_reach)) + Vector2(0.0, 52.0)
 	at.x -= signf(off) * waiting * 110.0
 	var away := roundi((mark.at as Vector3).distance_to(p.global_position))
-	var tint: Color = {"squad": SQUAD_INK, "ping": PING_INK, "hot": HOT_INK, "tag": TAG_INK, "waypoint": WAYPOINT_INK, "storm": STORM_INK, "pile": PILE_INK, "bounty": BOUNTY_INK}.get(mark.kind, ink)
+	var tint: Color = GameSettings.seen({"squad": SQUAD_INK, "ping": PING_INK, "hot": HOT_INK, "tag": TAG_INK, "waypoint": WAYPOINT_INK, "storm": STORM_INK, "pile": PILE_INK, "bounty": BOUNTY_INK}.get(mark.kind, ink)) if mark.kind in INKED else ink
 	var urgent: bool = mark.kind in ["tag", "contact", "ping"]
 	var color := _lit(tint, 0.95 if not off_strip else 0.7, not urgent)
 	match mark.kind:
@@ -1694,7 +1715,7 @@ func _draw_target(ink: Color) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, 300.0)
 	_c.draw_rect(Rect2(at, Vector2(width, 3.0)), _lit(ink, 0.18, false))
 	_c.draw_rect(Rect2(at, Vector2(width * clampf(health.health / maxf(health.max_health, 1.0), 0.0, 1.0), 3.0)),
-			Color(1.0, 0.3, 0.22, 0.95 * boot))
+			GameSettings.seen(Color(1.0, 0.3, 0.22, 0.95 * boot)))
 	if health.max_armor > 0.0:
 		_c.draw_rect(Rect2(at + Vector2(0.0, 6.0), Vector2(width, 2.0)), _lit(ink, 0.18, false))
 		_c.draw_rect(Rect2(at + Vector2(0.0, 6.0), Vector2(width * clampf(health.armor / health.max_armor, 0.0, 1.0),
@@ -1817,10 +1838,10 @@ func _draw_verdict(verdict: String, at: Vector2, alpha: float) -> void:
 	match verdict:
 		"up":
 			_c.draw_colored_polygon(PackedVector2Array([at + Vector2(-5.0, 3.0), at + Vector2(0.0, -4.0),
-					at + Vector2(5.0, 3.0)]), Color(SQUAD_INK, alpha))
+					at + Vector2(5.0, 3.0)]), Color(GameSettings.seen(SQUAD_INK), alpha))
 		"down":
 			_c.draw_colored_polygon(PackedVector2Array([at + Vector2(-4.0, -3.0), at + Vector2(4.0, -3.0),
-					at + Vector2(0.0, 3.0)]), Color(1.0, 0.45, 0.35, alpha * 0.8))
+					at + Vector2(0.0, 3.0)]), GameSettings.seen(Color(1.0, 0.45, 0.35, alpha * 0.8)))
 		"same":
 			_c.draw_line(at + Vector2(-4.0, 0.0), at + Vector2(4.0, 0.0), Color(1.0, 1.0, 1.0, alpha * 0.6), 2.0)
 
@@ -1888,8 +1909,8 @@ func _draw_crate(p: Actor, ink: Color) -> void:
 		_draw_verdict(str(row.verdict), Vector2(cx + col_w - 10.0, y - 4.0), rise * boot)
 	if looked.scrip > 0:
 		var y := y0 + listed * row_h
-		_c.draw_circle(Vector2(x + 7.0, y - 4.0), 3.0, Color(HOT_INK, 0.9 * shown * boot))
-		_text(Vector2(x + 18.0, y), "%d SCRIP" % looked.scrip, Color(HOT_INK, 0.95 * shown * boot),
+		_c.draw_circle(Vector2(x + 7.0, y - 4.0), 3.0, Color(GameSettings.seen(HOT_INK), 0.9 * shown * boot))
+		_text(Vector2(x + 18.0, y), "%d SCRIP" % looked.scrip, Color(GameSettings.seen(HOT_INK), 0.95 * shown * boot),
 				HORIZONTAL_ALIGNMENT_LEFT, col_w - 30.0)
 
 
@@ -2018,7 +2039,7 @@ func vital_cells(p: Actor, ink: Color) -> Array[Dictionary]:
 	var health := clampf(p.health.health / maxf(p.health.max_health, 1.0), 0.0, 1.0)
 	var low := health < 0.35
 	cells.append({"kind": "health", "share": health, "value": "%d%%" % roundi(health * 100.0),
-			"label": "CRITICAL" if low else "HEALTH", "ink": Color(1.0, 0.25, 0.15) if low else ink, "warn": low})
+			"label": "CRITICAL" if low else "HEALTH", "ink": GameSettings.seen(Color(1.0, 0.25, 0.15)) if low else ink, "warn": low})
 	if p.health.max_armor > 0.0:
 		var armor := clampf(p.health.armor / p.health.max_armor, 0.0, 1.0)
 		cells.append({"kind": "armor", "share": armor, "value": "%d%%" % roundi(armor * 100.0),
@@ -2032,13 +2053,13 @@ func vital_cells(p: Actor, ink: Color) -> Array[Dictionary]:
 		var tint := BODY_HEAT_INK
 		if p.warming:
 			label = "WARMING"
-			tint = WARMING_INK
+			tint = GameSettings.seen(WARMING_INK)
 		elif raid != null and raid.indoors_at(p.global_position) != null:
 			# Out of the wind: still chilling, never hurting.
 			label = "SHELTER"
 		elif warmth <= 0.0:
 			label = "FREEZING"
-			tint = Color(1.0, 0.25, 0.15)
+			tint = GameSettings.seen(Color(1.0, 0.25, 0.15))
 		elif p.shivering:
 			label = "COLD"
 		cells.append({"kind": "body_heat", "share": warmth, "value": "%d%%" % roundi(warmth * 100.0),
@@ -2118,7 +2139,7 @@ func _draw_landing(p: Actor) -> void:
 	if landing <= 0.0:
 		return
 	var beat := 0.55 + 0.45 * sin(_time * lerpf(6.0, 14.0, landing))
-	var color := Color(TAG_INK.r, TAG_INK.g, TAG_INK.b, boot * lerpf(0.5, 1.0, beat))
+	var color := Color(GameSettings.seen(TAG_INK), boot * lerpf(0.5, 1.0, beat))
 	var at := Vector2(size.x * 0.5, size.y * landing_low) + sway
 	var wide := clampf(size.y * 0.022, 12.0, 30.0)
 	for i in 3:
@@ -2149,7 +2170,7 @@ func _draw_hunted(p: Actor) -> void:
 	if words == "":
 		return
 	var beat := 0.7 + 0.3 * sin(_time * 3.0)
-	var color := Color(TAG_INK.r, TAG_INK.g, TAG_INK.b, boot * beat)
+	var color := Color(GameSettings.seen(TAG_INK), boot * beat)
 	_text(Vector2(size.x * 0.5, size.y * 0.175) + sway, words, color, HORIZONTAL_ALIGNMENT_CENTER, 520.0)
 
 
@@ -2181,9 +2202,9 @@ func _draw_pitch(p: Actor, ink: Color) -> void:
 			mark += 5
 		var caret := Vector2(edge - side * 22.0, mid)
 		_c.draw_colored_polygon(PackedVector2Array([caret, caret + Vector2(-side * 9.0, -5.0),
-				caret + Vector2(-side * 9.0, 5.0)]), _lit(SQUAD_INK, 0.85))
+				caret + Vector2(-side * 9.0, 5.0)]), _lit(GameSettings.seen(SQUAD_INK), 0.85))
 		_text(caret + Vector2(-side * 14.0, 5.0), "%+d" % roundi(degrees),
-				_lit(SQUAD_INK, 0.85), HORIZONTAL_ALIGNMENT_RIGHT if side > 0.0 else HORIZONTAL_ALIGNMENT_LEFT, 60.0)
+				_lit(GameSettings.seen(SQUAD_INK), 0.85), HORIZONTAL_ALIGNMENT_RIGHT if side > 0.0 else HORIZONTAL_ALIGNMENT_LEFT, 60.0)
 
 
 ## A strip of bearings across the top that slides as the wearer turns, bowed
@@ -2281,7 +2302,7 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 		_c.draw_line(centre, centre + Vector2(sin(edge), -cos(edge)) * radius, _lit(ink, 0.16), 1.0, true)
 	for place in scope_places(p):
 		var at: Vector2 = place.at
-		var color := _lit(HOT_INK if place.contested else ink, 0.95 if place.inside else 0.55, false)
+		var color := _lit(GameSettings.seen(HOT_INK) if place.contested else ink, 0.95 if place.inside else 0.55, false)
 		if not place.inside:
 			var dir := (at - centre).normalized()
 			_c.draw_line(centre + dir * (radius - 2.0), centre + dir * (radius + 5.0), color, 2.0, true)
@@ -2302,7 +2323,7 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 			centre + Vector2(0, 3), centre + Vector2(-6, 6)]), _lit(ink, 1.0, false))
 	for point in scope_points(p, _marks):
 		var mark: Dictionary = point.mark
-		var tint: Color = {"squad": SQUAD_INK, "ping": PING_INK, "hot": HOT_INK, "tag": TAG_INK, "waypoint": WAYPOINT_INK, "storm": STORM_INK, "pile": PILE_INK, "bounty": BOUNTY_INK}.get(mark.kind, ink)
+		var tint: Color = GameSettings.seen({"squad": SQUAD_INK, "ping": PING_INK, "hot": HOT_INK, "tag": TAG_INK, "waypoint": WAYPOINT_INK, "storm": STORM_INK, "pile": PILE_INK, "bounty": BOUNTY_INK}.get(mark.kind, ink)) if mark.kind in INKED else ink
 		var color := _lit(tint, 0.95 if point.inside else 0.55, mark.kind not in ["tag", "contact", "ping"])
 		var at: Vector2 = point.at
 		if not point.inside:
@@ -2326,7 +2347,7 @@ func _draw_scope(p: Actor, ink: Color) -> void:
 	# The rim's readouts: the squad on the lower left of it, the range on the right.
 	var lower := centre + Vector2(0.0, radius + 22.0)
 	if not squad.is_empty():
-		_text(lower + Vector2(-radius - 10.0, 0.0), "SQUAD %d" % (squad.size() + 1), _lit(SQUAD_INK, 0.85),
+		_text(lower + Vector2(-radius - 10.0, 0.0), "SQUAD %d" % (squad.size() + 1), _lit(GameSettings.seen(SQUAD_INK), 0.85),
 				HORIZONTAL_ALIGNMENT_LEFT, 140.0)
 	_text(lower + Vector2(radius + 10.0, 0.0), "%d M" % roundi(scope_range), _lit(ink, 0.85),
 			HORIZONTAL_ALIGNMENT_RIGHT, 110.0)
@@ -2427,7 +2448,7 @@ func _draw_signature(p: Actor, ink: Color) -> void:
 	var hot := heat >= 1.2
 	var rect := scope_rect()
 	var at := Vector2(rect.end.x + 22.0, rect.position.y + rect.size.y * 0.3 + 82.0)
-	_text(at, signature_text(heat), _lit(HOT_INK if hot else ink, 0.85, not hot), HORIZONTAL_ALIGNMENT_LEFT, 260.0)
+	_text(at, signature_text(heat), _lit(GameSettings.seen(HOT_INK) if hot else ink, 0.85, not hot), HORIZONTAL_ALIGNMENT_LEFT, 260.0)
 
 
 ## What the objective block lists, in order: {"title", "have", "goal",
@@ -2477,7 +2498,7 @@ func _draw_objectives(p: Actor, ink: Color) -> void:
 	if lines.is_empty():
 		return
 	var right := size.x - size.y * 0.06 + sway.x
-	var width := clampf(size.x * 0.21, 300.0, 440.0)
+	var width := clampf(size.x * 0.21, 340.0, 440.0)
 	var top := size.y * 0.075 + sway.y
 	var row := 40.0
 	var drawn := _swept()
@@ -2499,7 +2520,7 @@ func _draw_objectives(p: Actor, ink: Color) -> void:
 		var x := right - width
 		var done: bool = line.done
 		var tour: bool = line.tour
-		var tint := SQUAD_INK if done else (PING_INK if tour else HOT_INK)
+		var tint := GameSettings.seen(SQUAD_INK) if done else (PING_INK if tour else GameSettings.seen(HOT_INK))
 		var bullet := hex_points(Vector2(x + 6.0, y - 5.0), 6.0)
 		if done:
 			_c.draw_colored_polygon(bullet, _lit(tint, 0.9, false))
@@ -2514,17 +2535,22 @@ func _draw_objectives(p: Actor, ink: Color) -> void:
 		if main:
 			# The main mission: a lit tick beside its bullet, its title brighter.
 			_c.draw_line(Vector2(x - 6.0, y - 15.0), Vector2(x - 6.0, y + 9.0), _lit(tint, 0.95, false), 2.5)
-		_text(Vector2(x + 20.0, y), title, _lit(SQUAD_INK if done else Color.WHITE.lerp(ink, 0.15 if main else 0.4),
-				1.0 if main else 0.92), HORIZONTAL_ALIGNMENT_LEFT, width - (30.0 if tour else 94.0),
-				20 if main else 18)
+		var count := "%d/%d" % [line.have, line.goal] if not tour else ""
+		var room := width - 30.0
 		if not tour:
-			_text(Vector2(right - 14.0, y), "%d/%d" % [line.have, line.goal],
-					_lit(SQUAD_INK if float(line.share) > 0.0 else ink, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 72.0)
+			# Never run into the count at the line's end.
+			room = width - 46.0 - ThemeDB.fallback_font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, text_floor).x
+			title = Hud.cut_to(ThemeDB.fallback_font, title, room, 20 if main else 18)
+		_text(Vector2(x + 20.0, y), title, _lit(GameSettings.seen(SQUAD_INK) if done else Color.WHITE.lerp(ink, 0.15 if main else 0.4),
+				1.0 if main else 0.92), HORIZONTAL_ALIGNMENT_LEFT, room, 20 if main else 18)
+		if not tour:
+			_text(Vector2(right - 14.0, y), count,
+					_lit(GameSettings.seen(SQUAD_INK) if float(line.share) > 0.0 else ink, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 72.0)
 			var bar := Vector2(x + 20.0, y + 8.0)
 			var long := (width - 34.0) * drawn
 			_c.draw_line(bar, bar + Vector2(long, 0.0), _lit(ink, 0.18), 2.0)
 			if float(line.share) > 0.0:
-				_c.draw_line(bar, bar + Vector2(long * float(line.share), 0.0), _lit(SQUAD_INK if done else ink, 0.85), 2.0)
+				_c.draw_line(bar, bar + Vector2(long * float(line.share), 0.0), _lit(GameSettings.seen(SQUAD_INK) if done else ink, 0.85), 2.0)
 		y += row
 
 
@@ -2578,7 +2604,7 @@ func _draw_weapon(p: Actor, ink: Color) -> void:
 	var base := size.y * vitals_low + sway.y + radius * 0.3
 	var gun := held as Gun
 	var low := gun != null and not gun.is_reloading() and gun.ammo_in_mag <= floori(gun.mag_size * weapon_low_share)
-	var tint := Color(1.0, 0.3, 0.2) if low else ink
+	var tint := GameSettings.seen(Color(1.0, 0.3, 0.2)) if low else ink
 	_text(Vector2(right, base - radius * 2.4), held.display_name.to_upper(), _lit(ink, 0.9 * level, false),
 			HORIZONTAL_ALIGNMENT_RIGHT, 360.0, 20)
 	_c.draw_line(Vector2(right - 150.0 * _swept(), base - radius * 1.9), Vector2(right, base - radius * 1.9),
@@ -2605,7 +2631,7 @@ func _draw_weapon(p: Actor, ink: Color) -> void:
 	var ask := Hud.reload_prompt(p)
 	if ask != "":
 		var pulse := 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.008)
-		_text(Vector2(right, base - radius * 3.3), ask.to_upper(), _lit(Color(1.0, 0.3, 0.2), pulse * level, false),
+		_text(Vector2(right, base - radius * 3.3), ask.to_upper(), _lit(GameSettings.seen(Color(1.0, 0.3, 0.2)), pulse * level, false),
 				HORIZONTAL_ALIGNMENT_RIGHT, 300.0, 18)
 	# A tick a round, up to a mag of 40; beyond that, one bar.
 	var row := Vector2(right, base + 8.0)

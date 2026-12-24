@@ -18,7 +18,10 @@ static func run(t: Node) -> void:
 		await t._wait_until(func() -> bool: return not ivy.raid.stowed_for(me).is_empty(), 180)
 		t.check(ivy.raid.stowed_for(me) == (["bike_scrapper"] as Array[String]) and jon.raid.stowed_for(jon.raid.player).is_empty(),
 				"the server tells each player what is on their own watch")
-		await t._wait_until(func() -> bool: return not ivy.vehicles().is_empty(), 120)
+		# Both hear of every parked vehicle first, or one still arriving would
+		# count as the bike that unpacks below.
+		await t._wait_until(func() -> bool:
+			return not ivy.vehicles().is_empty() and jon.vehicles().size() == ivy.vehicles().size(), 300)
 		var before := ivy.vehicles().size()
 		var before_there := jon.vehicles().size()
 		t.check(ivy.raid.throw_toy(me, "bike_scrapper") != "" and ivy.raid.toys.is_empty(), "a client cannot unpack a vehicle on its own")
