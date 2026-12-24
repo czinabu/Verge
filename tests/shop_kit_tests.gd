@@ -82,7 +82,10 @@ static func _check_spread(t: Node) -> void:
 	var before := 0
 	# One goes while it waits: nothing may trip over it.
 	shown[1].queue_free()
-	for k in 600:
+	# Worked out on another thread, so by the clock: a run without real-time
+	# waits (`--fixed-fps`) goes through hundreds of frames meanwhile.
+	var until := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < until:
 		await t.frames(1)
 		var done := int(shown[0].has_node("Model/StillFar")) + int(shown[2].has_node("Model/StillFar"))
 		most = maxi(most, done - before)
