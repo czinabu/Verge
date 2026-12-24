@@ -401,6 +401,20 @@ date in the same PR.
   that stays still until dragged (`ItemCard.Preview`), its kind, what it
   is for in plain words (`about_text`), its numbers read off its stats
   (`facts`) and the screen's own notes (price, what you are short of).
+  A list's row for an item (`ConsoleList.add_item`) carries the item's
+  picture and a mark against what you wear: an arrow up (better), an arrow
+  down (worse), a dash (level) or a hollow grey arrow (its slot is empty),
+  never colour alone. The rule is the visor's own for loot
+  (`VisorHud.versus_worn`, asked through `ItemCard.versus`), held against
+  the loadout on show (the server's online). The card says why in a line
+  and puts each number's difference beside it (`ItemCard.worn`,
+  `differences`; a reworded fact keeps its number's key in `_numbers`).
+  Insurance shows pictures only. The pictures (`ItemPictures`,
+  `core/ui/item_pictures.gd`) are each model photographed once in a small
+  studio and printed onto one sheet the whole game shares, on the graphics
+  card, one at a time and only for rows that can be seen; a list never
+  holds a model of its own. Check by eye in about a minute with
+  `visual_check.tscn -- <dir> --item-lists-only --tag <name>`.
   A console list shows its picked row on the card (`card.show_item`);
   an older list hands each row over with `card.track(row, id)`; a new kind
   of item gets a line in `ItemCard.KINDS` and its facts. Check by eye with

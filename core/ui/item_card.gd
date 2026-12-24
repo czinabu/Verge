@@ -28,12 +28,17 @@ const FACT := Color(0.86, 0.86, 0.84)
 const WARN := Color(1.0, 0.7, 0.35)
 ## A note in this colour is good news (you own it, it is what you wear).
 const GOOD := Color(0.5, 0.95, 0.6)
+## Worse than what you wear.
+const BAD := Color(1.0, 0.5, 0.42)
 const PICKED := Color(1.0, 0.62, 0.22, 0.14)
 
 ## What the screen says about an item here, asked each time one is shown:
 ## a Callable taking the item id and returning an Array of notes, each a
 ## String or [String, Color].
 var notes := Callable()
+## The loadout the item is held against (slot -> item id): a Callable
+## returning it, asked each time an item is shown. Unset compares nothing.
+var worn := Callable()
 ## The item on show, or "".
 var item_id := ""
 ## Shown while nothing is picked.
@@ -43,6 +48,8 @@ var preview: Preview
 var _name: Label
 var _kind: Label
 var _about: Label
+## How it compares with what you wear, over its numbers: a mark and why.
+var _against: HBoxContainer
 var _facts: VBoxContainer
 var _notes: VBoxContainer
 var _empty: Label
@@ -82,6 +89,10 @@ func _ready() -> void:
 	_notes = VBoxContainer.new()
 	_notes.add_theme_constant_override("separation", 2)
 	_body.add_child(_notes)
+	_against = HBoxContainer.new()
+	_against.name = "Against"
+	_against.add_theme_constant_override("separation", 6)
+	_body.add_child(_against)
 	_facts = VBoxContainer.new()
 	_facts.add_theme_constant_override("separation", 1)
 	_body.add_child(_facts)
@@ -115,7 +126,10 @@ func show_item(id: String) -> void:
 	_kind.text = kind_text(id)
 	_about.text = about_text(id)
 	_about.visible = true
-	_fill(_facts, facts(id).map(func(line: String) -> Array: return [line, FACT]))
+	var loadout: Dictionary = worn.call() if worn.is_valid() else {}
+	var other := worn_for(id, loadout)
+	_fill_against(id, other, versus(id, loadout) if worn.is_valid() else "")
+	_fill_facts(id, other)
 	var extra: Array = notes.call(id) if notes.is_valid() else []
 	_fill(_notes, extra.map(func(note: Variant) -> Array:
 		return note if typeof(note) == TYPE_ARRAY else [str(note), GOOD]))
@@ -139,6 +153,7 @@ func show_brief(title: String, kind: String, about: String, lines: Array, tint :
 	_kind.text = kind
 	_about.text = about
 	_about.visible = about != ""
+	_against.visible = false
 	_fill(_facts, [])
 	_fill(_notes, lines.map(func(note: Variant) -> Array:
 		return note if typeof(note) == TYPE_ARRAY else [str(note), GOOD]))
@@ -156,6 +171,23 @@ func lines() -> Array[String]:
 		for child in box.get_children():
 			if child is Label and not child.is_queued_for_deletion():
 				out.append((child as Label).text)
+			elif child is HBoxContainer and not child.is_queued_for_deletion():
+				out.append((child.get_child(0) as Label).text)
+	return out
+
+
+## The line on how the item compares with what you wear, or "", for tests.
+func against_text() -> String:
+	return (_against.get_child(1) as Label).text if _against.visible else ""
+
+
+## The differences shown beside the numbers, for tests.
+func differences_shown() -> Array[String]:
+	var out: Array[String] = []
+	for line in _facts.get_children():
+		if line is HBoxContainer:
+			for i in range(1, line.get_child_count()):
+				out.append((line.get_child(i) as Label).text)
 	return out
 
 
@@ -223,6 +255,46 @@ func _fill(box: VBoxContainer, rows: Array) -> void:
 		box.add_child(_label(str(row[0]), 14, row[1]))
 
 
+func _fill_against(id: String, other: String, verdict: String) -> void:
+	for child in _against.get_children():
+		_against.remove_child(child)
+		child.queue_free()
+	_against.visible = verdict != "" and other != id
+	if not _against.visible:
+		return
+	var mark := Mark.new()
+	mark.verdict = verdict
+	_against.add_child(mark)
+	var line := _label(versus_text(id, other), 14, Mark.ink(verdict))
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_against.add_child(line)
+
+
+## The item's numbers, each with how far it is from the worn item's at its
+## right, green where that is better and red where it is worse.
+func _fill_facts(id: String, other: String) -> void:
+	var gaps := differences(id, other) if other != "" and other != id else {}
+	_fill(_facts, [])
+	for text in facts(id):
+		var line := _label(text, 14, FACT)
+		var found: Array = []
+		for start: String in gaps:
+			if text.begins_with(start):
+				found = gaps[start]
+		if found.is_empty():
+			_facts.add_child(line)
+			continue
+		var row := HBoxContainer.new()
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(line)
+		for gap: Array in found:
+			var label := _label(gap[0], 14, GOOD if gap[1] else BAD)
+			label.autowrap_mode = TextServer.AUTOWRAP_OFF
+			label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			row.add_child(label)
+		_facts.add_child(row)
+
+
 func _label(text: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -230,6 +302,144 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	return label
+
+
+# --- Against what you wear -------------------------------------------------
+
+## The item `loadout` (slot -> item id) holds in the slot `id` goes in, or "".
+static func worn_for(id: String, loadout: Dictionary) -> String:
+	return str(loadout.get(Loadout.slot_of(id), "")) if id != "" else ""
+
+
+## How `id` compares with what `loadout` wears in its slot: "up", "down",
+## "same", "empty" where that slot has nothing in it, or "" for what is not
+## gear. The visor's own rule for loot (`VisorHud.versus_worn`: rarer, then
+## worth more), so a list and a crate never disagree; only the empty slot is
+## told apart here, or a new player's every row would claim to be better.
+static func versus(id: String, loadout: Dictionary) -> String:
+	var other := worn_for(id, loadout)
+	if other == "":
+		return "empty" if Loadout.slot_of(id) != "" else ""
+	return VisorHud.versus_worn(id, [other])
+
+
+## Why `versus` said so, in plain words.
+static func versus_text(id: String, other: String) -> String:
+	if other == "":
+		return "Your %s slot is empty" % str(Loadout.SLOT_NAMES.get(Loadout.slot_of(id), "")).to_lower()
+	var name_of := ItemDB.item_name(other)
+	var rarer := ItemDB.item_rarity(id) - ItemDB.item_rarity(other)
+	if rarer != 0:
+		return ("Rarer than your %s" if rarer > 0 else "More common than your %s") % name_of
+	var dearer := ItemDB.item_value(id) - ItemDB.item_value(other)
+	if dearer != 0:
+		return ("Worth more than your %s" if dearer > 0 else "Worth less than your %s") % name_of
+	return "On a par with your %s" % name_of
+
+
+## How far `id`'s numbers are from `other`'s, by how the line in `facts`
+## that shows them starts: {"Damage:": [["+36", true]]}, each a text and
+## whether it is better. Numbers that are the same, or that only one of the
+## two has, are left out.
+static func differences(id: String, other: String) -> Dictionary:
+	var ours := _numbers(id)
+	var theirs := _numbers(other)
+	var out := {}
+	for start: String in ours:
+		if not theirs.has(start):
+			continue
+		var gaps: Array = []
+		for i in mini(ours[start].size(), theirs[start].size()):
+			var mine: Array = ours[start][i]
+			var step: float = mine[2]
+			var gap := snappedf(mine[0], step) - snappedf(theirs[start][i][0], step)
+			if absf(gap) < step * 0.5:
+				continue
+			gaps.append(["%s%s%s" % ["+" if gap > 0.0 else "-", str(snappedf(absf(gap), step)).trim_suffix(".0"), mine[3]],
+					(gap > 0.0) == bool(mine[1])])
+		if not gaps.is_empty():
+			out[start] = gaps
+	return out
+
+
+## The numbers in `facts` worth holding against another item's, by how
+## their line starts: each [value, more is better, rounded to, unit].
+static func _numbers(id: String) -> Dictionary:
+	var stats := ItemDB.item_stats(id)
+	var out := {}
+	if ItemDB.has_tag(id, "firearm"):
+		var gun := Gun.new()
+		for key: String in stats:
+			if key in gun:
+				gun.set(key, stats[key])
+		out["Damage:"] = [[gun.damage * maxi(gun.pellets, 1), true, 1.0, ""]]
+		out["Fire rate:"] = [[60.0 / maxf(gun.fire_interval, 0.01), true, 1.0, ""]]
+		if ItemDB.has_tag(id, "power"):
+			out["Shots:"] = [[gun.mag_size + gun.reserve_ammo, true, 1.0, ""]]
+		else:
+			out["Magazine:"] = [[gun.mag_size, true, 1.0, ""], [gun.reload_time, false, 0.1, " s"]]
+		out["Range:"] = [[gun.falloff_start if gun.falloff_end > 0.0 else gun.max_range, true, 1.0, " m"]]
+		out["Headshots:"] = [[gun.headshot_mult, true, 0.05, ""]]
+		gun.free()
+	elif ItemDB.has_tag(id, "melee"):
+		var blade := MeleeWeapon.new()
+		for key: String in stats:
+			if key in blade:
+				blade.set(key, stats[key])
+		out["Damage:"] = [[blade.light_damage, true, 1.0, ""], [blade.heavy_damage, true, 1.0, ""]]
+		out["Reach:"] = [[blade.reach, true, 0.1, " m"]]
+		blade.free()
+	elif ItemDB.has_tag(id, "armor"):
+		out["Armor:"] = [[float(stats.get("armor", 0.0)), true, 1.0, ""]]
+		out["Keeps out"] = [[float(stats.get("insulation", 0.0)) * 100.0, true, 1.0, "%"]]
+	elif ItemDB.has_tag(id, "flight_rig"):
+		out["Flies up to"] = [[float(stats.get("ceiling", 0.0)), true, 1.0, " m"]]
+		out["Fall damage:"] = [[maxf(float(stats.get("fall_damage_mult", 1.0)), 0.0) * 100.0, false, 1.0, "%"]]
+		if stats.has("scan_range"):
+			out["Shows on scans"] = [[float(stats.scan_range), false, 1.0, " m"]]
+	elif ItemDB.has_tag(id, "vehicle"):
+		out["Top speed"] = [[float(stats.get("max_speed", 0.0)) * 3.6, true, 1.0, ""],
+				[float(stats.get("boost_speed", 0.0)) * 3.6, true, 1.0, ""]]
+	elif ItemDB.has_tag(id, "backpack"):
+		out["Pack room:"] = [[int(stats.get("capacity", Loadout.FIELD_PACK)), true, 1.0, ""]]
+	out["Weighs"] = [[CarryLoad.weight_of(id), false, 0.1, " kg"]]
+	return out
+
+
+## Better, worse or level, as a small mark: an arrow up, an arrow down or a
+## dash, so it never rests on its colour alone; a hollow grey arrow for
+## something that fills an empty slot. Draws nothing for "".
+class Mark:
+	extends Control
+
+	var verdict := "":
+		set(value):
+			verdict = value
+			queue_redraw()
+
+	func _init() -> void:
+		name = "Mark"
+		custom_minimum_size = Vector2(16, 16)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	static func ink(p_verdict: String) -> Color:
+		return {"up": GOOD, "down": BAD}.get(p_verdict, MUTED)
+
+	func _draw() -> void:
+		var at := size * 0.5
+		match verdict:
+			"up":
+				draw_colored_polygon(PackedVector2Array([at + Vector2(-7, 5), at + Vector2(0, -6), at + Vector2(7, 5)]),
+						ink(verdict))
+			"down":
+				draw_colored_polygon(PackedVector2Array([at + Vector2(-7, -5), at + Vector2(7, -5), at + Vector2(0, 6)]),
+						ink(verdict))
+			"empty":
+				draw_polyline(PackedVector2Array([at + Vector2(-6, 4), at + Vector2(0, -5), at + Vector2(6, 4),
+						at + Vector2(-6, 4)]), ink(verdict), 1.5, true)
+			"same":
+				draw_rect(Rect2(at + Vector2(-6, -1.5), Vector2(12, 3)), ink(verdict))
 
 
 # --- What an item is, in plain words -------------------------------------
@@ -666,24 +876,7 @@ class Preview:
 		viewport.msaa_3d = Viewport.MSAA_4X
 		viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 		add_child(viewport)
-		var env := Environment.new()
-		env.background_mode = Environment.BG_CLEAR_COLOR
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color(0.55, 0.58, 0.62)
-		env.ambient_light_energy = 0.7
-		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-		var world := WorldEnvironment.new()
-		world.environment = env
-		viewport.add_child(world)
-		var key := DirectionalLight3D.new()
-		key.rotation = Vector3(-0.7, 0.6, 0.0)
-		key.light_energy = 1.6
-		viewport.add_child(key)
-		var rim := DirectionalLight3D.new()
-		rim.rotation = Vector3(-0.3, PI + 0.8, 0.0)
-		rim.light_energy = 0.9
-		rim.light_color = Color(0.6, 0.8, 1.0)
-		viewport.add_child(rim)
+		light(viewport)
 		var camera := Camera3D.new()
 		camera.fov = 30.0
 		camera.position = Vector3(0, -0.12, 4.2)
@@ -692,6 +885,28 @@ class Preview:
 		_pivot = Node3D.new()
 		_pivot.name = "Pivot"
 		viewport.add_child(_pivot)
+
+	## Lights a small world of its own to show an item in (`ItemPictures`
+	## lights its studio the same).
+	static func light(room: SubViewport) -> void:
+		var env := Environment.new()
+		env.background_mode = Environment.BG_CLEAR_COLOR
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.55, 0.58, 0.62)
+		env.ambient_light_energy = 0.7
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		var world := WorldEnvironment.new()
+		world.environment = env
+		room.add_child(world)
+		var key := DirectionalLight3D.new()
+		key.rotation = Vector3(-0.7, 0.6, 0.0)
+		key.light_energy = 1.6
+		room.add_child(key)
+		var rim := DirectionalLight3D.new()
+		rim.rotation = Vector3(-0.3, PI + 0.8, 0.0)
+		rim.light_energy = 0.9
+		rim.light_color = Color(0.6, 0.8, 1.0)
+		room.add_child(rim)
 
 	func show_item(id: String) -> void:
 		if id == item_id and _pivot.get_child_count() > 0:
