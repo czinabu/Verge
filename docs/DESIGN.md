@@ -1668,8 +1668,9 @@ December 2026); seasons (section 10) build on it later.
 - **Where you see it.** The War Room's screen shows the score, how long is
   left and last week's winner; its console and Marlo say the same.
 
-Open for Caleb: whether the week is scored this way, and what the winning
-army gets for the week after. Solo play keeps no war yet.
+Scoring by ground held, only while people play, is Caleb's pick (24 December
+2026). Open for Caleb: what the winning army gets for the week after. Solo
+play keeps no war yet.
 
 ### Army commanders
 
