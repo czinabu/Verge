@@ -58,6 +58,10 @@ ABSOLUTE_ARM = 0.491
 ## elbows are keyed for.
 FIT_HEAD = 1.626
 FIT_SHOULDERS = {"R": (0.249, 1.484), "L": (-0.173, 1.484)}
+## The share of what its shoulders are nearer the middle that a narrower
+## body's elbows come in: its chest is not as much narrower, and an elbow
+## brought in all the way was in it.
+FIT_ELBOW_IN = 0.4
 ## Frames the elbow's pole runs ahead of the hand.
 ELBOW_LEAD = 1.5
 SIDES = {"R": "R", "L": "L"}
@@ -365,17 +369,17 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	by_head = spec.get("by_head", {})
 	head_home = None
 	# "fit_body": a body that stands lower or narrower than the man has its
-	# fists as much lower as its head is and its elbows moved as its shoulders
-	# are. Keyed at the man's height, the woman's were 5 cm nearer her eyes,
-	# and the game pushed them off her face and her elbows out level with her
-	# shoulders.
+	# fists as much lower as its head is, its elbows as much lower as its
+	# shoulders are and part of the way in with them (FIT_ELBOW_IN). Keyed at
+	# the man's height, the woman's fists were 5 cm nearer her eyes, and the
+	# game pushed them off her face and her elbows out level with her shoulders.
 	fit_hand = Vector()
 	fit_elbow = {"R": Vector(), "L": Vector()}
 	if spec.get("fit_body", False):
 		fit_hand.y = _from_blender(rest_world["Head"].translation)[1] - FIT_HEAD
 		for s in fit_elbow:
 			across, up = _from_blender(rest_world["UpperArm." + s].translation)[:2]
-			fit_elbow[s] = Vector((across - FIT_SHOULDERS[s][0], up - FIT_SHOULDERS[s][1], 0.0))
+			fit_elbow[s] = Vector(((across - FIT_SHOULDERS[s][0]) * FIT_ELBOW_IN, up - FIT_SHOULDERS[s][1], 0.0))
 	for frame in ([-100] if by_head else []) + list(range(0, spec["frames"] + 1)):
 		scene.frame_set(frame)
 		# Trunk: reset to the base, then turn each bone about its own head

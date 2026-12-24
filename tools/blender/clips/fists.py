@@ -120,9 +120,10 @@ def clip(name: str, frames: int, marks: dict, poses: list, **more) -> dict:
 			key = "turn" if channel == "chest" else channel
 			keys.setdefault(key, []).append((frame, value, fists if "elbow" in channel else ease))
 		# The knees go with the hips over them, and a little with a foot that
-		# pivots; the back one less far in, where the stance already has it.
+		# pivots: each further the way its thigh has less room to be wrung (the
+		# game throws a knee round its leg where that runs out, `JointLimits`).
 		hips = at["pelvis"][0] + at["chest"][0] * HIPS_OF_CHEST
-		for side, home, with_hips in (("L", KNEE_L, 0.45), ("R", KNEE_R, 0.25 if hips > 0.0 else 0.55)):
+		for side, home, with_hips in (("L", KNEE_L, 0.65 if hips > 0.0 else 0.45), ("R", KNEE_R, 0.25 if hips > 0.0 else 0.55)):
 			way = home + with_hips * hips + 0.1 * at["foot_%s_turn" % side][0]
 			keys.setdefault("knee_%s_way" % side, []).append((frame, (way, 0.0, 0.0), ease))
 	spec = {"name": name, "frames": frames, "marks": marks, "keys": keys, "arm_reach": 0.985, "soft_reach": 0.93,

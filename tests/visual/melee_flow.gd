@@ -13,7 +13,8 @@ extends RefCounted
 const FootPlant := preload("res://tests/visual/foot_plant.gd")
 
 ## [row, the stick held, ticks the light is pressed on, tick the button is
-## held from (-1 never), how long for, tick the guard comes up (-1 never), frames filmed]
+## held from (-1 never), how long for, tick the guard comes up (-1 never),
+## frames filmed, tick a blow is parried on (none if left out)]
 const ROWS := [
 	["combo", Vector2.ZERO, [0, 14, 28], -1, 0, -1, 80],
 	["combo_jog", Vector2(0, 1), [0, 14, 28], -1, 0, -1, 80],
@@ -22,6 +23,7 @@ const ROWS := [
 	["heavy", Vector2.ZERO, [], 0, 40, -1, 90],
 	["finish", Vector2.ZERO, [0, 14], 28, 30, -1, 110],
 	["guard", Vector2.ZERO, [0], -1, 0, 16, 60],
+	["parry", Vector2.ZERO, [], -1, 0, 4, 50, 10],
 ]
 
 
@@ -35,7 +37,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 		await _film(v, held, opts["only"].split(",", false), opts["views"].split(",", false), out_dir.path_join(opts["tag"]), opts["body"])
 
 
-static func _film(v: Node, held: String, only: PackedStringArray, views: PackedStringArray, dir: String, body: String) -> void:
+static func _film(v: Node, held: String, only: PackedStringArray, views: PackedStringArray, dir: String, build: String) -> void:
 	var raid := Raid.new()
 	v.add_child(raid)
 	raid.start(Worlds.get_world("range"), 42, [] if held == "fists" else [held])
@@ -43,8 +45,8 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 		bot.get_node("Brain").set_physics_process(false)
 		bot.global_position += Vector3(0, -200, 0)
 	var p := raid.player
-	if body != "":
-		Look.set_appearance(p, {"build": body})
+	if build != "":
+		Look.set_appearance(p, {"build": build})
 		await v._settle(5)
 	p.protected_left = 0.0
 	p.weapons_locked = false
@@ -89,6 +91,9 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 					p.cmd.primary_pressed = true
 				p.cmd.primary = holding
 				p.cmd.secondary = int(row[5]) >= 0 and i >= int(row[5])
+				if row.size() > 7 and i == int(row[7]):
+					# (As the attacker's body tells it in play, `ActorSkin`.)
+					p.get_node("Skin").clips.parried()
 				await v.get_tree().process_frame
 				p.cmd.clear_one_shots()
 				var body := p.global_position + Vector3(0, 0.95, 0)
