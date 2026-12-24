@@ -103,6 +103,7 @@ const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const MirrorScript := preload("res://core/visual/mirror.gd")
 const SkinScript := preload("res://core/visual/actor_skin.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
+const SparRoom := preload("res://core/base/spar_room.gd")
 
 # Room tuning.
 ## The hub, inside its walls: width (x), height (y) and depth (z), set from
@@ -143,7 +144,7 @@ var lane_pop := 1.5
 ## its side for rigs that cannot climb, the gap is `course_gap` meters of
 ## open air to a second tower, and the sprint `course_sprint` meters on to
 ## the finish line. Touching the floor in the gap ends the run.
-var course_size := Vector3(30.0, 56.0, 88.0)
+var course_size := Vector3(30.0, 56.0, 112.0)
 var course_door := Vector3(-4.0, 2.4, 3.0)
 var course_tower := Vector3(6.0, 8.0, 6.0)
 var course_gap := 14.0
@@ -151,6 +152,11 @@ var course_sprint := 40.0
 ## How far past the back wall the firing line stands: a clear lobby between
 ## the door and the line.
 var firing_line := 8.0
+## The sparring room off the right of that lobby, through the range's side
+## wall: its size inside (x, y, z) and its doorway, how far past the back
+## wall its middle is and how wide and high.
+var spar_size := Vector3(10.0, 4.6, 11.5)
+var spar_door := Vector3(4.0, 2.4, 3.0)
 var spawn_point := Vector3(0.0, 0.1, 6.0)
 ## Weapons hang a little larger than life so they read from across the room.
 var weapon_scale := 1.5
@@ -532,6 +538,10 @@ var course_rig := ""
 var course_last := ""
 var course_best := {}
 var course_board: Label3D
+## The flight drills down the yard's left side, and their lift (`FlightDrills`).
+var drills: FlightDrills
+## The sparring room and the partner in it (`spar_room.gd`).
+var spar: SparRoom
 var _course_prev_z := INF
 var _range_time := 0.0
 var stash: Array = []
@@ -1002,6 +1012,10 @@ func _build_static() -> void:
 	range_sign = null
 	course_board = null
 	course_stage = -1
+	drills = null
+	if spar != null:
+		spar.stop()
+	spar = null
 	door = null
 	var before := {}
 	for child in get_children():
@@ -1009,6 +1023,8 @@ func _build_static() -> void:
 	_finish = area_finish(BasePlan.HUB)
 	_build_room()
 	_build_range()
+	spar = SparRoom.new()
+	spar.setup(self)
 	_build_course()
 	_build_door()
 	_merge_static(before)
@@ -1271,11 +1287,18 @@ func _physics_process(delta: float) -> void:
 		target.cool(delta)
 	if not suited or player == null or not is_instance_valid(player):
 		return
+	if drills != null:
+		drills.tick(player, delta)
 	_tick_course(delta)
-	# Weapons are free only past the firing line, and never run dry there.
-	var on_range := in_range(to_local(player.global_position))
+	if spar != null:
+		spar.tick(player, delta)
+	# Weapons are free only past the firing line, and never run dry there. In
+	# the sparring room blades are, and no gun comes out.
+	var here := to_local(player.global_position)
+	var on_range := in_range(here)
 	player.weapons_locked = false
-	player.fire_safe = not on_range
+	player.guns_locked = in_spar_room(here)
+	player.fire_safe = not on_range and not player.guns_locked
 	if on_range:
 		for weapon in player.weapons:
 			var gun := weapon as Gun
@@ -1346,9 +1369,11 @@ func display_for(item_id: String) -> Display:
 
 
 ## True if `point` (local to the base) is inside the hub or one of the
-## spaces off it: a room, the corridor, the firing range or the course.
+## spaces off it: a room, the corridor, the firing range, the sparring room
+## or the course.
 func inside(point: Vector3) -> bool:
-	return in_hub(point) or room_at(point) != "" or in_corridor(point) or in_range(point) or in_course(point)
+	return in_hub(point) or room_at(point) != "" or in_corridor(point) or in_range(point) \
+			or in_spar_room(point) or in_course(point)
 
 
 ## True if `point` (local to the base) is on the hub's own floor, whatever
@@ -1597,6 +1622,28 @@ func in_lane(point: Vector3) -> bool:
 	return point.z < -start and point.z > -start - lane_size.z and absf(point.x) < lane_size.x * 0.5
 
 
+## The middle of the sparring room's floor (local to the base).
+func spar_middle() -> Vector3:
+	return Vector3(range_size.x * 0.5 + 0.5 + spar_size.x * 0.5, 0, -range_from() - 0.5 - spar_size.z * 0.5)
+
+
+## True if `point` (local to the base) is inside the sparring room, its
+## doorway included.
+func in_spar_room(point: Vector3) -> bool:
+	var off := point - spar_middle()
+	return off.x >= -spar_size.x * 0.5 - 0.5 and off.x < spar_size.x * 0.5 and absf(off.z) < spar_size.z * 0.5 \
+			and off.y > -1.0 and off.y < spar_size.y
+
+
+## Whether `source` may hurt `target` in a base (`Combat.deal`): only you and
+## the sparring partner, in a set. Guests, and anyone on the range, never;
+## what someone does to themselves (a fall) is as anywhere.
+func can_damage(source: Variant, target: Actor) -> bool:
+	if not source is Actor or source == target:
+		return true
+	return spar != null and spar.can_damage(source, target)
+
+
 ## True if `point` (local to the base) is inside the flight course's yard.
 func in_course(point: Vector3) -> bool:
 	var start := _course_z()
@@ -1637,6 +1684,11 @@ func _tick_course(delta: float) -> void:
 	var marks := course_marks()
 	var crossed: bool = _course_prev_z >= marks.start and lp.z < marks.start and in_course(lp)
 	_course_prev_z = lp.z
+	if drills != null and drills.running != "":
+		# A drill's run is its own, not the course's.
+		if course_stage >= 0:
+			_end_course("Run cancelled. Cross the start line to go again.")
+		return
 	if course_stage < 0:
 		if crossed:
 			course_stage = 0
@@ -4735,6 +4787,7 @@ func _bay_plate(display: Display) -> void:
 ## your weapons are free and never run dry, and targets stand, slide and fly
 ## at set distances. A board over the lane keeps score. Nothing here is real:
 ## no damage is dealt and no mastery is earned (only use in a world pays).
+## The right side wall has the doorway to the sparring room (`spar_room.gd`).
 func _build_range() -> void:
 	var wall_mat := _shell("wall")
 	var wall_z := range_from()
@@ -4753,8 +4806,9 @@ func _build_range() -> void:
 	_wall(Vector3(left, y, 0.5), Vector3(-width * 0.5 - 0.5 + left * 0.5, y * 0.5, end_z), Vector3.BACK)
 	_wall(Vector3(right, y, 0.5), Vector3(width * 0.5 + 0.5 - right * 0.5, y * 0.5, end_z), Vector3.BACK)
 	_wall(Vector3(door_w, y - course_door.z, 0.5), Vector3(door_x, (y + course_door.z) * 0.5, end_z), Vector3.ZERO)
-	for side: float in [-1.0, 1.0]:
-		_wall(Vector3(0.5, y, length), Vector3(side * (width * 0.5 + 0.25), y * 0.5, mid_z), Vector3(-side, 0, 0))
+	_wall(Vector3(0.5, y, length), Vector3(-width * 0.5 - 0.25, y * 0.5, mid_z), Vector3.RIGHT)
+	_wall_run(Vector3(width * 0.5 + 0.25, 0, mid_z), Vector3(0, 0, 1), length,
+			[Vector2(length * 0.5 - spar_door.x, spar_door.y)], spar_door.z, Vector3.LEFT, y)
 	# The near wall: the back rooms' back walls either side, the end of the
 	# corridor with the door in it, and over all of them the wall goes on up.
 	var near := -wall_z + 0.25
@@ -4923,8 +4977,9 @@ func _build_course() -> void:
 	for stage: Array in [["CLIMB", marks.tower_a], ["GAP", (marks.tower_a + marks.tower_b) * 0.5],
 			["SPRINT", marks.tower_b - course_tower.z * 0.5 - course_sprint * 0.5]]:
 		var word := _label(stage[0], accent, 0.4)
-		word.position = Vector3(-w * 0.5 + 0.06, 3.0, stage[1])
-		word.rotation.y = PI / 2.0
+		# On the towers' side, over their tops: the drills have the other wall.
+		word.position = Vector3(w * 0.5 - 0.06, 10.5, stage[1])
+		word.rotation.y = -PI / 2.0
 		add_child(word)
 	var title := _label("FLIGHT COURSE", accent, 0.36)
 	# Over the door, on the range's side of its end wall.
@@ -4945,6 +5000,8 @@ func _build_course() -> void:
 	course_board.position = Vector3(0, 0, 0.02)
 	board.add_child(course_board)
 	_update_course_board()
+	drills = FlightDrills.new()
+	drills.setup(self, marks.start)
 	if Look.enabled:
 		for at_z: float in [marks.start, marks.tower_a, marks.tower_b, marks.finish]:
 			var light := Look.lamp(Color(0.85, 0.92, 1.0), 4.0, 22.0)

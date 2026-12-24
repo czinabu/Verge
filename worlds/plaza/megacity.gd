@@ -19,6 +19,7 @@ extends Node3D
 
 const MEGACITY_SHADER := preload("res://assets/shaders/megacity.gdshader")
 const TRAFFIC_SHADER := preload("res://assets/shaders/sky_traffic.gdshader")
+const SKYSCRAPER := preload("res://worlds/plaza/skyscraper.gd")
 const SIGN_SHADER := preload("res://assets/shaders/holo_sign.gdshader")
 
 ## The canyon floor, far under the deck.
@@ -35,6 +36,8 @@ const RINGS := [
 	[900.0, 1500.0, 72, 260.0, 850.0, 50.0, 110.0],
 	[1500.0, 2400.0, 60, 380.0, 1150.0, 70.0, 150.0],
 ]
+## The rings whose towers are built in full (`skyscraper.gd`).
+const FULL_RINGS := [RINGS[0], RINGS[1]]
 ## Landmark spires: [bearing, radius, top, width]. Placed where they stand
 ## over the places people look: past the gates, over Market Row and off the
 ## civic square and the residences.
@@ -65,6 +68,14 @@ const LANES := [
 
 ## The near towers' skyways reach out to towers on this ring.
 const TIE_RADIUS := 345.0
+## The designs (`skyscraper.gd`) of the tie towers, in turn, stone and neon.
+const TIE_DESIGNS := [0, 1, 2, 1]
+## Past this far (m) a near tower is drawn in its lighter version.
+const LIGHT_FROM := 430.0
+## A skyway between towers is built in full when its middle is this near (m).
+const NEAR_SKYWAYS := 560.0
+## The skyways of the ties: one mesh, long enough to end inside the tower.
+const TIE_SPAN := 206.0
 ## The monorail round the deck: its ring and the height of its rail.
 const RAIL_RADIUS := 300.0
 const RAIL_HEIGHT := 46.0
@@ -86,6 +97,18 @@ var _placed: Array = []
 ## Tower tops, for skyways: [position, top].
 var _tops: Array = []
 var _material: ShaderMaterial
+## While true a tower's boxes and lights are worked out but not kept, so the
+## towers after it still draw the same numbers.
+var _unbuilt := false
+## Towers to build in full: [design, where its roof's middle is, neon colour].
+var _near: Array = []
+## The tie skyways' places, and those of the doors they go in by.
+var _bridges: Array[Transform3D] = []
+var _doors: Array[Transform3D] = []
+## Near skyways between other towers: [length, place].
+var _tubes: Array = []
+## The sign the last unbuilt tower would have had: [wide, tall, height, colour].
+var _asked_sign: Array = []
 
 
 func _init(p_seed: int, p_rim: float) -> void:
@@ -94,23 +117,13 @@ func _init(p_seed: int, p_rim: float) -> void:
 	name = "Megacity"
 
 
-## The window material, shared with the map's own towers (`material_for`).
-static func material_for(near := false) -> ShaderMaterial:
+## The window material of the rings further out.
+static func material_for() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = MEGACITY_SHADER
 	mat.set_shader_parameter("window_glow", 0.86)
 	mat.set_shader_parameter("band_glow", 1.35)
 	mat.set_shader_parameter("haze_reach", 510.0)
-	if near:
-		# Up close the haze barely touches them, and the floors are a size
-		# that reads against a person.
-		mat.set_shader_parameter("haze_max", 0.5)
-		mat.set_shader_parameter("lit_share", 0.30)
-		mat.set_shader_parameter("band_every", 30.0)
-		mat.set_shader_parameter("band_glow", 1.4)
-		mat.set_shader_parameter("bay", 1.1)
-		mat.set_shader_parameter("storey", 3.0)
-		mat.set_shader_parameter("fin_every", 3.0)
 	return mat
 
 
@@ -121,17 +134,17 @@ static func material_for(near := false) -> ShaderMaterial:
 func build(near: Array = [], art: Node = null) -> void:
 	_material = material_for()
 	_ties(near)
-	_monorail()
 	for ring: Array in RINGS:
 		if not await _go_on(art):
 			return
-		_ring(ring)
+		_ring(ring, ring in FULL_RINGS)
 	for spec: Array in LANDMARKS:
 		_landmark(spec)
 	if not await _go_on(art):
 		return
 	_undercity()
 	_skyways()
+	await _raise_near(art)
 	_canyon_floor()
 	if not await _go_on(art):
 		return
@@ -147,7 +160,8 @@ func _go_on(art: Node) -> bool:
 	return await Look.breathe(art)
 
 
-func _ring(ring: Array) -> void:
+## `full`: its towers are built in full (`skyscraper.gd`).
+func _ring(ring: Array, full := false) -> void:
 	var from: float = ring[0]
 	var to: float = ring[1]
 	var count: int = ring[2]
@@ -166,7 +180,13 @@ func _ring(ring: Array) -> void:
 		# so the skyline steps rather than ramps.
 		if rng.randf() < 0.25:
 			top *= 0.55
-		_tower(at, w, rng.randf_range(0.7, 1.0) * w, top, rng.randf() * TAU)
+		var deep := rng.randf_range(0.7, 1.0) * w
+		var yaw := rng.randf() * TAU
+		_unbuilt = full
+		_tower(at, w, deep, top, yaw)
+		_unbuilt = false
+		if full:
+			_near_tower(_design_for(w, made), at, top, yaw)
 		made += 1
 
 
@@ -232,7 +252,8 @@ func _tower(at: Vector3, w: float, d: float, top: float, yaw: float) -> void:
 			var span := top - bottom
 			for t in steps:
 				var tall := span * (0.6 if t == 0 else 0.4 / float(steps - 1))
-				_boxes.append([Vector3(tw, tall, tw), Transform3D(turn, at + Vector3(0, y + tall * 0.5, 0)), sides])
+				if not _unbuilt:
+					_boxes.append([Vector3(tw, tall, tw), Transform3D(turn, at + Vector3(0, y + tall * 0.5, 0)), sides])
 				_light_round(Vector3(tw + 1.2, 1.6, tw + 1.2), at + Vector3(0, y + tall - 0.8, 0), turn, accent, sides)
 				y += tall
 				tw *= rng.randf_range(0.6, 0.8)
@@ -253,7 +274,8 @@ func _tower(at: Vector3, w: float, d: float, top: float, yaw: float) -> void:
 ## its own just past the rail by a skyway high over the deck, so the deck
 ## reads as part of the city rather than an island in front of it.
 func _ties(near: Array) -> void:
-	for spec: Array in near:
+	for i in near.size():
+		var spec: Array = near[i]
 		var from: Vector3 = spec[0]
 		var top: float = spec[1]
 		var out := Vector3(from.x, 0, from.z).normalized()
@@ -261,40 +283,119 @@ func _ties(near: Array) -> void:
 		var w := rng.randf_range(34.0, 46.0)
 		_placed.append([at, w * 0.75])
 		var anchor_top := rng.randf_range(360.0, 520.0)
+		_unbuilt = true
 		_tower(at, w, w * 0.9, anchor_top, atan2(out.x, out.z))
+		_unbuilt = false
+		var design: int = TIE_DESIGNS[i % TIE_DESIGNS.size()]
+		var yaw := atan2(out.x, out.z)
+		_near_tower(design, at, anchor_top, yaw)
 		var y := top * rng.randf_range(0.4, 0.55)
-		var a := from + out * 6.0
-		var b := at - out * (w * 0.5)
-		var span := Vector2(b.x - a.x, b.z - a.z).length()
-		var mid := (a + b) * 0.5 + Vector3(0, y, 0)
-		var turn := Basis(Vector3.UP, atan2(out.x, out.z))
-		_box(Vector3(7.0, 3.5, span), mid, turn)
-		# A girder under it, deep enough to read as built from the ground.
-		_box(Vector3(3.0, 4.0, span), mid + Vector3(0, -3.75, 0), turn)
-		for side: float in [-1.0, 1.0]:
-			_light(Vector3(0.5, 0.5, span), mid + turn * Vector3(side * 3.6, 1.6, 0), turn, CYAN)
-			_light(Vector3(0.4, 0.4, span), mid + turn * Vector3(side * 1.6, -5.6, 0), turn, AMBER)
-		var bays := int(span / 12.0)
-		for k in bays:
-			var z := -span * 0.5 + (k + 0.5) * span / bays
-			_light(Vector3(7.4, 0.3, 0.6), mid + turn * Vector3(0, -1.9, z), turn, CYAN.darkened(0.4))
+		var turn := Basis(Vector3.UP, yaw)
+		var deep: float = (SKYSCRAPER.DESIGNS[design].size as Vector2).y
+		_doors.append(Transform3D(turn, at - out * deep * 0.5 + Vector3(0, y, 0)))
+		_bridges.append(Transform3D(turn, from + out * (6.0 + TIE_SPAN * 0.5) + Vector3(0, y, 0)))
 
 
-## A monorail on a ring round the deck just past the rail, on pylons from
-## the canyon floor; its trains are flown with the traffic (`_traffic`).
-func _monorail() -> void:
-	var segments := 72
-	for i in segments:
-		var bearing := 360.0 * (i + 0.5) / segments
-		var turn := Basis(Vector3.UP, -deg_to_rad(bearing))
-		var at := _at(RAIL_RADIUS, bearing)
-		var seg := TAU * RAIL_RADIUS / segments + 0.4
-		_box(Vector3(seg, 2.2, 3.0), at + Vector3(0, RAIL_HEIGHT - 2.9, 0), turn)
-		_light(Vector3(seg, 0.3, 0.3), at + Vector3(0, RAIL_HEIGHT - 4.0, 0) + turn * Vector3(0, 0, 1.6), turn, AMBER)
-		if i % 4 == 0:
-			var pylon := RAIL_HEIGHT - 4.0 - FLOOR_Y
-			_box(Vector3(4.0, pylon, 4.0), at + Vector3(0, FLOOR_Y + pylon * 0.5, 0), turn)
-			_box(Vector3(14.0, 2.0, 4.0), at + Vector3(0, RAIL_HEIGHT - 5.0, 0), turn)
+## The design for a tower `w` across: one of the two nearest in size, by turns.
+func _design_for(w: float, turn: int) -> int:
+	var order := range(SKYSCRAPER.DESIGNS.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		return absf((SKYSCRAPER.DESIGNS[a].size as Vector2).x - w) < absf((SKYSCRAPER.DESIGNS[b].size as Vector2).x - w))
+	return order[turn % 3]
+
+
+## Notes down a tower to build in full, and hangs the sign it was given on
+## the wall that looks at the deck, clear of its setbacks.
+func _near_tower(design: int, at: Vector3, top: float, yaw: float) -> void:
+	var look: Dictionary = SKYSCRAPER.DESIGNS[design]
+	var color: Color = [CYAN, MAGENTA, AMBER][_near.size() % 3] if look.neon else CYAN
+	_near.append([design, Transform3D(Basis(Vector3.UP, yaw), at + Vector3(0, top, 0)), color])
+	if _asked_sign.is_empty():
+		return
+	var wide: float = _asked_sign[0]
+	var tall: float = _asked_sign[1]
+	var y := minf(_asked_sign[2], top - float(look.steps[0][0]) - tall * 0.5 - 6.0)
+	color = _asked_sign[3]
+	_asked_sign = []
+	if y < 10.0:
+		return
+	var half: Vector2 = look.size * 0.5
+	var best := Vector3.ZERO
+	var reach := 0.0
+	for side: Array in [[Vector3.RIGHT, half.x], [Vector3.LEFT, half.x], [Vector3.BACK, half.y], [Vector3.FORWARD, half.y]]:
+		var n := Basis(Vector3.UP, yaw) * (side[0] as Vector3)
+		if n.dot(-at) > best.dot(-at):
+			best = n
+			reach = side[1]
+	if not _signs.has(color):
+		_signs[color] = []
+	(_signs[color] as Array).append([Vector3(wide, tall, 0.5),
+			Transform3D(Basis(Vector3.UP, atan2(best.x, best.z)), at + best * (reach + 1.6) + Vector3(0, y, 0))])
+
+
+## Builds each design once, a frame of its own each (about 20 ms), and stands
+## every near tower: towers of one design share its mesh, so the renderer
+## draws them together, and swap to its light version far off.
+func _raise_near(art: Node) -> void:
+	var materials := {false: SKYSCRAPER.material(), true: SKYSCRAPER.material(true)}
+	for design in SKYSCRAPER.DESIGNS.size():
+		var look: Dictionary = SKYSCRAPER.DESIGNS[design]
+		for light: bool in [false, true]:
+			var wearers := _near.filter(func(spec: Array) -> bool: return spec[0] == design and (light or _comes_near(spec)))
+			if wearers.is_empty():
+				continue
+			if not await _go_on(art):
+				return
+			var mesh: ArrayMesh = SKYSCRAPER.new().build(look, light)
+			for i in _near.size():
+				var spec: Array = _near[i]
+				if not spec in wearers:
+					continue
+				var node := _stand(mesh, materials[look.neon], spec[1])
+				node.set_instance_shader_parameter("accent", spec[2])
+				node.set_instance_shader_parameter("seed", float(i * 13))
+				# The renderer measures to the middle of the bounds, far below.
+				var middle := (spec[1] as Transform3D) * mesh.get_aabb().get_center()
+				var swap := Vector2(LIGHT_FROM, middle.y).length()
+				if light and not _comes_near(spec):
+					continue
+				if light:
+					node.visibility_range_begin = swap
+				else:
+					node.visibility_range_end = swap
+	if not await _go_on(art):
+		return
+	var tube: ArrayMesh = SKYSCRAPER.new().bridge(TIE_SPAN)
+	for place in _bridges:
+		_stand(tube, materials[false], place)
+	var door: ArrayMesh = SKYSCRAPER.new().door()
+	for place in _doors:
+		_stand(door, materials[false], place)
+	for spec: Array in _tubes:
+		if not await _go_on(art):
+			return
+		_stand(SKYSCRAPER.new().bridge(spec[0]), materials[false], spec[1])
+	# The monorail round the deck; its trains fly with the traffic.
+	_stand(SKYSCRAPER.new().rail(RAIL_RADIUS, RAIL_HEIGHT, FLOOR_Y), materials[false], Transform3D.IDENTITY)
+	_near.clear()
+	_tubes.clear()
+
+
+## Whether anyone on the deck can come within `LIGHT_FROM` of this tower.
+func _comes_near(spec: Array) -> bool:
+	var at := (spec[1] as Transform3D).origin
+	return Vector2(at.x, at.z).length() < rim + LIGHT_FROM
+
+
+func _stand(mesh: Mesh, material: Material, place: Transform3D) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.transform = place
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(node)
+	return node
 
 
 ## A landmark: a colossal stepped spire over everything, with lit fins up
@@ -384,10 +485,13 @@ func _skyways() -> void:
 			var mid := (pa + pb) * 0.5 + Vector3(0, height, 0)
 			var yaw := atan2(pb.x - pa.x, pb.z - pa.z)
 			var turn := Basis(Vector3.UP, yaw)
+			made += 1
+			if Vector2(mid.x, mid.z).length() < NEAR_SKYWAYS:
+				_tubes.append([span, Transform3D(turn, mid)])
+				break
 			_box(Vector3(8.0, 5.0, span), mid, turn)
 			for side: float in [-1.0, 1.0]:
 				_light(Vector3(0.6, 0.6, span), mid + turn * Vector3(side * 4.2, -2.2, 0), turn, AMBER)
-			made += 1
 			break
 
 
@@ -397,10 +501,14 @@ func _canyon_floor() -> void:
 
 
 func _box(size: Vector3, at: Vector3, turn: Basis) -> void:
+	if _unbuilt:
+		return
 	_boxes.append([size, Transform3D(turn, at)])
 
 
 func _light(size: Vector3, at: Vector3, turn: Basis, color: Color) -> void:
+	if _unbuilt:
+		return
 	if not _lights.has(color):
 		_lights[color] = []
 	(_lights[color] as Array).append([size, Transform3D(turn, at)])
@@ -413,6 +521,8 @@ func _band(at: Vector3, size: Vector3, y: float, turn: Basis, color: Color) -> v
 
 ## A lit ring round a round tower.
 func _light_round(size: Vector3, at: Vector3, turn: Basis, color: Color, sides: int) -> void:
+	if _unbuilt:
+		return
 	if not _lights.has(color):
 		_lights[color] = []
 	(_lights[color] as Array).append([size, Transform3D(turn, at), sides])
@@ -431,6 +541,9 @@ func _maybe_sign(at: Vector3, w: float, top: float, _turn: Basis) -> void:
 	var y := rng.randf_range(maxf(20.0, tall * 0.5), top - tall * 0.6)
 	var face := at + Vector3(facing.x, 0, facing.y) * (w * 0.5 + 2.5)
 	var color: Color = [CYAN, MAGENTA, AMBER][rng.randi_range(0, 2)]
+	if _unbuilt:
+		_asked_sign = [wide, tall, y, color]
+		return
 	if not _signs.has(color):
 		_signs[color] = []
 	(_signs[color] as Array).append([Vector3(wide, tall, 0.5), Transform3D(Basis(Vector3.UP, yaw), face + Vector3(0, y, 0))])
@@ -454,7 +567,7 @@ func _flush(art: Node = null) -> void:
 			return
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = color * 2.4
+		mat.albedo_color = color * 1.1
 		mat.disable_fog = true
 		await _mesh(_lights[color], mat, art)
 	for color: Color in _signs:

@@ -1,13 +1,14 @@
 extends RefCounted
 ## `--gun-fit-only`, a mode `visual_check.gd` finds by itself.
 ## `-- <output_dir> --gun-fit-only [guns=a,b] [holds=a,b] [build=f] [views=a,b] [tag=before] [cell=640,360]
-## [pose.<var>=x,y,z] [arm.<var>=x] [noshots]` (run it with `--fixed-fps 60`) holds each
+## [worn=frame_bulwark,...] [pose.<var>=x,y,z] [arm.<var>=x] [noshots] [poseonly]` (run it with `--fixed-fps 60`) holds each
 ## gun on the Test Range with the actor driven by its own commands, and
 ## shows where the gun, the arms and the body meet: a sheet per gun,
 ## `gun_fit_<tag><build>_<gun>.png`, a row per hold and a column per view.
 ## Prints, read on the posed bones, how each hold stands and how near the
 ## gun's own mesh comes to the arms and body (`measure`). `pose.` and `arm.` set a
-## tuning value of `ActionPose` or `WeaponArm`, to compare.
+## tuning value of `ActionPose` or `WeaponArm`, to compare; `poseonly` leaves
+## out the slow measuring against the gun's mesh.
 
 const Clothes := preload("res://tests/visual/clothes.gd")
 const GUNS := ["rifle_carbine", "smg_stinger", "shotgun_breacher", "pistol_service"]
@@ -38,7 +39,7 @@ const ARM := [["UpperArm.%s", "LowerArm.%s", 0.25, 1.0, 0.045], ["LowerArm.%s", 
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
-	var picked := {"guns": GUNS, "holds": HOLDS.keys(), "views": ["eyes", "gun_side", "off_side", "front", "above", "behind"], "build": ["f"], "tag": [""], "cell": ["360", "440"]}
+	var picked := {"guns": GUNS, "holds": HOLDS.keys(), "views": ["eyes", "gun_side", "off_side", "front", "above", "behind"], "build": ["f"], "worn": [], "tag": [""], "cell": ["360", "440"]}
 	var tuned := {}
 	for arg in args:
 		var parts := arg.split("=")
@@ -62,6 +63,7 @@ static func _hold(v: Node, id: String, picked: Dictionary, tuned: Dictionary, sh
 	v.add_child(raid)
 	RenderingServer.render_loop_enabled = false
 	var kit: Array[String] = [id]
+	kit.append_array(picked["worn"])
 	raid.start(Worlds.get_world("range"), 42, kit)
 	v._armed(raid)
 	for bot in raid.bots:
@@ -149,7 +151,10 @@ static func _hold(v: Node, id: String, picked: Dictionary, tuned: Dictionary, sh
 ## each its turn off the aim in degrees (x yaw to the actor's right, y tipped
 ## forward, z tipped to the gun side); how far clear of the gun's mesh each
 ## arm bone's flesh is, in centimetres (below 0 it is in the gun), by the
-## bone's name; and "in_body", how deep the gun goes into the trunk's outline.
+## bone's name; "shoulder.R" and ".L", how far each shoulder is brought
+## forward round its collarbone (`shoulder_forth`); "elbow.L", the off elbow's angle (180 straight);
+## "off_slide" and "pull", how far the off hand has slid back from the fore
+## end and the gun been drawn in for it (cm); and "in_body", how deep the gun goes into the trunk's outline.
 static func measure(p: Actor, arm: Node, gun: Gun) -> Dictionary:
 	var sk: Skeleton3D = arm.skeleton
 	var into := p.global_basis.orthonormalized().inverse() * sk.global_basis.orthonormalized()
@@ -161,7 +166,15 @@ static func measure(p: Actor, arm: Node, gun: Gun) -> Dictionary:
 		var ahead := -turn.z
 		var up := turn.y
 		says[bone.to_lower()] = Vector3(rad_to_deg(atan2(ahead.x, -ahead.z)), rad_to_deg(atan2(-up.z, up.y)), rad_to_deg(atan2(up.x, up.y)))
+	for side: String in ["R", "L"]:
+		says["shoulder." + side] = shoulder_forth(p, sk, side)
 	if gun == null or gun.visual == null:
+		return says
+	says["off_slide"] = arm._off_slide * 100.0
+	says["pull"] = arm._reach_pull.length() * 100.0
+	var off: Array = ["UpperArm.L", "LowerArm.L", "Wrist.L"].map(func(n: String) -> Vector3: return sk.get_bone_global_pose(sk.find_bone(n)).origin)
+	says["elbow.L"] = rad_to_deg((off[0] - off[1]).angle_to(off[2] - off[1]))
+	if OS.get_cmdline_user_args().has("poseonly"):
 		return says
 	var faces := PackedVector3Array()
 	for mesh: MeshInstance3D in gun.visual.find_children("*", "MeshInstance3D", true, false):
@@ -178,6 +191,19 @@ static func measure(p: Actor, arm: Node, gun: Gun) -> Dictionary:
 		deep = maxf(deep, arm._depth(chest * at, 0.0, Transform3D.IDENTITY, -INF))
 	says["in_body"] = deep / arm._unit() * 100.0
 	return says
+
+
+## Degrees the shoulder on `side` ("L" or "R") stands forward on the chest of
+## where the skeleton rests it, seen from above (below 0, drawn back).
+static func shoulder_forth(p: Actor, sk: Skeleton3D, side: String) -> float:
+	var chest := sk.find_bone("Chest")
+	var collar := sk.get_bone_parent(sk.find_bone("UpperArm." + side))
+	var upper := sk.find_bone("UpperArm." + side)
+	var into := p.global_basis.orthonormalized().inverse() * sk.global_basis.orthonormalized()
+	var rest := into * (sk.get_bone_global_rest(upper).origin - sk.get_bone_global_rest(collar).origin)
+	var now := into * (sk.get_bone_global_rest(chest).basis.orthonormalized() * sk.get_bone_global_pose(chest).basis.orthonormalized().inverse() \
+			* (sk.get_bone_global_pose(upper).origin - sk.get_bone_global_pose(collar).origin))
+	return rad_to_deg(atan2(-now.z, absf(now.x)) - atan2(-rest.z, absf(rest.x)))
 
 
 static func _told(says: Dictionary) -> String:

@@ -45,8 +45,12 @@ static func run(t: Node) -> void:
 	t.check(slit.x < open.x * 0.2 and slit.y > open.y * 0.8, "it runs up as a slit first (%s) and then parts (%s)" % [slit, open])
 	t.check((open * 2.0).is_equal_approx(ring.opening) and open.x * 2.0 <= ring.inside.x * 2.0,
 			"to the size you go through, no wider than what counts as walking in")
+	# Another thread reads it off the disk, so it is waited for by the clock:
+	# at --fixed-fps 300 frames can go by before a cold disk answers.
 	var waited := 0
-	while look._view_shown < 1.0 and waited < 300:
+	var give_up := Time.get_ticks_msec() + 20000
+	while look._view_shown < 1.0 and Time.get_ticks_msec() < give_up:
+		OS.delay_msec(1)
 		await t.frames(1)
 		waited += 1
 	t.check(look._view_shown >= 1.0 and look._mat.get_shader_parameter("view") != null, "and its picture comes in off the main thread (%d frames)" % waited)

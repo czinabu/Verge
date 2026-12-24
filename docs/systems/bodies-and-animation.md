@@ -18,7 +18,7 @@ date in the same PR.
   their average spot, legs solved to reach them) rather than only spinning
   faster. Running flat out (`ActorSkin._sprinting`: past `sprint_from`'s
   start of the jog's pace, going ahead, no gun up) the legs play the
-  pack's own sprint ("Sprint", `HUMAN_ANIMS["sprint"]`), picked by
+  sprint ("Sprint", `HUMAN_ANIMS["sprint"]`: the game's own, below), picked by
   `Locomotion.choose`'s `sprint` within `sprint_cone` of straight ahead
   and measured over the whole time its feet are down (`measure`'s
   `ground_share`, `sprint_ground`: they touch only a moment a step; the
@@ -239,7 +239,11 @@ date in the same PR.
   out of the trunk as with a blade (`_keep_clear`), and a long gun's off hand holds its fore end
   ("ForeGrip") with the elbow bent: its shoulder comes forward round the
   collarbone until it reaches (`off_gun_reach`, up to
-  `gun_off_forth_steps`) before the gun is drawn in or the hand slides
+  `gun_off_forth_steps`, 23 degrees, as far as a real one does: let go to
+  57 it stood out in front of the chest and filled the first-person view,
+  Caleb's report, so `gun_fit_tests.gd` holds it under 26; a carry must
+  put the fore end where the off hand reaches it from there, by coming in
+  or turning further to the off side) before the gun is drawn in or the hand slides
   (`pull_before_slide`), never at the arm's full length
   (`_short_of_straight`, which flipped the elbow over), its pole eased in
   the actor's frame (`_steady_off_pole`). In the sights the weapon hand
@@ -669,8 +673,9 @@ date in the same PR.
   are keyed in Blender (`tools/blender/clips/gait.py`, exported per build
   as `verge_gait_<build>.glb` beside the melee clips) and put in place of
   "Run" and "Sprint" in each body's library as it is built
-  (`Look.use_gait`, `GAIT_CLIPS`). Both come from motion capture (CMU's
-  free database, `assets/LICENSES.md`): Caleb wanted them symmetrical,
+  (`Look.use_gait`, `GAIT_CLIPS`). The sprint is posed from scratch (see
+  "The sprint's key poses" below). The run comes from motion capture (CMU's
+  free database, `assets/LICENSES.md`): Caleb wanted it symmetrical,
   with the limbs swinging as a real runner's and never a speed walk, which
   hand-keyed curves did not give. `tools/blender/mocap/gait_cycle.py`
   cuts every stride out of the capture files, averages them, mirrors the
@@ -693,17 +698,16 @@ date in the same PR.
   run half a cycle behind it. The capture's smoothed feet dip through the
   time they are down; `gait.py`'s `_plant` lays each flat on the floor and
   sends it back at an even pace (`PLANT`, `PLANT_EASE`), so the feet stay
-  put. Both are keyed at the speed the game plays them (Caleb: the jog
+  put. Every cycle is keyed at the speed the game plays it (Caleb: the jog
   and run looked completely off). A body's shape changes with its speed,
   not only its tempo: the first cycles were a jogger at 3.4 m/s and a
   runner at 4.2, played 1.6 and 1.7 times faster with the stride
   stretched up to 1.7 times to cover `Actor.walk_speed` (6 m/s) and
-  `sprint_speed` (9.5), which read as a jogger in a hurry. Now both come
+  `sprint_speed` (9.5), which read as a jogger in a hurry. Now the run comes
   from the faster capture (`cmu_run.json`; `cmu_jog.json` is kept for a
   slower pace, should the game get one) and `_from_mocap`'s `pace` keys
-  each for its own speed: the cycle's length is a runner's at that speed
-  (18 frames, 3.3 steps a second, at the run; 14 frames, 4.3 steps a
-  second, at the sprint), `_table`'s `stance` bends the capture's time
+  it for its own speed: the cycle's length is a runner's at that speed
+  (18 frames, 3.3 steps a second), `_table`'s `stance` bends the capture's time
   so a foot is down only as long as it is at that speed (`_retime`, the
   same bend every half cycle so both feet, the hips and the arms stay in
   step), the planted foot goes back under the hips at exactly `pace`,
@@ -721,16 +725,8 @@ date in the same PR.
   stride (`tests/gait_pace_tests.gd`: played between 0.9 and 1.15 of as
   keyed, stride 1.0, a runner's cadence), and `SprintStride` has nothing
   to stretch. A new movement clip is keyed at the speed it will play at,
-  never retimed in the game. The sprint's
-  elbows open and close less than the runner's (`elbow_keep`: at its
-  quick cadence the whole bend whipped the hand round faster than
-  `tests/hold_steady_tests.gd` allows), its arms are carried further
-  forward (`arm_ahead`) and a little in (`tuck`), clear of the trunk on
-  the back swing. The sprint's chest turns a little less than
-  the runner's (`chest`): turned fully, its off shoulder swung far enough
-  back that a carried rifle was pulled in toward it
-  (`WeaponArm._reach_pull`) and still bent the off wrist past its range
-  in a strafe after it. They are marked
+  never retimed in the game. The run and the
+  sprint are marked
   "grounded", and `Locomotion`'s settle (made for the pack's hopping
   clips) leaves them whole (`_settle_keep`). The fists swing on an arc
   eased in short of the arm's reach (`soft_reach`) and bend off the
@@ -740,7 +736,39 @@ date in the same PR.
   in `gait.py` (or a new capture through `gait_cycle.py`) and export
   again; `tests/run_feel_tests.gd` and `tests/run_form_tests.gd` measure
   them, and `visual_check.tscn -- <dir> --gait-draft-only` films them
-  from the side and the front, bare and with a rifle.
+  from the side and the front, bare and with a rifle (`--kits`, `--gaits`,
+  `--views`, `--frames` pick which; add Godot's `--rendering-method
+  gl_compatibility` on a machine with no graphics card, about ten times
+  faster).
+  The sprint's key poses. Caleb asked to strip the old sprint and make our
+  own so it looks normal: it was the run's capture (a 4.2 m/s runner) bent
+  to 9.5 m/s, hunched 23 degrees over, its elbows never ahead of the body
+  and its knees hardly lifted. The new one is written in
+  `tools/blender/clips/keyposes.py` (`cycle`), as a handful of poses of one
+  leg and one arm in joint angles, so each can be held up against a real
+  sprinter's; the other side is the same half a cycle later. The foot on
+  the ground is not posed: its ball goes back at exactly `pace` and the leg
+  is solved to it, and one closed smooth curve a joint carries the leg in
+  and out of that. In the game (bare, `tests/run_form_tests.gd`) the thigh
+  is driven up to about 62 degrees and pushes 32 back, the knee keeps 20 to
+  115, the hand pumps from the hip pocket to the shoulder, each foot is
+  down about a tenth of a second at 4.3 steps a second, and the trunk leans
+  about 17 degrees with `run_sprint_lean` (real sprinters run nearer
+  upright; Caleb wants the lean seen). The knees lift the feet higher than
+  a run's, which `tests/run_feel_tests.gd`'s "flight" allows for the
+  sprint; the hips themselves ride only about 5 cm up and down. Clips from
+  `cycle` are keyed at twice Blender's 30 frames a second (`RATE`, the
+  marks' "rate") and played back that much faster (`Look._speed_up`): with
+  14 frames a stride each limb changed speed all at once at every key. The
+  leg that pushes off must not be asked to reach too far: past its length
+  it snaps straight, so stand the hips a little lower, land the foot nearer
+  or keep it down for less. A sidearm's sprint carry
+  (`ActionPose.carry_port_sidearm`) is set to the chest's turn in this
+  clip: turn the chest more and the gun wrist bends past its range
+  (`tests/joint_limit_tests.gd`). A long gun's (`carry_port_long_turn`) is
+  turned as far across the chest as it is so the off hand keeps the fore
+  end through the chest's whole swing: turned less, the gun was pulled in
+  each stride and the off arm twitched (`tests/hold_steady_tests.gd`).
   The strafes are keyed the same way (`Verge_Strafe_L`, `Verge_Strafe_R`,
   put in place of "Run_Left" and "Run_Right"): the library's was a side
   shuffle at 1.5 m/s with the hips turned away from the travel, and played

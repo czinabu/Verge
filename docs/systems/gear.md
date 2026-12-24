@@ -379,6 +379,28 @@ date in the same PR.
     overclock's blue flames win over it.
   - Look at it with `visual_check.tscn -- <dir> --flight-cue-only`
     (Test Range; `--moves`, `--views`, `--film`).
+- The flight drills (DESIGN.md "Flight drills", `tests/flight_drills_tests.gd`)
+  are part of the base's flight hall, built by `HomeBase._build_course`:
+  - `FlightDrills` (`core/flight/flight_drills.gd`) is the lane, its lift, the
+    clock and the ghost. A drill is an entry in `DRILLS` (the lift's height
+    and the `FlightRig` signal that says the move was hit) and a rig is given
+    one by its stats (`kind_of`), never its id. It never changes the actor.
+  - `FlightTape` (`core/flight/flight_tape.gd`) is a flight as it was flown:
+    a `RaceGhost` for the way, 20 bones' turns a sample for the pose, and
+    when the move was hit. A pose is read in the skeleton's
+    `skeleton_updated`, or the arms' work is missing from it.
+  - The coach's runs are `core/flight/drill_coach.json`. Record them again
+    (`tests/flight_drill_record.tscn`, headless, about 15 s) when a rig's
+    flight, the lane or the flying poses change: the tests fail when the
+    game no longer flies the coach's time.
+  - Best runs are the player's own, in `user://flight_drills.json`, and pay
+    nothing, so no server decides them.
+  - The slope eases into its rise: turned up sharply, a skate scrapes the
+    ground at the bottom and the kick is an ordinary jump.
+  - Keep the ghost quiet: one faint body, one draw, only during a run, gone
+    within `near_from` m of the eye (`flight_ghost.gdshader`). It costs about
+    20 microseconds a frame.
+  - Look at it with `visual_check.tscn -- <dir> --drills-only`.
 - Flown well, a rig may pass a cruising bike (24 to 26 m/s) for a few
   seconds, but bikes stay faster across a map (Caleb's call).
 - Each rig flies with its own style (Caleb's style pass): the jetpack a
