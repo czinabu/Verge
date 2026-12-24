@@ -138,6 +138,8 @@ var _last_flat := Vector3.ZERO
 ## outside a cut and through one (radians a second).
 var roll_rate := 20.0
 var cut_roll_rate := 60.0
+## The same for any other weapon, all through.
+var swing_roll_rate := 24.0
 ## How long a knife held reversed (`ActionPose.ready_reversed`) takes to turn
 ## over in the fingers as a blow starts, and back after it (seconds). Turned
 ## over at once, the wrist threw itself round after the blade in a frame.
@@ -263,6 +265,10 @@ var _clip_fist: Array[int] = []
 ## Which way round the clip's fist holds the blade: 1 its striking face
 ## toward the knuckles, -1 away (a backhand, a set's "backhands" in `MeleeClips.SETS`).
 var clip_edge := 1.0
+## Whether the clip shown drives the point straight out (a set's "thrusts"):
+## no edge leads it, so the forearm is left as keyed. Turned to the little
+## the tip strays sideways, the wrist rolled to and fro all through it.
+var clip_thrust := false
 ## Through a cut the forearm rolls the striking face onto the way the tip
 ## travels (radians at most), for a clip whose keyed roll leaves it off.
 var clip_lead_most := 1.5
@@ -378,6 +384,17 @@ var _guard := 0.0
 ## one-handed blade held ready in both hands (the katana), 0..1.
 var _hilt := 0.0
 var _off_weight := 0.0
+## How far the off hand on a haft is eased short of it, for a blow
+## (`_hand_on_haft`), and how fast that comes and goes (a second).
+var _haft_ease := 0.0
+var haft_ease_rate := 20.0
+var haft_ease_back := 5.0
+## Which side of the arm the off elbow of a weapon in both hands is on (the
+## actor's frame), how fast it may come round (radians a second), and how far
+## off the arm's line (a share, none to all) the pole must lie to say which.
+var _off_bend := Vector3.INF
+var off_bend_rate := 12.0
+var off_bend_sure := Vector2(0.15, 0.5)
 var _gun_weight := 0.0
 ## How closed the gun hand is round the grip: shut whenever a gun is in hand.
 var _gun_fist := 0.0
@@ -970,6 +987,8 @@ func step(delta: float) -> void:
 	# moment after) the arm keeps clear at the cut's quick pace; only held
 	# at rest does it take the slower held rates (`_quick`).
 	var busy := swinging != null and (swinging.is_busy() or arc >= 0.0)
+	var blow := swinging != null and (swinging.is_winding_up() or arc >= 0.0)
+	_haft_ease = move_toward(_haft_ease, 1.0 if blow else 0.0, delta * (haft_ease_rate if blow else haft_ease_back))
 	_fight_left = fight_linger if busy else maxf(_fight_left - delta, 0.0)
 	_hip_dt += delta
 	_off_slide_dt += delta
@@ -1742,13 +1761,17 @@ func _place_weapon() -> void:
 					# frame, throwing the hand across: there the forearm keeps
 					# most of the roll it had.
 					wanted = lerpf(_last_roll, wanted, smoothstep(0.1, 0.4, want_flat.length()))
-					if _turns_over:
+					if _turns_over or clip_weight <= 0.0:
 						# Turning over in the fist, it never spins round in a frame.
 						# Counted from the roll that leaves the fist as it lay: the
 						# arm's own turn under it (a run's stride turns the wrist
 						# near half round) is answered in full, or the blade swings
 						# with it.
-						var most := lerpf(roll_rate, cut_roll_rate, _cutting) * _clear_dt
+						# (A blade that does not turn over is held to it as well:
+						# a hammer's head passing the forearm's line at the hit
+						# asked for the roll the other way round, and the wrist
+						# went over 120 degrees in one frame.)
+						var most := (lerpf(roll_rate, cut_roll_rate, _cutting) if _turns_over else swing_roll_rate) * _clear_dt
 						var still := _last_roll
 						var last_flat := to_actor.inverse() * _last_flat
 						last_flat -= along * last_flat.dot(along)
@@ -2357,7 +2380,7 @@ func clip_hands(weight: float) -> void:
 	var last := _clip_tip
 	_clip_tip = tip
 	var wanted := 0.0
-	if last != Vector3.INF and _cutting > 0.0 and _clear_dt > 0.0:
+	if last != Vector3.INF and _cutting > 0.0 and _clear_dt > 0.0 and not clip_thrust:
 		var way := actor.global_basis.orthonormalized() * (tip - last)
 		var gone := way.length()
 		way -= up * way.dot(up)
@@ -2841,8 +2864,43 @@ static func _elbow(shoulder: Vector3, hand: Vector3, pole: Vector3, upper: float
 ## Before arm `which` (0 the weapon arm, 1 the off arm) reaches: steers its
 ## elbow, and if need be its hand, out of the trunk (see `clear_bins`).
 func _keep_clear(which: int) -> void:
+	if which == 1:
+		_carry_off_elbow()
 	_keep_clear_now(which)
 	_steady_off_pole(which)
+
+
+## The off elbow of a weapon in both hands: it comes round to its pole's
+## side of the arm at no more than `off_bend_rate`, and not at all while the
+## arm points nearly straight away from the pole, where which side that is
+## means nothing. Taken as it came, a hammer's windup carried the hand
+## across that line and the elbow flipped right over in one frame.
+func _carry_off_elbow() -> void:
+	if actor == null or skeleton == null or _off_upper < 0 or _off_spot == Vector3.INF or _off_weight <= 0.05 \
+			or _watch > 0.05 or _helm > 0.05:
+		_off_bend = Vector3.INF
+		return
+	var to_actor := actor.global_transform.affine_inverse()
+	var shoulder := to_actor * (skeleton.global_transform * skeleton.get_bone_global_pose(_off_upper).origin)
+	var line := to_actor * _off_target.global_position - shoulder
+	var to_pole := to_actor * _off_pole.global_position - shoulder
+	if line.length() < 0.01 or to_pole.length() < 0.01:
+		return
+	var along := line.normalized()
+	var side := to_pole - along * to_pole.dot(along)
+	var bend := side.normalized()
+	if _off_bend != Vector3.INF:
+		var kept := (_off_bend - along * _off_bend.dot(along)).normalized()
+		if kept != Vector3.ZERO:
+			var sure := smoothstep(off_bend_sure.x, off_bend_sure.y, side.length() / to_pole.length())
+			var most := off_bend_rate * maxf(_clear_dt, 1.0 / 240.0) * sure
+			var turn := kept.signed_angle_to(bend, along) if bend != Vector3.ZERO else 0.0
+			bend = kept.rotated(along, clampf(turn, -most, most))
+	if bend == Vector3.ZERO:
+		return
+	_off_bend = bend
+	var at := shoulder + line * 0.5 + bend * to_pole.length()
+	_off_pole.global_position = _off_pole.global_position.lerp(actor.global_transform * at, _off_weight)
 
 
 ## An arm holding still has its elbow's way eased in the actor's frame
@@ -3091,6 +3149,9 @@ func _keep_clear_now(which: int) -> void:
 		if taken > held and not on_handle and not sighted:
 			ik.influence = taken
 			at = hand + bulk if free_off else hand
+		if on_handle and not gun and _off_weight > 0.5:
+			target.global_position = skeleton.global_transform * _hand_on_haft(at, shoulder, upper_len_now(upper, fore, wrist))
+			return
 		if gun and on_handle:
 			target.global_position = skeleton.global_transform * _short_of_straight(at, shoulder, upper_len_now(upper, fore, wrist))
 			return
@@ -3133,6 +3194,10 @@ func _keep_clear_now(which: int) -> void:
 		target.global_position = from * to_hand
 	elif gun:
 		target.global_position = from * _short_of_straight(to_skeleton * target.global_position, shoulder, _clear_reach / 0.97)
+	elif _off_weight > 0.5:
+		# As with nothing in the way (above): left out here, the hand jumped
+		# and the elbow with it each time the clear came in or let go.
+		target.global_position = from * _hand_on_haft(to_skeleton * target.global_position, shoulder, _clear_reach / 0.97)
 	# Taken over from the clip gradually too (`clear_take_rate`).
 	# (Not through a cut: the swing carries the arm into the armor in a
 	# few frames, and eased in it was through before the reach had it,
@@ -3148,6 +3213,15 @@ func _keep_clear_now(which: int) -> void:
 func _short_of_straight(at: Vector3, shoulder: Vector3, length: float, share := -1.0) -> Vector3:
 	var most := length * (ads_reach if share < 0.0 else share)
 	return at if at.distance_to(shoulder) <= most else shoulder + (at - shoulder).normalized() * most
+
+
+## The off hand of a weapon in both hands: held or on guard it stays right
+## on the haft (eased in short of straight like a free hand, it sat 5 cm off
+## a hammer's, `tests/grip_tests.gd`); through a blow it is eased in short,
+## so the elbow keeps its bend as the haft whips round (`_haft_ease`).
+func _hand_on_haft(at: Vector3, shoulder: Vector3, length: float) -> Vector3:
+	var held := _short_of_straight(at, shoulder, length)
+	return held.lerp(_soft_reach(at, shoulder, length, 1), _haft_ease)
 
 
 ## `_keep_clear` with nothing to keep clear of: the free off hand rides the

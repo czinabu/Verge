@@ -45,6 +45,9 @@ signal parried_hit(info: DamageInfo)
 ## on, before the server decides the damage, so the attacker's own view can
 ## answer at once. `outcome` is the local guess: "hit", "block" or "parry".
 signal contact(target: Actor, outcome: String, at: Vector3)
+## The shown swing begins to move, on every machine (view only: the trail
+## behind the edge, `BladeTrail`).
+signal swing_shown
 
 enum Dir { OVERHEAD, LEFT, RIGHT }
 
@@ -458,6 +461,15 @@ var two_hand_armor_break := 0.5
 var swing_style := "slash"
 var heavy_style := ""
 var swing_scale := 1.0
+## What a swing of it sounds like (an `Sfx` voice, from the item's stats):
+## a knife's flick, a blade, an axe, a spear's thrust, a hammer's heave.
+var swing_voice := "swing_blade"
+## A heavy is the same voice, this much lower.
+var heavy_swing_pitch := 0.86
+## How far out from a body's middle its front is, for the sparks of a cut (m).
+const CUT_OUT := 0.2
+## Attacks that swing nothing, so nothing is heard cutting the air.
+const NO_SWING := ["kick", "pound", "counter", "vault", "hook"]
 
 ## The dash-strike: a heavy started while sprinting reaches a foe up to this
 ## far away (flat metres past striking distance), over the heavy's windup.
@@ -579,6 +591,8 @@ var _swing_time := SWING_TIME
 var _back_shown := false
 ## The kind of the attack being shown ("light" or "heavy"), for its style.
 var _shown_kind := "light"
+## The shown swing has begun (`_begin_swing`).
+var _swing_begun := false
 var _hitstop_left := 0.0
 ## How hard the last strike that reached someone was, for the views that
 ## answer `contact`: 0 a light, 1 a heavy, more for a two-hander's heavy
@@ -1010,7 +1024,8 @@ func _trip_lands() -> void:
 	_swing_time = SWING_TIME
 	_swing_left = _swing_time
 	_recover_total = _cooldown
-	Sfx.play("swing", null if actor.is_player else actor.global_position)
+	if not _swing_begun:
+		_begin_swing()
 	for reached: Array in _ability_reach():
 		var other: Actor = reached[0]
 		_contact(other, reached[1])
@@ -1836,6 +1851,7 @@ func _begin_windup(kind: String, amount: float, time: float) -> void:
 	_windup_left = maxf(time, 0.001)
 	_windup_total = _windup_left
 	_shown_kind = kind
+	_swing_begun = false
 	var weight := TWO_HAND_SWING if is_two_handed() else 1.0
 	_swing_lead = minf(SWING_LEAD * weight, _windup_left * SWING_LEAD_SHARE)
 	_back_shown = false
@@ -1906,7 +1922,8 @@ func _strike(amount: float, kind: String) -> void:
 	_swing_left = _swing_time
 	_back_shown = _back_strike
 	_recover_total = _cooldown
-	Sfx.play("swing", null if actor.is_player else actor.global_position)
+	if not _swing_begun:
+		_begin_swing()
 	var forward := actor.get_aim_dir()
 	forward.y = 0.0
 	forward = forward.normalized()
@@ -2181,8 +2198,7 @@ func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 			Fx.burst(actor.get_parent(), at + Vector3(0.0, Actor.BODY_HEIGHT * 0.6, 0.0) - away.normalized() * 0.2,
 					0.18 + 0.1 * contact_weight, Color(0.75, 0.7, 0.62))
 			return
-		Fx.slash(actor.get_parent(), at + Vector3(0.0, Actor.BODY_HEIGHT * 0.55, 0.0) - away.normalized() * 0.3,
-				cut_along(), away, Color(1.0, 0.55, 0.3), contact_weight)
+		Fx.slash(actor.get_parent(), cut_point(other, at), cut_along(), away, Color(1.0, 0.55, 0.3), contact_weight)
 
 
 ## The heavy low thump and snap of a combo's finisher, a heavy landing or
@@ -2190,6 +2206,41 @@ func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 static func finisher_thump(where: Variant) -> void:
 	Sfx.play("melee_heavy", where, 1.0, 90.0, Sfx.UNIT_SIZE, 0.78)
 	Sfx.play("impact_hard", where, -3.0, 90.0, Sfx.UNIT_SIZE, 1.4)
+
+
+## Where on `other` (standing at `at`) this cut is seen to land: the nearest
+## spot on their body to the edge as it is drawn, so the sparks fly from
+## where the blade is. Chest high when no edge is drawn. View only.
+func cut_point(other: Actor, at: Vector3) -> Vector3:
+	var out := actor.global_position - at
+	out.y = 0.0
+	out = out.normalized() if out.length() > 0.05 else Vector3.BACK
+	var up := other.stand_height * 0.62
+	var side := 0.0
+	var model := visual.get_node_or_null("Model") as Node3D if visual != null else null
+	if model != null and model.has_meta("edge_line") and model.is_inside_tree():
+		var line: Array = model.get_meta("edge_line")
+		# Seen where the arm shows it, which is not where the hand is parked.
+		var shown := model.global_transform
+		if actor.hand.has_meta("shown_local"):
+			shown = actor.global_transform * (actor.hand.get_meta("shown_local") as Transform3D) \
+					* actor.hand.global_transform.affine_inverse() * shown
+		var edge := Geometry3D.get_closest_point_to_segment(at + Vector3.UP * up, shown * (line[0] as Vector3), shown * (line[1] as Vector3))
+		up = clampf(edge.y - at.y, other.stand_height * 0.35, other.stand_height * 0.78)
+		side = clampf((edge - at).dot(out.cross(Vector3.UP)), -0.16, 0.16)
+	return at + Vector3.UP * up + out.cross(Vector3.UP) * side + out * CUT_OUT
+
+
+## The shown swing starts: heard now, as the blade begins to move, so the
+## sound is at its loudest as the blow lands rather than after it, and a
+## heavy let go before this (a feint) stays silent. View only.
+func _begin_swing() -> void:
+	_swing_begun = true
+	if not _shown_kind in NO_SWING:
+		Sfx.play(swing_voice, null if actor.is_player else actor.global_position, 2.0 if shows_heavy() else 0.0,
+				90.0, Sfx.UNIT_SIZE, heavy_swing_pitch if shows_heavy() else 1.0)
+	if _shown_kind != "kick":
+		swing_shown.emit()
 
 
 ## The way the edge travels through a strike now, in the world: across
@@ -2273,6 +2324,16 @@ func style_now() -> String:
 	return heavy_style if heavy and heavy_style != "" else swing_style
 
 
+## True while the attack shown (or on its way) is a heavy.
+func shows_heavy() -> bool:
+	return _shown_kind == "heavy"
+
+
+## True while a landed blow holds the shown swing still (`hitstop`).
+func is_held_by_hit() -> bool:
+	return _hitstop_left > 0.0
+
+
 ## How far into its windup the blade is drawn back (0 to 1, before the
 ## swing's lead), for a windup that keeps coiling instead of holding still.
 func windup_coil() -> float:
@@ -2310,6 +2371,10 @@ func _animate(delta: float) -> void:
 		_hitstop_left -= delta
 		return
 	var arc := swing_arc()
+	if arc < 0.0:
+		_swing_begun = false
+	elif not _swing_begun:
+		_begin_swing()
 	if _swing_left > 0.0 and _windup_left <= 0.0:
 		_swing_left -= delta
 	if visual == null:
