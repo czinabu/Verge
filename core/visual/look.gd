@@ -1737,8 +1737,16 @@ static func _joined_mesh(parts: Array, mat: Material) -> ArrayMesh:
 	var has_uv: bool = first[Mesh.ARRAY_TEX_UV] != null
 	var has_uv2: bool = first[Mesh.ARRAY_TEX_UV2] != null
 	var has_color: bool = first[Mesh.ARRAY_COLOR] != null
+	var worn := _is_worn(first)
+	var rests := PackedFloat32Array()
+	var abouts := PackedByteArray()
+	var creases := PackedFloat32Array()
 	for part: Array in parts:
 		var arrays: Array = part[0]
+		if worn:
+			rests.append_array(arrays[Mesh.ARRAY_CUSTOM0])
+			abouts.append_array(arrays[Mesh.ARRAY_CUSTOM1])
+			creases.append_array(arrays[Mesh.ARRAY_CUSTOM2])
 		var xform: Transform3D = part[1]
 		var turn := xform.basis.inverse().transposed()
 		var base := verts.size()
@@ -1780,8 +1788,12 @@ static func _joined_mesh(parts: Array, mat: Material) -> ArrayMesh:
 		out[Mesh.ARRAY_TEX_UV2] = uv2s
 	if has_color:
 		out[Mesh.ARRAY_COLOR] = colors
+	if worn:
+		out[Mesh.ARRAY_CUSTOM0] = rests
+		out[Mesh.ARRAY_CUSTOM1] = abouts
+		out[Mesh.ARRAY_CUSTOM2] = creases
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, GearShapes.SURFACE_FORMAT if worn else 0)
 	MeshArrays.keep(mesh, 0, out)
 	mesh.surface_set_material(0, mat)
 	return mesh
@@ -1836,16 +1848,26 @@ static func _piece_material(piece: MeshInstance3D) -> Material:
 
 
 ## Which arrays a surface carries, as a key; "" for one that cannot be
-## merged (skinned, or with custom channels `_merged_mesh` does not carry).
+## merged (skinned, or with custom channels other than worn gear's,
+## `GearShapes.SURFACE_FORMAT`, which `_joined_mesh` carries).
 static func _layout(arrays: Array) -> String:
-	for skip in [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS, Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1,
-			Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+	for skip in [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS, Mesh.ARRAY_CUSTOM3]:
 		if arrays[skip] != null:
 			return ""
 	var key := ""
+	if _is_worn(arrays):
+		key = "worn"
+	elif arrays[Mesh.ARRAY_CUSTOM0] != null or arrays[Mesh.ARRAY_CUSTOM1] != null or arrays[Mesh.ARRAY_CUSTOM2] != null:
+		return ""
 	for kind in [Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR]:
 		key += "1" if arrays[kind] != null else "0"
 	return key
+
+
+## Whether these are worn gear's arrays (`GearShapes.surface`).
+static func _is_worn(arrays: Array) -> bool:
+	return arrays[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array and arrays[Mesh.ARRAY_CUSTOM1] is PackedByteArray \
+			and arrays[Mesh.ARRAY_CUSTOM2] is PackedFloat32Array
 
 
 static func _mergeable(piece: MeshInstance3D) -> bool:

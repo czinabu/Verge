@@ -14,6 +14,7 @@ static func run(t: Node) -> void:
 	_finishes(t)
 	_shared(t)
 	_hit(t)
+	_baked(t)
 
 
 ## A box of plate and a glowing one, merged.
@@ -89,3 +90,24 @@ static func _hit(t: Node) -> void:
 	var per_body := func(m: ShaderMaterial) -> bool: return m.shader.code.contains("instance uniform")
 	t.check(not per_body.call(GearShapes.worn_surface()) and per_body.call(GearShapes.hit_surface()),
 			"only the surface of hit armor carries marks of its own")
+
+
+## On a shop's shelf pieces are joined (`Look.bake_still`) and keep their wear.
+static func _baked(t: Node) -> void:
+	var root := Node3D.new()
+	var corners := 0
+	for i in 2:
+		var piece := MeshInstance3D.new()
+		piece.mesh = _pair()
+		GearShapes.settle(piece.mesh)
+		piece.position.x = i
+		corners += (piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM1] as PackedByteArray).size()
+		root.add_child(piece)
+	Look.bake_still(root, 10.0)
+	var made := root.find_children("*", "MeshInstance3D", true, false)
+	var mesh := (made[0] as MeshInstance3D).mesh
+	var about: Variant = mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM1]
+	t.check(made.size() == 1 and mesh.surface_get_material(0) == GearShapes.worn_surface()
+			and about is PackedByteArray and about.size() == corners,
+			"two pieces on a shelf are joined into one draw and keep their wear")
+	root.free()
