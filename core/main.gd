@@ -482,6 +482,8 @@ func _ready() -> void:
 			base.show_trail(_my_look().get("trail", ""))
 		if net != null:
 			net.send_look(Profile.appearance))
+	hub.character.tried.connect(_wear_look)
+	hub.character.saves_changed.connect(Profile.set_saved_looks)
 	# The game opens in the world: your home base, under the start screen's
 	# flare until your view stands.
 	_opening = get_tree().root.get_node_or_null(StartScript.OPENING_CURTAIN) as CanvasLayer
@@ -2790,6 +2792,8 @@ func _on_mirror_changed(up: bool) -> void:
 	_put_away_mirror()
 	if not up:
 		_wardrobe_glass = null
+		# Whatever was being tried on comes off with the mirror.
+		hub.character.set_try_ons(false)
 	var me := _my_actor()
 	if not up or me == null or me.is_dead or controller == null or not is_instance_valid(controller) \
 			or controller.actor != me:
@@ -2839,6 +2843,7 @@ func _put_away_mirror() -> void:
 func _keep_mirror_view() -> void:
 	if phone == null or not phone.mirror_open() or controller == null or not is_instance_valid(controller):
 		return
+	_keep_try_on()
 	var third := controller.active_view() == PlayerController.ViewMode.THIRD
 	var glass_up := mirror != null or (controller.phone_mirror != null and is_instance_valid(controller.phone_mirror))
 	if (glass_up or phone.dressing) and third != phone.dressing:
@@ -2913,10 +2918,22 @@ func _on_dev_mode_changed() -> void:
 
 ## Puts a new look on the player's character at once, wherever they are.
 ## Online the server checks it and shows it to everyone (`NetSession.send_look`).
+## Clothes being tried on in front of the mirror go on this game's copy of
+## the body only: the save and the server never hear of them.
 func _wear_look() -> void:
 	var me := _my_actor()
 	if me != null and not me.is_dead:
-		Look.set_appearance(me, _my_look())
+		Look.set_appearance(me, hub.character.appearance if hub.character.trying() else _my_look())
+
+
+## While something is being tried on, puts it back when the body was dressed
+## again meanwhile (the server passing on a colour just picked, a new body).
+func _keep_try_on() -> void:
+	if not hub.character.trying():
+		return
+	var me := _my_actor()
+	if me != null and not me.is_dead and me.get_meta("appearance", {}) != hub.character.appearance:
+		_wear_look()
 
 
 ## Pushes the phone's settings into the raid view, if there is one.

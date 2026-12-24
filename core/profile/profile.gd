@@ -60,7 +60,7 @@ const OWN_DOOR := "*own"
 ## Who you are, kept whatever happens to the rest of the save (`use_save`,
 ## `start_fresh`).
 const WHO: Array[String] = ["player_name", "last_server", "home_server", "online_secret", "identity_key",
-		"sign_in_was", "appearance"]
+		"sign_in_was", "appearance", "saved_looks"]
 ## The part of `WHO` that signs you in.
 const SIGN_IN: Array[String] = ["online_secret", "identity_key", "sign_in_was"]
 
@@ -105,6 +105,9 @@ var identity_key := ""
 var sign_in_was := {}
 ## How your character looks (see `core/visual/human.gd`). Cosmetic only.
 var appearance := Human.player_look({})
+## The looks kept in the Mirror app (`Human.saved_looks`), on this computer
+## only: no server is told of them.
+var saved_looks := []
 ## Lives started, and lives that ended by leaving alive. The names are from
 ## when a life was a timed raid; they stay so old saves keep loading.
 ## Lifetime renown: only ever grows, and sets your rank (see `RenownLedger`).
@@ -445,6 +448,12 @@ func set_appearance(p_appearance: Variant, owned: Variant = null) -> void:
 	save()
 
 
+## Keeps the Mirror app's saved looks.
+func set_saved_looks(looks: Array) -> void:
+	saved_looks = Human.saved_looks(looks)
+	save()
+
+
 ## The customizer outfits the clothing in the local stash unlocks.
 func owned_outfits() -> Array[String]:
 	return Economy.unlocked_outfits(stash)
@@ -649,6 +658,7 @@ func to_dict() -> Dictionary:
 		"identity_key": identity_key,
 		"sign_in_was": sign_in_was,
 		"appearance": appearance,
+		"saved_looks": saved_looks,
 		"raids_played": raids_played,
 		"raids_extracted": raids_extracted,
 		"kills": kills,
@@ -736,6 +746,7 @@ func load_dict(data: Dictionary) -> void:
 	# Kept as chosen: clothing bought on a server is not in the local stash.
 	# What may actually be worn is checked wherever the look is used.
 	appearance = Human.sanitize(data.get("appearance"))
+	saved_looks = Human.saved_looks(data.get("saved_looks"))
 	raids_played = int(data.get("raids_played", 0))
 	raids_extracted = int(data.get("raids_extracted", 0))
 	kills = int(data.get("kills", 0))

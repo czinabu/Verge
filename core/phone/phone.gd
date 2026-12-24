@@ -80,6 +80,8 @@ const GameSettings := preload("res://core/settings/game_settings.gd")
 const DevMode := preload("res://core/dev/dev_mode.gd")  # DEV MODE
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const CharacterPanel := preload("res://core/ui/character_panel.gd")
+const LookPictures := preload("res://core/ui/look_pictures.gd")
+const Human := preload("res://core/visual/human.gd")
 const RaceLeague := preload("res://core/race/race_league.gd")
 const Contracts := preload("res://core/economy/contracts.gd")
 
@@ -379,6 +381,10 @@ var _quit_armed_until := 0
 ## then turns through its options instead of moving between rows. A click
 ## on a row opens it, a right click closes it.
 var mirror_picking := false
+## What the last tap on a saved look had to say, and whether the look worn
+## is one tap from being removed.
+var mirror_note := ""
+var mirror_removing := false
 ## True while the Mirror app has the phone lowered (Caleb's call): opening
 ## it puts the phone down so the mirror shows the whole kit, the hand
 ## included, and a click, a right click or Esc brings it back up. The phone
@@ -413,6 +419,8 @@ var _dock: VBoxContainer
 var _follow: Control
 ## How much of the rows round the followed one stays in view, in pixels.
 const FOLLOW_MARGIN := 40.0
+## How wide a saved look's picture is on the Mirror app's page, in pixels.
+const SAVED_WIDE := 61.0
 var _icons := {}
 ## The home screen's live readings ("link", who is about; "news", the one
 ## thing most worth a look, and where a tap on it goes).
@@ -853,13 +861,17 @@ func set_session(session: NetSession) -> void:
 func set_wardrobe(panel: CharacterPanel) -> void:
 	if wardrobe != null and is_instance_valid(wardrobe) and wardrobe.changed.is_connected(_on_wardrobe_changed):
 		wardrobe.changed.disconnect(_on_wardrobe_changed)
+		wardrobe.tried.disconnect(_on_wardrobe_changed)
 	wardrobe = panel
 	if wardrobe != null:
 		wardrobe.changed.connect(_on_wardrobe_changed)
+		wardrobe.tried.connect(_on_wardrobe_changed)
 	refresh()
 
 
-func _on_wardrobe_changed(_appearance: Dictionary) -> void:
+func _on_wardrobe_changed(_appearance := {}) -> void:
+	mirror_note = ""
+	mirror_removing = false
 	if mirror_open():
 		# Deferred: the change may come from a row that the redraw frees.
 		refresh.call_deferred()
@@ -938,6 +950,8 @@ func _sync_mirror() -> void:
 		if up:
 			mirror_row = 0
 			mirror_picking = false
+		mirror_note = ""
+		mirror_removing = false
 		mirror_changed.emit(up)
 
 
@@ -3132,17 +3146,97 @@ func _draw_mirror() -> void:
 		var lower := _button("Put the phone down to see it all", set_mirror_lowered.bind(true))
 		lower.focus_mode = Control.FOCUS_NONE
 		_body.add_child(lower)
+	_add_saved_looks()
 	var keys := wardrobe.pick_keys()
 	mirror_row = clampi(mirror_row, 0, keys.size() - 1)
 	for i in keys.size():
+		if keys[i] == "body":
+			var offer := _button("Stop trying on" if wardrobe.try_ons else "Try on the Tailor's clothes", mirror_try_ons)
+			offer.name = "TryOns"
+			offer.focus_mode = Control.FOCUS_NONE
+			_body.add_child(offer)
+			if wardrobe.try_ons:
+				_body.add_child(_label("Only you see what you try on. It comes off when you leave the mirror.", 12, DIM_INK))
 		var row := _mirror_row(keys[i], i == mirror_row)
 		_body.add_child(row)
 		if i == mirror_row:
-			_follow = row
+			# On the first row the page shows its top, saved looks and all, and
+			# on the last its end (below): the wheel only moves between rows,
+			# so nothing else would.
+			_follow = row if i > 0 else _body.get_child(0)
 	_body.add_child(_label("Changes save as you go. Face rows bring the view in close.", 13, Color(0.6, 0.6, 0.6)))
 	var shuffle := _button("Surprise me", func() -> void: wardrobe.randomize_look())
 	shuffle.focus_mode = Control.FOCUS_NONE
 	_body.add_child(shuffle)
+	var under := _label("It leaves locked rows alone.", 12, DIM_INK)
+	_body.add_child(under)
+	if mirror_row == keys.size() - 1:
+		_follow = under
+
+
+## The saved looks, a picture each: a tap puts one on, a tap on the "+" keeps
+## the look worn. The one worn is lit and can be removed.
+func _add_saved_looks() -> void:
+	_body.add_child(_section("SAVED LOOKS"))
+	var strip := HBoxContainer.new()
+	strip.name = "SavedLooks"
+	strip.add_theme_constant_override("separation", 5)
+	_body.add_child(strip)
+	var worn := wardrobe.saved_at()
+	var can_save := worn < 0 and not wardrobe.trying()
+	for i in Human.SAVED_MAX:
+		var kept := i < wardrobe.saved.size()
+		var card := LookPictures.Card.new(wardrobe.saved[i] if kept else {}, SAVED_WIDE)
+		card.tint = SYS
+		card.worn = kept and i == worn
+		card.adds = can_save and i == wardrobe.saved.size()
+		if kept:
+			card.tapped.connect(mirror_wear_saved.bind(i))
+		elif card.adds:
+			card.tapped.connect(mirror_save)
+		strip.add_child(card)
+	if worn >= 0:
+		var remove := _button("Tap again to remove it" if mirror_removing else "Remove this look", mirror_remove)
+		remove.name = "RemoveLook"
+		remove.focus_mode = Control.FOCUS_NONE
+		_body.add_child(remove)
+	var note := mirror_note
+	if note == "" and wardrobe.trying():
+		note = "A look with something you are trying on can't be saved."
+	elif note == "" and worn < 0:
+		note = "Tap + to keep the look you have on." if can_save and wardrobe.saved.size() < Human.SAVED_MAX \
+				else "All six are taken. Put one on to remove it."
+	if note != "":
+		_body.add_child(_label(note, 12, DIM_INK))
+
+
+## Keeps the look worn now.
+func mirror_save() -> void:
+	mirror_note = ""
+	wardrobe.save_look()
+	refresh.call_deferred()
+
+
+## Puts a saved look on, and says so if some of it is not owned here.
+func mirror_wear_saved(at: int) -> void:
+	var missing := wardrobe.wear_saved(at)
+	mirror_note = "You don't own all of that one here, so plain clothes stand in." if missing > 0 else ""
+	mirror_removing = false
+	refresh.call_deferred()
+
+
+## Removes the saved look worn now, on the second tap.
+func mirror_remove() -> void:
+	if mirror_removing:
+		wardrobe.remove_saved(wardrobe.saved_at())
+	mirror_removing = not mirror_removing
+	refresh.call_deferred()
+
+
+## Offers the clothes the Tailor sells too, to try on, or takes them off.
+func mirror_try_ons() -> void:
+	wardrobe.set_try_ons(not wardrobe.try_ons)
+	refresh.call_deferred()
 
 
 ## Scrolls the page so the row `_follow` names shows whole, with a little
@@ -3226,7 +3320,36 @@ func _mirror_row(key: String, selected: bool) -> PanelContainer:
 	next.focus_mode = Control.FOCUS_NONE
 	next.custom_minimum_size = Vector2(40, 40)
 	row.add_child(next)
+	var lock := RowLock.new()
+	lock.shut = key in wardrobe.locked
+	lock.pressed.connect(func() -> void:
+		wardrobe.toggle_lock(key)
+		refresh.call_deferred())
+	row.add_child(lock)
 	return card
+
+
+## A Mirror row's padlock: shut, "Surprise me" leaves the row as it is.
+class RowLock extends Button:
+	var shut := false
+
+	func _init() -> void:
+		name = "Lock"
+		flat = true
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = Vector2(34, 40)
+
+	func _draw() -> void:
+		var c := size * 0.5 + Vector2(0, 4)
+		var ink := SYS if shut else Color(DIM_INK, 0.9 if is_hovered() else 0.5)
+		var case := Rect2(c - Vector2(8, 5), Vector2(16, 12))
+		draw_rect(case, ink, shut, -1.0 if shut else 2.0)
+		# The shackle, swung off one side while it is open.
+		var at := c + Vector2(0.0 if shut else 7.0, -7)
+		draw_arc(at, 5.0, PI, TAU, 12, ink, 2.0, true)
+		draw_line(at + Vector2(-5, 0), at + Vector2(-5, 3), ink, 2.0)
+		if shut:
+			draw_line(at + Vector2(5, 0), at + Vector2(5, 3), ink, 2.0)
 
 
 ## Settings › Input's keys (Caleb: "easy to read and adjust"): every

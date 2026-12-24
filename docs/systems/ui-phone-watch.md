@@ -174,6 +174,29 @@ date in the same PR.
   label, default and range or choices) plus its typed var, and the phone
   draws every tab's settings from that table (`Phone._draw_setting_rows`),
   so a new setting never touches the phone.
+- Saved looks, locked rows and trying on (the player model review's step 7),
+  all in the Mirror app and all in `CharacterPanel`; checks in
+  `tests/saved_looks_tests.gd`, pictures with `--saved-looks-only`.
+  - A saved look is what the mirror sets (`Human.mirror_look`): never the
+    armor paints or the thruster trail, which are picked at the base's
+    stands and stay as they are when a look is put on. Six at most
+    (`Human.SAVED_MAX`), in the local profile (`Profile.saved_looks`, one of
+    `WHO`), so no server hears of them. They are kept as chosen, owned or
+    not; what may be worn is checked when one is put on (`wear_saved`), and
+    plain clothes stand in for the rest. Each is a whole-body picture
+    (`LookPictures`, a `PictureSheet`). The one worn is lit; removing it
+    takes two taps.
+  - A row's padlock only holds it against "Surprise me". A locked piece of
+    clothing keeps the body it is cut for.
+  - Trying on offers the clothing the Tailor sells (`Economy.stock`), never
+    an outfit nothing hands out. What is tried on is in
+    `CharacterPanel.appearance` but not in `worn()`: only `worn()` is ever
+    announced (`changed`), saved or sent, so nobody else sees it and no
+    server is asked. `Main._wear_look` puts it on this game's copy of the
+    body, `_keep_try_on` puts it back if the server's word on the look
+    takes it off, and it comes off when the Mirror app goes.
+  - The wheel only moves between rows, so the page shows its top on the
+    first row and its end on the last (`Phone._draw_mirror`).
 - People on the phone (the interface review's "portraits, one main action
   per row, the rest behind a tap"): a person is one row wherever they are
   listed (`Phone._person`): portrait, name, where they are, one button
