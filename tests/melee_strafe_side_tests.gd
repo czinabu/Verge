@@ -1,9 +1,8 @@
 extends RefCounted
 ## Movement picks the side of a light (Caleb's call): thrown while strafing
 ## left the swing goes to the left (so it starts on the right), strafing right
-## to the right, and
-## standing (or moving straight) the combo keeps its left, right, overhead
-## order. The guard still turns to meet whatever comes (`_guard_toward`).
+## to the right, and standing (or moving straight) the combo keeps its left,
+## right, overhead order. The guard still turns to meet whatever comes (`_guard_toward`).
 
 const Arsenal := preload("res://tests/melee_arsenal_tests.gd")
 const Feel := preload("res://tests/melee_feel_tests.gd")
