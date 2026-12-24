@@ -38,6 +38,7 @@ const MEGACITY := preload("res://worlds/plaza/megacity.gd")
 const SKYSCRAPER := preload("res://worlds/plaza/skyscraper.gd")
 const PLAZA_DRESS := preload("res://worlds/plaza/plaza_dress.gd")
 const PLAZA_KIT := preload("res://worlds/plaza/plaza_kit.gd")
+const SHOP_KIT := preload("res://worlds/plaza/shop_kit.gd")
 const PLAZA_LIGHTS := preload("res://worlds/plaza/plaza_lights.gd")
 
 ## The balcony rail, where the deck ends.
@@ -322,6 +323,8 @@ var _flushed := false
 ## Where the street lamps and shop lights hang; `_dress` lights each.
 var _lamps: Array[Vector3] = []
 var _shop_lights: Array[Array] = []
+## Each fitted shop, for the dressing: [id, its frame, its `SHOP_KIT.Fit`].
+var _fits: Array[Array] = []
 ## Where a lamp washes up each near tower's foot (`_dress`).
 var _foot_lights: Array[Vector3] = []
 ## The middle of each skybridge's underside, where its downlights hang.
@@ -1132,7 +1135,8 @@ func _build_market_row() -> void:
 ## One shopfront: a unit with display windows either side of its door, its
 ## name on the fascia and on a blade sign hung over the street, a counter
 ## inside with its keeper behind it and the till's screen on top, and the
-## room fitted out for its trade (`_fit_out`). Local +Z is the street.
+## room fitted out for its trade (`_fit_out`). A shop `SHOP_KIT` has a
+## fit-out for takes its room and front from there. Local +Z is the street.
 func _build_shop(entry: Dictionary, at: Vector3, yaw: float, slot := 0) -> void:
 	var id: String = entry.get("id", "")
 	var trade: Array = TRADES.get(id, [str(entry.get("blurb", "")).to_upper(), Color(0.8, 0.85, 1.0)])
@@ -1145,16 +1149,19 @@ func _build_shop(entry: Dictionary, at: Vector3, yaw: float, slot := 0) -> void:
 	# The shell and the block of studios over it (`_building`'s
 	# "shopfront": its walls, roof and fascia solid, modelled in Blender),
 	# its inside panelled pale.
-	_slab(Vector3(w, 0.04, d), f * Vector3(0, 0, -d * 0.5), DARK, yaw)
+	var fitted: bool = SHOP_KIT.has(id) and not entry.get("shuttered", false)
+	if not fitted:
+		_slab(Vector3(w, 0.04, d), f * Vector3(0, 0, -d * 0.5), DARK, yaw)
 	var block := d + 0.2 - SHOP_SETBACK
 	var look: Array = SHOP_LOOKS[slot % SHOP_LOOKS.size()]
 	_building("shopfront", w + 0.4, block, SHOP_ROOF + SHOP_STOREY * float(look[1]),
 			f * Vector3(0, 0, -(SHOP_SETBACK + block * 0.5)), yaw, color, SHOP_STOREY,
 			{"style": look[0], "from": SHOP_ROOF, "setback": SHOP_SETBACK, "fascia": [h, 0.25], "storey": SHOP_STOREY})
-	for s: float in [-1.0, 1.0]:
-		_solid(Vector3(0.05, h, d - 0.5), f * Vector3(s * (w * 0.5 - 0.23), h * 0.5, -d * 0.5), INSIDE, yaw, false)
-	_solid(Vector3(w - 0.5, h, 0.05), f * Vector3(0, h * 0.5, -d + 0.23), INSIDE, yaw, false)
-	_solid(Vector3(w - 0.5, 0.05, d - 0.5), f * Vector3(0, h - 0.03, -d * 0.5), INSIDE, yaw, false)
+	if not fitted:
+		for s: float in [-1.0, 1.0]:
+			_solid(Vector3(0.05, h, d - 0.5), f * Vector3(s * (w * 0.5 - 0.23), h * 0.5, -d * 0.5), INSIDE, yaw, false)
+		_solid(Vector3(w - 0.5, h, 0.05), f * Vector3(0, h * 0.5, -d + 0.23), INSIDE, yaw, false)
+		_solid(Vector3(w - 0.5, 0.05, d - 0.5), f * Vector3(0, h - 0.03, -d * 0.5), INSIDE, yaw, false)
 	# The shop's name and trade on the fascia.
 	_part(self, Vector3(w + 0.4, 0.06, 0.06), f * Vector3(0, h + 0.02, 0.28), color, true, yaw)
 	_sign(str(entry.get("name", "")).to_upper(), f * Vector3(0, h + 1.25, 0.27), yaw, 1.0, color)
@@ -1164,51 +1171,35 @@ func _build_shop(entry: Dictionary, at: Vector3, yaw: float, slot := 0) -> void:
 		_shutter(f, w, h, yaw)
 		_sign("OPENING SOON", f * Vector3(0, h * 0.5, 0.32), yaw, 0.6, color)
 		return
-	# Display windows either side of the door (a garage is one wide bay with
-	# its shutter rolled up instead).
-	var span := (w - door) * 0.5
-	for s: float in [-1.0, 1.0]:
-		var mid := s * (door * 0.5 + span * 0.5)
-		if id == "garage":
-			_solid(Vector3(span, h, 0.5), f * Vector3(mid, h * 0.5, 0), DARK, yaw)
-		else:
-			_solid(Vector3(span, h - 0.5, 0.06), f * Vector3(mid, (h + 0.5) * 0.5, 0), _glass(), yaw)
-			_solid(Vector3(span, 0.5, 0.3), f * Vector3(mid, 0.25, 0), DARK, yaw)
-			# Warm sill and recessed light under the fascia, clear of the door.
-			for y: float in [0.48, h - 0.22]:
-				_part(self, Vector3(span - 0.24, 0.055, 0.09), f * Vector3(mid, y, 0.16),
-						Color(1.0, 0.66, 0.28), true, yaw)
-		_solid(Vector3(0.2, h, 0.3), f * Vector3(s * door * 0.5, h * 0.5, 0), STEEL, yaw)
-	if id == "garage":
-		_part(self, Vector3(door, 1.4, 0.15), f * Vector3(0, h - 0.7, 0.1), Color(0.45, 0.47, 0.52), false, yaw)
-		for k in 6:
-			_part(self, Vector3(door, 0.04, 0.05), f * Vector3(0, h - 1.3 + k * 0.22, 0.19), Color(0.2, 0.21, 0.24),
-					false, yaw)
-		for k in 9:
-			_part(self, Vector3(0.5, 0.03, 0.9), f * Vector3(-4.8 + k * 1.2, 0.03, -0.6), color.darkened(0.3), true,
-					yaw + 0.6)
+	if fitted:
+		_place_fit(id, f)
+	else:
+		_plain_front(id, f, door, color)
 	# The blade sign hung out over the street at the front's far corner.
 	var across := yaw + PI / 2.0
 	var blade := f * Vector3(w * 0.5 - 0.6, h + 0.2, 1.5)
 	_part(self, Vector3(0.08, 0.08, 2.0), f * Vector3(w * 0.5 - 0.6, h + 1.0, 1.0), Color(0.3, 0.33, 0.4), false, yaw)
-	_part(self, Vector3(1.9, 1.3, 0.06), blade, color.darkened(0.55), true, across)
+	if not fitted:
+		_part(self, Vector3(1.9, 1.3, 0.06), blade, color.darkened(0.55), true, across)
 	for face: float in [0.0, PI]:
 		_sign(str(entry.get("name", "")).to_upper(), blade + Basis(Vector3.UP, across + face) * Vector3(0, 0, 0.05),
 				across + face, 0.32, Color.WHITE.lerp(color, 0.3))
-	# Warm light strips on the ceiling.
-	for z: float in [-3.0, -7.5]:
-		_part(self, Vector3(w - 4.0, 0.06, 0.4), f * Vector3(0, h - 0.1, z), WARM, true, yaw)
-	# Lit like a shop: one light over the floor and one over the counter, so
-	# the goods and the keeper's face both read from the street.
-	_shop_lights.append([f * Vector3(0, 3.2, -0.65), color])
-	_shop_lights.append([f * Vector3(0, h - 1.6, -d * 0.72), color])
+	if not fitted:
+		# Warm light strips on the ceiling.
+		for z: float in [-3.0, -7.5]:
+			_part(self, Vector3(w - 4.0, 0.06, 0.4), f * Vector3(0, h - 0.1, z), WARM, true, yaw)
+		# Lit like a shop: one light over the floor and one over the counter, so
+		# the goods and the keeper's face both read from the street.
+		_shop_lights.append([f * Vector3(0, 3.2, -0.65), color])
+		_shop_lights.append([f * Vector3(0, h - 1.6, -d * 0.72), color])
 	# The counter, the till on it facing the customer, the keeper behind it.
 	var counter_z := -6.4 if id != "garage" else -7.6
 	var counter_w := 6.0 if id != "garage" else 3.6
 	var counter_x := 0.0 if id != "garage" else 4.4
-	_solid(Vector3(counter_w, 1.0, 0.8), f * Vector3(counter_x, 0.5, counter_z), DARK, yaw)
-	_solid(Vector3(counter_w + 0.1, 0.06, 0.9), f * Vector3(counter_x, 1.03, counter_z), STEEL, yaw)
-	_part(self, Vector3(counter_w, 0.04, 0.04), f * Vector3(counter_x, 0.08, counter_z + 0.42), color, true, yaw)
+	if not fitted:
+		_solid(Vector3(counter_w, 1.0, 0.8), f * Vector3(counter_x, 0.5, counter_z), DARK, yaw)
+		_solid(Vector3(counter_w + 0.1, 0.06, 0.9), f * Vector3(counter_x, 1.03, counter_z), STEEL, yaw)
+		_part(self, Vector3(counter_w, 0.04, 0.04), f * Vector3(counter_x, 0.08, counter_z + 0.42), color, true, yaw)
 	var destination: String = entry.get("destination", "shop:%s" % id)
 	var name_text: String = entry.get("name", "shop")
 	var portal := _add_portal(destination, "Trade at the %s" % name_text,
@@ -1235,7 +1226,72 @@ func _build_shop(entry: Dictionary, at: Vector3, yaw: float, slot := 0) -> void:
 		keeper_marker.set_meta("shop", id)
 	_fronts.append({"id": id, "at": at, "yaw": yaw, "color": color,
 			"door": f * Vector3(0, 0, 2.4)})
-	_fit_out(id, f, color)
+	if not fitted:
+		_fit_out(id, f, color)
+
+
+## A shop's plain front: display windows either side of its door, or a
+## garage's one wide bay.
+func _plain_front(id: String, f: Transform3D, door: float, color: Color) -> void:
+	var yaw := f.basis.get_euler().y
+	var w := SHOP_WIDTH
+	var h := SHOP_HEIGHT
+	# Display windows either side of the door (a garage is one wide bay with
+	# its shutter rolled up instead).
+	var span := (w - door) * 0.5
+	for s: float in [-1.0, 1.0]:
+		var mid := s * (door * 0.5 + span * 0.5)
+		if id == "garage":
+			_solid(Vector3(span, h, 0.5), f * Vector3(mid, h * 0.5, 0), DARK, yaw)
+		else:
+			_solid(Vector3(span, h - 0.5, 0.06), f * Vector3(mid, (h + 0.5) * 0.5, 0), _glass(), yaw)
+			_solid(Vector3(span, 0.5, 0.3), f * Vector3(mid, 0.25, 0), DARK, yaw)
+			# Warm sill and recessed light under the fascia, clear of the door.
+			for y: float in [0.48, h - 0.22]:
+				_part(self, Vector3(span - 0.24, 0.055, 0.09), f * Vector3(mid, y, 0.16),
+						Color(1.0, 0.66, 0.28), true, yaw)
+		_solid(Vector3(0.2, h, 0.3), f * Vector3(s * door * 0.5, h * 0.5, 0), STEEL, yaw)
+	if id == "garage":
+		_part(self, Vector3(door, 1.4, 0.15), f * Vector3(0, h - 0.7, 0.1), Color(0.45, 0.47, 0.52), false, yaw)
+		for k in 6:
+			_part(self, Vector3(door, 0.04, 0.05), f * Vector3(0, h - 1.3 + k * 0.22, 0.19), Color(0.2, 0.21, 0.24),
+					false, yaw)
+		for k in 9:
+			_part(self, Vector3(0.5, 0.03, 0.9), f * Vector3(-4.8 + k * 1.2, 0.03, -0.6), color.darkened(0.3), true,
+					yaw + 0.6)
+
+
+## A shop's fit-out (`shop_kit.gd`): solid everywhere, drawn with the
+## decoration (`_dress_fits`), its goods on show.
+func _place_fit(id: String, f: Transform3D) -> void:
+	var fit: SHOP_KIT.Fit = SHOP_KIT.fit(id, TRADES[id][1])
+	var yaw := f.basis.get_euler().y
+	for solid: Array in fit.solids:
+		_solid(solid[0], f * (solid[1] as Vector3), STEEL, yaw, true, false)
+	if not Look.enabled:
+		return
+	_fits.append([id, f, fit])
+	for item: String in fit.goods:
+		_display_all(item, f, fit.goods[item])
+
+
+## Draws the fitted shops (`_place_fit`): one mesh of everything in it, one
+## of its glass, and its two lamps.
+func _dress_fits(art: Node3D) -> void:
+	for entry: Array in _fits:
+		var fit: SHOP_KIT.Fit = entry[2]
+		for layer: Array in [[fit.mesh(), SHOP_KIT.material(entry[0], fit)], [fit.glass_mesh(), SHOP_KIT.glass()]]:
+			var node := MeshInstance3D.new()
+			node.name = "ShopFit"
+			node.mesh = layer[0]
+			node.material_override = layer[1]
+			node.transform = entry[1]
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			art.add_child(node)
+		for spot: Array in fit.lamps:
+			var lamp := Look.lamp(Color(1.0, 0.85, 0.68), spot[1], spot[2])
+			lamp.position = (entry[1] as Transform3D) * (spot[0] as Vector3)
+			art.add_child(lamp)
 
 
 ## A front's shutter, rolled down across its whole width: one solid sheet
@@ -1286,29 +1342,6 @@ func _fit_out(id: String, f: Transform3D, color: Color) -> void:
 	var yaw := f.basis.get_euler().y
 	var d := SHOP_DEPTH
 	match id:
-		"armory":
-			# The gun wall behind the counter: three lit rows.
-			_part(self, Vector3(10.0, 3.6, 0.1), f * Vector3(0, 2.7, -d + 0.3), Color(0.08, 0.08, 0.1), false, yaw)
-			var guns := ["rifle_carbine", "smg_stinger", "dmr_longshot", "shotgun_breacher", "rifle_scrap", "pistol_machine"]
-			for row in 3:
-				var y := 1.5 + row * 1.0
-				_part(self, Vector3(9.6, 0.04, 0.14), f * Vector3(0, y - 0.32, -d + 0.4), color.darkened(0.3), true, yaw)
-				for k in 4:
-					_display(guns[(row * 4 + k) % guns.size()], f * Vector3(-3.6 + k * 2.4, y, -d + 0.48), yaw,
-							Basis(Vector3.UP, PI / 2.0))
-			# Blades along one wall, points up.
-			var blades := ["knife_gutter", "axe_splitter", "hammer_breaker", "spear_lancer"]
-			for k in blades.size():
-				_display(blades[k], f * Vector3(-SHOP_WIDTH * 0.5 + 0.45, 2.4, -2.0 - k * 1.6), yaw + PI / 2.0,
-						Basis(Vector3.RIGHT, -PI / 2.0))
-			# Ammo crates stacked on the other side.
-			for k in 5:
-				_solid(Vector3(0.9, 0.5, 0.6), f * Vector3(6.6, 0.25 + (k % 3) * 0.5, -2.4 - (k / 3) * 1.2), STEEL, yaw)
-			# A gun on a stand in each window.
-			for s: float in [-1.0, 1.0]:
-				_solid(Vector3(3.4, 0.8, 1.0), f * Vector3(s * 4.9, 0.4, -0.9), DARK, yaw)
-				_display("rifle_carbine" if s < 0.0 else "smg_stinger", f * Vector3(s * 4.9, 1.2, -0.9), yaw,
-						Basis(Vector3.UP, PI / 2.0), 1.3)
 		"outfitter":
 			# Rigs on stands along the back, more in the windows.
 			var rigs := ["jetpack_mk1", "boots_thruster", "wings_glide"]
@@ -1405,6 +1438,25 @@ func _display(id: String, at: Vector3, yaw: float, turn := Basis.IDENTITY, size 
 	var grey := Node3D.new()
 	grey.transform = Transform3D(turn.scaled(Vector3.ONE * size), Vector3.ZERO)
 	model.add_child(grey)
+	display.add_child(model)
+	add_child(display)
+
+
+## Many of one item on show, each at one of `places` in the shop's `frame`:
+## dressed and baked once, every copy drawn with the first (`Look`'s
+## "copies").
+func _display_all(id: String, frame: Transform3D, places: Array[Transform3D]) -> void:
+	if not Look.enabled or not ItemDB.has_item(id):
+		return
+	var display := Node3D.new()
+	display.name = "Stock_%s" % id
+	display.set_meta("display_item", id)
+	display.set_meta("still", STILL_REACH)
+	display.set_meta("copies", places)
+	display.transform = frame
+	var model := Node3D.new()
+	model.name = "Model"
+	model.add_child(Node3D.new())
 	display.add_child(model)
 	add_child(display)
 
@@ -2261,6 +2313,7 @@ func _dress(art: Node3D) -> void:
 	lights.hang(art)
 	_dress_gates(art)
 	_dress_buildings(art)
+	_dress_fits(art)
 	# Each shop lit warm inside, a touch of its colour.
 	for light: Array in _shop_lights:
 		var lamp := Look.lamp(Color(1.0, 0.7, 0.42).lerp(light[1], 0.08), 12.0, 12.0)
