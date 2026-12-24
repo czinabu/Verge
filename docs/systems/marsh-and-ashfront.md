@@ -449,3 +449,5 @@ date in the same PR.
   ground and the titans (`_air_clear`). The column starts at the wreck's top
   and leans with `_smoke`, whose drift it copies (`FIRE_AIR_LEAN`,
   `FIRE_AIR_BEND`): the smoke is its only sign, so change them together.
+- Oil, tyre marks, burns, rust and soot in Ashfront's Works, on its buildings
+  and in the gate yards are laid last (`_dress_stains`): `surface-detail.md`.

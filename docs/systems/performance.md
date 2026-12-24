@@ -688,6 +688,28 @@ The view (each frame, on the main thread):
   The battles do not play out quite the same twice: a copy of the same
   code read 25% apart at 120 bots, so time such a change on several seeds
   and beside an unchanged copy. Not timed on the reference PC.
+- Dec 2026, stains, room reflections and the ground's roughness maps
+  (`SurfaceDetail`), cloud renderer, High, `--ash-walk-only`, main then the
+  change: Ashfront's yard 2,610 and 2,593 draws, the field 2,786 and 2,798,
+  the Works street 2,850 and 2,834. Decals add none; what they and the
+  ground's extra samples cost is pixels. On the reference PC, 1080p, High
+  with the best edge smoothing (MSAA 4x and SMAA), seed 7, 30 s, median of
+  three runs in turn, main 3b47009 then the change:
+
+  | | Median ms | 1% worst ms | Over 50 ms | Tick ms | Draws | Renderer CPU ms | GPU ms |
+  |---|---|---|---|---|---|---|---|
+  | Ashfront, 24 bots, first person | 10.20, 10.22 | 19.20, 19.40 | 4, 4 | 9.79, 9.95 | 3,085, 3,088 | 5.21, 5.34 | 2.74, 2.85 |
+  | Ashfront, 24 bots, third person | 10.67, 10.89 | 20.23, 21.60 | 4, 5 | 9.50, 9.62 | 2,855, 2,864 | 5.14, 5.27 | 2.86, 2.98 |
+  | Frostline, 8 bots, first person | 3.48, 3.52 | 7.90, 7.92 | 0, 0 | 3.33, 3.59 | 1,168, 1,174 | 1.72, 1.76 | 2.19, 2.35 |
+  | Frostline, 8 bots, third person | 3.96, 3.94 | 8.94, 8.95 | 0, 0 | 3.34, 3.61 | 1,194, 1,193 | 1.85, 1.83 | 2.31, 2.47 |
+
+  The card's time is up 0.11 to 0.16 ms in all four, and Ashfront in third
+  person is slower past its runs' own spread (median 0.22 ms, 1% worst
+  1.4 ms). Every target main met is still met; Ashfront's tick is over 9 ms
+  on both. Frostline's tick reads 0.26 ms slower there, but not headless in
+  the cloud (five pairs, third person: 4.38 and 4.27 ms on average), so it
+  is not the game's own work; the cause was not found. Timed with the
+  reflections at 128 pixels; they have been 64 since.
 - Dec 2026, one worn surface for all armor, helmets and packs, cloud,
   against main c7acf57. One fighter in armor and a helmet, sun shadow
   included, on the Test Range: 88 to 31 draws in the Trooper frame, the same
