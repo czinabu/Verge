@@ -15,6 +15,9 @@ extends Node
 ## whether the server is still running, and every error or warning either
 ## side logged while measuring (none is the bar). Needs a display (or xvfb) to see rendering costs; it still
 ## runs headless, where only the game's own processing is measured.
+## A run never touches the player's data: it keeps its profile, accounts,
+## life log and server log in a folder of its own (`Boot.TEST_FOLDER`),
+## and only copies in the player's settings.
 ## `--view third` measures third person; `--seconds` and `--warmup` set how
 ## long it measures and how long the armies march first. `--aa <0-4>` and
 ## `--ink 0|1` pick the edge smoothing and the far-shape outline

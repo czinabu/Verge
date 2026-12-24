@@ -60,6 +60,8 @@ const OWN_DOOR := "*own"
 ## `start_fresh`).
 const WHO: Array[String] = ["player_name", "last_server", "home_server", "online_secret", "identity_key",
 		"sign_in_was", "appearance"]
+## The part of `WHO` that signs you in.
+const SIGN_IN: Array[String] = ["online_secret", "identity_key", "sign_in_was"]
 
 ## Tests turn this off so they never touch a real save.
 var persist := true
@@ -185,10 +187,18 @@ func use_save(path: String) -> void:
 		keep[key] = get(key)
 	save_path = path
 	reset()
+	identity_key = ""
+	online_secret = ""
+	sign_in_was = {}
 	load_profile()
 	grant_welcome_crate()
 	grant_gear_crates()
-	for key in WHO:
+	# A save that never signed in has no sign-in of its own to bring: the
+	# other one keeps its key (dev mode switches here on every launch).
+	if str(keep.identity_key) == "" and str(keep.online_secret) == "":
+		for key: String in SIGN_IN:
+			keep.erase(key)
+	for key: String in keep:
 		set(key, keep[key])
 	save()
 

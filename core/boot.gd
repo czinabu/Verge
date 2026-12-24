@@ -9,15 +9,29 @@ extends Node
 ## this runs Godot's own import step, which rebuilds the list, and restarts the
 ## game once. If that cannot fix it, it says so on screen.
 ##
+##
+## It also keeps test runs away from the player's data: a benchmark, the test
+## suite or `visual_check` gets a user folder of its own (`TEST_FOLDER`,
+## inside the game's), before any other autoload reads or writes `user://`.
+##
 ## This script must not use any project class, or it would break the same way.
 
 const RETRY_ARG := "--ares-classes-refreshed"
 const SKIP_DIRS := [".godot", ".git", "addons"]
+## Set for a test run, so the servers it starts use its folder too.
+const TEST_ENV := "ARES_TEST_RUN"
+const TEST_FOLDER := "test-runs"
+const TEST_SCENES: Array[String] = ["test_runner.tscn", "visual_check.tscn"]
+const FOLDER_SETTING := "application/config/custom_user_dir_name"
+## Removed from the test folder as a run starts, so each begins as a new
+## player whatever the last one left.
+const PLAYER_FILES: Array[String] = ["profile.json", "profile_dev.json", "dev_mode.json", "settings.json"]
 
 var missing: Array[String] = []
 
 
 func _ready() -> void:
+	_keep_test_runs_apart()
 	# Exported builds ship a complete class list and no editor to refresh it.
 	if not OS.is_debug_build() or OS.has_feature("template"):
 		return
@@ -39,6 +53,42 @@ func _ready() -> void:
 	args.append(RETRY_ARG)
 	OS.set_restart_on_exit(true, PackedStringArray(args))
 	get_tree().quit()
+
+
+## The scene of a test run among `args`, or "" for the game itself.
+static func test_scene(args: PackedStringArray) -> String:
+	for arg in args:
+		var file := arg.replace("\\", "/").get_file()
+		if file.ends_with("_bench.tscn") or file in TEST_SCENES:
+			return file
+	return ""
+
+
+## Points `user://` at the test folder for a test run and the programs it
+## starts. A benchmark still measures with the player's own settings, from
+## a copy it may rewrite.
+func _keep_test_runs_apart() -> void:
+	var scene := test_scene(OS.get_cmdline_args())
+	var started_by_one := OS.get_environment(TEST_ENV) != ""
+	if not OS.is_debug_build() or (scene == "" and not started_by_one):
+		return
+	var settings := ""
+	if scene.ends_with("_bench.tscn") and FileAccess.file_exists("user://settings.json"):
+		settings = FileAccess.get_file_as_string("user://settings.json")
+	var own := str(ProjectSettings.get_setting(FOLDER_SETTING))
+	ProjectSettings.set_setting(FOLDER_SETTING, own.path_join(TEST_FOLDER))
+	DirAccess.make_dir_recursive_absolute(OS.get_user_data_dir())
+	if started_by_one:
+		return
+	OS.set_environment(TEST_ENV, "1")
+	for file in PLAYER_FILES:
+		for suffix: String in ["", ".bak", ".tmp"]:
+			if FileAccess.file_exists("user://" + file + suffix):
+				DirAccess.remove_absolute("user://" + file + suffix)
+	if settings != "":
+		var copy := FileAccess.open("user://settings.json", FileAccess.WRITE)
+		if copy != null:
+			copy.store_string(settings)
 
 
 ## Names declared with `class_name` in the project that Godot has not registered.
