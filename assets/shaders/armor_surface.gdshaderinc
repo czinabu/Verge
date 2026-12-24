@@ -7,7 +7,7 @@
 
 // Painted plate, bare metal, woven nylon, webbing, rubber: red and green a
 // normal, blue shade, alpha where a finish wears first.
-uniform sampler2DArray detail_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray detail_map : hint_default_white, filter_linear_mipmap, repeat_enable;
 // How much dirt sits in the seams.
 uniform float grime = 1.0;
 // The "Fine surface detail on gear" setting (`Look.set_gear_detail`): off,
