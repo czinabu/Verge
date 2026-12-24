@@ -14,7 +14,7 @@ static func run(t: Node) -> void:
 	t.check(not _code(source).contains("TIME"), "it stands still, so the light map is not redrawn every frame")
 	var tower := FileAccess.get_file_as_string(SHADERS + "skyscraper.gdshader")
 	var city := FileAccess.get_file_as_string(SHADERS + "megacity.gdshader")
-	for file: String in ["megacity", "holo_sign", "sky_traffic"]:
+	for file: String in ["megacity", "holo_sign", "skycar"]:
 		var other := FileAccess.get_file_as_string(SHADERS + file + ".gdshader")
 		t.check(_colour(other, "haze").is_equal_approx(_colour(tower, "haze")), "%s fades into the towers' haze" % file)
 	t.check(_colour(city, "haze_low").is_equal_approx(_colour(tower, "haze_low")), "near and far towers stand in one low haze")

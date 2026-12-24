@@ -606,3 +606,10 @@ The view (each frame, on the main thread):
   compressed texture by hand, which alone reads as 300 ms there; a graphics
   card does it for free.) No draws added; the map takes 4 MB of graphics
   memory, the photo took 8. Not timed on the reference PC.
+- Dec 2026, the Concourse's flying craft (`skycar.gd`, `skycraft.gd`,
+  `sky_lanes.gd`: about 1,300 cars, vans, buses and haulers and the
+  trains), cloud renderer, `--traffic-only`, main then the change: over the
+  rail 105 to 111 draws and 396,000 to 1,437,000 primitives. Near the deck a
+  craft is 2,300 to 3,400 triangles, further off 350 to 600; a train car
+  370 to 580. The roads take about half a second to work out, off the frame
+  under the lane. Not timed on the reference PC.
