@@ -205,6 +205,15 @@ var settle_knee_from := 0.93
 var settle_hips_follow := 0.0
 var settle_trunk := 0.55
 var settle_trunk_sprint := 0.4
+## The run (`_run_name`) is keyed with the shoulders turning well against the
+## hips, as they do with the hands free. With something in the hands, or
+## the watch held up to read, the chest keeps `run_chest_held` of that turn:
+## all of it pulled a carried gun at the wrists and swung the watch about.
+## Eased at `run_chest_rate` a second.
+var run_chest_held := 0.4
+var run_chest_rate := 5.0
+var _run_chest := 1.0
+var _run_name := ""
 var settle_rate := 5.0
 var settle_weight := 0.0
 ## The clips the settle works on, by name: the runs and the sprint.
@@ -897,6 +906,7 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	turned_strafes = _legs_yaw.values().any(func(yaw: float) -> bool: return yaw != 0.0)
 	if gaits.has("sprint"):
 		_sprint_name = anims["sprint"]
+	_run_name = anims.get("run", "")
 	for key: String in JOG_KEYS.slice(0, 4) + RUN_KEYS + SPRINT_KEYS:
 		if player and gaits.has(key) and anims.has(key) and player.has_animation(anims[key]):
 			_settle_clips[anims[key]] = player.get_animation(anims[key])
@@ -1437,6 +1447,7 @@ func update(delta: float) -> void:
 	var settling := _settle_clips.has(current_anim) and not actor.is_dead and actor.vehicle == null \
 			and actor.airborne_time <= 0.0 and actor.slide_low <= 0.001 and not actor.crouched
 	settle_weight = move_toward(settle_weight, 1.0 if settling else 0.0, settle_rate * delta)
+	_run_chest = move_toward(_run_chest, _run_chest_wanted(), run_chest_rate * delta)
 	# A roll takes the hips and legs at once: still held half to the stand
 	# as the body passed upside down, the whole of it flipped over.
 	var quick := 1.0 / maxf(tumble_ease, 0.001) if _tumbling() else 0.0
@@ -2058,6 +2069,15 @@ func _settle_keep(run: float, sprint: float) -> float:
 	return sprint if _sprint_clip() else run
 
 
+## How much of the run's chest turn the body keeps now (`run_chest_held`).
+func _run_chest_wanted() -> float:
+	if actor == null:
+		return 1.0
+	var held := actor.get_active_weapon()
+	var full := 1.0 if held != null and held != actor.fists else ActionPose.of(actor).watch
+	return lerpf(1.0, run_chest_held, full)
+
+
 ## How far the body wants to lean into the run now (`jog_lean`).
 func _run_lean_wanted() -> float:
 	if actor == null or actor.is_dead or actor.vehicle != null or actor.airborne_time > 0.0:
@@ -2261,6 +2281,8 @@ func _settle_trunk() -> void:
 	if now.is_empty():
 		return
 	var keep := _settle_keep(settle_trunk, settle_trunk_sprint)
+	if current_anim == _run_name and keep >= 1.0:
+		keep = _run_chest
 	var chest: int = _spine[_spine.size() - 1]
 	var lie := skeleton.get_bone_global_pose(chest).basis.get_rotation_quaternion()
 	var mean: Quaternion = now["facts"]["chest"]

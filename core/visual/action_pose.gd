@@ -712,6 +712,11 @@ var bob_tip := 0.012
 ## With each stride the gun also rolls a little with the swing (radians at
 ## a full stride), the way a gun held in two hands rocks with the shoulders.
 var bob_roll := 0.025
+## A gun carried at a jog, out of a fight, swings and rolls this many times
+## as far with the stride: over running legs it hung in the air as if bolted
+## there. Its drop stays (more, and it bounced up and down in the player's
+## view, `tests/camera_tests.gd`), and so does a gun held up.
+var bob_carried := 2.0
 ## The stride's bob reaches a gun held up at the hip by `hip_bob_share` of
 ## the carry's, and one in the sights by `ads_bob_share` (the eye rides the
 ## sight there, so in first person the view bobs a little, not the sights).
@@ -1318,7 +1323,7 @@ func carry_turn(gun: Gun) -> Vector3:
 	var low_turn := carry_low_sidearm_turn if side else (carry_low_heavy_turn if heavy else carry_low_long_turn)
 	var port_turn := carry_port_sidearm_turn if side else (carry_port_heavy_turn if heavy else carry_port_long_turn)
 	var drop := cos(TAU * 2.0 * stride_phase) * stride_amount
-	var rock := sin(TAU * stride_phase) * stride_amount
+	var rock := sin(TAU * stride_phase) * stride_amount * _carried_ride()
 	var crouched := (carry_crouch_sidearm_turn if side else carry_crouch_long_turn + carry_creep_long_turn * carry) * actor.crouch * (1.0 - sprint) \
 			if actor != null and not heavy else Vector3.ZERO
 	return low_turn.lerp(port_turn, sprint) + crouched + carry_rest_turn * at_ease() \
@@ -1348,6 +1353,12 @@ func carry_support(gun: Gun) -> float:
 	return lerpf(carry_support_low, carry_support_port_sidearm if side else carry_support_port_long, sprint)
 
 
+## How many times its usual swing the gun rides the stride with (`bob_carried`):
+## only carried, and less as it goes into the sprint's carry.
+func _carried_ride() -> float:
+	return lerpf(1.0, bob_carried, carry * (1.0 - sprint))
+
+
 ## The stride's bob of a carried gun, in the actor's frame: down at each
 ## footfall, side to side once a cycle, bigger the harder the body moves.
 func carry_bob() -> Vector3:
@@ -1356,7 +1367,7 @@ func carry_bob() -> Vector3:
 	if stride_amount <= 0.0:
 		return heave
 	var drop := lerpf(bob_drop.x, bob_drop.y, sprint) * stride_amount * lerpf(1.0, heavy_bob, heavy)
-	var swing := lerpf(bob_swing.x, bob_swing.y, sprint) * stride_amount
+	var swing := lerpf(bob_swing.x, bob_swing.y, sprint) * stride_amount * _carried_ride()
 	return heave + Vector3(swing * sin(TAU * stride_phase), -drop * cos(TAU * 2.0 * stride_phase), 0.0)
 
 

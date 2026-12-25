@@ -70,6 +70,14 @@ static func run(t: Node) -> void:
 		var ground: Array = limits["ground"]
 		t.check(got["ground"] >= ground[0] and got["ground"] <= ground[1], "%s: a foot is down %.0f%% of the time (%.0f to %.0f%%)" % [gait,
 				got["ground"] * 100.0, ground[0] * 100.0, ground[1] * 100.0])
+	# The shoulders turn well with the hands free; a carried gun is not
+	# swung about by them (`Locomotion.run_chest_held`).
+	var free: float = (await measure(t, p, skin, p.walk_speed))["chest"]
+	p._draw_weapon(0)
+	await t.frames(60)
+	var held: float = (await measure(t, p, skin, p.walk_speed))["chest"]
+	t.check(free >= 8.0, "jog: the shoulders turn %.1f deg with the hands free (at least 8)" % free)
+	t.check(held <= 7.0, "jog: they turn %.1f deg with a gun carried (at most 7)" % held)
 	Look.enabled = false
 	raid.queue_free()
 

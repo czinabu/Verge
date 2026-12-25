@@ -37,12 +37,14 @@ const FORM := {
 		"elbow": {"most": [90.0, 120.0], "least": [70.0, 100.0]},
 	},
 	"jog": {
-		"thigh": {"ahead": [30.0, 55.0], "behind": [-30.0, -8.0]},
+		"thigh": {"ahead": [30.0, 60.0], "behind": [-30.0, -8.0]},
 		"knee": {"most": [100.0, 125.0], "least": [12.0, 35.0]},
-		# Keyed at the 6 m/s the game runs at, the elbow drives further back
-		# than a jogger's.
-		"arm": {"ahead": [-12.0, 15.0], "behind": [-58.0, -25.0]},
-		"elbow": {"most": [110.0, 135.0], "least": [80.0, 110.0]},
+		# Keyed at the 6 m/s the game runs at, the arm swings further than a
+		# jogger's: the elbow comes past the ribs in front and drives well
+		# back, opening a little (Caleb: with the hands held up at the chest
+		# the jog still looked like the old one). Less than the sprint's.
+		"arm": {"ahead": [8.0, 28.0], "behind": [-62.0, -40.0]},
+		"elbow": {"most": [110.0, 135.0], "least": [68.0, 95.0]},
 	},
 	"sprint": {
 		"thigh": {"ahead": [55.0, 80.0], "behind": [-45.0, -20.0]},
