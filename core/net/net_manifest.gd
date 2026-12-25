@@ -40,6 +40,7 @@ const ALSO := "WIRE_ALSO"
 const PARTS: Array[String] = [
 	"res://core/net/net_session.gd",
 	"res://core/actor/actor_command.gd",
+	"res://core/base/spar_fight.gd",
 ]
 
 static var _own := {}
