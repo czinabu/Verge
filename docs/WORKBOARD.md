@@ -38,7 +38,8 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
-- 2026-12-25: The Stilled Engine's way into the Coil Galleries no longer looks sealed by a wall of ice.
+- 2026-12-25: #806 the phone held out to the right, so the light it throws shows in third person; #805 Frostline's beacon sign-out cut from 20 s to 10 s (Claude).
+- 2026-12-25: #804 the Stilled Engine's way into the Coil Galleries no longer looks sealed by a wall of ice.
 - 2026-12-25: #801 the Cell Rifle, an energy rifle that strips armor; #798 gun attachments made fair trade-offs, and spray spread that lasts until the trigger rests; #799 a reflex sight you can see through and wider scopes; #803 a new way to inspect what is in the hand (Claude).
 - 2026-12-25: #800 the Stilled Engine's inside redesigned as a frozen furnace (Caleb's pick): same rooms and fights, new models, light and air. Rules in `docs/systems/frostline.md` (Claude).
 - 2026-12-25: #797 a bigger sparring ring with AI bouts and bouts with friends; #796 the phone drawn from a thigh pocket; #795 more to practise in the flight hall; #794 each melee weapon its own stance, blocks and swings; #781 ground gloss, stains and room reflections (Claude).
