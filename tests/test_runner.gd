@@ -2201,13 +2201,12 @@ func _test_phone_home(phone: CanvasLayer) -> void:
 			"a click on the flat screen lands in the same spot on the phone")
 	check(phone.screen_point(phone._flat.get_global_rect().position - Vector2(5, 5)).x < 0.0, "a click beside it misses")
 
-	# The device itself: the one handheld every view shows, held by its grip.
+	# The device itself: the one handheld every view shows, lying in the palm.
 	var held: Node3D = Handheld.build()
 	var face := Handheld.face_of(held)
-	check(face != null and face.mesh.get_surface_count() == 2 and face.position.y > 0.0,
-			"the handheld's screen is a face of its own, above the grip at its origin")
-	check(held.get_node_or_null("Handle") != null and held.get_node("Handle").position == Vector3.ZERO,
-			"the grip is where the hand closes, at the handheld's origin")
+	check(face != null and face.mesh.get_surface_count() == 2 and face.position == Vector3.ZERO,
+			"the handheld's screen is a face of its own, its middle at the handheld's origin")
+	check(Handheld.body_size().x < 0.11, "it is narrow enough for a hand to close round (%.3f m)" % Handheld.body_size().x)
 	held.free()
 	var slab: ArrayMesh = PhoneScript.rounded_slab(Vector2(0.15, 0.3), 0.02, 0.03)
 	check(slab.get_surface_count() == 2 and slab.get_aabb().size.is_equal_approx(Vector3(0.15, 0.3, 0.02)),

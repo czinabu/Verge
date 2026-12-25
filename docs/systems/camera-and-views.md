@@ -18,7 +18,7 @@ date in the same PR.
   (`PlayerController.dressing_room`): it swings round in front of the
   character, turned by a drag, and back when the app goes.
   In first person the eyes drop to the phone while it is out
-  (`phone_view_pitch`, less with the mirror up), the view only: `pitch`
+  (`phone_view_pitch`, from when the hand is at the pocket, `phone_look_from`; less with the mirror up), the view only: `pitch`
   and the aim stay put, and the view zooms in on it like aiming down sights
   until the phone stands `phone_zoom` of the view's height, whatever the
   field of view setting, with all of it kept in frame (`phone_fit_fov`,

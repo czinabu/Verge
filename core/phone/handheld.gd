@@ -1,9 +1,8 @@
 extends RefCounted
-## The phone as a thing in the hand: a rugged handheld with a pistol grip
-## under it. One model, built here, for every view of it: your own
-## character's hand holds it in first and third person, and other players
-## see the same one (`ActorSkin`). Its origin is the middle of the grip,
-## where the fist closes, and its screen faces +Z.
+## The phone as a thing in the hand: a rugged slab that lies in the palm.
+## One model, built here, for every view of it: your own character's hand
+## holds it in first and third person, and other players see the same one
+## (`ActorSkin`). Its origin is its middle and its screen faces +Z.
 ##
 ## The face of the body is a surface of its own, so the screen can be any
 ## material: your own phone shows its screen's viewport there
@@ -17,17 +16,11 @@ const UiTheme := preload("res://core/visual/ui_theme.gd")
 
 ## The body's size (m): high, deep, and how round its corners are. Its width
 ## follows the screen's shape (`SCREEN_ASPECT`).
-const HEIGHT := 0.21
-const DEPTH := 0.018
-const CORNER := 0.013
+const HEIGHT := 0.168
+const DEPTH := 0.014
+const CORNER := 0.012
 ## Width over height of the screen picture (`Phone.screen_size`).
 const SCREEN_ASPECT := 480.0 / 800.0
-## The grip: its size (m), how far across the bottom it sits (0 the middle,
-## 0.5 the right edge), and how far it rakes back like a pistol's.
-const GRIP_SIZE := Vector3(0.026, 0.08, 0.022)
-const GRIP_ACROSS := 0.16
-const GRIP_RAKE := -0.3
-
 const CASE_COLOR := Color(0.12, 0.122, 0.13)
 ## Builds the handheld with `screen` on its face (a plain lit glass if null).
 ## The face is the node "Body", surface 0.
@@ -44,7 +37,6 @@ static func build(screen: Material = null) -> Node3D:
 	var body := MeshInstance3D.new()
 	body.name = "Body"
 	body.mesh = rounded_slab(size, d, CORNER)
-	body.position = -grip_in_body()
 	body.set_surface_override_material(0, screen if screen != null else glass_material())
 	body.set_surface_override_material(1, case)
 	root.add_child(body)
@@ -65,11 +57,6 @@ static func build(screen: Material = null) -> Node3D:
 	stub.material_override = rubber
 	stub.position = Vector3(-half.x + 0.014, half.y + 0.011, -d * 0.2)
 	body.add_child(stub)
-	var handle := _box(root, "Handle", GRIP_SIZE, Vector3.ZERO, rubber)
-	handle.basis = Basis(Vector3.RIGHT, GRIP_RAKE)
-	var cap := _box(root, "GripCap", Vector3(GRIP_SIZE.x * 1.15, 0.01, GRIP_SIZE.z * 1.2), Vector3.ZERO, armour)
-	cap.basis = handle.basis
-	cap.position = handle.basis * Vector3(0.0, -GRIP_SIZE.y * 0.5, 0.0)
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root
@@ -78,13 +65,6 @@ static func build(screen: Material = null) -> Node3D:
 ## The body's width and height (m).
 static func body_size() -> Vector2:
 	return Vector2(HEIGHT * SCREEN_ASPECT, HEIGHT)
-
-
-## Where the middle of the grip is in the body's frame: under the bottom
-## edge, a little right of centre and back from the face.
-static func grip_in_body() -> Vector3:
-	var size := body_size()
-	return Vector3(size.x * GRIP_ACROSS, -size.y * 0.5 - GRIP_SIZE.y * 0.42, -DEPTH * 0.15)
 
 
 ## The face of a built handheld (the "Body" node), or null.

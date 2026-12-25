@@ -8,7 +8,7 @@ extends CanvasLayer
 ## computer, joins a friend's by its address, and leaves the one you are on.
 ##
 ## It is a real thing in the world, not a panel over the screen: a rugged
-## handheld with a pistol grip (`core/phone/handheld.gd`) that your
+## slab of a handheld (`core/phone/handheld.gd`) that your
 ## character's own right hand closes round and raises (`ActorCommand.phone`),
 ## so first person, third person, other players and a mirror all see the
 ## same device in the same hand, and only the camera differs. You click on

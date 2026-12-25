@@ -502,8 +502,11 @@ var reload_ease := 0.22
 ## how fast it is raised and lowered, per second.
 var raise_rate := 9.0
 var lower_rate := 2.5
-## How fast the phone comes up and goes away (per second).
-var phone_rate := 5.0
+## Seconds the phone takes from the pocket to the reading hold, the reach
+## for it included, and back; quicker still when a weapon is called for.
+var phone_out_time := 0.46
+var phone_away_time := 0.42
+var phone_drop_time := 0.2
 ## A toy vehicle off the watch (`Actor.toy_in_hand`) is held up in the right
 ## hand, and thrown overarm: the hand draws back over the shoulder, whips
 ## forward and lets go at `toy_release` (the `Raid` lets it fly after the
@@ -857,7 +860,7 @@ var toy := 0.0
 ## Seconds into the toy throw being shown, or below zero when none is.
 var toy_throw_t := -1.0
 ## Set by the skin: false while the hand is still putting a weapon away, so
-## the toy comes up only into an empty hand. True with no skin (checks).
+## the toy or the phone comes up only into an empty hand. True with no skin (checks).
 var toy_hand_free := true
 ## Set by the skin: true while the hand is reaching to a holster to draw or
 ## put a weapon away (`_update_holster`), so ADS waits until the gun is out.
@@ -1031,7 +1034,13 @@ func advance(delta: float) -> void:
 	# phone away out of the hand: you stand as you are to be looked at.
 	var phone_wanted := actor.cmd != null and actor.cmd.phone and not actor.is_dead \
 			and not mirror_stand(actor)
-	phone = move_toward(phone, 1.0 if phone_wanted else 0.0, phone_rate * delta)
+	if phone_wanted:
+		# Once the hand has put the weapon away.
+		if toy_hand_free or phone > 0.0:
+			phone = minf(phone + delta / phone_out_time, 1.0)
+	else:
+		var hurry := actor.is_dead or (actor.cmd != null and (actor.cmd.primary or actor.cmd.secondary))
+		phone = maxf(phone - delta / (phone_drop_time if hurry else phone_away_time), 0.0)
 	if actor.visor.enabled:
 		helmet = move_toward(helmet, actor.helmet_stow, 1.5 * delta / maxf(actor.helmet_stow_time, 0.01))
 	else:

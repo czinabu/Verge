@@ -361,24 +361,57 @@ var ride_hang_level := 0.6
 
 ## How quickly the relaxed-stand legs blend in and out (per second).
 var stand_legs_rate := 4.0
-## Holding the phone up (`ActorCommand.phone`), one-handed in the right hand
-## as in life, in the actor's frame: where the phone's grip sits, where the
-## right wrist goes (just behind it), which way the elbow bows, and how far
-## the head and chest bow to look at it. It is held at the chest, a forearm
-## out and a little right of the middle, below the face (Caleb's call: the
-## same hold every view sees, never up at the eyes), so the face, the mirror
-## and the world ahead stay clear. The left arm hangs by the side
-## (`phone_rest`), out of the way of the screen.
-var phone_at := Vector3(0.08, 1.35, -0.45)
-var phone_wrist := Vector3(0.09, 1.30, -0.38)
-var phone_elbow := Vector3(0.45, -1.0, 0.3)
+## The phone (`ActorCommand.phone`), in the right hand from the pocket to
+## the reading hold and back (`phone_pose`, `ActionPose.phone`). It lies in
+## the palm the way a phone does, the fingers round its left edge and the
+## thumb up its right, and stays put in the hand the whole way. Places are
+## in meters, the actor's way round (x right, y up, -z ahead).
+##
+## Read at the chest, a forearm out and a little right of the middle, below
+## the face (Caleb's call: the same hold every view sees, never up at the
+## eyes), so the face, the mirror and the world ahead stay clear: where the
+## phone's middle is from the neck, and where the eyes it faces are.
+var phone_from_neck := Vector3(0.04, -0.12, -0.4)
+var phone_eyes := Vector3(0.0, 0.14, -0.08)
+var phone_elbow := Vector3(0.5, -1.0, 0.3)
+## The pocket on the front of the right thigh, from the hip joint of a body
+## standing straight: where the phone's middle is in it, which way the
+## fingers and the palm go, and the elbow's way. It turns with the thigh, so
+## it is right kneeling and in a saddle too.
+var phone_pocket := Vector3(0.045, -0.1, -0.05)
+var phone_pocket_fingers := Vector3(-0.1, -1.0, 0.05)
+var phone_pocket_palm := Vector3(-0.8, 0.0, 0.6)
+var phone_pocket_elbow := Vector3(0.6, -0.2, 1.0)
+## On the way between them, the hand swings by here (the phone's middle from
+## the neck) with the fingers and palm this way.
+var phone_swing := Vector3(0.24, -0.42, -0.42)
+var phone_swing_fingers := Vector3(-0.2, 0.0, -1.0)
+var phone_swing_palm := Vector3(-0.75, 0.65, 0.0)
+## The share of `ActionPose.phone` spent reaching for the pocket; the rest
+## brings the phone up. It is up to be read from `phone_read_at` on.
+const PHONE_REACH := 0.32
+var phone_read_at := 0.85
+## How the phone lies in the hand: its middle from the wrist along the
+## fingers, toward the thumb and out of the palm (m, for a palm
+## `phone_palm` long), and how far the fingers cross it (radians).
+var phone_in_palm := Vector3(0.1, 0.025, 0.049)
+var phone_palm := 0.117
+var phone_cross := 0.61
+## How far each finger's three joints have curled from straight by that
+## joint (radians), and which way the thumb's point on the phone (x right,
+## y up, z out of the screen).
+const PHONE_FINGERS := {"Index": Vector3(0.15, 0.3, 0.45), "Middle": Vector3(0.1, 0.75, 1.75),
+	"Ring": Vector3(0.45, 1.25, 1.75), "Pinky": Vector3(0.8, 1.5, 1.95)}
+const PHONE_THUMB := [Vector3(0.7, 0.7, 0.45), Vector3(-0.05, 0.9, 0.45), Vector3(-0.85, 0.6, 0.15)]
+## The left arm hangs by the side, out of the way of the screen.
 var phone_rest := Vector3(-0.24, 0.92, -0.02)
 var phone_rest_elbow := Vector3(-0.3, 0.0, 1.0)
-## How far past the wrist (m) the middle of the fist is, where the phone's
-## grip passes through it (`core/phone/handheld.gd`).
-var phone_palm := 0.085
+## How far the head and chest bow to read it, and how far the shoulders dip
+## toward the pocket as the hand is in it.
 var phone_look_down := 0.42
+var phone_ride_level := 0.7
 var phone_chest := 0.06
+var phone_dip := 0.07
 
 ## Clip key -> how the clip moves the body at playback speed 1, in the
 ## actor's space (x right, z back), m/s.
@@ -478,9 +511,10 @@ var clip_legs := 0.0
 ## actor's shared `ActionPose.phone` so every view holds it the same way.
 var phone_up := false
 var phone_weight := 0.0
-## Where the phone is in the right hand now, in the actor's frame; set by
-## `phone_pose` (left at `phone_at` on a body without arms).
-var phone_in_hand := Vector3.ZERO
+## Where the phone sits in the wrist bone's own frame (meters), once
+## `phone_pose` has run; the skin hangs the phone there.
+var phone_in_hand := Transform3D.IDENTITY
+var _phone_bones := []
 
 ## A foot on the ground holds the spot it came down on ("PlantFeet",
 ## `_plant_feet`): the clips carry a foot evenly under the body only at the
@@ -2574,7 +2608,7 @@ func _wind_pose() -> void:
 ## Follows the aim (in the actor's frame) for the head, and eases the look in
 ## or out: out while dead or reading the phone (which bends the neck itself).
 func _update_look(delta: float) -> void:
-	var wanted := 0.0 if actor.is_dead else 1.0 - clampf(phone_weight, 0.0, 1.0)
+	var wanted := 0.0 if actor.is_dead else 1.0 - phone_raised()
 	# Head over heels the neck goes with the body, chin in: held on the aim
 	# it whipped round as the body passed upside down.
 	tumble = move_toward(tumble, 1.0 if _tumbling() else 0.0, delta / maxf(tumble_ease, 0.001))
@@ -3241,8 +3275,6 @@ func _ride_pose() -> void:
 
 ## Adds the phone hold. Called by the skin after the weapon arm is set up,
 ## so it runs last and the right hand is the phone's, whatever was in it.
-## Everything about the hold is in `phone_pose`, so it is one swap away from
-## a shared hand pose.
 func add_phone_hook() -> void:
 	if skeleton == null:
 		return
@@ -3252,48 +3284,146 @@ func add_phone_hook() -> void:
 	skeleton.add_child(hold)
 
 
-## The right hand brings the phone up in front of the chest and the head
-## bows to look at it. View only, from `phone_weight`.
+## How far the hand has got to the pocket (0..1), and from there how far the
+## phone has come up to be read (0..1), eased.
+func phone_reached() -> float:
+	return smoothstep(0.0, PHONE_REACH, phone_weight)
+
+
+func phone_raised() -> float:
+	return smoothstep(PHONE_REACH, 1.0, phone_weight)
+
+
+## True while the phone is out of the pocket and in the hand.
+func phone_drawn() -> bool:
+	return phone_weight >= PHONE_REACH
+
+
+## The right hand goes to the thigh pocket, takes the phone out and brings
+## it up in front of the chest, and the head bows to look at it; the same
+## backward puts it away. View only, from `phone_weight`.
 func phone_pose() -> void:
 	if phone_weight <= 0.0 or skeleton == null or actor == null:
 		return
-	var w := smoothstep(0.0, 1.0, phone_weight)
+	var reached := phone_reached()
+	var raised := phone_raised()
 	var to_skeleton := skeleton.global_transform.affine_inverse() * actor.global_transform
-	var right := (to_skeleton.basis * Vector3.RIGHT).normalized()
+	var turn := to_skeleton.basis.orthonormalized()
+	var right := turn * Vector3.RIGHT
+	# Measured from the neck before it bows, so the hold comes down with a
+	# crouch or a seat and never chases the nod.
+	var neck := skeleton.get_bone_global_pose(_neck).origin if _neck >= 0 \
+			else to_skeleton * Vector3(0.0, actor.eye_height - 0.14, 0.0)
 	if not _spine.is_empty():
 		var chest := _spine[_spine.size() - 1]
 		var pose := skeleton.get_bone_global_pose(chest)
-		pose.basis = Basis(right, -phone_chest * w) * pose.basis
+		pose.basis = Basis(right, -phone_chest * raised) \
+				* Basis(turn * Vector3.FORWARD, phone_dip * reached * (1.0 - raised)) * pose.basis
 		skeleton.set_bone_global_pose(chest, pose)
-	# Seated, the hold is measured from where the neck is now (low and leant
-	# forward over the bars) instead of from a standing neck, and the left
-	# hand stays on its grip.
+	# Seated, the left hand stays on its grip.
 	var seated := ride_weight > 0.0 and _ride_on != null and is_instance_valid(_ride_on)
-	var lift := Vector3.ZERO
-	if seated and _neck >= 0:
-		var to_actor := to_skeleton.affine_inverse()
-		lift = (to_actor * skeleton.get_bone_global_pose(_neck).origin
-				- to_actor * skeleton.get_bone_global_rest(_neck).origin) * smoothstep(0.0, 1.0, ride_weight)
 	for arm: Array[int] in _arms:
 		if arm.size() != 3:
 			continue
-		if _side_of(arm[0]) < 0.0:
-			if not seated:
-				_bend(arm, skeleton.get_bone_rest(arm[2]).origin, to_skeleton * phone_rest,
-						to_skeleton.basis * phone_rest_elbow, w)
-			continue
-		var wrist := to_skeleton * (phone_wrist + lift)
-		var elbow := to_skeleton.basis * phone_elbow.normalized()
-		_bend(arm, skeleton.get_bone_rest(arm[2]).origin, wrist, elbow, w)
-		# The phone sits in the palm, a hand's length on from the wrist.
-		var to_actor := to_skeleton.affine_inverse()
-		var wrist_now := to_actor * skeleton.get_bone_global_pose(arm[2]).origin
-		var elbow_now := to_actor * skeleton.get_bone_global_pose(arm[1]).origin
-		phone_in_hand = wrist_now + (wrist_now - elbow_now).normalized() * phone_palm
+		if _side_of(arm[0]) > 0.0:
+			_phone_arm(arm, neck, to_skeleton, turn, reached, raised)
+		elif not seated:
+			_bend(arm, skeleton.get_bone_rest(arm[2]).origin, to_skeleton * phone_rest,
+					to_skeleton.basis * phone_rest_elbow, smoothstep(0.0, 1.0, phone_weight))
 	if _neck >= 0:
 		var pose := skeleton.get_bone_global_pose(_neck)
-		pose.basis = Basis(right, -phone_look_down * w) * pose.basis
+		# Hunched over the bars, the head is most of the way down already.
+		var bow := phone_look_down * (1.0 - phone_ride_level * smoothstep(0.0, 1.0, ride_weight))
+		pose.basis = Basis(right, -bow * lerpf(0.5 * reached, 1.0, raised)) * pose.basis
 		skeleton.set_bone_global_pose(_neck, pose)
+
+
+## The arm, wrist and fingers of the phone's hand.
+func _phone_arm(arm: Array[int], neck: Vector3, to_skeleton: Transform3D, turn: Basis, reached: float, raised: float) -> void:
+	if _phone_bones.is_empty():
+		_phone_bones = [skeleton.find_bone("UpperLeg.R"), skeleton.find_bone("Middle1.R")]
+	# Body meters to the skeleton's own.
+	var unit := to_skeleton.basis.get_scale().y
+	var rest := skeleton.get_bone_global_rest(arm[2])
+	var hand := 1.0
+	if _phone_bones[1] >= 0:
+		hand = skeleton.get_bone_global_rest(_phone_bones[1]).origin.distance_to(rest.origin) / phone_palm
+	# In the pocket, which rides the thigh.
+	var hip := to_skeleton * Vector3(0.11, 0.95, 0.0)
+	var thigh := turn
+	if _phone_bones[0] >= 0:
+		var leg := skeleton.get_bone_global_pose(_phone_bones[0])
+		var straight := skeleton.get_bone_global_rest(_phone_bones[0]).basis.orthonormalized()
+		hip = leg.origin
+		thigh = leg.basis.orthonormalized() * straight.inverse() * Basis(Vector3.UP, PI)
+	var in_pocket := _phone_grasp(thigh * phone_pocket_fingers, thigh * phone_pocket_palm)
+	var swing := _phone_grasp(turn * phone_swing_fingers, turn * phone_swing_palm)
+	# Up to be read: the screen square to the eyes, the fingers across it.
+	var middle := neck + turn * phone_from_neck * unit
+	var face := (neck + turn * phone_eyes * unit - middle).normalized()
+	var across := turn.y.cross(face).normalized()
+	var up := face.cross(across)
+	var read := _phone_grasp(up * cos(phone_cross) - across * sin(phone_cross), face)
+	# One smooth sweep from the pocket by the swing to the hold.
+	var held := Basis(_sweep(in_pocket, swing, read, raised))
+	var at := hip + thigh * phone_pocket * unit
+	var by := neck + turn * phone_swing * unit
+	at = at.lerp(by, raised).lerp(by.lerp(middle, raised), raised)
+	var lies := Vector3(phone_in_palm.x * hand, phone_in_palm.z, phone_in_palm.y * hand)
+	var wrist := at - held * lies * unit
+	var elbow := (thigh * phone_pocket_elbow.normalized()).lerp(turn * phone_elbow.normalized(), raised)
+	_bend(arm, skeleton.get_bone_rest(arm[2]).origin, wrist, elbow, reached)
+	# The hand turned from its rest (fingers out to the side, palm down).
+	var rested := Basis(Vector3.LEFT, Vector3.DOWN, Vector3.BACK)
+	var pose := skeleton.get_bone_global_pose(arm[2])
+	var want := held * rested.inverse() * rest.basis.orthonormalized()
+	pose.basis = Basis(pose.basis.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), reached)) \
+			* Basis.from_scale(pose.basis.get_scale())
+	skeleton.set_bone_global_pose(arm[2], pose)
+	# The phone in that hand, in the wrist bone's frame: its top off the
+	# fingers toward the thumb, its screen out of the palm.
+	var top := Vector3(cos(phone_cross), 0.0, sin(phone_cross))
+	var lie := Basis(top.cross(Vector3.UP), top, Vector3.UP)
+	var to_wrist := rest.basis.orthonormalized().inverse() * rested
+	phone_in_hand = Transform3D(to_wrist * lie, to_wrist * lies)
+	_phone_fingers(rested, to_wrist * lie, arm[2], smoothstep(0.5, 1.0, reached))
+
+
+## The way a hand is turned with its fingers along `fingers` and its palm
+## toward `palm`: x the fingers, y out of the palm, z the thumb.
+func _phone_grasp(fingers: Vector3, palm: Vector3) -> Basis:
+	var x := fingers.normalized()
+	var y := (palm - x * x.dot(palm)).normalized()
+	return Basis(x, y, x.cross(y))
+
+
+func _sweep(a: Basis, b: Basis, c: Basis, t: float) -> Quaternion:
+	var by := b.get_rotation_quaternion()
+	return a.get_rotation_quaternion().slerp(by, t).slerp(by.slerp(c.get_rotation_quaternion(), t), t)
+
+
+## Closes the fingers round the phone's far edge and lays the thumb up its
+## near one. `rested` is how the resting hand lies and `lie` the phone's
+## turn in the wrist's frame.
+func _phone_fingers(rested: Basis, lie: Basis, wrist: int, weight: float) -> void:
+	for finger: String in PHONE_FINGERS:
+		var curl: Vector3 = PHONE_FINGERS[finger]
+		for joint in 3:
+			var bone := skeleton.find_bone("%s%d.R" % [finger, joint + 1])
+			if bone < 0:
+				continue
+			var own := skeleton.get_bone_global_rest(bone).basis.orthonormalized()
+			var by := curl[joint] - (curl[joint - 1] if joint > 0 else 0.0)
+			var bent := skeleton.get_bone_rest(bone).basis.get_rotation_quaternion() \
+					* (own.inverse() * Basis(rested.z, by) * own).get_rotation_quaternion()
+			skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone).slerp(bent, weight))
+	var phone := skeleton.get_bone_global_pose(wrist).basis.orthonormalized() * lie
+	for joint in 3:
+		var bone := skeleton.find_bone("Thumb%d.R" % (joint + 1))
+		var next := skeleton.find_bone("Thumb%d.R" % (joint + 2))
+		if bone >= 0 and next >= 0:
+			_point_bone(bone, (phone * (PHONE_THUMB[joint] as Vector3)).normalized(), weight,
+					skeleton.get_bone_rest(next).origin.normalized())
 
 
 # --- Emotes -------------------------------------------------------------------
