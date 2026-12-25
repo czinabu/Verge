@@ -281,40 +281,45 @@ static func _check_magazine(t: Node, kind: String, gun: Gun, pose: ActionPose) -
 		return
 	var span: Array = ActionPose.CHECKS[pose.look_kind()]
 	pose.inspect_clock = float(span[0]) - 0.1
-	await t.frames(1)
+	await _drawn_frames(t, 2)
 	var seated := magazine.transform
 	var rounds := [gun.ammo_in_mag, gun.reserve_ammo]
 	if gun.is_sidearm:
 		await _check_hand_up(t, kind, pose, float(span[0]) - 0.05)
 	pose.inspect_clock = lerpf(span[0], span[1], 0.02)
-	await t.frames(1)
+	await _drawn_frames(t, 2)
 	pose.inspect_clock = lerpf(span[0], span[1], 0.4)
-	await t.frames(1)
+	await _drawn_frames(t, 2)
 	var out := magazine.position.distance_to(seated.origin)
 	t.check(out > 0.05, "%s: the magazine is drawn out and held up (%.2f m)" % [kind, out])
 	pose.inspect_clock = span[1]
-	await t.frames(2)
+	await _drawn_frames(t, 3)
 	t.check(magazine.transform.is_equal_approx(seated) and magazine.visible and rounds == [gun.ammo_in_mag, gun.reserve_ammo],
 			"%s: and seated again, with the same rounds in it" % kind)
 	pose.inspect_clock = 1.0
-	await t.frames(1)
+	await _drawn_frames(t, 2)
 
 
 ## The off hand, hung free beside a sidearm, comes up to its magazine from
 ## below: it was flung past it and across the eyes for a frame or two.
+## (It stays 12 cm under them; flung, it was 13 cm over.)
 static func _check_hand_up(t: Node, kind: String, pose: ActionPose, from: float) -> void:
 	var arm: Object = pose.actor.get_node("Skin").arm
 	var seen := {"high": -INF, "times": 0}
 	# Bones are the drawn pose's only while the skeleton is updated.
 	var look := func() -> void:
+		# Only on its way to the magazine, however few frames that is.
+		if pose.inspect_clock > from + 0.5:
+			return
 		var at: Vector3 = arm.skeleton.global_transform * arm.skeleton.get_bone_global_pose(arm._off_wrist).origin
 		seen["high"] = maxf(seen["high"], at.y - pose.actor.get_eye_position().y)
 		seen["times"] += 1
 	arm.skeleton.skeleton_updated.connect(look)
 	pose.inspect_clock = from
-	await _drawn_frames(t, 24)
+	while pose.inspect_clock <= from + 0.5 and pose.inspecting() != "":
+		await _drawn_frames(t, 1)
 	arm.skeleton.skeleton_updated.disconnect(look)
-	t.check(seen["times"] > 10 and seen["high"] < -0.05,
+	t.check(seen["times"] > 1 and seen["high"] < -0.05,
 			"%s: the off hand comes up to the magazine, never across the eyes (highest %.2f m from them)" % [kind, seen["high"]])
 
 

@@ -2065,6 +2065,9 @@ func _reload_hand() -> void:
 		from = hung.lerp(from, _support)
 		off_ik.influence = maxf(off_ik.influence, minf(reload_motion.weight * HELMET_TAKE_UP, 1.0) * (1.0 - _watch))
 		_reload_spot = (from + hold_off).lerp(at, reload_motion.weight)
+		# The hand still hangs in the clip, its fist under the wrist: taken
+		# from that, the wrist would go over the magazine, not to it.
+		wrist += hold_off * (1.0 - _support)
 	_off_target.global_position = from.lerp(wrist, reload_motion.weight)
 
 
