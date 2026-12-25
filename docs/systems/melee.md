@@ -239,7 +239,16 @@ date in the same PR.
   back strike, and a fresh guard deflects small-arms rounds for
   `deflect_window`, rearming after `guard_rearm`; a gun's round carries its
   `DamageInfo.weapon_id` and `undeflectable_tags` (marksman, power) go
-  through any guard. Noise is `Combat.noise`, which only guns call (a person's
+  through any guard (a world's own marksman rifle, no item, names the item
+  whose rounds it fires, `Gun.rounds_as`). A heavy started at a sprint is a
+  rush (`is_rushing`): until it strikes it turns the same rounds from the
+  front, each for `deflect_stamina`, and one it cannot pay for lands whole.
+  A kill gives `kill_stamina` back: every hit this weapon deals goes
+  through `MeleeWeapon._deal`, never `Combat.deal` straight. Both are only
+  for a weapon someone brought in (`carried`, set by
+  `Loadout._setup_weapon`), not fists or the blades worlds build for their
+  armies and beasts (`tests/melee_crowd_tests.gd`; measure with the duel
+  bench's `--rush`). Noise is `Combat.noise`, which only guns call (a person's
   shot, at most every `Gun.noise_every`): patrolling bots hear it through
   `Actor.heard`. Never make a blade call it; melee kills are silent.
   Each weapon fights its own way (Caleb's call: every attack and guard
