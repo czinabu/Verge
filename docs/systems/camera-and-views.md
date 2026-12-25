@@ -239,8 +239,9 @@ date in the same PR.
   the watch raise (from `ActorCommand.watch_up`), the phone hold
   (`ActionPose.phone`, from `ActorCommand.phone`, which `Locomotion` poses
   the body from) and the inspect key's look over (`ActionPose.inspect`,
-  from the held flag `ActorCommand.inspect`: the wrist comes to
-  `inspect_point` and turns the item through `INSPECT_TURNS`, timed by each
+  from the held flag `ActorCommand.inspect`: the item is held
+  in front of the eyes the way its kind is looked over, `ActionPose.LOOKS`,
+  see "Looking over what is in the hand" below, timed by each
   view from when it saw the flag; check with `visual_check.tscn -- <dir>
   --inspect-only`). `WeaponArm` and `ActorSkin` pose the model from it; a new
   hand or weapon animation goes there. Weapons are held, not floated
@@ -402,3 +403,34 @@ date in the same PR.
   eyes flashed into white and black shards across the view in a crash
   (playtest round 2). The HUD shows the hit. Sparks and crash debris keep
   clear of the eyes too (`Fx._past_eyes`, `docs/systems/vehicles.md`).
+
+## Looking over what is in the hand
+
+The inspect key (I), view only: nothing in the simulation reads it.
+
+- `ActionPose.LOOKS` has a look per kind of item (`look_kind`: "long",
+  "sidearm", "heavy", "melee", "hand" for a toy vehicle): keys of [seconds,
+  turn, middle from the eyes, off hand]. A new kind of item is a new entry
+  there and in `LOOK_SIDES`. A gun is placed by the middle of its model
+  (`model_box`), so a long one and a short one both sit in the view.
+- A gun shows its left side held across the chest in both hands, then its
+  right side stood up and rolled over by the forearm: the poses a wrist can
+  do. Its magazine and action are checked in between (`CHECKS`,
+  `ReloadCues.CHECK`), worked by the same `ReloadMotion` and `GunAction` as a
+  reload and heard through `Gun.handling_sound`. It moves parts only: no
+  round is loaded, lost or thrown.
+- A blade is laid on the open off hand (`WeaponArm._under_blade`); a weapon
+  carried by its haft stays in both hands.
+- Tapped, the look plays once; tapped again, it stops. Held longer than
+  `PlayerController.inspect_hold`, the item stays up and the mouse turns it
+  between its two sides (`turn_inspected`) while the view stands still.
+  Only the holder sees their own turning: the flag is all that is sent, and
+  everyone else sees the look go round again until it goes off.
+- The pose is the same in both views. Third person brings its camera in over
+  the shoulder and turns it to the item (`inspect_distance`, `_face_item`);
+  where you aim stays with `yaw` and `pitch`.
+- `InspectTag` is the hologram beside the item, for its holder only: name,
+  kind and what is fitted. Numbers stay on the bench and the item cards.
+
+Film it with `visual_check.tscn -- <dir> --inspect-only` (options in
+`tests/visual/inspect.gd`); `tests/inspect_tests.gd` checks it.

@@ -5,12 +5,14 @@ extends RefCounted
 ## everyone who sees the player sees it, and the one body is posed by
 ## `ActionPose` and `WeaponArm`, so first and third person match.
 
+const Cues := preload("res://core/combat/reload_cues.gd")
+
 
 static func run(t: Node) -> void:
 	print("Inspecting what is in the hand")
 	_check_command(t)
 	_check_key(t)
-	_check_turns(t)
+	_check_looks(t)
 	await _check_controller(t)
 	await _check_pose(t)
 
@@ -45,23 +47,29 @@ static func _check_key(t: Node) -> void:
 	t.check(sharing.is_empty(), "no other action shares the inspect key (%s)" % ", ".join(sharing))
 
 
-## The turns show one side, then the other, then the top, and end square.
-static func _check_turns(t: Node) -> void:
-	var length := ActionPose.INSPECT_SECONDS
-	t.check(ActionPose.inspect_turn(0.0) == Vector3.ZERO and ActionPose.inspect_turn(length) == Vector3.ZERO
-			and ActionPose.inspect_turn(length + 1.0) == Vector3.ZERO, "a look over starts and ends square in the hand")
-	var near := ActionPose.inspect_turn(1.0)
-	var far := ActionPose.inspect_turn(2.2)
-	var top := ActionPose.inspect_turn(3.0)
-	t.check(near.y > 0.8 and far.y < 0.0 and far.z < -0.8 and top.x > 0.4,
-			"it swings across to show one side, rolls out to show the other, then tips up to show the top")
-	var jolt := 0.0
-	var last := Vector3.ZERO
-	for i in range(1, 341):
-		var now := ActionPose.inspect_turn(i * length / 340.0)
-		jolt = maxf(jolt, (now - last).length())
-		last = now
-	t.check(jolt < 0.05, "the turns ease from one to the next, never jumping (largest step %.3f rad)" % jolt)
+## Every kind of item has a look: one side to the eyes, then the other, no
+## jump on the way, and a gun is back in one piece before it is rolled over.
+static func _check_looks(t: Node) -> void:
+	for kind: String in ActionPose.LOOKS:
+		var length := ActionPose.look_seconds(kind)
+		var jolt := 0.0
+		var last: Array = ActionPose.look_at_time(kind, 0.0)
+		for i in range(1, 401):
+			var now: Array = ActionPose.look_at_time(kind, i * length / 400.0)
+			jolt = maxf(jolt, ((now[0] as Vector3) - (last[0] as Vector3)).length())
+			last = now
+		t.check(length > 2.0 and length < 6.0 and jolt < 0.08,
+				"%s: looked over in %.1f s, easing from pose to pose (largest step %.3f rad)" % [kind, length, jolt])
+	for kind: String in ActionPose.CHECKS:
+		var keys: Array = ActionPose.LOOKS[kind]
+		var sides: Array = ActionPose.LOOK_SIDES[kind]
+		# How squarely a gun's sides face the eyes (1 is flat on).
+		var left := (Basis.from_euler(keys[sides[0]][1]) * Vector3.LEFT).dot(-(keys[sides[0]][2] as Vector3).normalized())
+		var right := (Basis.from_euler(keys[sides[1]][1]) * Vector3.RIGHT).dot(-(keys[sides[1]][2] as Vector3).normalized())
+		t.check(left > 0.75 and right > 0.6, "%s: its left side is turned to the eyes, then its right (%.2f, %.2f)" % [kind, left, right])
+		t.check(float(ActionPose.CHECKS[kind][1]) <= float(keys[2][0]), "%s: the check is over before it is rolled to its other side" % kind)
+	t.check(Cues.check_rack(1.0) == 0.0 and Cues.check_rack(0.85) > 0.3 and Cues.check_rack(0.85) < 1.0,
+			"the action is eased back in a check, not far enough to throw the round")
 
 
 static func _check_controller(t: Node) -> void:
@@ -78,8 +86,9 @@ static func _check_controller(t: Node) -> void:
 	controller.start_inspect()
 	await t.frames(2)
 	t.check(p.cmd.inspect and controller.inspect_left > 0.0, "the inspect key sends the look over with the held keys")
-	await t.frames(int(ActionPose.INSPECT_SECONDS * Engine.physics_ticks_per_second) + 4)
+	await t.frames(int(ActionPose.look_seconds("long") * Engine.physics_ticks_per_second) + 4)
 	t.check(not p.cmd.inspect, "a look over ends on its own once the turns are done")
+	await _check_held(t, p, controller)
 	controller.start_inspect()
 	await t.frames(2)
 	controller._pending_switch = 1
@@ -111,6 +120,35 @@ static func _check_controller(t: Node) -> void:
 	controller.held_toy = ""
 	raid.queue_free()
 	await t.frames(2)
+
+
+## The key held keeps the item up and gives the mouse to it, not the view.
+static func _check_held(t: Node, p: Actor, controller: PlayerController) -> void:
+	var pose := ActionPose.of(p)
+	Input.action_press("inspect")
+	await t.frames(int((controller.inspect_hold + 0.2) * Engine.physics_ticks_per_second))
+	t.check(controller.inspect_turning and pose.inspect_held, "the inspect key held down hands the item to the mouse")
+	controller.inspect_left = 0.05
+	await t.frames(12)
+	t.check(p.cmd.inspect, "and keeps it up for as long as it is held")
+	var before: Vector3 = pose._look_now()[0]
+	controller.turn_inspected(Vector2(5000.0, 0.0))
+	var after: Vector3 = pose._look_now()[0]
+	t.check(pose.inspect_turn_by.x == 1.0 and before.distance_to(after) > 0.5, "the mouse turns it to its other side, and no further")
+	t.check(pose.inspect_check(p.get_active_weapon() as Gun) < 0.0, "nothing is taken out of a gun turned by hand")
+	Input.action_release("inspect")
+	await t.frames(3)
+	t.check(not p.cmd.inspect and not pose.inspect_held, "letting go puts it back")
+	Input.action_press("inspect")
+	await t.frames(3)
+	Input.action_release("inspect")
+	await t.frames(int(0.5 * Engine.physics_ticks_per_second))
+	t.check(p.cmd.inspect, "a tap shows it all round by itself")
+	Input.action_press("inspect")
+	await t.frames(3)
+	Input.action_release("inspect")
+	await t.frames(3)
+	t.check(not p.cmd.inspect, "and another tap puts it back")
 
 
 ## The one body brings each item in and turns it, and puts it back.
@@ -155,12 +193,18 @@ static func _check_pose(t: Node) -> void:
 		var turned := rad_to_deg(Quaternion(ready_turn).angle_to(Quaternion(in_turn)))
 		t.check(pose.inspecting() != "", "%s: looked over from the command alone, so anyone who gets it sees the same" % kind)
 		var side := p.global_basis.x
+		if weapon is Gun:
+			# A gun is held up by its middle, however long it is.
+			var box := weapon.visual.global_transform * ActionPose.model_box(weapon as Gun).get_center()
+			t.check(absf((box - eye).dot(side)) < 0.12, "%s: its middle is in front of the eyes (%.2f m off)" % [kind, (box - eye).dot(side)])
 		# A long gun's low ready may already be near the middle: then it
 		# stays there.
-		t.check((in_at - eye).dot(side) < (ready_at - eye).dot(side) - 0.04 or absf((in_at - eye).dot(side)) < 0.06,
+		t.check(weapon is Gun or (in_at - eye).dot(side) < (ready_at - eye).dot(side) - 0.04 or absf((in_at - eye).dot(side)) < 0.06,
 				"%s: brought in toward the middle of the body (%.2f m in)" % [kind, (ready_at - in_at).dot(side)])
 		t.check((in_at - eye).dot(ahead) > 0.1, "%s: still in front of the eyes, where first person sees it" % kind)
 		t.check(turned > 25.0, "%s: turned in the hand to show a side (%.0f degrees)" % [kind, turned])
+		if weapon is Gun:
+			await _check_magazine(t, kind, weapon as Gun, pose)
 		# A body posed every few frames (someone further off) keeps the item
 		# in the hand between poses, not back on the clip's hand.
 		var shown_at := weapon.visual.global_position
@@ -227,6 +271,31 @@ static func _state(p: Actor, pose: ActionPose, skin: Node) -> String:
 	return "low %.2f carry %.2f sprint %.2f side %.2f sway %s lean %s hand %s fist %s target %s fine %s detail %d" % [
 			pose.low, pose.carry, pose.sprint, pose.side, pose.sway, pose.lean_offset(), p.hand.position, fist, target,
 			arm.fine if arm != null else false, skin._detail_every]
+
+
+## The off hand draws the magazine to look at it, and seats it again.
+static func _check_magazine(t: Node, kind: String, gun: Gun, pose: ActionPose) -> void:
+	var magazine := gun.visual.find_child("Magazine", true, false) as Node3D
+	if magazine == null:
+		t.check(false, "%s: has a magazine to check" % kind)
+		return
+	var span: Array = ActionPose.CHECKS[pose.look_kind()]
+	pose.inspect_clock = float(span[0]) - 0.1
+	await t.frames(1)
+	var seated := magazine.transform
+	var rounds := [gun.ammo_in_mag, gun.reserve_ammo]
+	pose.inspect_clock = lerpf(span[0], span[1], 0.02)
+	await t.frames(1)
+	pose.inspect_clock = lerpf(span[0], span[1], 0.4)
+	await t.frames(1)
+	var out := magazine.position.distance_to(seated.origin)
+	t.check(out > 0.05, "%s: the magazine is drawn out and held up (%.2f m)" % [kind, out])
+	pose.inspect_clock = span[1]
+	await t.frames(2)
+	t.check(magazine.transform.is_equal_approx(seated) and magazine.visible and rounds == [gun.ammo_in_mag, gun.reserve_ammo],
+			"%s: and seated again, with the same rounds in it" % kind)
+	pose.inspect_clock = 1.0
+	await t.frames(1)
 
 
 ## Waits `count` drawn frames, each of which poses the body. A busy machine

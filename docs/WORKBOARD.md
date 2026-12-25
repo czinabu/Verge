@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-25: The phone drawn from a thigh pocket and held in the palm.
+- 2026-12-25: Inspecting reworked: each kind of item looked over its own way, a magazine and chamber check, turning it yourself.
 - 2026-12-25: More to practise in the base's flight hall: four more drills, a ring run, landings and air targets.
 - 2026-12-25: Melee rework, piece 3: the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword.
 - 2026-12-24: Worn surfaces on armor plates.
@@ -41,6 +41,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-25: #796 the phone drawn from a thigh pocket and held in the palm (Claude).
 - 2026-12-25: #792 the jog reworked: taller, a full arm swing, shoulders that turn; #791 no more unseen enemies shooting after a respawn; #790 swords against guns: a melee kill gives stamina back, a sprinting heavy turns bullets aside; #789 melee footwork on the move (melee rework, piece 4) (Claude).
 - 2026-12-25: #788 the ground dodge (Alt): a leap into a roll that follows your speed and direction, and a step back; #787 jumps and landings (movement rebuild, piece 7, the last) (Claude).
 - 2026-12-24: #786 one-handed sword and hookblade swings that flow, #783 bare hands that flow (melee rework, pieces 2 and 1) (Claude).

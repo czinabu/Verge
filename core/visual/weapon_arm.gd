@@ -428,6 +428,15 @@ var _guard := 0.0
 ## one-handed blade held ready in both hands (the katana), 0..1.
 var _hilt := 0.0
 var _off_weight := 0.0
+## Where a blade looked over rests on the off hand: this share of the way to
+## its point, no further than `blade_rest_most`, the middle of the hand this
+## far under it (above it: the flat lies on the open palm).
+var blade_rest_share := 0.62
+var blade_rest_most := 0.42
+var blade_rest_under := -0.015
+## The hand is open under it, palm up, its fingers this way (actor frame).
+var blade_rest_fingers := Vector3(0.35, 0.1, -1.0)
+var _blade_rest := 0.0
 ## How far the off hand on a haft is eased short of it, for a blow
 ## (`_hand_on_haft`), and how fast that comes and goes (a second).
 var _haft_ease := 0.0
@@ -1138,7 +1147,12 @@ func step(delta: float) -> void:
 		_turn = shared.toy_turn()
 	var gun := actor.get_active_weapon() as Gun
 	_check_wall(gun, shared, delta)
+	reload_motion.check = shared.inspect_check(gun) if not _let_go() else -1.0
+	gun_action.check = reload_motion.check
 	reload_motion.step(gun if not _let_go() else null, delta)
+	if reload_motion.check >= 0.0:
+		# Broken off, the hand lets go as the gun goes back.
+		reload_motion.weight *= shared.inspect
 	gun_action.step(gun if not _let_go() else null, ReloadMotion.progress(gun), delta)
 	_gun_weight = maxf(shared.reload, shared.inspect_for("gun")) if gun != null and gun.visual != null \
 			and gun.visual.visible and not _let_go() else 0.0
@@ -1163,8 +1177,10 @@ func step(delta: float) -> void:
 		# Only what is lowered and not carried hangs from one hand. Coming up
 		# from the carry both fade at once, and taken apart they let the off
 		# hand roll off its hold half way (the thumb sank into the pump).
-		raised = (1.0 - maxf(shared.low - _gun_carry, 0.0)) * (1.0 - shared.reload) * (1.0 - shared.inspect_for("gun"))
+		raised = (1.0 - maxf(shared.low - _gun_carry, 0.0)) * (1.0 - shared.reload)
 		raised = lerpf(raised, shared.carry_support(gun), _gun_carry)
+		# Looked over, the off hand is on it as the look says.
+		raised = lerpf(raised, shared.inspect_off_hand(), shared.inspect_for("gun"))
 	# Held lowered at the side, the gun is in the gun hand alone.
 	_support = maxf(_ads, raised) * (1.0 - shared.side)
 	var in_hand := gun != null and gun.visual != null and gun.visual.visible and not _let_go()
@@ -1187,6 +1203,9 @@ func step(delta: float) -> void:
 	var weld := _ads if _ads > 0.0 and shared.cheeks(gun) else 0.0
 	cheek = shared.cheek_long * weld
 	cheek_eye = shared.cheek_eye * weld
+	# The head bends to what is looked over.
+	if weld <= 0.0:
+		cheek = Vector2(0.0, shared.inspect_nod * shared.inspect)
 	# Bulky armor stands proud of the upper chest: the eyes come forward over
 	# it on the stock, so its plates stay under the sights' view.
 	cheek_eye += Vector3(0.0, 0.0, -ads_forward()) * _ads
@@ -1809,8 +1828,9 @@ func _rotate_bone(bone: int, by: Basis) -> void:
 func _place_weapon() -> void:
 	_pick_grip()
 	_off_spot = Vector3.INF
-	if _off_weight <= 0.0 and _hilt <= 0.0:
+	if _off_weight <= 0.0 and _hilt <= 0.0 and _blade_rest <= 0.0:
 		_off_fix = Vector3.ZERO
+	_blade_rest = 0.0
 	_inspect_wrist()
 	_bend_to_grip()
 	_turn_to_carry()
@@ -1929,7 +1949,48 @@ func _place_weapon() -> void:
 		handle += actor.global_basis.orthonormalized() * _off_fix
 	if _guard > 0.0:
 		handle = handle.lerp(actor.global_transform * _pose().off_guard, _guard)
+	handle = _under_blade(melee, handle)
 	_off_target.global_position = _off_goal(handle.lerp(watch_point(), _watch))
+
+
+## A blade looked over is laid along the off hand (`ActionPose.LOOKS`): where
+## its wrist goes for the fingers to be under the flat, given where it would
+## go otherwise (`at`). A weapon carried by its haft in both hands is not.
+func _under_blade(melee: MeleeWeapon, at: Vector3) -> Vector3:
+	var shared := _pose()
+	_blade_rest = shared.inspect_for("melee") * shared.inspect_off_hand() * (1.0 - _watch) \
+			if _off_weight <= 0.0 and _off_wrist >= 0 and _off_fingers != null else 0.0
+	if _blade_rest <= 0.0:
+		return at
+	var along := minf(_blade_end(melee) * blade_rest_share, blade_rest_most)
+	var spot := melee.visual.global_transform * Vector3(0.0, along, 0.0) - actor.global_basis.y.normalized() * blade_rest_under
+	_off_spot = _off_spot.lerp(spot, _blade_rest) if _off_spot != Vector3.INF else spot
+	if _off_hold_point != null:
+		spot -= skeleton.global_basis * (_palm_up() * (_off_hold_point as Vector3))
+		spot += actor.global_basis.orthonormalized() * _off_fix
+	return at.lerp(spot, _blade_rest)
+
+
+## The off wrist's turn, in the skeleton's space, with the open hand palm up
+## under a blade.
+func _palm_up() -> Basis:
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse() * actor.global_basis.orthonormalized()
+	return _off_hand_turn(to_skeleton * blade_rest_fingers, to_skeleton * Vector3.UP)
+
+
+## How far the blade's point is from the hand, along it (metres).
+func _blade_end(melee: MeleeWeapon) -> float:
+	if melee.visual.has_meta("blade_end"):
+		return melee.visual.get_meta("blade_end")
+	var end := 0.0
+	var to_visual := melee.visual.global_transform.affine_inverse()
+	for node in melee.visual.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.mesh != null and mesh.visible:
+			end = maxf(end, ((to_visual * mesh.global_transform) * mesh.get_aabb()).end.y)
+	if melee.visual.has_node("Model"):
+		melee.visual.set_meta("blade_end", end)
+	return end
 
 
 ## True while a clip holds `melee` in both hands.
@@ -2025,12 +2086,19 @@ func _settle_reload_hand() -> void:
 
 ## Looking over what is in the hand (`ActionPose.inspect`): once the arm
 ## has reached, the wrist turns the way the item is turned, so the hand
-## turns it rather than the item turning in a still hand.
+## turns it rather than the item turning in a still hand. A gun's fist stays
+## round its grip as it does aimed (`_held_wrist`); a blade's wrist is laid to
+## the blade with every other hold.
 func _inspect_wrist() -> void:
 	var shared := _pose()
-	if _wrist < 0 or shared.inspecting() == "":
+	var what := shared.inspecting() if _wrist >= 0 else ""
+	if what == "" or what == "melee":
 		return
 	var aimed := actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, actor.cmd.pitch)
+	var gun := actor.get_active_weapon() as Gun
+	if what == "gun" and _aim_wrist != null and gun != null and gun.visual != null:
+		_turn_wrist(_wrist, _turned_basis(aimed * shared.inspect_basis(), _held_wrist(gun)), shared.inspect)
+		return
 	var world := aimed * shared.inspect_basis() * aimed.inverse()
 	var to_skeleton := skeleton.global_basis.orthonormalized()
 	_rotate_bone(_wrist, (to_skeleton.inverse() * world * to_skeleton).orthonormalized())
@@ -2194,6 +2262,8 @@ func _turn_off_hand() -> void:
 	if _off_spot != Vector3.INF and _off_hold_point != null and _off_wrist >= 0 and _watch <= 0.0:
 		var fist := skeleton.global_transform * (skeleton.get_bone_global_pose(_off_wrist) * (_off_hold_point as Vector3))
 		_off_fix = (_off_fix + actor.global_basis.orthonormalized().inverse() * (_off_spot - fist) * 0.5).limit_length(0.15)
+	if _blade_rest > 0.0 and _off_wrist >= 0:
+		_turn_wrist(_off_wrist, _palm_up(), _blade_rest)
 	var gun := actor.get_active_weapon() as Gun
 	var cupped: Variant = _support_turn(gun) if _support > 0.0 else null
 	if cupped == null or _off_wrist < 0:
@@ -2234,14 +2304,19 @@ func _support_turn(gun: Gun) -> Variant:
 	else:
 		fingers = turn * Vector3(1.0, 0.35, -0.15)
 		palm = turn * Vector3(0.0, 1.0, 0.0)
-	fingers = (to_skeleton * fingers).normalized()
-	palm = to_skeleton * palm
+	return wrist_ease.given(1, to_skeleton * turn, _off_hand_turn(to_skeleton * fingers, to_skeleton * palm)).orthonormalized()
+
+
+## The off wrist's turn with the hand's fingers and palm these ways, all in
+## the skeleton's space.
+func _off_hand_turn(fingers: Vector3, palm: Vector3) -> Basis:
+	fingers = fingers.normalized()
 	palm = (palm - fingers * palm.dot(fingers)).normalized()
 	var local_fingers: Vector3 = _off_fingers
 	var local_palm: Vector3 = _off_palm
 	var wanted := Basis(fingers, palm, fingers.cross(palm))
 	var own := Basis(local_fingers, local_palm, local_fingers.cross(local_palm))
-	return wrist_ease.given(1, to_skeleton * turn, (wanted * own.inverse()).orthonormalized()).orthonormalized()
+	return (wanted * own.inverse()).orthonormalized()
 
 
 ## Carrying, the wrist turns with the carried gun, so the fist stays round
@@ -2391,7 +2466,7 @@ func _close_grip() -> void:
 		_curl(_lean_grip[0], _leaning())
 	_curl(_off_fist, maxf(maxf(maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x),
 			maxf(watch_curl * _watch * (1.0 - _relic), relic_curl * _relic_curl)),
-			guard_curl * _guard * (1.0 - _watch)),
+			guard_curl * _guard * (1.0 - _watch) * (1.0 - _blade_rest)),
 			reload_motion.grip_curl() * reload_motion.weight * (1.0 - _watch)))
 
 
@@ -2429,8 +2504,8 @@ func _blade_turn(aimed: Basis) -> Basis:
 		var side := up.cross(body.z).normalized()
 		var across := Basis(side, up, side.cross(up).normalized())
 		turn = turn.slerp(across, _carry * hang)
-	if _pose().inspecting() == "melee":
-		turn = turn * _pose().inspect_basis()
+	if shared.inspecting() == "melee":
+		turn = turn.orthonormalized().slerp((aimed * shared.inspect_blade(melee)).orthonormalized(), shared.inspect)
 	if _kick_ride > 0.0 and _ride_set and skeleton != null:
 		# Held out with the chest through a kick (`_keep_clear`): the
 		# weapon turns with it too, so the off hand keeps its place.
