@@ -5694,6 +5694,9 @@ func _haft_fold(holder: Node3D, key: String, pick: Array) -> Dictionary:
 ## hand (`tools/blender/make_grips.py`). One file per body build, since a
 ## finger pose is turned from that body's own rest.
 const GRIPS := "res://assets/characters/humans/clips/verge_grips_%s.glb"
+## The end of the name of a grip fitted to a handle leaning across the palm,
+## as the hand-keyed clips hold it (`tools/blender/make_grips.py` `LEAN`).
+const LEAN_GRIP := "_Lean"
 ## Where the handle runs through each fitted grip, in the hand's own frame
 ## (`WeaponArm._hand_frame`), one file a build beside the clips.
 const GRIP_LINES := "res://assets/characters/humans/clips/verge_grips_%s.tres"

@@ -70,30 +70,12 @@ static func _weapon(t: Node, item: String) -> void:
 	_check_hands(t, item, "a heavy", heavy)
 
 	_open(p)
-	await t.frames(130)
-	var ending: Array[Dictionary] = await _finish(t, p, blade, beat)
+	var ending: Array[Dictionary] = await Flow._play(t, p, [0, beat], beat * 2, 34, beat * 2 + 110, Vector2.ZERO, 130)
 	t.check(ending.any(func(row: Dictionary) -> bool: return String(row["clip"]).ends_with("_Finish")),
 			"%s: two lights that land and a heavy bring its ending" % item)
 	_check_hands(t, item, "its ending", ending)
 	raid.queue_free()
 	await t.frames(2)
-
-
-## The string of two lights that both landed (nobody stands here, so it is
-## said they did) and the heavy they earn.
-static func _finish(t: Node, p: Actor, blade: MeleeWeapon, beat: int) -> Array[Dictionary]:
-	var rows: Array[Dictionary] = []
-	for i in beat * 2 + 110:
-		var held := i >= beat * 2 and i < beat * 2 + 34
-		p.cmd.primary_pressed = i in [0, beat, beat * 2]
-		p.cmd.primary = p.cmd.primary_pressed or held
-		if i == beat * 2:
-			blade.string_hits = blade.combo_step
-		await t.frames(1)
-		p.cmd.primary_pressed = false
-		rows.append(Flow._seen.duplicate())
-	p.cmd.primary = false
-	return rows
 
 
 ## Adds what the limbs do to what is seen each tick: where each elbow and knee
@@ -113,7 +95,7 @@ static func _watch_hands(p: Actor, clips: Node, blade: MeleeWeapon) -> void:
 			return
 		var line := blade.visual.global_basis.y.normalized()
 		var wrist := skeleton.global_transform * skeleton.get_bone_global_pose(arm._wrist)
-		Flow._seen["along"] = (wrist.basis.orthonormalized() * (arm._grip_axis as Vector3)).normalized().dot(line)
+		Flow._seen["along"] = (wrist.basis.orthonormalized() * arm.handle_axis()).normalized().dot(line)
 		if blade.is_two_handed() and arm._off_hold_point != null:
 			var off: Vector3 = skeleton.global_transform * (skeleton.get_bone_global_pose(arm._off_wrist) * (arm._off_hold_point as Vector3))
 			var from := off - blade.visual.global_position

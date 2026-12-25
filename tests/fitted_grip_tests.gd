@@ -75,8 +75,8 @@ static func _check_hand(t: Node) -> void:
 		var seen := {}
 		var catch := func() -> void:
 			var wrist: Transform3D = skel.get_bone_global_pose(arm._wrist)
-			seen["ring"] = skel.global_transform * (wrist * (arm._ring_point as Vector3))
-			seen["axis"] = (skel.global_basis * (wrist.basis * arm._grip_axis)).normalized()
+			seen["ring"] = skel.global_transform * (wrist * (arm.handle_middle() as Vector3))
+			seen["axis"] = (skel.global_basis * (wrist.basis * arm.handle_axis())).normalized()
 			seen["joints"] = []
 			for finger: String in ["Index", "Middle", "Ring"]:
 				var bone := skel.find_bone(finger + "3.R")

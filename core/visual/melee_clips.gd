@@ -269,10 +269,11 @@ var _fps := 30.0
 ## 2 the arms, 3 the fingers.
 var _tracks := {}
 ## The pose last laid over the body, bone -> [position, rotation]. What is
-## left of it over the clip now shown, bone -> [shift, turn] (or the pose itself, `_fades`) and the places',
-## fades as `_blend` goes to 1 (`_leave`).
+## left of it over the clip now shown, bone -> [shift, turn] (the pose itself
+## when `_left_whole`) and the places', fades as `_blend` goes to 1 (`_leave`).
 var _shown := {}
 var _left := {}
+var _left_whole := false
 var _places_left := []
 var _blend := 1.0
 ## Bone -> the turn from the body's pose to the clip's as last taken
@@ -482,6 +483,7 @@ func step(delta: float) -> void:
 	legs = move_toward(legs, weight if still else 0.0, delta * (take if still else 1.0 / maxf(legs_give_time, 0.001)))
 	if arm != null:
 		arm.clip_weight = weight
+		arm.clip_lean = _fades()
 		arm.clip_edge = -1.0 if _set != "" and clip in SETS[_set]["backhands"] else 1.0
 		arm.clip_thrust = _set != "" and clip in SETS[_set].get("thrusts", [])
 		if _slides.has(clip):
@@ -527,6 +529,7 @@ func shuffles() -> bool:
 ## moves a hand's width in the first frame.)
 func _leave(to: String, at: float) -> void:
 	_left.clear()
+	_left_whole = _fades()
 	var anim: Animation = _anims[to]
 	var time := clampf(at / _fps, 0.0, anim.length)
 	for entry: Array in _tracks[to]:
@@ -536,9 +539,9 @@ func _leave(to: String, at: float) -> void:
 		if not _left.has(bone):
 			_left[bone] = [Vector3.ZERO, Quaternion.IDENTITY]
 		if entry[2] == Animation.TYPE_ROTATION_3D:
-			_left[bone][1] = _shown[bone][1] if _fades() else (_shown[bone][1] as Quaternion) * anim.rotation_track_interpolate(entry[1], time).inverse()
+			_left[bone][1] = _shown[bone][1] if _left_whole else (_shown[bone][1] as Quaternion) * anim.rotation_track_interpolate(entry[1], time).inverse()
 		else:
-			_left[bone][0] = _shown[bone][0] if _fades() else (_shown[bone][0] as Vector3) - anim.position_track_interpolate(entry[1], time)
+			_left[bone][0] = _shown[bone][0] if _left_whole else (_shown[bone][0] as Vector3) - anim.position_track_interpolate(entry[1], time)
 	_slide_left = _slide_shown - _slide_of(to, at) if _slides.has(to) and _slides.has(clip) else 0.0
 	_places_left = []
 	var places := _places_of(to, at)
@@ -811,6 +814,7 @@ func _step_feet() -> void:
 			step.at = ball
 			step.through = -1.0
 		step.at += carried
+		step.shown += carried
 		step.at.y = ball.y
 		if hopping:
 			# Off the ground a foot goes with the body, not with the floor.
@@ -1133,13 +1137,13 @@ func _lay(parts: Array) -> bool:
 		if entry[2] == Animation.TYPE_ROTATION_3D:
 			var q := anim.rotation_track_interpolate(entry[1], time)
 			if left > 0.0 and _left.has(bone):
-				q = q.slerp(_left[bone][1], left) if _fades() else Quaternion.IDENTITY.slerp(_left[bone][1], left) * q
+				q = q.slerp(_left[bone][1], left) if _left_whole else Quaternion.IDENTITY.slerp(_left[bone][1], left) * q
 			_keep(bone, 1, q)
 			skeleton.set_bone_pose_rotation(bone, _toward(bone, skeleton.get_bone_pose_rotation(bone), q, minf(amount, 1.0)))
 		else:
 			var p := anim.position_track_interpolate(entry[1], time)
 			if left > 0.0 and _left.has(bone):
-				p = p.lerp(_left[bone][0], left) if _fades() else p + (_left[bone][0] as Vector3) * left
+				p = p.lerp(_left[bone][0], left) if _left_whole else p + (_left[bone][0] as Vector3) * left
 			_keep(bone, 0, p)
 			skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone).lerp(p, minf(amount, 1.0)))
 	return true

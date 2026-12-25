@@ -400,6 +400,13 @@ var _own_grip: Array = []
 ## the model it was picked for.
 var _grip_clip := ""
 var _grip_model := 0
+## The same handle fitted as the hand-keyed clips hold it, leaning across the
+## palm (`CLIP_GRIP_TILT`, `Look.LEAN_GRIP`): [fist, axis, ring point], [] when
+## the model has none. Held in a stance for as long as a fight lasts, fingers
+## closed round a handle square to the hand sank a centimetre into it.
+var _lean_grip: Array = []
+## Whether the clip shown is of a set made whole, held so (`MeleeClips`).
+var clip_lean := false
 ## Fitted grips worked out once each: clip name -> [fist, axis, ring].
 var _fitted := {}
 ## The off hand's own axes in its wrist's space: from the wrist out along
@@ -893,6 +900,12 @@ func _pick_grip() -> void:
 func use_grip(clip: String) -> void:
 	if _own_grip.is_empty():
 		return
+	_lean_grip = []
+	if clip != "" and look != null:
+		var lean: String = clip + look.LEAN_GRIP
+		if not _fitted.has(lean):
+			_fitted[lean] = _learn_grip(look.grip_clip(build, lean), look.grip_line(build, lean))
+		_lean_grip = _fitted[lean]
 	if clip != "" and not _fitted.has(clip):
 		_fitted[clip] = _learn_grip(look.grip_clip(build, clip), look.grip_line(build, clip)) if look != null else []
 	var fitted: Array = _fitted.get(clip, [])
@@ -908,6 +921,23 @@ func use_grip(clip: String) -> void:
 	_grip_axis = fitted[1]
 	_ring_point = fitted[2]
 	_hold_point = _own_grip[3]
+
+
+## How far the hand has closed round its handle leaning (`_lean_grip`).
+func _leaning() -> float:
+	return smoothstep(0.0, 1.0, clip_weight) if clip_lean and not _lean_grip.is_empty() else 0.0
+
+
+## Which way the handle runs through the weapon hand, out of the thumb's side,
+## and where its middle is, in wrist space.
+func handle_axis() -> Vector3:
+	var lean := _leaning()
+	return _grip_axis if lean <= 0.0 else _grip_axis.slerp(_lean_grip[1], lean).normalized()
+
+
+func handle_middle() -> Variant:
+	var lean := _leaning()
+	return _ring_point if lean <= 0.0 or _ring_point == null else (_ring_point as Vector3).lerp(_lean_grip[2], lean)
 
 
 ## The fitted grip in use, "" for the skin's own fist.
@@ -2348,6 +2378,8 @@ func _bend_to_grip() -> void:
 func _close_grip() -> void:
 	_settle_reload_hand()
 	_curl(_fist, maxf(maxf(_grip_weight, _gun_fist), ride_grip.y))
+	if _leaning() > 0.0:
+		_curl(_lean_grip[0], _leaning())
 	_curl(_off_fist, maxf(maxf(maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x),
 			maxf(watch_curl * _watch * (1.0 - _relic), relic_curl * _relic_curl)),
 			guard_curl * _guard * (1.0 - _watch)),
@@ -2504,8 +2536,8 @@ func _off_arm_short(melee: MeleeWeapon, places: Array, places_weight: float) -> 
 	var length := (shoulder.distance_to(elbow) + elbow.distance_to(off.origin)) * ads_reach
 	if places.size() == 4 and places_weight > 0.0:
 		main.origin = main.origin.lerp(places[0], places_weight)
-	var blade := (main.basis.orthonormalized() * _grip_axis).normalized() * (-1.0 if _reversed else 1.0)
-	var spot := main * (_ring_point as Vector3) + blade * clip_slide / maxf(skeleton.global_basis.get_scale().y, 0.001)
+	var blade := (main.basis.orthonormalized() * handle_axis()).normalized() * (-1.0 if _reversed else 1.0)
+	var spot := main * (handle_middle() as Vector3) + blade * clip_slide / maxf(skeleton.global_basis.get_scale().y, 0.001)
 	var way := spot - off.basis * (_off_hold_point as Vector3) - shoulder
 	var over := way.length() - length
 	return -way.normalized() * minf(over, off_pull_most) if over > 0.0 else Vector3.ZERO
@@ -2609,6 +2641,10 @@ func _clip_frame() -> Array:
 	var side := palm.cross(across).normalized()
 	var knuckles := across.cross(side).normalized()
 	var up := (across * cos(CLIP_GRIP_TILT) + knuckles * sin(CLIP_GRIP_TILT)).normalized()
+	if _leaning() > 0.0:
+		# As fitted, whatever the fingers do on the way there.
+		up = up.slerp((_wrist_turn() * (_lean_grip[1] as Vector3)).normalized(), _leaning()).normalized()
+		side = (side - up * side.dot(up)).normalized()
 	var face := up.cross(side).normalized()
 	if not up.is_finite() or not face.is_finite() or up.length() < 0.5 or face.length() < 0.5:
 		return []
@@ -2740,7 +2776,7 @@ func hold_weapon() -> void:
 		held -= melee.visual.position
 		# Its handle runs through the middle of the closed fist.
 		if _ring_point != null and _wrist >= 0:
-			grip = skeleton.global_transform * (skeleton.get_bone_global_pose(_wrist) * (_ring_point as Vector3))
+			grip = skeleton.global_transform * (skeleton.get_bone_global_pose(_wrist) * (handle_middle() as Vector3))
 	var at := grip + turned * held
 	# A gun with a known grip sits with that grip in the closed fist, the
 	# first finger level with the trigger: every gun model sits in the hand

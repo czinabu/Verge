@@ -48,6 +48,13 @@ static func _check_weapon(t: Node, id: String) -> void:
 	p.cmd.secondary = true
 	await t.frames(30)
 	var wanted: Vector3 = (pose.guard_keys(blade, blade.guard_dir)[1] as Vector3).normalized()
+	# A weapon with a set of its own changes guard for going back and in
+	# (`MeleeClips._guard_shown`): once it is there it is held as still.
+	var clips: Node = p.get_node("Skin").clips
+	var whole: bool = clips.SETS.get(clips.set_for(blade), {}).get("stands", false)
+	var settled := 12
+	if whole:
+		settled += ceili((clips.guard_change_after + clips.guard_change_time) * 60.0)
 	var turned := 0.0
 	var off := 0.0
 	var blocking := true
@@ -60,8 +67,10 @@ static func _check_weapon(t: Node, id: String) -> void:
 			blocking = blocking and blade.is_blocking()
 			var aim := p.global_basis.orthonormalized() * Basis(Vector3.RIGHT, p.cmd.pitch)
 			var up := aim.inverse() * holder.global_basis.y.normalized()
-			if f >= 12:
-				turned = maxf(turned, up.angle_to(last))
+			if whole and f == settled:
+				wanted = up
+			if f >= settled:
+				turned = maxf(turned, up.angle_to(last) if f > settled or not whole else 0.0)
 				off = maxf(off, up.angle_to(wanted))
 			last = up
 	if id == "knife_gutter":
@@ -75,7 +84,7 @@ static func _check_weapon(t: Node, id: String) -> void:
 			for f in 45:
 				await t.frames(1)
 				var up := p.global_basis.orthonormalized().inverse() * holder.global_basis.y.normalized()
-				if f >= 12:
+				if f > settled:
 					turned = maxf(turned, up.angle_to(last))
 				last = up
 	p.cmd.move = Vector2.ZERO

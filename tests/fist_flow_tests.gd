@@ -184,6 +184,11 @@ static func _play(t: Node, p: Actor, taps: Array, held_from: int, held_for: int,
 		p.cmd.move = move
 		p.cmd.primary_pressed = i in taps or i == held_from
 		p.cmd.primary = i in taps or (held_from >= 0 and i >= held_from and i < held_from + held_for)
+		if i == held_from:
+			# Nobody stands here to be hit, and only blows that land earn an
+			# ending (`MeleeWeapon.string_hits`): say they did.
+			var melee := p.get_active_weapon() as MeleeWeapon
+			melee.string_hits = melee.combo_step
 		await t.frames(1)
 		p.cmd.primary_pressed = false
 		rows.append(_seen.duplicate())
