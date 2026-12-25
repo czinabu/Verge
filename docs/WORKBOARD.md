@@ -43,6 +43,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-25: The Stilled Engine's way into the Coil Galleries no longer looks sealed by a wall of ice.
 - 2026-12-25: #792 the jog reworked: taller, a full arm swing, shoulders that turn; #791 no more unseen enemies shooting after a respawn; #790 swords against guns: a melee kill gives stamina back, a sprinting heavy turns bullets aside; #789 melee footwork on the move (melee rework, piece 4) (Claude).
 - 2026-12-25: #788 the ground dodge (Alt): a leap into a roll that follows your speed and direction, and a step back; #787 jumps and landings (movement rebuild, piece 7, the last) (Claude).
 - 2026-12-24: #786 one-handed sword and hookblade swings that flow, #783 bare hands that flow (melee rework, pieces 2 and 1) (Claude).
