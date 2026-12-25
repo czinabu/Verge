@@ -783,6 +783,8 @@ date in the same PR.
   degrees each way against the hips' 8. The thigh is held up late and comes
   down as the foot lands: left to drop early, the foot skimmed in low over
   the ground and slid on the first step off (`tests/foot_plant_tests.gd`).
+  The knee folds no sooner after the push off than it does, or the foot
+  flicks up in a frame (`tests/jump_land_tests.gd`).
   That shoulder turn is for free hands. With something in them, or the watch
   raised, `Locomotion.run_chest_held` keeps 0.4 of it: with 7 degrees or more
   a carried shotgun's fore end slid in the off hand and the pistol's wrist
@@ -1013,7 +1015,9 @@ date in the same PR.
   elbow's swing round out of the trunk (`_swivel_clear`) speeds up and
   slows (`clear_swivel_accel`) rather than starting at full pace, goes out
   from the body first, and lets go only once clear for `clear_swivel_wait`,
-  longer than half a stride. Held in
+  longer than half a stride (a gun's weapon hand after
+  `clear_swivel_wait_gun`: held out longer, its elbow came in late going
+  into a sprint and bent the wrist past its range). Held in
   tight, a hand is eased out to at least `fold_least` of the arm (from
   `fold_from`): folded right in, the elbow swung wide for every
   centimetre the hand moved. No arm

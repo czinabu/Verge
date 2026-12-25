@@ -650,6 +650,10 @@ var clear_swivel_gain := 0.004
 ## stride, or an arm swinging with the run let go on the clear half and was
 ## in the chest's side again for a frame on the other.
 var clear_swivel_wait := 0.4
+## The hand holding a gun lets go sooner: its wrist is turned by the grip, so
+## an elbow held out after the carry came across the chest (into a sprint)
+## and let in late bent the wrist up to 20 degrees past its range.
+var clear_swivel_wait_gun := 0.05
 var _swivel_free: Array[float] = [0.0, 0.0]
 ## How fast a weapon in both hands takes up (and lets go of) the chest's
 ## lean through a kick (`_keep_clear`), per second.
@@ -2973,7 +2977,8 @@ func _swivel_clear() -> void:
 				# Clear: back toward none a step at a time while it stays so.
 				var back := move_toward(now, 0.0, clear_swivel_step)
 				_swivel_free[which] += dt
-				if not _quick() and _swivel_free[which] < clear_swivel_wait:
+				var wait := clear_swivel_wait_gun if which == 0 and actor.get_active_weapon() is Gun else clear_swivel_wait
+				if not _quick() and _swivel_free[which] < wait:
 					pass
 				elif _posed_depth(s, s + (e - s).rotated(line, back), w, chest) <= -clear_swivel_margin * _unit():
 					want = back
