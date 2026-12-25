@@ -39,6 +39,7 @@ const PortalVeil := preload("res://core/visual/portal_veil.gd")
 const PortalOpening := preload("res://core/visual/portal_opening.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
 const ShowForm := preload("res://core/visual/show_form.gd")
+const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
@@ -779,9 +780,16 @@ func _exit_tree() -> void:
 	(load("res://core/visual/armor_model.gd") as Script).call("release")
 	(load("res://core/visual/gear_shapes.gd") as Script).call("release")
 	Human.HeadShape.release()
+	for job: Learning in _learning.values():
+		if job.task >= 0:
+			WorkerThreadPool.wait_for_task_completion(job.task)
+		job.rig.free()
+	_learning.clear()
 	_files_due.clear()
 	for job: ComingFile in _files_coming.values():
-		# One reading a mesh back may be waiting for this very thread to draw.
+		if job.task < 0:
+			continue
+		# It may be waiting for this very thread to draw.
 		while not WorkerThreadPool.is_task_completed(job.task):
 			RenderingServer.force_sync()
 			OS.delay_msec(1)
@@ -816,6 +824,9 @@ var file_patience_ms := 1500
 ## The place the lane is taking you to (a world's id, "" for home): nothing
 ## is built under the lane until its files are in.
 var awaited_place := ""
+## The builds of the people in the places asked for, to be learned
+## (`learn_build`) once the files are in.
+var _builds_due: Array[String] = []
 ## The files loading at once. No more than the engine runs side by side in
 ## its slow lane (three threads in ten): one asked for in the frame that
 ## needs it is waited for, and so are all those ahead of it.
@@ -834,6 +845,7 @@ class ComingFile:
 	var read := false
 	var file: Resource
 	var arrays: Array = []
+	## The worker reading its meshes back.
 	var task := -1
 
 
@@ -863,6 +875,10 @@ func load_ahead(place: String, files: Dictionary, keep := false) -> void:
 			due.append([path, place, files[path]])
 	_files_due = due + _files_due
 	_file_came = Time.get_ticks_msec()
+	if place != PEOPLE:
+		for build: String in Human.BUILDS:
+			if files.has(Human.rig_path(build)) and build not in _builds_due:
+				_builds_due.append(build)
 	if not _fetching:
 		_fetch()
 
@@ -883,11 +899,9 @@ func _fetch() -> void:
 	_fetching = true
 	while not (_files_due.is_empty() and _files_coming.is_empty()):
 		for path: String in _files_coming.keys():
-			var job: ComingFile = _files_coming[path]
-			if WorkerThreadPool.is_task_completed(job.task):
-				WorkerThreadPool.wait_for_task_completion(job.task)
+			if _has_come(_files_coming[path]):
+				_hold(_files_coming[path])
 				_files_coming.erase(path)
-				_hold(job)
 		while _files_coming.size() < files_at_once and not _files_due.is_empty():
 			var next: Array = _files_due.pop_front()
 			var path: String = next[0]
@@ -902,25 +916,45 @@ func _fetch() -> void:
 			# One in memory already has most likely had its meshes read too.
 			job.read = bool(next[2]) and not (ResourceLoader.has_cached(path) and _is_read(load(path)))
 			if DisplayServer.get_name() == "headless" or (ResourceLoader.has_cached(path) and not job.read):
-				_bring(job)
+				job.file = load(path)
+				if job.read:
+					_read_back(job)
 				_hold(job)
 				if not has_room():
 					break
-			else:
-				job.task = WorkerThreadPool.add_task(_bring.bind(job), false, "Loading ahead")
+			elif ResourceLoader.load_threaded_request(path) == OK:
 				_files_coming[path] = job
 		await get_tree().process_frame
 	_fetching = false
+	# Then the people it has: what the bodies of a build share.
+	while not _fetching and not _builds_due.is_empty():
+		if learn_build(_builds_due[0]):
+			_builds_due.pop_front()
+		await get_tree().process_frame
 
 
-## Loads one file, and reads its meshes back if they will be wanted. Runs on
-## any thread.
-static func _bring(job: ComingFile) -> void:
-	job.file = ResourceLoader.load(job.path)
-	if job.read:
-		for mesh in _meshes_in(job.file):
-			for s in mesh.get_surface_count():
-				job.arrays.append([mesh, s, mesh.surface_get_arrays(s)])
+## Whether a file is in, its meshes read back too if they will be wanted. The
+## engine loads it (`load_threaded_request`), never a plain `load` on a
+## worker: one of those may wait for the main thread to end its frame, and
+## the main thread, waiting for it in turn, never would.
+func _has_come(job: ComingFile) -> bool:
+	if job.task < 0:
+		if ResourceLoader.load_threaded_get_status(job.path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return false
+		job.file = ResourceLoader.load_threaded_get(job.path)
+		if job.file == null or not job.read:
+			return true
+		job.task = WorkerThreadPool.add_task(_read_back.bind(job), false, "Reading ahead")
+	if not WorkerThreadPool.is_task_completed(job.task):
+		return false
+	WorkerThreadPool.wait_for_task_completion(job.task)
+	return true
+
+
+static func _read_back(job: ComingFile) -> void:
+	for mesh in _meshes_in(job.file):
+		for s in mesh.get_surface_count():
+			job.arrays.append([mesh, s, mesh.surface_get_arrays(s)])
 
 
 func _hold(job: ComingFile) -> void:
@@ -953,6 +987,10 @@ static func _is_read(file: Resource) -> bool:
 		return range(mesh.get_surface_count()).all(func(s: int) -> bool: return MeshArrays.has(mesh, s)))
 
 
+## The "place" everyone's bodies are loaded ahead for (`warm_people`).
+const PEOPLE := "people"
+
+
 ## People's bodies and the hero models, loaded ahead of anyone being dressed:
 ## the first person a place stands up otherwise loads each body file in the
 ## frame it is dressed in, the longest frame of an arrival in a crowded
@@ -966,7 +1004,7 @@ func warm_people() -> void:
 	# The Scrapper's enduro model too: painted PBR textures, which the
 	# first showroom that shows it otherwise loads in its frame.
 	files[OWN_VEHICLES + "Verge_Scrapper.glb"] = true  # `VehicleModel.ENDURO`
-	load_ahead("people", files, true)
+	load_ahead(PEOPLE, files, true)
 
 
 ## A frame begins with the ticks it catches up on, when it has any.
@@ -4450,8 +4488,8 @@ func dress_actor_now(actor: Actor) -> void:
 		_dress_actor(actor)
 
 
-## Has workers make what is slow about a person's look before they are
-## dressed in it (`Human.prepare`): ask for a whole crowd at once, then
+## Has workers make what is slow about a person's look, and what their build
+## shares, before they are dressed in it (`Human.prepare`): ask for a whole crowd at once, then
 ## again before dressing each. True when they can be dressed without a wait.
 func prepare_person(appearance: Dictionary) -> bool:
 	return not enabled or Human.prepare(self, appearance)
@@ -6227,26 +6265,139 @@ var melee_books := {}
 ## The clip set `set` (as "sword") made for a body of `build`, as
 ## {"anims", "marks", "fps"}, or {} when there is none (another body).
 func melee_clips(set_name: String, build: String) -> Dictionary:
+	know_build(build)
 	var key := set_name + "@" + build
 	if not _melee_clips.has(key):
-		var found := {}
-		var path := MELEE_CLIPS % [set_name, build]
-		if ResourceLoader.exists(path):
-			var scene := load(path) as PackedScene
-			var root: Node = scene.instantiate() if scene != null else null
-			var player: AnimationPlayer = root.find_child("AnimationPlayer", true, false) if root != null else null
-			var anims := {}
-			if player != null:
-				for clip: StringName in player.get_animation_list():
-					anims[String(clip)] = player.get_animation(clip)
-			if root != null:
-				root.free()
-			var marks: JSON = load(path + ".marks.json") if ResourceLoader.exists(path + ".marks.json") else null
-			if not anims.is_empty() and marks != null and marks.data is Dictionary:
-				found = {"anims": anims, "marks": marks.data.get("clips", {}), "fps": float(marks.data.get("fps", 30)),
-						"reach": marks.data.get("reach", {}), "slide": marks.data.get("slide", {})}
-		_melee_clips[key] = found
+		_melee_clips[key] = _clips_in(Array(_clip_files(set_name, build)).map(func(path: String) -> Resource: return load(path)))
 	return _melee_clips[key]
+
+
+## The files a set of clips is in, the clips and their marks, or none.
+static func _clip_files(set_name: String, build: String) -> PackedStringArray:
+	var path := MELEE_CLIPS % [set_name, build]
+	return [path, path + ".marks.json"] if ResourceLoader.exists(path) and ResourceLoader.exists(path + ".marks.json") else []
+
+
+## `melee_clips` out of its two files. Any thread.
+static func _clips_in(files: Array) -> Dictionary:
+	if files.size() < 2 or files[0] == null or files[1] == null or not (files[1] as JSON).data is Dictionary:
+		return {}
+	var root := (files[0] as PackedScene).instantiate()
+	var player := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var anims := {}
+	if player != null:
+		for clip: StringName in player.get_animation_list():
+			anims[String(clip)] = player.get_animation(clip)
+	root.free()
+	var marks: Dictionary = (files[1] as JSON).data
+	return {"anims": anims, "marks": marks.get("clips", {}), "fps": float(marks.get("fps", 30)),
+			"reach": marks.get("reach", {}), "slide": marks.get("slide", {})} if not anims.is_empty() else {}
+
+
+## What every body of a build shares, learned by a worker before the first of
+## them is dressed (`learn_build`): 50 ms and more, all in one frame, when
+## that body has to work it out itself.
+class Learning extends RefCounted:
+	## Each set of clips' files (`_clip_files`), and those that are in by path.
+	var paths := {}
+	var files := {}
+	## A body of the build, never in the tree, for the worker to read.
+	var rig: Node3D
+	var skeleton: Skeleton3D
+	## Every set of clips by name (`melee_clips`), what the body's library
+	## takes from them (`_body_clips_of`) and how melee reads them
+	## (`MeleeClips.make_book`).
+	var sets := {}
+	var clips := {}
+	var book := {}
+	## Its boots (`BootShape`), null when they are made already.
+	var boots: MeshArrays.Draft
+	var task := -1
+
+
+## The builds being learned, and those there is nothing left to learn ahead of.
+var _learning := {}
+var _builds_known := {}
+
+
+## Has other threads learn what the bodies of `build` share. True once it is
+## known: ask again every frame until it is.
+func learn_build(build: String) -> bool:
+	if _builds_known.has(build):
+		return true
+	var job: Learning = _learning.get(build)
+	if job == null:
+		job = Learning.new()
+		job.rig = _instance(Human.rig_path(build))
+		job.skeleton = job.rig.find_child("Skeleton3D", true, false) as Skeleton3D if job.rig != null else null
+		if job.skeleton == null:
+			_builds_known[build] = true
+			return true
+		SuitShape.apply(job.rig, build)
+		Human.HeadShape.learn(job.skeleton, build)
+		job.boots = Human.BootShape.ask(job.rig, build)
+		for set_name: String in MeleeClips.SETS.keys() + BODY_SETS.keys():
+			job.paths[set_name] = _clip_files(set_name, build)
+			for path: String in job.paths[set_name]:
+				ResourceLoader.load_threaded_request(path)
+		_learning[build] = job
+	if job.task < 0:
+		if not _clips_are_in(job, false):
+			return false
+		job.task = WorkerThreadPool.add_task(_learn.bind(job), true, "A build learned")
+	if not WorkerThreadPool.is_task_completed(job.task):
+		return false
+	know_build(build)
+	return true
+
+
+## Takes in the clips that have been loaded; with `wait`, all of them.
+static func _clips_are_in(job: Learning, wait: bool) -> bool:
+	for paths: PackedStringArray in job.paths.values():
+		for path in paths:
+			if job.files.has(path):
+				continue
+			if not wait and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				return false
+			job.files[path] = ResourceLoader.load_threaded_get(path)
+	return true
+
+
+## What there is to learn of a build. Touches nothing but the job and the
+## clips it was given, loads nothing: the main thread may have to wait for it.
+static func _learn(job: Learning) -> void:
+	for set_name: String in job.paths:
+		job.sets[set_name] = _clips_in(Array(job.paths[set_name]).map(func(path: String) -> Resource: return job.files[path]))
+	job.clips = _body_clips_of(job.sets)
+	job.book = MeleeClips.make_book(job.sets, job.skeleton)
+	if job.boots != null:
+		Human.BootShape.shape(job.boots)
+
+
+## Takes over what is learned of `build`, waiting for a worker still at it:
+## it changes the very clips it reads, so nobody else may touch them till
+## then. From here on whatever is missing is worked out as it is asked for.
+func know_build(build: String) -> void:
+	if _builds_known.has(build):
+		return
+	_builds_known[build] = true
+	var job: Learning = _learning.get(build)
+	if job == null:
+		return
+	_learning.erase(build)
+	if job.task >= 0:
+		WorkerThreadPool.wait_for_task_completion(job.task)
+	else:
+		_clips_are_in(job, true)
+		_learn(job)
+	for set_name: String in job.sets:
+		_melee_clips[set_name + "@" + build] = job.sets[set_name]
+	_body_clips[build] = job.clips
+	melee_books[MeleeClips.book_key(build, job.skeleton)] = job.book
+	if job.boots != null:
+		Human.BootShape.take(build, job.boots)
+	use_gait(job.rig, build)
+	job.rig.free()
 
 
 ## The walk and run cycles keyed in Blender (`tools/blender/clips/gait.py`, the
@@ -6283,30 +6434,36 @@ const JUMP_CLIPS := {"Jump": "Verge_Jump", "Leap_L": "Verge_Leap_L", "Leap_R": "
 const STANCE_CLIPS := {"Idle_Stand": "Verge_Idle"}
 
 
+## The sets a body's own library takes clips from (`use_gait`): set -> the
+## library's name for each clip -> its name in the set.
+const BODY_SETS := {"stance": STANCE_CLIPS, "gait": GAIT_CLIPS, "crouch": CROUCH_CLIPS, "jump": JUMP_CLIPS, "roll": ROLL_CLIPS}
+## build -> what its bodies' library takes from them (`_body_clips_of`).
+var _body_clips := {}
+
+
 ## Puts the Blender walk and run cycles and the breathing stand (`STANCE_CLIPS`) in
 ## place of the library's in `rig`'s AnimationPlayer, a body of `build`. The library is the body file's own,
 ## shared by every body of that build, so this swaps it once; the rest of
 ## the game (`Locomotion` measuring the stride, `ActorSkin` looping it)
 ## reads "Run", "Sprint" and the strafes as before.
 func use_gait(rig: Node, build: String) -> void:
+	know_build(build)
 	var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if player == null or not player.has_animation_library(""):
 		return
+	if not _body_clips.has(build):
+		var sets := {}
+		for set_name: String in BODY_SETS:
+			sets[set_name] = melee_clips(set_name, build)
+		_body_clips[build] = _body_clips_of(sets)
 	var library := player.get_animation_library("")
-	var stance := melee_clips("stance", build)
-	if not stance.is_empty():
-		for clip: String in STANCE_CLIPS:
-			var idle: Animation = stance["anims"].get(STANCE_CLIPS[clip])
-			if idle == null or (library.has_animation(clip) and library.get_animation(clip) == idle):
+	var clips: Dictionary = _body_clips[build]
+	for clip: String in clips:
+		if library.has_animation(clip):
+			if library.get_animation(clip) == clips[clip]:
 				continue
-			_trim_clip(idle)
-			if library.has_animation(clip):
-				library.remove_animation(clip)
-			library.add_animation(clip, idle)
-	_use_clips(library, "gait", GAIT_CLIPS, build)
-	_use_clips(library, "crouch", CROUCH_CLIPS, build)
-	_use_clips(library, "jump", JUMP_CLIPS, build)
-	_use_clips(library, "roll", ROLL_CLIPS, build)
+			library.remove_animation(clip)
+		library.add_animation(clip, clips[clip])
 
 
 ## The name of a clip `share` of the way from `a` to `b`, two clips in
@@ -6349,31 +6506,35 @@ static func mixed_clip(library: AnimationLibrary, a: String, b: String, share: f
 	return made
 
 
-## Puts the clips of the set `set_name` in a body's library, by `clips`: the
-## library's name for each -> its name in the set.
-func _use_clips(library: AnimationLibrary, set_name: String, clips: Dictionary, build: String) -> void:
-	var found := melee_clips(set_name, build)
-	if found.is_empty():
-		return
-	for clip: String in clips:
-		var anim: Animation = found["anims"].get(clips[clip])
-		if anim == null or (library.has_animation(clip) and library.get_animation(clip) == anim):
+## The clips a body's library takes from `sets` (name -> `melee_clips`), by its own
+## name for each, made ready to play there. Any thread.
+static func _body_clips_of(sets: Dictionary) -> Dictionary:
+	var out := {}
+	for set_name: String in BODY_SETS:
+		var found: Dictionary = sets[set_name]
+		if found.is_empty():
 			continue
-		_trim_clip(anim)
-		# Grounded as keyed: `Locomotion`'s settle leaves it whole.
-		anim.set_meta("grounded", true)
-		# Keyed at the speed the game plays it (`gait.py`'s `pace`, m/s, in
-		# the clip's marks): `Locomotion` plays it by that.
-		var marks: Variant = found["marks"].get(clips[clip])
-		if marks is Dictionary and float((marks as Dictionary).get("pace", 0.0)) > 0.0:
-			anim.set_meta("pace", float((marks as Dictionary)["pace"]))
-			# A strafe's way and which way its legs face (radians to the left).
-			anim.set_meta("heading", float((marks as Dictionary).get("heading", 0.0)))
-			anim.set_meta("legs_yaw", float((marks as Dictionary).get("legs_yaw", 0.0)))
-			_speed_up(anim, float((marks as Dictionary).get("rate", 1.0)))
-		if library.has_animation(clip):
-			library.remove_animation(clip)
-		library.add_animation(clip, anim)
+		for clip: String in BODY_SETS[set_name]:
+			var named: String = BODY_SETS[set_name][clip]
+			var anim: Animation = found["anims"].get(named)
+			if anim == null:
+				continue
+			_trim_clip(anim)
+			out[clip] = anim
+			if set_name == "stance":
+				continue
+			# Grounded as keyed: `Locomotion`'s settle leaves it whole.
+			anim.set_meta("grounded", true)
+			# Keyed at the speed the game plays it (`gait.py`'s `pace`, m/s, in
+			# the clip's marks): `Locomotion` plays it by that.
+			var marks: Variant = found["marks"].get(named)
+			if marks is Dictionary and float((marks as Dictionary).get("pace", 0.0)) > 0.0:
+				anim.set_meta("pace", float((marks as Dictionary)["pace"]))
+				# A strafe's way and which way its legs face (radians to the left).
+				anim.set_meta("heading", float((marks as Dictionary).get("heading", 0.0)))
+				anim.set_meta("legs_yaw", float((marks as Dictionary).get("legs_yaw", 0.0)))
+				_speed_up(anim, float((marks as Dictionary).get("rate", 1.0)))
+	return out
 
 
 ## Plays `anim` `rate` times faster, for a clip keyed that much more finely

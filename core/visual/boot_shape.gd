@@ -13,8 +13,8 @@ extends RefCounted
 ## vertex's rest place (CUSTOM0, which the shader draws the boot from) moves
 ## with it: left on the bare toes, the line round the sole ran up and down
 ## over each of them.
-## Small enough (a few hundred vertices a foot) to work out as a build first
-## loads, once, and shared by every body of that build. What the boot looks
+## Worked out once a build, by a worker ahead of the first body where it can
+## be (`Look.learn_build`), and shared by all of them. What the boot looks
 ## like (its height up the shin, sole, laces, toe cap) is drawn by
 ## `character.gdshader` from the feet outfit's style (`Human.BOOTS`).
 ##
@@ -36,6 +36,8 @@ const FREE_TOP := 0.1
 ## toes' many vertices fold under the shell.
 const SMOOTH := 6
 const SMOOTH_TOE := 14
+## How far apart, in degrees, two faces' normals may be and still be merged
+## when the levels of detail are made (Godot's import default).
 const LOD_MERGE_ANGLE := 25.0
 
 ## Build -> ArrayMesh, made once.
@@ -48,10 +50,7 @@ static var enabled := true
 static func apply(rig: Node, build: String) -> void:
 	if not enabled:
 		return
-	var skeleton := rig.find_child("Skeleton3D", true, false) as Skeleton3D
-	if skeleton == null:
-		return
-	var node := skeleton.find_child(PART, false, false) as MeshInstance3D
+	var node := _part(rig)
 	if node == null:
 		return
 	if not _made.has(build):
@@ -60,14 +59,42 @@ static func apply(rig: Node, build: String) -> void:
 		node.mesh = _made[build]
 
 
+static func _part(rig: Node) -> MeshInstance3D:
+	var skeleton := rig.find_child("Skeleton3D", true, false) as Skeleton3D
+	return skeleton.find_child(PART, false, false) as MeshInstance3D if skeleton != null else null
+
+
 ## The boots' shape worked out from a bare foot part, or null.
 static func make(node: MeshInstance3D) -> ArrayMesh:
+	var draft := _ask(node)
+	if draft == null:
+		return null
+	shape(draft)
+	return MeshArrays.built([draft])
+
+
+## The boots a build has not got yet, for a worker to `shape` and `take` to
+## bring back, or null: made already, or no foot to make them from.
+static func ask(rig: Node, build: String) -> MeshArrays.Draft:
+	var node := _part(rig)
+	return _ask(node) if enabled and node != null and not _made.has(build) else null
+
+
+static func take(build: String, draft: MeshArrays.Draft) -> void:
+	_made[build] = MeshArrays.built([draft])
+
+
+static func _ask(node: MeshInstance3D) -> MeshArrays.Draft:
 	if node.mesh == null or node.mesh.get_surface_count() != 1:
 		return null
-	var arrays := MeshArrays.copy_of(node.mesh, 0)
+	var draft := MeshArrays.Draft.new(node.mesh, 0)
+	return draft if not (draft.arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty() else null
+
+
+## Shapes a bare foot into a boot. Touches nothing but `draft`: any thread.
+static func shape(draft: MeshArrays.Draft) -> void:
+	var arrays := draft.arrays.duplicate()
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	if verts.is_empty():
-		return null
 	# Welded by place, so a seam moves as one.
 	var weld := {}
 	var points: Array[Vector3] = []
@@ -108,7 +135,9 @@ static func make(node: MeshInstance3D) -> ArrayMesh:
 	# The top stays where the legs meet it, after smoothing too.
 	for i in points.size():
 		moved[i] *= _free(points[i].y)
-	return _rebuild(node, arrays, map, points, moved)
+	_rebuild(arrays, map, points, moved)
+	draft.arrays = arrays
+	draft.level(LOD_MERGE_ANGLE)
 
 
 ## How much of the move a point at height `y` takes: all of it low on the
@@ -236,10 +265,8 @@ static func _links(index: PackedInt32Array, map: PackedInt32Array, count: int) -
 	return out
 
 
-## The part's mesh with its vertices moved and its normals made again.
-static func _rebuild(node: MeshInstance3D, source_arrays: Array, map: PackedInt32Array, points: Array[Vector3],
-		moved: Array[Vector3]) -> ArrayMesh:
-	var arrays: Array = source_arrays.duplicate()
+## Moves the part's vertices and makes its normals again.
+static func _rebuild(arrays: Array, map: PackedInt32Array, points: Array[Vector3], moved: Array[Vector3]) -> void:
 	var verts: PackedVector3Array = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
 	for v in verts.size():
 		verts[v] = points[map[v]] + moved[map[v]]
@@ -270,9 +297,3 @@ static func _rebuild(node: MeshInstance3D, source_arrays: Array, map: PackedInt3
 			for axis in 3:
 				rest[v * per + axis] += moved[map[v]][axis]
 		arrays[Mesh.ARRAY_CUSTOM0] = rest
-	var source := node.mesh
-	var made := ImporterMesh.new()
-	made.add_surface(source.surface_get_primitive_type(0), arrays, [], {}, source.surface_get_material(0),
-			source.surface_get_name(0), source.surface_get_format(0) & ~Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
-	made.generate_lods(LOD_MERGE_ANGLE, 0.0, [])
-	return made.get_mesh()

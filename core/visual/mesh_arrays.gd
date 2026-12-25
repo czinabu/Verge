@@ -78,6 +78,48 @@ static func commit(tool: SurfaceTool) -> ArrayMesh:
 	return mesh
 
 
+## A surface being made into another: written down from its mesh on the
+## game's own thread, given new arrays and levels of detail on any, and made
+## a mesh of back on the game's own (`built`).
+class Draft extends RefCounted:
+	var arrays: Array
+	var lods := {}
+	var kind := Mesh.PRIMITIVE_TRIANGLES
+	var flags := 0
+	var material: Material
+	var name := ""
+
+	func _init(mesh: ArrayMesh, s: int) -> void:
+		arrays = MeshArrays.of(mesh, s)
+		kind = mesh.surface_get_primitive_type(s)
+		flags = mesh.surface_get_format(s) & ~Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
+		material = mesh.surface_get_material(s)
+		name = mesh.surface_get_name(s)
+
+	## Makes its levels of detail again, as the import did: without them it
+	## draws all its triangles however far it is.
+	func level(merge_angle: float) -> void:
+		var leveled := ImporterMesh.new()
+		leveled.add_surface(kind, arrays, [], {}, null, "", flags)
+		leveled.generate_lods(merge_angle, 0.0, [])
+		lods.clear()
+		for lod in leveled.get_surface_lod_count(0):
+			lods[leveled.get_surface_lod_size(0, lod)] = leveled.get_surface_lod_indices(0, lod)
+
+
+## The mesh of `drafts`, its arrays kept.
+static func built(drafts: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for s in drafts.size():
+		var draft: Draft = drafts[s]
+		mesh.add_surface_from_arrays(draft.kind, draft.arrays, [], draft.lods, draft.flags)
+		mesh.surface_set_material(s, draft.material)
+		mesh.surface_set_name(s, draft.name)
+	for s in drafts.size():
+		keep(mesh, s, drafts[s].arrays)
+	return mesh
+
+
 ## Whether `of` has the arrays of surface `s` of `mesh` without reading them.
 static func has(mesh: Mesh, s: int) -> bool:
 	if mesh is PrimitiveMesh:

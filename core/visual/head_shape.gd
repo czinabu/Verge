@@ -49,15 +49,15 @@ class Source extends RefCounted:
 
 
 ## One head or hair to be cut and shaped (`_work`), written down on the main
-## thread and made into a mesh there (`_finish`): the work between is all
-## plain arrays, so a worker may do it.
+## thread and made into a mesh there: the work between is all plain arrays,
+## so a worker may do it.
 class Job extends RefCounted:
 	var cut := ""
 	var face := {}
 	var frame := {}
 	## The head bone's bind (`_head_bind`), null when the mesh has none.
 	var bind: Variant = null
-	## For each surface: {"arrays", "lods", "eye", "kind", "flags", "material", "name"}.
+	## Its surfaces (`MeshArrays.Draft`).
 	var surfaces := []
 	var task := -1
 
@@ -107,11 +107,6 @@ static func _source(node: MeshInstance3D) -> Source:
 	source.mesh = node.mesh
 	source.skin = node.skin
 	return source
-
-
-## Whether a build's head and hair are noted (`learn`).
-static func knows(build: String) -> bool:
-	return _sources.has(build)
 
 
 ## Puts workers on what a look needs that is not made yet, so whoever is
@@ -165,7 +160,7 @@ static func _mesh(build: String, node: MeshInstance3D, cut: String, face_id: Str
 		else:
 			job = _ask(build, source, cut, face)
 			_work(job)
-		_made[key] = _finish(job)
+		_made[key] = MeshArrays.built(job.surfaces)
 	return _made[key]
 
 
@@ -177,48 +172,22 @@ static func _ask(build: String, source: Source, cut: String, face: Dictionary) -
 	job.face = face if not job.frame.is_empty() else {}
 	job.bind = _head_bind(source.skin)
 	for s in source.mesh.get_surface_count():
-		var material := source.mesh.surface_get_material(s)
-		job.surfaces.append({
-			"arrays": MeshArrays.of(source.mesh, s),
-			"lods": {},
-			"eye": material != null and String(material.resource_name).contains("Eye"),
-			"kind": source.mesh.surface_get_primitive_type(s),
-			"flags": source.mesh.surface_get_format(s) & ~Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES,
-			"material": material,
-			"name": source.mesh.surface_get_name(s),
-		})
+		job.surfaces.append(MeshArrays.Draft.new(source.mesh, s))
 	return job
 
 
-## Cuts and shapes a job's surfaces and makes their levels of detail again,
-## as the pack's import did: without them a far head draws all its triangles.
+## Cuts and shapes a job's surfaces and makes their levels of detail again.
 ## Touches nothing but the job, so it may run on a worker.
 static func _work(job: Job) -> void:
-	for surface: Dictionary in job.surfaces:
-		var arrays: Array = (surface["arrays"] as Array).duplicate()
+	for surface: MeshArrays.Draft in job.surfaces:
+		var arrays := surface.arrays.duplicate()
 		if job.cut != "":
 			arrays = _cut(arrays, job.cut)
 		if not job.face.is_empty() and job.bind != null:
-			arrays[Mesh.ARRAY_VERTEX] = _shape(arrays[Mesh.ARRAY_VERTEX], job.bind, job.face, job.frame, surface["eye"])
-		surface["arrays"] = arrays
-		var leveled := ImporterMesh.new()
-		leveled.add_surface(surface["kind"], arrays, [], {}, null, "", surface["flags"])
-		leveled.generate_lods(LOD_MERGE_ANGLE, 0.0, [])
-		for lod in leveled.get_surface_lod_count(0):
-			surface["lods"][leveled.get_surface_lod_size(0, lod)] = leveled.get_surface_lod_indices(0, lod)
-
-
-## The mesh of a job that is done.
-static func _finish(job: Job) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	for surface: Dictionary in job.surfaces:
-		var s := mesh.get_surface_count()
-		mesh.add_surface_from_arrays(surface["kind"], surface["arrays"], [], surface["lods"], surface["flags"])
-		mesh.surface_set_material(s, surface["material"])
-		mesh.surface_set_name(s, surface["name"])
-	for s in job.surfaces.size():
-		MeshArrays.keep(mesh, s, job.surfaces[s]["arrays"])
-	return mesh
+			var eye := surface.material != null and surface.material.resource_name.contains("Eye")
+			arrays[Mesh.ARRAY_VERTEX] = _shape(arrays[Mesh.ARRAY_VERTEX], job.bind, job.face, job.frame, eye)
+		surface.arrays = arrays
+		surface.level(LOD_MERGE_ANGLE)
 
 
 ## Where a mesh's points are in the head bone's own space: its skin's bind
