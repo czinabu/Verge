@@ -194,9 +194,13 @@ static func let_go() -> void:
 	_rooms.clear()
 
 
+## A baker goes with the place it works under. That may be kept a while out of
+## the tree, taken apart a little at a time (`Main._take_down`), and going on
+## there it would keep a body with no poses for the rest of the session.
 func _exit_tree() -> void:
 	_collect(true)
 	_running.erase(self)
+	queue_free()
 	PoseBaker._next.call_deferred()
 
 
@@ -226,6 +230,9 @@ func _run() -> void:
 		return
 	_skin.set("detail_ranges", [INF, INF, INF] as Array[float])
 	_skin.set("far_poses_per_frame", 1 << 20)
+	# Its armor may still be on a worker.
+	while _skin.awaits_gear():
+		await tree.process_frame
 	_player = _skin.get("_player") as AnimationPlayer
 	skeleton.skeleton_updated.connect(_grab)
 	# The run: forward, until each frame of a steady cycle is caught.

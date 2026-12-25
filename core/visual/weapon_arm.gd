@@ -2906,28 +2906,17 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 	_trunk = PackedFloat32Array()
 	if skeleton == null or _chest < 0:
 		return
-	var slices := int(ceil((clear_high - clear_low) / clear_band))
-	_trunk.resize(slices * clear_bins)
+	_trunk.resize(_trunk_slices() * clear_bins)
 	_trunk.fill(0.0)
 	var chest_rest := skeleton.get_bone_global_rest(_chest).affine_inverse()
 	_learn_skin(chest_rest)
 	var bare := _trunk.duplicate()
-	for part: Variant in parts:
-		if not is_instance_valid(part) or not part is BoneAttachment3D:
-			continue
-		var bone := skeleton.find_bone((part as BoneAttachment3D).bone_name)
-		if bone < 0 or _is_arm_bone(skeleton.get_bone_name(bone)):
-			continue
-		# Where the piece sits on its bone, carried to that bone at rest.
-		var onto := chest_rest * skeleton.get_bone_global_rest(bone) * (part as Node3D).global_transform.affine_inverse()
-		for node in (part as Node).find_children("*", "MeshInstance3D", true, false):
-			var mi := node as MeshInstance3D
-			if mi.mesh == null or not mi.is_inside_tree():
-				continue
-			var at := onto * mi.global_transform
-			for surface in mi.mesh.get_surface_count():
-				for v: Vector3 in MeshArrays.of(mi.mesh, surface)[Mesh.ARRAY_VERTEX]:
-					_widen(at * v)
+	for piece: Array in _on_trunk(parts):
+		if not _worn_learned.has(piece[0]):
+			_worn_learned[piece[0]] = _outline_of(piece)
+		var reach: PackedFloat32Array = _worn_learned[piece[0]]
+		for i in _trunk.size():
+			_trunk[i] = maxf(_trunk[i], reach[i])
 	# How much the armor stands off the body round the chest, on average
 	# where it covers it: the hands are held that much further out.
 	var added := 0.0
@@ -2960,6 +2949,76 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 		for t: float in [0.35, 0.7, 1.0]:
 			_carve(at[1].lerp(at[2], t), (fore_radius + _arm_extra.y) * unit)
 	_learn_reach()
+
+
+## The outlines of worn pieces, by the piece and where it sits (`_on_trunk`):
+## the same on every body it is worn on.
+static var _worn_learned := {}
+
+
+## Each mesh of `parts` hung on a bone that is not an arm's, for
+## `_outline_of`: [its key in `_worn_learned`, its corners, where it sits in
+## the chest's rest frame with its bone at rest, the outline's floor, slices
+## and bins].
+func _on_trunk(parts: Array) -> Array:
+	var out := []
+	if skeleton == null or _chest < 0:
+		return out
+	var chest_rest := skeleton.get_bone_global_rest(_chest).affine_inverse()
+	for part: Variant in parts:
+		if not is_instance_valid(part) or not part is BoneAttachment3D:
+			continue
+		var bone := skeleton.find_bone((part as BoneAttachment3D).bone_name)
+		if bone < 0 or _is_arm_bone(skeleton.get_bone_name(bone)):
+			continue
+		for node in (part as Node).find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			if mi.mesh == null or not mi.is_inside_tree():
+				continue
+			# Where it sits on its bone: the body's own place in the world
+			# would leave its rounding in the key.
+			var at := Transform3D.IDENTITY
+			var walk: Node = mi
+			while walk != part:
+				if walk is Node3D:
+					at = (walk as Node3D).transform * at
+				walk = walk.get_parent()
+			at = chest_rest * skeleton.get_bone_global_rest(bone) * at
+			var corners := range(mi.mesh.get_surface_count()).map(func(surface: int) -> PackedVector3Array:
+				return MeshArrays.of(mi.mesh, surface)[Mesh.ARRAY_VERTEX])
+			out.append([hash([mi.mesh.get_instance_id(), at, clear_low, clear_high, clear_band, clear_bins]), corners, at,
+					clear_low, clear_band, _trunk_slices(), clear_bins])
+	return out
+
+
+## The pieces of `parts` whose outline is not known yet, for `learn_worn`.
+func unlearned(parts: Array) -> Array:
+	return _on_trunk(parts).filter(func(piece: Array) -> bool: return not _worn_learned.has(piece[0]))
+
+
+## The outlines of `pieces` (`unlearned`), in their order: a walk over every
+## corner, 20 ms for a heavy frame. Any thread; `keep_worn` then keeps them.
+static func learn_worn(pieces: Array) -> Array:
+	return pieces.map(_outline_of)
+
+
+static func keep_worn(pieces: Array, outlines: Array) -> void:
+	for i in pieces.size():
+		_worn_learned[pieces[i][0]] = outlines[i]
+
+
+static func _outline_of(piece: Array) -> PackedFloat32Array:
+	var at: Transform3D = piece[2]
+	var out := PackedFloat32Array()
+	out.resize(int(piece[5]) * int(piece[6]))
+	for corners: PackedVector3Array in piece[1]:
+		for v in corners:
+			_reach_out(out, at * v, piece[3], piece[4], piece[6])
+	return out
+
+
+func _trunk_slices() -> int:
+	return int(ceil((clear_high - clear_low) / clear_band))
 
 
 ## What the body's own skin makes of the outline, and how slim its upper arms
@@ -3072,15 +3131,25 @@ func ads_forward() -> float:
 
 ## Takes a point (the chest's rest frame) into the outline.
 func _widen(at: Vector3) -> void:
-	var slice := int(floor((at.y - clear_low) / clear_band))
-	if slice < 0 or slice * clear_bins >= _trunk.size():
+	_reach_out(_trunk, at, clear_low, clear_band, clear_bins)
+
+
+## Takes a point into `outline`, `bins` round each slice, `band` high, from
+## `low` up.
+static func _reach_out(outline: PackedFloat32Array, at: Vector3, low: float, band: float, bins: int) -> void:
+	var slice := int(floor((at.y - low) / band))
+	if slice < 0 or slice * bins >= outline.size():
 		return
-	var i := slice * clear_bins + _bin(at)
-	_trunk[i] = maxf(_trunk[i], Vector2(at.x, at.z).length())
+	var i := slice * bins + _bin_of(at, bins)
+	outline[i] = maxf(outline[i], Vector2(at.x, at.z).length())
 
 
 func _bin(at: Vector3) -> int:
-	return posmod(int(floor((atan2(at.z, at.x) + PI) / TAU * clear_bins)), clear_bins)
+	return _bin_of(at, clear_bins)
+
+
+static func _bin_of(at: Vector3, bins: int) -> int:
+	return posmod(int(floor((atan2(at.z, at.x) + PI) / TAU * bins)), bins)
 
 
 ## How far `at` (the skeleton's space, at rest) is from the bone of the upper

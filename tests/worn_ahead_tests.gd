@@ -33,9 +33,9 @@ static func run(t: Node) -> void:
 		done = true
 		for recipe: Array in recipes:
 			done = GearShapes.prepare(recipe[0], recipe[1]) and done
-		most = maxi(most, GearShapes._busy.size())
+		most = maxi(most, GearShapes.LongJobs._begun)
 		await t.frames(1)
-	t.check(done and most <= GearShapes.at_once, "%d pieces are built on the workers, at most %d at once" % [recipes.size(), most])
+	t.check(done and most <= GearShapes.LongJobs.most, "%d pieces are built on the workers, at most %d at once" % [recipes.size(), most])
 	var same := 0
 	var whole := 0
 	for recipe: Array in recipes:

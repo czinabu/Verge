@@ -107,9 +107,10 @@ Each of these was one, with what it cost in a headless run in the cloud.
   `Look._instance` makes holds its file (meta `file`); do the same with
   anything built from one and shown again and again.
 - **A body with many shapes.** The physics engine fits a body already in the
-  world together again for every shape added. Build it whole, then add it
-  (Frostline's Engine: 157 ms, then 31).
-- **Ground.** A height field's first time in the world is 25 to 32 ms, kept
+  world together again for every shape added. Build it whole, a step at a
+  time while it is held out of the world, then add it (Frostline's Engine:
+  157 ms, then 31, and now five steps).
+- **Ground.** A height field's first time in the world is 25 to 45 ms, kept
   with its shape: hand `Terrain.build_solid` the one from the last visit.
 - **`NoiseTexture2D` and `NoiseTexture3D`** draw their first picture on the
   game's own thread whatever they are set to (a storm's: 74 ms).

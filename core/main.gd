@@ -553,6 +553,7 @@ func _cap_catch_up() -> void:
 ## test that made one and freed it must not leave the next with it).
 func _exit_tree() -> void:
 	Engine.max_physics_steps_per_frame = ENGINE_CATCH_UP
+	Look.in_play = false
 	while not _left_over.is_empty():
 		_free_left_over()
 
@@ -570,6 +571,9 @@ func _lift_opening() -> void:
 	if is_instance_valid(_opening):
 		_opening.queue_free()
 	_opening = null
+	# Your own body is dressed whole in this frame, the still curtain's last;
+	# from the next on nobody's new armor holds one up.
+	Look.set_deferred("in_play", DisplayServer.get_name() != "headless")
 
 
 ## Between places the view is the lane between worlds, the start screen's

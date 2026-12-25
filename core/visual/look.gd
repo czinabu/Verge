@@ -44,6 +44,7 @@ const ShowForm := preload("res://core/visual/show_form.gd")
 const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
+const LongJobs := preload("res://core/visual/long_jobs.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
 
 const TEXTURES := "res://assets/textures/"
@@ -745,6 +746,12 @@ var iron_sight_reach := 15.0
 ## until the frame has had its slice, `dress_slice_ms` from its start. Off,
 ## nothing waits and a map is dressed as it is built.
 var spread_dressing := false
+## On while the game is played in a window (`Main`, once the opening is over):
+## slow art for a body already in view (armor nobody wore before, how its gear
+## sits, its shadow) is left to the workers with no lane up as well, and the
+## frames go on (`on_workers`). Off, it is made at once: a test, a picture or
+## the opening's still curtain then has the whole body in its first frame.
+var in_play := false
 ## Hologram labels (`HoloText`) whose plates are refitted in turn, and how
 ## many are looked at a frame.
 var holo_refits_per_frame := 6
@@ -763,9 +770,7 @@ var _slice_ends := 0
 ## jobs still on a worker (`off_thread`).
 var _turns: Array[Turn] = []
 var _off_frame := 0
-var _tasks: Array[int] = []
-## How many of those jobs go ahead of the slow lane just now.
-var _jobs_ahead := 0
+var _jobs: Array[LongJobs.Job] = []
 
 
 ## One wait for room in a frame. `who` waited (`report_slow`).
@@ -783,14 +788,15 @@ var _dressing := {}
 ## `GearShapes.release`, `HeadShape.release`, files still loading).
 func _exit_tree() -> void:
 	# Asked by path: `ArmorModel` names `Look`, so naming it here would be a cycle.
+	LongJobs.release()
 	(load("res://core/visual/armor_model.gd") as Script).call("release")
 	(load("res://core/visual/gear_shapes.gd") as Script).call("release")
 	Human.HeadShape.release()
 	MaterialKinds.let_go()
 	PoseBaker.let_go()
 	for job: Learning in _learning.values():
-		if job.task >= 0:
-			WorkerThreadPool.wait_for_task_completion(job.task)
+		if job.work != null:
+			LongJobs.finish(job.work)
 		job.rig.free()
 	_learning.clear()
 	finish_jobs()
@@ -810,10 +816,10 @@ func _exit_tree() -> void:
 ## `off_thread`). At quit a worker still at it when the game's scripts are let
 ## go hangs the game or takes it down.
 func finish_jobs() -> void:
-	for task: int in _maps_due.values() + _tasks:
-		WorkerThreadPool.wait_for_task_completion(task)
+	for job: LongJobs.Job in _maps_due.values() + _jobs:
+		LongJobs.finish(job)
 	_maps_due.clear()
-	_tasks.clear()
+	_jobs.clear()
 
 
 func _ready() -> void:
@@ -947,7 +953,7 @@ func make_kinds(kinds: Array) -> void:
 ## Works `place`'s map out ahead on another thread (`WorldDef.prepare_map`).
 ## Building it under the lane waits for that.
 func prepare_ahead(place: String, work: Callable) -> void:
-	_maps_due[place] = WorkerThreadPool.add_task(work, true, "Preparing %s" % place)
+	_maps_due[place] = LongJobs.start(work, true)
 
 
 ## Whether the place the lane is taking you to is not ready to be built.
@@ -955,9 +961,8 @@ func _awaits_place() -> bool:
 	if awaited_place == "":
 		return false
 	if _maps_due.has(awaited_place):
-		if not WorkerThreadPool.is_task_completed(_maps_due[awaited_place]):
+		if not LongJobs.is_done(_maps_due[awaited_place]):
 			return true
-		WorkerThreadPool.wait_for_task_completion(_maps_due[awaited_place])
 		_maps_due.erase(awaited_place)
 	return is_loading(awaited_place) and Time.get_ticks_msec() - _file_came < file_patience_ms
 
@@ -1137,6 +1142,12 @@ func _give_turns() -> void:
 			turns_built.append([(Time.get_ticks_usec() - began) / 1000.0, turn.who])
 
 
+## Whether slow art for a body in view is the workers' to make now
+## (`in_play`), not this frame's.
+func on_workers() -> bool:
+	return spread_dressing or in_play
+
+
 ## Whether this frame has time left to build in.
 func has_room() -> bool:
 	return Time.get_ticks_usec() < _slice_ends
@@ -1312,23 +1323,13 @@ func off_thread(art: Node, job: Callable, spread := spread_dressing, first := fa
 		return job.call()
 	var placed := art.is_inside_tree()
 	var out := []
-	# A few go ahead of the pool's slow lane, where files load and worn
-	# surfaces are worked out: behind those, a job of 5 ms waited half a
-	# second. Never enough of them to hold the threads the frame itself needs.
-	var ahead := first or _jobs_ahead < maxi(1, OS.get_processor_count() / 2)
-	if ahead:
-		_jobs_ahead += 1
-	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), ahead, "Dressing off the frame")
-	_tasks.append(task)
+	var work := LongJobs.start(func() -> void: out.append(job.call()), first)
+	_jobs.append(work)
 	_off_frame += 1
-	while _tasks.has(task) and not WorkerThreadPool.is_task_completed(task):
+	while not LongJobs.is_done(work):
 		await get_tree().process_frame
-	if _tasks.has(task):
-		WorkerThreadPool.wait_for_task_completion(task)
-		_tasks.erase(task)
+	_jobs.erase(work)
 	_off_frame -= 1
-	if ahead:
-		_jobs_ahead -= 1
 	# What is made of it is a step like any other.
 	await _turn()
 	_since_breath = Time.get_ticks_usec()
@@ -2127,8 +2128,7 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 	if pieces.is_empty():
 		return []
 	_shadows_due[key] = true
-	var out: Variant = await off_thread(used[0], _shadow_arrays.bind(pieces, 8 if eight else 4),
-			spread_dressing or DisplayServer.get_name() != "headless")
+	var out: Variant = await off_thread(used[0], _shadow_arrays.bind(pieces, 8 if eight else 4), on_workers())
 	_shadows_due.erase(key)
 	if out == null:
 		return []
@@ -6468,7 +6468,7 @@ class Learning extends RefCounted:
 	var book := {}
 	## Its boots (`BootShape`), null when they are made already.
 	var boots: MeshArrays.Draft
-	var task := -1
+	var work: LongJobs.Job
 
 
 ## The builds being learned, and those there is nothing left to learn ahead of.
@@ -6497,11 +6497,11 @@ func learn_build(build: String) -> bool:
 			for path: String in job.paths[set_name]:
 				ResourceLoader.load_threaded_request(path)
 		_learning[build] = job
-	if job.task < 0:
+	if job.work == null:
 		if not _clips_are_in(job, false):
 			return false
-		job.task = WorkerThreadPool.add_task(_learn.bind(job), true, "A build learned")
-	if not WorkerThreadPool.is_task_completed(job.task):
+		job.work = LongJobs.start(_learn.bind(job))
+	if not LongJobs.is_done(job.work):
 		return false
 	know_build(build)
 	# And the body worn gear is fitted over, which nobody waits for here.
@@ -6543,8 +6543,8 @@ func know_build(build: String) -> void:
 	if job == null:
 		return
 	_learning.erase(build)
-	if job.task >= 0:
-		WorkerThreadPool.wait_for_task_completion(job.task)
+	if job.work != null:
+		LongJobs.finish(job.work)
 	else:
 		_clips_are_in(job, true)
 		_learn(job)

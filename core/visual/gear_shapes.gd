@@ -11,6 +11,8 @@ extends RefCounted
 ##
 ## Load with `const GearShapes := preload("res://core/visual/gear_shapes.gd")`.
 
+const LongJobs := preload("res://core/visual/long_jobs.gd")
+
 ## Materials shared by every piece built with the same finish, so many
 ## bodies in the same gear draw from the same few materials.
 static var _mats := {}
@@ -868,48 +870,42 @@ static func release() -> void:
 		WorkerThreadPool.wait_for_task_completion(job.task)
 	_unfinished.clear()
 	for key: String in _coming.keys():
-		var job: Coming = _coming[key]
-		WorkerThreadPool.wait_for_task_completion(job.task)
-		if job.root != null:
-			job.root.free()
+		var coming: Coming = _coming[key]
+		LongJobs.finish(coming.job)
+		if coming.root != null:
+			coming.root.free()
 	_coming.clear()
-	_busy.clear()
 
 
 ## A piece being built on a worker (`prepare`).
 class Coming:
-	var task := -1
+	var job: LongJobs.Job
 	var root: Node3D
 
 
 ## Pieces being built on workers, or built there and not asked for yet, by
-## key, and the tasks of those still being built.
+## key.
 static var _coming := {}
-static var _busy: Array[int] = []
-## How many are built at once.
-static var at_once := maxi(1, OS.get_processor_count() / 2)
 
 
 ## Has a worker build the piece `cached` will be asked for with `key` and
 ## `make`, so all that is left then is to make its mesh. True once it is
-## there; ask again every frame until it is, since only `at_once` are built
-## side by side. `make` must touch nothing but numbers and nodes of its own
+## there; ask again every frame until it is, since only so many are built
+## side by side (`LongJobs`). `make` must touch nothing but numbers and nodes of its own
 ## (`add`): no files, no mesh, nothing in the tree.
 static func prepare(key: String, make: Callable) -> bool:
 	if _built.has(key):
 		return true
-	var job: Coming = _coming.get(key)
-	if job == null:
-		_busy = _busy.filter(func(task: int) -> bool: return not WorkerThreadPool.is_task_completed(task))
-		if _busy.size() >= at_once:
+	var coming: Coming = _coming.get(key)
+	if coming == null:
+		if not LongJobs.has_room():
 			return false
 		if drawn and detail and not _finishes_in:
 			_load_finishes()
-		job = Coming.new()
-		job.task = WorkerThreadPool.add_task(func() -> void: job.root = make.call(), true, "worn piece")
-		_coming[key] = job
-		_busy.append(job.task)
-	return WorkerThreadPool.is_task_completed(job.task)
+		coming = Coming.new()
+		coming.job = LongJobs.start(func() -> void: coming.root = make.call())
+		_coming[key] = coming
+	return LongJobs.is_done(coming.job)
 
 
 ## The finishes worn gear is made in, and whether their maps are in memory.
@@ -931,13 +927,11 @@ static func _load_finishes() -> void:
 ## The piece a worker has built for `key`, or null. One still being built is
 ## not waited for: the worker may be waiting for this thread itself.
 static func _come(key: String) -> Node3D:
-	var job: Coming = _coming.get(key)
-	if job == null or not WorkerThreadPool.is_task_completed(job.task):
+	var coming: Coming = _coming.get(key)
+	if coming == null or not LongJobs.is_done(coming.job):
 		return null
-	_busy.erase(job.task)
-	WorkerThreadPool.wait_for_task_completion(job.task)
 	_coming.erase(key)
-	return _hang(job.root)
+	return _hang(coming.root)
 
 
 ## Runs `job` for each of `count` parts, side by side on the workers, so a
@@ -1520,19 +1514,36 @@ static func has_part(root: Node, part: String) -> bool:
 static var _built := {}
 
 
+## Whether the piece for `key` has its meshes, so `cached` only copies it.
+static func is_made(key: String) -> bool:
+	return _built.has(key)
+
+
+## Makes the meshes of the piece a worker has built for `key` (`prepare`), a
+## millisecond or so each: whoever puts on many has them made a few a frame.
+static func take_in(key: String) -> void:
+	if not _built.has(key):
+		var made := _come(key)
+		if made != null:
+			_take(key, made)
+
+
+## Keeps the meshes and parts of `made` for `key`.
+static func _take(key: String, made: Node3D) -> void:
+	var meshes := []
+	for child in made.get_children():
+		if child is MeshInstance3D:
+			meshes.append([child.name, (child as MeshInstance3D).mesh, (child as MeshInstance3D).cast_shadow])
+	_built[key] = {"name": made.name, "scale": made.scale, "meshes": meshes, "parts": made.get_meta("parts", PackedStringArray())}
+	made.free()
+
+
 ## The piece `make` builds (a merged root), built once per `key` and after
 ## that copied, sharing its meshes and materials.
 static func cached(key: String, make: Callable) -> Node3D:
+	take_in(key)
 	if not _built.has(key):
-		var made := _come(key)
-		if made == null:
-			made = make.call()
-		var meshes := []
-		for child in made.get_children():
-			if child is MeshInstance3D:
-				meshes.append([child.name, (child as MeshInstance3D).mesh, (child as MeshInstance3D).cast_shadow])
-		_built[key] = {"name": made.name, "scale": made.scale, "meshes": meshes, "parts": made.get_meta("parts", PackedStringArray())}
-		made.free()
+		_take(key, make.call())
 	var entry: Dictionary = _built[key]
 	var root := Node3D.new()
 	root.name = entry["name"]

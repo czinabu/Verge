@@ -26,6 +26,8 @@ extends RefCounted
 ## `--cold` turns that off and times trips that start the server too. The
 ## server runs the plaza and the world the route visits online, so a slow
 ## computer is not timed running every world; `--full-server` runs them all.
+## Its worlds have their armies in the field, as in play: `--bots <n>` sends
+## another number (0 for an empty field, the place alone).
 ##
 ## With `--look`, `--headless` times the building alone: the art is on and
 ## nothing is drawn, so a frame is the script's and the engine's own work
@@ -86,7 +88,9 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 		DevMode.top_up_base(Profile.base_upgrades)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.host_port = PORT
-	main.host_args = PackedStringArray(["--accounts", ACCOUNTS, "--bots", "0"])
+	main.host_args = PackedStringArray(["--accounts", ACCOUNTS])
+	if "--bots" in args:
+		main.host_args.append_array(["--bots", _arg(args, "--bots", "0")])
 	var cold := "--cold" in args
 	main.warm_server = not cold
 	main.warm_headless = true
@@ -100,6 +104,8 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	watch.setup(vc, main)
 	for i in 60:
 		await tree.process_frame
+	# Its opening is over, as `Main` has it in a window.
+	Look.in_play = true
 	var out := {}
 	var legs := route.size() * trips
 	var profiled := int(_arg(args, "--profile-leg", str(legs)))
@@ -228,7 +234,10 @@ static func _ready_to(main: Node, tree: SceneTree, to: String) -> Callable:
 			return func() -> void: main.base.leave_requested.emit()
 		if to == "home" or main.net != null:
 			return Callable()
-		# The watch's portal, open in front of you, then a step into it.
+		# The watch's portal, which opens for whoever stands on a ready pad by
+		# the war table, then a step into it.
+		main.base.player.global_position = main.base.to_global(main.base.ready_pad_spots()[0] + Vector3(0, 0.1, 0))
+		await _wait(tree, 0.5)
 		main._on_portal_requested(to)
 		await _wait(tree, 1.5)
 		if main.base.portal == null:

@@ -174,7 +174,7 @@ date in the same PR.
   so do Ashfront and Frostline with the drawn tiles' numbers
   (`Terrain.tile_arrays`) and the collision shape itself
   (`Terrain.build_solid` returns it and takes it back: the physics engine
-  keeps its own 25 to 32 ms of work with it). A job on another thread asks
+  keeps its own 25 to 45 ms of work with it). A job on another thread asks
   the ground's height through `Terrain.height_reader()`, never the node.
 - Ground dressing (`core/visual/ground_dress.gd`, `GroundDress`, view
   only): marks draped over open ground (burnt earth, ash drifts, oil,

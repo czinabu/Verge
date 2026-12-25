@@ -27,6 +27,7 @@ const Locomotion := preload("res://core/visual/locomotion.gd")
 const CreatureModel := preload("res://core/visual/creature_model.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
+const LongJobs := preload("res://core/visual/long_jobs.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 ## Clips that loop and are cut between in step, keeping the stride's phase.
 const GAITS: Array[String] = ["walk", "walk_gun", "jog", "jog_gun", "run", "run_back", "run_back_gun", "jog_back", "jog_back_gun", "run_left", "run_right", "move_gun", "sprint"]
@@ -1165,7 +1166,8 @@ func _ready() -> void:
 ## changed keeps the shadow it had. A part that is not skinned, or is drawn
 ## on another layer, keeps its own shadow. View only.
 func _update_shadow_body() -> void:
-	if _skeleton == null:
+	# Its parts cast their own until all it is to wear is on.
+	if _skeleton == null or awaits_gear():
 		return
 	# Looked at again only when a part came, went or was shown or hidden,
 	# and every `SHADOW_RECHECK` frames for anything else (a mesh swapped).
@@ -1725,7 +1727,7 @@ func _enlist_far() -> void:
 ## what the copy's poses show (on foot, standing, running, aiming, kneeling
 ## or fallen), and nothing worn or held that a copy would leave out.
 func can_go_far() -> bool:
-	if worn_view or _impact_hold > 0.0 or actor.vehicle != null or actor.is_cloaked():
+	if worn_view or _impact_hold > 0.0 or actor.vehicle != null or actor.is_cloaked() or awaits_gear():
 		return false
 	if chip_view != null and chip_view.busy():
 		return false
@@ -2968,7 +2970,18 @@ func _update_helmet() -> void:
 	if id != "" and actor.frame_id != "":
 		id += "|" + actor.frame_id + "|" + frame_paint(actor.frame_id)
 	if id == _helmet_id and (id == "" or is_instance_valid(_helmet)):
+		_drop_order("helmet")
 		_place_helmet(own == "")
+		return
+	# A skin's own "scrap" helmet is the Junker's bucket (mode "").
+	var mode := helmet_design(actor.visor.item_id, actor.visor.mode) if own == "" else ("" if own == "scrap" else own)
+	var glass := actor.visor.glass_color if own == "" else actor.body_color.lightened(0.2)
+	var tier := actor.visor.tier if own == "" else 1
+	var own_frame: String = _def.get("frame", "")
+	var colors := helmet_colors(mode, actor.frame_id if own == "" else ("skin:" + own_frame if own_frame != "" else ""))
+	if not _ready_to_wear("helmet", id, func() -> Array: return [] if id == "" \
+			else [helmet_recipe(mode, glass, helmet_size, helmet_shell_color, tier, colors)]):
+		_place_helmet(not _helmet_id.begins_with("skin:"))
 		return
 	_helmet_id = id
 	for held: Node3D in [_helmet, _helmet_clip, _helmet_carry]:
@@ -2985,12 +2998,6 @@ func _update_helmet() -> void:
 	if id == "":
 		return
 	var bone: String = "Head" if _skeleton and _skeleton.find_bone("Head") >= 0 else _def.get("neck", "")
-	# A skin's own "scrap" helmet is the Junker's bucket (mode "").
-	var mode := helmet_design(actor.visor.item_id, actor.visor.mode) if own == "" else ("" if own == "scrap" else own)
-	var glass := actor.visor.glass_color if own == "" else actor.body_color.lightened(0.2)
-	var tier := actor.visor.tier if own == "" else 1
-	var own_frame: String = _def.get("frame", "")
-	var colors := helmet_colors(mode, actor.frame_id if own == "" else ("skin:" + own_frame if own_frame != "" else ""))
 	_helmet = _hang(build_helmet(mode, glass, helmet_size, helmet_shell_color, tier, colors),
 			"Helmet", bone, helmet_offset, Vector3(0.0, _def.get("height", 1.8) * 0.93, 0.0) + helmet_offset, true)
 	_helmet_model = _helmet.find_child("HelmetModel", true, false) as Node3D
@@ -5295,6 +5302,63 @@ func body_build() -> String:
 	return str(_appearance.get("build", "m"))
 
 
+## What this body is about to put on and the workers are still building, by
+## where it goes ("helmet", "frame", "pack"): [its key, the recipes left].
+var _on_order := {}
+## The frame in which a body last had something made or put on
+## (`_wears_now`).
+static var _wear_frame := -1
+
+
+## Whether what `key` names can be put on in `slot` now. In play and under the
+## lane (`Look.on_workers`) the workers build what nobody has worn yet
+## (`GearShapes.prepare`), and the body keeps what it had on until every
+## piece is there: a soldier's kit made in the frame he came into view was a
+## frame of up to a second, for every look in an army. Then its meshes are
+## made and it goes on, a step a frame. `recipes` gives the pieces, asked once
+## a key.
+func _ready_to_wear(slot: String, key: String, recipes: Callable) -> bool:
+	if not look.on_workers():
+		_drop_order(slot)
+		return true
+	var order: Array = _on_order.get(slot, [])
+	if order.is_empty() or order[0] != key:
+		order = [key, recipes.call()]
+		_on_order[slot] = order
+		look.building(self)
+	order[1] = (order[1] as Array).filter(func(recipe: Array) -> bool:
+			if not ArmorModel.G.prepare(recipe[0], recipe[1]):
+				return true
+			if not ArmorModel.G.is_made(recipe[0]) and _wears_now():
+				ArmorModel.G.take_in(recipe[0])
+			return not ArmorModel.G.is_made(recipe[0]))
+	if not (order[1] as Array).is_empty() or not _wears_now():
+		return false
+	_drop_order(slot)
+	return true
+
+
+## One step of what bodies put on is done a frame, and more while the frame
+## has room: whether this one may be.
+func _wears_now() -> bool:
+	var frame := Engine.get_process_frames()
+	if _wear_frame == frame and not look.has_room():
+		return false
+	_wear_frame = frame
+	return true
+
+
+## Nothing is waited for in `slot` any more: it is on, or no longer wanted.
+func _drop_order(slot: String) -> void:
+	if _on_order.erase(slot) and _on_order.is_empty():
+		look.built(self)
+
+
+## Whether this body still waits for something it is to wear.
+func awaits_gear() -> bool:
+	return not _on_order.is_empty()
+
+
 ## The armor this body is drawn in: the frame it wears, or with none the
 ## plates its skin comes in ("skin:<weight>", an exo trooper's); "" for none.
 func frame_shown() -> String:
@@ -5316,6 +5380,10 @@ func _update_frame() -> void:
 	var mags := size == 0 or not PackModel.has_chest(size)
 	var key := id + ("|" + paint if paint != "" else "") + ("" if mags else "|nomags")
 	if key == _frame_id and (id == "" or (not _frame_parts.is_empty() and is_instance_valid(_frame_parts[0]))):
+		_drop_order("frame")
+		return
+	if not _ready_to_wear("frame", key, func() -> Array: return [] if id == "" or _skeleton == null \
+			else frame_recipes(id, paint, body_build(), mags)):
 		return
 	_frame_id = key
 	_wear_undersuit(frame_style(id, paint) if id != "" else {})
@@ -5417,7 +5485,7 @@ func _lay_on_body(held: Node3D, part_name: String, bones: Array) -> void:
 ## mesh's instance id, the body part's, the name, where the hung one lies at
 ## rest], and the worker on them.
 var _lay_jobs: Array = []
-var _lay_task := -1
+var _lay_task: LongJobs.Job
 
 
 ## Lays the pieces whose weights are worked out: each drawn skinned to the
@@ -5427,58 +5495,64 @@ var _lay_task := -1
 func _finish_laying() -> void:
 	if _lay_jobs.is_empty():
 		return
-	if _lay_task >= 0:
-		if not WorkerThreadPool.is_task_completed(_lay_task):
+	if _lay_task != null:
+		if not LongJobs.is_done(_lay_task):
 			return
-		WorkerThreadPool.wait_for_task_completion(_lay_task)
-		_lay_task = -1
+		_lay_task = null
 	var waiting := _lay_jobs.filter(func(each: Array) -> bool:
 			return not (each[0] as Dictionary).has("done") and not (each[0] as Dictionary).has("ran"))
 	if not waiting.is_empty():
-		_lay_task = WorkerThreadPool.add_task(_lay_run.bind(waiting), true, "lay armor")
+		if LongJobs.has_room():
+			_lay_task = LongJobs.start(_lay_run.bind(waiting))
 		return
-	var jobs := _lay_jobs
-	_lay_jobs = []
-	for each: Array in jobs:
-		var body := instance_from_id(each[2]) as MeshInstance3D
-		if body == null or not is_instance_valid(body) or _skeleton == null:
-			continue
-		if (each[0] as Dictionary).has("yoke_job"):
-			var shape := ArmorModel.yoke_finish(each[0])
-			if shape == null:
-				continue
-			var yoke := MeshInstance3D.new()
-			yoke.name = each[3]
-			yoke.mesh = shape
-			_skeleton.add_child(yoke)
-			yoke.skeleton = yoke.get_path_to(_skeleton)
-			yoke.skin = body.skin
-			_frame_laid.append(yoke)
-			continue
-		var mi := instance_from_id(each[1]) as MeshInstance3D
-		if mi == null or not is_instance_valid(mi):
-			continue
-		var mesh := ArmorModel.conform_finish(each[0])
-		if mesh == null:
-			continue
-		var laid := MeshInstance3D.new()
-		laid.name = each[3]
-		laid.mesh = mesh
-		laid.material_override = mi.material_override
-		laid.cast_shadow = mi.cast_shadow
-		for k in mi.get_surface_override_material_count():
-			laid.set_surface_override_material(k, mi.get_surface_override_material(k))
-		_skeleton.add_child(laid)
-		laid.skeleton = laid.get_path_to(_skeleton)
-		laid.skin = body.skin
-		mi.visible = false
-		mi.set_meta(WornFit.LAID, true)
-		# Which hung piece it stands in for, and where that lies on it
-		# (`PlateWear`).
-		laid.set_meta("of", mi.get_instance_id())
-		laid.set_meta("to_body", each[4])
-		_frame_laid.append(laid)
-	plate_wear.learn(_frame_parts, _frame_laid)
+	# Making a big piece's mesh takes a few milliseconds.
+	while not _lay_jobs.is_empty() and (not look.on_workers() or _wears_now()):
+		_put_laid(_lay_jobs.pop_front())
+	if _lay_jobs.is_empty():
+		plate_wear.learn(_frame_parts, _frame_laid)
+
+
+## Draws a piece whose weights are worked out (`_lay_jobs`) in place of the
+## hung one.
+func _put_laid(each: Array) -> void:
+	var body := instance_from_id(each[2]) as MeshInstance3D
+	if body == null or not is_instance_valid(body) or _skeleton == null:
+		return
+	if (each[0] as Dictionary).has("yoke_job"):
+		var shape := ArmorModel.yoke_finish(each[0])
+		if shape == null:
+			return
+		var yoke := MeshInstance3D.new()
+		yoke.name = each[3]
+		yoke.mesh = shape
+		_skeleton.add_child(yoke)
+		yoke.skeleton = yoke.get_path_to(_skeleton)
+		yoke.skin = body.skin
+		_frame_laid.append(yoke)
+		return
+	var mi := instance_from_id(each[1]) as MeshInstance3D
+	if mi == null or not is_instance_valid(mi):
+		return
+	var mesh := ArmorModel.conform_finish(each[0])
+	if mesh == null:
+		return
+	var laid := MeshInstance3D.new()
+	laid.name = each[3]
+	laid.mesh = mesh
+	laid.material_override = mi.material_override
+	laid.cast_shadow = mi.cast_shadow
+	for k in mi.get_surface_override_material_count():
+		laid.set_surface_override_material(k, mi.get_surface_override_material(k))
+	_skeleton.add_child(laid)
+	laid.skeleton = laid.get_path_to(_skeleton)
+	laid.skin = body.skin
+	mi.visible = false
+	mi.set_meta(WornFit.LAID, true)
+	# Which hung piece it stands in for, and where that lies on it
+	# (`PlateWear`).
+	laid.set_meta("of", mi.get_instance_id())
+	laid.set_meta("to_body", each[4])
+	_frame_laid.append(laid)
 
 
 ## Works out the waiting pieces, on the worker. Static, so the task holds
@@ -5495,9 +5569,11 @@ static func _lay_run(waiting: Array) -> void:
 ## A skin leaving the tree waits for its worker, so no task outlives it (an
 ## unclaimed task at quit crashed the engine's shutdown).
 func _exit_tree() -> void:
-	if _lay_task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_lay_task)
-		_lay_task = -1
+	for slot: String in _on_order.keys():
+		_drop_order(slot)
+	if _lay_task != null:
+		LongJobs.finish(_lay_task)
+		_lay_task = null
 
 
 ## The frame's yoke over the shoulders and collarbone (`ArmorModel.yoke`),
@@ -5518,10 +5594,21 @@ func _lay_yoke(id: String, paint: String, build: String) -> void:
 
 ## Shows the weapon arm the trunk and what is hung on it, so it keeps
 ## the arms outside both through a swing (`WeaponArm.learn_trunk`). Arm
-## armor makes the arm itself thicker.
+## armor makes the arm itself thicker. In play a kit nobody wore before is
+## measured on a worker first.
 func _teach_arm() -> void:
 	if arm == null or not is_instance_valid(arm) or not arm.has_method("learn_trunk"):
 		return
+	if look.on_workers():
+		var pieces: Array = arm.unlearned(_frame_parts + _pack_extra)
+		if not pieces.is_empty():
+			var outlines: Variant = await look.off_thread(self, WeaponArm.learn_worn.bind(pieces), true)
+			if outlines == null or not is_instance_valid(arm):
+				return
+			WeaponArm.keep_worn(pieces, outlines)
+			# It has something else on by now, which asks for itself.
+			if not arm.unlearned(_frame_parts + _pack_extra).is_empty():
+				return
 	var weight := frame_weight(_frame_id.get_slice("|", 0)) if _frame_id != "" else ""
 	var trunk: Array = _frame_parts + _pack_extra
 	arm.learn_trunk(trunk.filter(func(p: Variant) -> bool: return is_instance_valid(p)),
@@ -5538,6 +5625,13 @@ func _update_pack() -> void:
 	var size := _pack_size()
 	var key := "%s|%s|%s|%.3f" % [actor.pack_id, _frame_id, body_build(), _body_scale] if size > 0 else ""
 	if key == _pack_key and (size == 0 or _pack_extra.all(func(p: Variant) -> bool: return is_instance_valid(p))):
+		_drop_order("pack")
+		return
+	var frame := _frame_id.get_slice("|", 0)
+	var weight := frame_weight(frame) if frame != "" else ""
+	var style: Dictionary = frame_style(frame, frame_paint(frame)) if frame != "" else FRAME_STYLES["trooper"]
+	if not _ready_to_wear("pack", key, func() -> Array: return [] if size == 0 or _skeleton == null \
+			else PackModel.recipes(size, weight, style, body_build()).values()):
 		return
 	_pack_key = key
 	if _pack_part != null and is_instance_valid(_pack_part):
@@ -5550,9 +5644,6 @@ func _update_pack() -> void:
 	_teach_arm.call_deferred()
 	if size == 0 or _skeleton == null:
 		return
-	var frame := _frame_id.get_slice("|", 0)
-	var weight := frame_weight(frame) if frame != "" else ""
-	var style: Dictionary = frame_style(frame, frame_paint(frame)) if frame != "" else FRAME_STYLES["trooper"]
 	var hips: String = _def.get("hip_bone", "")
 	var chest: String = _def.get("back_bone", "")
 	var height: float = _def.get("height", 1.8)
@@ -5588,8 +5679,9 @@ func _update_pack() -> void:
 ## in that order. Worked out from the body at rest, once per kit and build
 ## (`_fits`); the gear then moves with its bones as before. View only.
 func _fit_worn() -> void:
-	# Only a person's body is measured (`body_fit.gd`).
-	if _skeleton == null or _appearance.is_empty():
+	# Only a person's body is measured (`body_fit.gd`), and only in all it is
+	# to wear.
+	if _skeleton == null or _appearance.is_empty() or awaits_gear():
 		return
 	# Run every frame: what the fit depends on, mixed as integers first, so
 	# an unchanged kit costs no string building (`_fit_key` below).
@@ -5718,8 +5810,7 @@ func _ask_fit(stowed: Array, clip: Node3D) -> WornFit.Kit:
 ## may be gone before it is done.
 static func _work_out_fit(owner: Node, key: String, kit: WornFit.Kit) -> void:
 	_fits_due[key] = true
-	var fit: Variant = await owner.off_thread(owner, WornFit.work_out.bind(kit),
-			owner.spread_dressing or DisplayServer.get_name() != "headless")
+	var fit: Variant = await owner.off_thread(owner, WornFit.work_out.bind(kit), owner.on_workers())
 	_fits_due.erase(key)
 	if fit != null:
 		_fits[key] = fit

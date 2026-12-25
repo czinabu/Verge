@@ -216,6 +216,8 @@
 	"res://assets/weapons/verge/Verge_Shotgun_Wear.png": false,
 	"res://assets/weapons/verge/Verge_Marksman.glb": true,
 	"res://assets/weapons/verge/Verge_Marksman_Wear.png": false,
+	"res://assets/weapons/verge/attachments/Verge_Att_longscope.glb": true,
+	"res://assets/weapons/verge/attachments/Verge_Att_longscope_Wear.png": false,
 	"res://assets/weapons/verge/Verge_MachinePistol.glb": true,
 	"res://assets/weapons/verge/Verge_MachinePistol_Wear.png": false,
 	"res://assets/weapons/verge/Verge_HandCannon.glb": true,
@@ -254,5 +256,15 @@
 	"res://assets/weapons/verge/fx/casing_pistol.glb": false,
 	"res://assets/weapons/verge/fx/casing_shell.glb": false,
 	"res://assets/characters/humans/clips/verge_grips_rf.glb": false,
-	"res://assets/characters/humans/clips/verge_grips_rf.tres": false
+	"res://assets/characters/humans/clips/verge_grips_rf.tres": false,
+	"res://assets/characters/humans/body_rm.glb": false,
+	"res://assets/characters/humans/clips/verge_grips_rm.glb": false,
+	"res://assets/characters/humans/clips/verge_grips_rm.tres": false,
+	"res://assets/characters/humans/body_f.glb": false,
+	"res://assets/characters/humans/clips/verge_grips_m.glb": false,
+	"res://assets/characters/humans/clips/verge_grips_m.tres": false,
+	"res://assets/characters/Leela.glb": false,
+	"res://assets/characters/Leela_Leela_Texture.png": false,
+	"res://assets/characters/humans/clips/verge_grips_f.glb": false,
+	"res://assets/characters/humans/clips/verge_grips_f.tres": false
 }
