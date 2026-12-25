@@ -326,6 +326,24 @@ var pullback_fade_pitch := 0.45
 ## gone: a body leaning into a hover or laid flat in flight has its back
 ## where the camera would be pulled back to.
 var pullback_fade_tilt := 0.35
+## Through a ground roll first person leaves the head, which goes under the
+## body and round behind it (a metre back and forth, with the chest and the legs
+## across the view): the eyes duck to this height and this far ahead of the
+## body (first as it reaches for the ground, then as it goes over), the way the
+## view looks, never through a wall. In order, each from and to these shares of
+## the roll: they go ahead through the leap (`roll_eyes_in`), duck as the
+## hands go down (`roll_eyes_duck`), rise again before the body does
+## (`roll_eyes_rise`) and only then draw back into the head (`roll_eyes_out`).
+## Moved ahead or back while low, they went through the gun held at the chest.
+## They keep `roll_eyes_clear` (m) ahead of the head.
+var roll_eyes_up := 0.62
+var roll_eyes_ahead := Vector2(0.62, 0.5)
+var roll_eyes_in := Vector2(0.04, 0.24)
+var roll_eyes_duck := Vector2(0.18, 0.4)
+var roll_eyes_clear := 0.2
+var roll_eyes_rise := Vector2(0.5, 0.72)
+var roll_eyes_out := Vector2(0.74, 1.0)
+var _roll_eyes_w := 0.0
 ## First person: how far the eyes move ahead, level, looking straight down,
 ## as a head bowing forward does, so the chest is seen from the front and
 ## never from over the shoulders.
@@ -661,6 +679,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_update_scope(null)
+	# Every life gets a new controller: whoever this one had hidden is drawn again.
+	peek_fade.release()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1968,6 +1988,18 @@ func _process(delta: float) -> void:
 			upright = minf(upright, cos(pullback_fade_tilt))
 		pull *= smoothstep(cos(pullback_fade_tilt), cos(pullback_fade_tilt * 0.3), upright)
 		offset += ahead * (down * look_down_lean - pull)
+		_roll_eyes_w = 0.0
+		if actor.dodge_left > 0.0 and actor.dodge_shown == "roll":
+			var done := 1.0 - actor.dodge_left / maxf(actor.dodge_time, 0.001)
+			_roll_eyes_w = smoothstep(roll_eyes_in.x, roll_eyes_in.y, done) * (1.0 - smoothstep(roll_eyes_out.x, roll_eyes_out.y, done))
+			var low := actor.global_position + Vector3.UP * roll_eyes_up
+			var reach := lerpf(roll_eyes_ahead.x, roll_eyes_ahead.y, smoothstep(0.36, 0.6, done))
+			# Never behind the drawn head, which leans out over the hands.
+			reach = maxf(reach, (pivot + offset - low).dot(ahead) + roll_eyes_clear)
+			var to := low + ahead * _open_way(low, ahead, reach) - pivot
+			var ducked := smoothstep(roll_eyes_duck.x, roll_eyes_duck.y, done) * (1.0 - smoothstep(roll_eyes_rise.x, roll_eyes_rise.y, done))
+			to.y = lerpf(maxf(offset.y, to.y), to.y, ducked)
+			offset = offset.lerp(to, _roll_eyes_w)
 	_eye_offset = _eye_offset.lerp(offset, 1.0 - exp(-18.0 * delta)) if first_person and not settling else offset
 	# The easing may only trail the eyes so far: a quick move of the head (a
 	# hard landing, springing up from it, a dive pulled out of, the view
@@ -2052,6 +2084,13 @@ func _process(delta: float) -> void:
 	ship_view.show(self, delta)
 
 
+## How far of `reach` is open from `from` along `way`, stopping short of what is solid.
+func _open_way(from: Vector3, way: Vector3, reach: float) -> float:
+	var ray := PhysicsRayQueryParameters3D.create(from, from + way * (reach + 0.15), Actor.LAYER_WORLD, [actor.get_rid()])
+	var hit := actor.get_world_3d().direct_space_state.intersect_ray(ray)
+	return reach if hit.is_empty() else maxf(from.distance_to(hit["position"]) - 0.15, 0.0)
+
+
 ## The head was posed after the camera was placed from it (`ActorSkin.head_posed`):
 ## first person follows it by as much, this same frame, and ADS tracks the
 ## newly posed sight so there is no 1-frame lag behind weapon recoil/sway.
@@ -2059,7 +2098,7 @@ func _on_head_posed(by: Vector3) -> void:
 	if camera == null:
 		return
 	if _eyes_weight > 0.0:
-		camera.global_position += by * _eyes_weight
+		camera.global_position += by * _eyes_weight * (1.0 - _roll_eyes_w)
 	if _ads_up > 0.0 and is_instance_valid(_ads_gun) and _ads_gun.visual != null and _ads_gun.visual.visible \
 			and actor != null and is_instance_valid(actor):
 		_ads_base_xform.origin += by * _ads_eye_w
@@ -3081,6 +3120,18 @@ class PeekFade:
 			elif not _unseen.has(key):
 				_fade(key as Actor, move_toward(float(_alpha[key]), 1.0, FADE_RATE * delta))
 		_watch(viewer.get_tree() if not _pieces.is_empty() else null)
+
+	## Draws every faded body again, at once. Called when this view ends (a new
+	## life, a world left): what is faded is only known here, so a body left
+	## hidden would stay so for good, in either view, while it shoots.
+	func release() -> void:
+		for key: Variant in _alpha.keys():
+			if is_instance_valid(key):
+				_fade(key as Actor, 1.0)
+		_alpha.clear()
+		_unseen.clear()
+		_pieces.clear()
+		_watch(null)
 
 	## How much of `other` is drawn now (1 when it is not faded at all).
 	func drawn(other: Actor) -> float:

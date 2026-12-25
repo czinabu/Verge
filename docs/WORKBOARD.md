@@ -4,7 +4,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 **Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: stopped as of 2026-12-17; its work was handed to Claude (see below).
 
-**Last updated:** 2026-12-24. Keep it to about one page; one line per entry, newest first, dated.
+**Last updated:** 2026-12-25. Keep it to about one page; one line per entry, newest first, dated.
 
 ## In progress (Claude)
 
@@ -39,6 +39,8 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-25: #792 the jog reworked: taller, a full arm swing, shoulders that turn; #791 no more unseen enemies shooting after a respawn; #790 swords against guns: a melee kill gives stamina back, a sprinting heavy turns bullets aside; #789 melee footwork on the move (melee rework, piece 4) (Claude).
+- 2026-12-25: #788 the ground dodge (Alt): a leap into a roll that follows your speed and direction, and a step back; #787 jumps and landings (movement rebuild, piece 7, the last) (Claude).
 - 2026-12-24: #786 one-handed sword and hookblade swings that flow, #783 bare hands that flow (melee rework, pieces 2 and 1) (Claude).
 - 2026-12-24: #778 saved looks, locked rows and try-ons in the Mirror app (sharing a look not built); #775 phone polish: portraits, one button a person, clearer home screen (Claude).
 - 2026-12-24: #784 crouch and slide, #782 starts, stops and turns, #776 running backward and diagonals, #763 walk and slow run (movement rebuild, pieces 6, 5, 4 and 3) (Claude).
@@ -57,13 +59,12 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Movement rebuild, after crouch and slide: jump and landing.
-2. Melee rework, after the one-handed blades: the two-handers; hit reactions that follow the blow.
-3. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
-4. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
-5. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.
-6. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
-7. After Early Access: ships and space travel.
+1. Melee rework, after every weapon has its own set: the one-handed sword (saber) and the bare hands brought up to the katana's body turn; hit reactions that follow the blow.
+2. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
+3. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
+4. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.
+5. Early Access launch polish behind `LaunchScope`: see `docs/launch-checklist.md` and `docs/design-gaps.md`.
+6. After Early Access: ships and space travel.
 
 ## How to update this board
 

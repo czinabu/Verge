@@ -193,7 +193,7 @@ date in the same PR.
   commitment and always runs out (`_past_impact_hold`, Caleb's call in the
   combat plan). A dodge started in a recovery past that same impact hold
   cuts it short too, light or heavy (`MeleeWeapon.on_dodge`, called by
-  `Actor` as the dash starts; the weapon still waits out `dodge_recover`),
+  `Actor` as the dash starts; the weapon still waits out the dodge and its recovery),
   and the same two-hander rule applies. A dodge never takes back a windup:
   a swing begun is thrown; the clips blend `blend_time` (0.06 s) between blows and
   `settle_time` (0.22 s) back to ready; brief press-and-release holds under
@@ -289,7 +289,16 @@ date in the same PR.
   back strike, and a fresh guard deflects small-arms rounds for
   `deflect_window`, rearming after `guard_rearm`; a gun's round carries its
   `DamageInfo.weapon_id` and `undeflectable_tags` (marksman, power) go
-  through any guard. Noise is `Combat.noise`, which only guns call (a person's
+  through any guard (a world's own marksman rifle, no item, names the item
+  whose rounds it fires, `Gun.rounds_as`). A heavy started at a sprint is a
+  rush (`is_rushing`): until it strikes it turns the same rounds from the
+  front, each for `deflect_stamina`, and one it cannot pay for lands whole.
+  A kill gives `kill_stamina` back: every hit this weapon deals goes
+  through `MeleeWeapon._deal`, never `Combat.deal` straight. Both are only
+  for a weapon someone brought in (`carried`, set by
+  `Loadout._setup_weapon`), not fists or the blades worlds build for their
+  armies and beasts (`tests/melee_crowd_tests.gd`; measure with the duel
+  bench's `--rush`). Noise is `Combat.noise`, which only guns call (a person's
   shot, at most every `Gun.noise_every`): patrolling bots hear it through
   `Actor.heard`. Never make a blade call it; melee kills are silent.
   Each weapon fights its own way (Caleb's call: every attack and guard
@@ -759,19 +768,40 @@ date in the same PR.
   carries on, and its lead leg is the kick, so no kick clip plays over it
   (`tests/gun_kick_tests.gd`; see it with `visual_check.tscn -- <dir>
   --moves-only only=kick,slide_kick gun`). Aim early in a heavy's windup feints it (`_try_feint`). The
-  dodge is the dash (Alt, `Actor.dodge_style`: always a roll on the
-  ground, rig or none, at `roll_speed` or the run's pace up to a sprint,
-  its hit body low through it, `Actor.roll_low` in `HitBody.zones`; the
-  rig's own dodge only in the air): swings pass through it (`evade_left`),
-  rounds do not, and the weapon waits out `dodge_recover`. The roll goes
-  the way the move keys point as it starts, any of eight, straight ahead
-  with none (`Actor.roll_dir`); the view turns the whole body to that way,
-  straight back too, rolls it forward over it and turns it back to the
-  aim as it comes up (`Actor.roll_heading`, `Locomotion.roll_turn`, eased
-  by `ActorSkin.roll_turn_in` and `roll_turn_out`). The camera never turns
+  dodge is the dash (Alt, `Actor.dodge_style`; the rig's own dodge only in
+  the air). Swings pass through it (`evade_left`), rounds do not. On the
+  ground, rig or none, it follows the way the body moves, as Souls-likes do
+  (Caleb's call):
+  - Any way ahead or to a side it is a roll, a leap and then a somersault
+    (`roll_time`, 0.8 s), its hit body low once it is down
+    (`Actor.roll_low` in `HitBody.zones`). It goes at `roll_speed` out of a
+    stand (about 4 m) or at the run's pace up to a sprint, a little quicker
+    off the line than coming up (`roll_burst`). Swings pass through its first
+    `roll_evade`, and it rests `roll_rest` before the next, so a body is safe
+    no greater share of the time than with the old quick roll.
+  - Further round than `step_from` from straight ahead, or from a stand with
+    no way held, it is a step back (`_steps_back`, the `step_*` values):
+    0.5 s, about 2.5 m, still facing the foe with the weapon up and the hit
+    body standing, safe from swings as long as the old quick roll
+    was (`step_evade`, 0.34 s), so backing off in time still beats a heavy. Nobody somersaults
+    away from a foe they cannot see.
+  - Out of a run the path bends into the dodge's over `turn_in_time`
+    instead of turning in a tick; from a stand it goes at once.
+
+  A blade or a fist answers `roll_recover` (0.05 s) after either; a gun, and
+  any weapon after another dodge, waits out `dodge_recover` (0.2 s). It
+  chains: a dodge pressed up to `dodge_keep` early (the last still resting,
+  a stagger ending) goes as soon as it can, the way the keys point then,
+  and an attack pressed in the roll's last `roll_press_keep` is thrown as
+  the weapon answers. Presses kept longer feel like the game acting on its
+  own, so keep both windows short. The view picks the clip
+  (`ActorSkin._show_roll`; how they are made and blended is in
+  `bodies-and-animation.md` "The roll"). The camera never turns
   with it, and both views show the same body. See the roll in first
   person, third person and side on with `visual_check.tscn -- <dir>
-  --roll-only` (`--dirs f,l,r,b,bl` for each way from behind and above);
+  --roll-only` (`--dirs f,l,r,b,bl` for each way from behind and above),
+  and every frame of it chained with a run, a blow, a shot or a crouch with
+  `--roll-flow-only` (`tests/visual/roll_flow.gd`);
   `tests/ground_roll_tests.gd` checks it. What a guarded strike,
   a reel and the feet look like is view only: `ActionPose.bind` (both
   blades meet at `ActorSkin.bind_point`, at the defender's guard, at most

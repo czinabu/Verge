@@ -1,6 +1,6 @@
 extends RefCounted
 ## `--gait-change-only`, a mode `visual_check.gd` finds by itself: setting
-## off, pulling up, cutting and turning round, crouching and sliding, from real commands on the Test
+## off, pulling up, cutting and turning round, crouching, sliding, jumping and dropping, from real commands on the Test
 ## Range, frame by frame for a before and after film
 ## (docs/systems/bodies-and-animation.md, "Setting off, pulling up and turning").
 ##
@@ -16,7 +16,8 @@ extends RefCounted
 const KITS := {"bare": [], "rifle": ["rifle_carbine"], "rifle_up": ["rifle_carbine"], "blade": ["blade_scrap"]}
 ## Name: [the command before, the command after, ticks watched after]. A
 ## command: {move, sprint, crouch, slide (pressed until it starts), turn (radians
-## a second), for (ticks of turning)}.
+## a second), for (ticks of turning), jump (ticks the key is held), drop (the
+## ground gives way under the body, this high over the floor)}.
 const MOVES := {
 	"start_jog": [{}, {"move": Vector2(0, 1)}, 48],
 	"start_sprint": [{}, {"move": Vector2(0, 1), "sprint": true}, 48],
@@ -42,6 +43,15 @@ const MOVES := {
 	"slide": [{"move": Vector2(0, 1), "sprint": true}, {"move": Vector2(0, 1), "sprint": true, "slide": true}, 96],
 	"slide_stop": [{"move": Vector2(0, 1), "sprint": true}, {"slide": true}, 96],
 	"slide_crouch": [{"move": Vector2(0, 1), "sprint": true}, {"slide": true, "crouch": true}, 96],
+	"jump": [{}, {"jump": 30}, 84],
+	"hop": [{}, {"jump": 4}, 66],
+	"jump_jog": [{"move": Vector2(0, 1)}, {"move": Vector2(0, 1), "jump": 30}, 78],
+	"jump_sprint": [{"move": Vector2(0, 1), "sprint": true}, {"move": Vector2(0, 1), "sprint": true, "jump": 30}, 78],
+	"jump_stop": [{"move": Vector2(0, 1)}, {"jump": 30}, 90],
+	"jump_strafe": [{"move": Vector2(1, 0)}, {"move": Vector2(1, 0), "jump": 30}, 78],
+	"jump_back": [{"move": Vector2(0, -1)}, {"move": Vector2(0, -1), "jump": 30}, 78],
+	"drop": [{}, {"drop": 4.0}, 90],
+	"drop_run": [{"move": Vector2(0, 1)}, {"move": Vector2(0, 1), "drop": 4.0}, 90],
 }
 const LEAD := 12
 const SIZE := Vector2i(480, 440)
@@ -71,6 +81,8 @@ static func _shoot_kit(v: Node, dir: String, kit: String, moves: PackedStringArr
 	p.weapons_locked = false
 	p._draw_weapon(-1 if (KITS[kit] as Array).is_empty() else 0)
 	p.max_stamina = 100000.0
+	# On the legs alone: a rig's jets would take over a held jump.
+	p.flight.enabled = false
 	var home := _floor(raid, p.global_position + Vector3(0, 300, 0))
 	var controller := PlayerController.new()
 	controller.setup(p)
@@ -81,11 +93,15 @@ static func _shoot_kit(v: Node, dir: String, kit: String, moves: PackedStringArr
 	cam.fov = 34.0
 	if kit.ends_with("_up"):
 		p.get_node("Skin").set("_aim_left", 1000.0)
+	_floor(raid, home + Vector3(0, 300, 0))
+	var ledge := raid.get_child(raid.get_child_count() - 1) as Node3D
 	for move: String in moves:
 		var row: Array = MOVES[move]
 		for view: String in views:
 			RenderingServer.render_loop_enabled = false
-			p.global_position = home
+			var drop := float(row[1].get("drop", 0.0))
+			ledge.global_position.y = home.y - 0.52 + (drop if drop > 0.0 else 300.0)
+			p.global_position = home + Vector3(0, drop, 0)
 			p.velocity = Vector3.ZERO
 			p.stamina = p.max_stamina
 			p.cmd.yaw = 0.0
@@ -111,8 +127,13 @@ static func _shoot_kit(v: Node, dir: String, kit: String, moves: PackedStringArr
 			for i in LEAD + int(row[2]):
 				if i == LEAD:
 					_command(p, row[1])
+					p.cmd.jump_pressed = p.cmd.jump
+					ledge.global_position.y = home.y + 300.0
 				elif i > LEAD and p.is_sliding():
 					p.cmd.slide = false
+				if i > LEAD:
+					p.cmd.jump_pressed = p.cmd.jump_pressed and p.airborne_time <= 0.0
+					p.cmd.jump = i - LEAD < int(row[1].get("jump", 0))
 				if i >= LEAD and i - LEAD < int(row[1].get("for", 0)):
 					p.cmd.yaw += float(row[1]["turn"]) / 60.0
 					controller.yaw = p.cmd.yaw
@@ -122,8 +143,13 @@ static func _shoot_kit(v: Node, dir: String, kit: String, moves: PackedStringArr
 				if i % 2 == 0:
 					continue
 				var here := p.get_global_transform_interpolated().origin
+				# Off the ground the camera goes only part of the way up with it,
+				# so the height shows.
+				here.y = home.y + (here.y - home.y) * 0.6
 				if view != "first":
 					var place: Vector3 = PLACES[view]
+					if move.contains("jump") or move.contains("drop") or move == "hop":
+						place *= Vector3(1.35, 1.0, 1.35)
 					cam.global_position = here + facing * Vector3(place.x, place.y, -place.z)
 					cam.look_at(here + Vector3(0, 0.95, 0))
 				await RenderingServer.frame_post_draw
@@ -171,6 +197,7 @@ static func _command(p: Actor, c: Dictionary) -> void:
 	p.cmd.sprint = c.get("sprint", false)
 	p.cmd.crouch = c.get("crouch", false)
 	p.cmd.slide = c.get("slide", false)
+	p.cmd.jump = int(c.get("jump", 0)) > 0
 
 
 static func _arg(args: PackedStringArray, key: String, fallback: String) -> String:

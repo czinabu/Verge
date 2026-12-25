@@ -113,7 +113,7 @@ date in the same PR.
   (`gun_detail.png`, made by `tools/materials/gun_detail.py`). How worn and
   dirty a gun is: `Look.GUN_WEAR` (the Scrap Rifle is the battered one) and
   `GUN_WEAR_USUAL`. A new kind of part needs a row in `KINDS` and in each of
-  the shader's tables. With "Fine surface detail on gear" off, a gun is its
+  the shader's tables. With "Fine surface detail" off, a gun is its
   flat colours and samples nothing. Never add a plain noise over a gun: it
   reads as camouflage. Check with `visual_check.tscn -- <dir>
   --gun-surface-only [--guns id,id] [--views left,right,first,aimed]` and

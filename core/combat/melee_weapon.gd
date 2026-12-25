@@ -234,6 +234,13 @@ var undeflectable_tags: Array[String] = ["power", "marksman", "sniper"]
 ## deflect or timed block, so mashing the guard is not timing. A guard that
 ## met a hit in time (`_guard_paid`) is rearmed at once.
 var guard_rearm := 0.4
+## A kill with a carried weapon (never fists, nor an army's own blades) gives
+## this much stamina back, a dash-strike and two cuts, so a blade can go on
+## through a crowd. The dial for how well a sword does against several.
+var kill_stamina := 60.0
+## Someone brought this weapon in (`Loadout._setup_weapon`): not bare hands,
+## and not a blade a world builds for its own armies and beasts.
+var carried := false
 ## A parried attacker reels this long, or as long as the parrier's own heavy
 ## needs to land (`parry_margin` past it, at most `parry_stagger_most`): time
 ## for one strong answer with any weapon, never a whole string
@@ -570,6 +577,8 @@ var _blade_near := false
 var _blade_check := 0.0
 ## The command asked to sprint this tick: a heavy now is a dash-strike.
 var _sprinting := false
+## The heavy winding up was started at a sprint (`is_rushing`).
+var _rushing := false
 ## The lunge in progress is a dash-strike (status and tests).
 var _dashing := false
 ## The command is moving back this tick: a light now may be a back strike.
@@ -736,6 +745,22 @@ func stops_round(id: String) -> bool:
 		if id != "" and ItemDB.has_tag(id, tag):
 			return false
 	return true
+
+
+## True while a heavy started at a sprint winds up: until it strikes, the
+## weapon ahead of the body turns small-arms rounds from the front aside,
+## each for `deflect_stamina` (`modify_incoming`).
+func is_rushing() -> bool:
+	return _rushing and _windup_left > 0.0 and _windup_kind == "heavy" and carried
+
+
+## Deals this weapon's hit through `Combat.deal`, and pays `kill_stamina`
+## for a kill.
+func _deal(other: Actor, info: DamageInfo) -> bool:
+	var dealt := Combat.deal(other, info)
+	if dealt and other.is_dead and carried:
+		actor.gain_stamina(kill_stamina)
+	return dealt
 
 
 ## True while the guard is fresh enough that a hit of `kind` is parried (a
@@ -1065,7 +1090,7 @@ func _trip_lands() -> void:
 		var info := DamageInfo.make(_windup_damage, actor, "melee", reached[1])
 		info.direction = attack_dir
 		info.armor_pierce = armor_pierce
-		if not Combat.deal(other, info) or info.blocked or info.parried or other.is_dead:
+		if not _deal(other, info) or info.blocked or info.parried or other.is_dead:
 			continue
 		other.knock_down(ability_knockdown)
 
@@ -1152,7 +1177,7 @@ func _pound_lands() -> void:
 		var info := DamageInfo.make(_windup_damage, actor, "melee", at)
 		info.direction = Dir.OVERHEAD
 		info.armor_pierce = armor_pierce
-		if not Combat.deal(other, info) or info.blocked or info.parried or other.is_dead:
+		if not _deal(other, info) or info.blocked or info.parried or other.is_dead:
 			continue
 		other.knock_down(ability_knockdown)
 		var away := to / dist if dist > 0.1 else forward
@@ -1194,7 +1219,7 @@ func _kick_lands() -> void:
 		var guarding := blade != null and blade.is_blocking()
 		met = met or other.evade_left <= 0.0
 		var info := DamageInfo.make(kick_damage, actor, "kick", at)
-		if not Combat.deal(other, info) or info.amount <= 0.0 or other.is_dead:
+		if not _deal(other, info) or info.amount <= 0.0 or other.is_dead:
 			continue
 		if guarding:
 			other.stagger(kick_guard_stagger)
@@ -1473,7 +1498,8 @@ func status_text() -> String:
 func modify_incoming(info: DamageInfo) -> void:
 	if _countering_left > 0.0 and info.kind == "melee" and _counter(info):
 		return
-	if not _blocking or info.kind not in ["bullet", "melee"]:
+	var rushing := info.kind == "bullet" and not _blocking and is_rushing()
+	if (not _blocking and not rushing) or info.kind not in ["bullet", "melee"]:
 		return
 	if info.kind == "bullet" and not stops_round(info.weapon_id):
 		return
@@ -1490,8 +1516,8 @@ func modify_incoming(info: DamageInfo) -> void:
 		# The guard turns to meet the swing, whichever side it comes from.
 		guard_dir = mirror(info.direction) as Dir
 
-	if info.kind == "bullet" and in_parry_window("bullet") and actor.spend_stamina(deflect_stamina):
-		# A fresh guard turns every round from the front aside.
+	if info.kind == "bullet" and (rushing or in_parry_window("bullet")) and actor.spend_stamina(deflect_stamina):
+		# A fresh guard, or a rush, turns every round from the front aside.
 		info.amount = 0.0
 		info.parried = true
 		actor.notice.emit("Deflected")
@@ -1499,6 +1525,10 @@ func modify_incoming(info: DamageInfo) -> void:
 			Fx.burst(actor.get_parent(), actor.get_eye_position() + actor.get_aim_dir() * 0.6, 0.25, Color(1.0, 0.85, 0.4))
 		parried_hit.emit(info)
 		Sfx.play("parry", null if actor.is_player else actor.global_position)
+		return
+
+	if rushing:
+		# Too spent to turn it: a rush is no guard, so the round lands whole.
 		return
 
 	if info.kind == "melee" and in_parry_window("melee"):
@@ -1636,6 +1666,7 @@ func _strike_step(foe: Array, windup: float) -> void:
 func _heavy_attack() -> void:
 	if not actor.spend_stamina(heavy_stamina):
 		return
+	_rushing = _sprinting
 	# Straight off a light, the heavy ends the string: quicker, and what it
 	# does depends on how many lights came first (`ending`).
 	var ends := next_ending()
@@ -1955,7 +1986,7 @@ func _on_slam_landed(_impact_speed: float) -> void:
 	for other in _other_actors():
 		var at: Vector3 = seen.get(other, other.global_position)
 		if at.distance_to(actor.global_position) <= slam_radius:
-			Combat.deal(other, DamageInfo.make(slam_damage, actor, "slam", at))
+			_deal(other, DamageInfo.make(slam_damage, actor, "slam", at))
 
 
 func _strike(amount: float, kind: String) -> void:
@@ -2057,7 +2088,7 @@ func _missed() -> void:
 
 ## Deals a cut that reached `other`, and what follows a clean one.
 func _land(other: Actor, info: DamageInfo, kind: String, forward: Vector3, stagger: float, swinging: bool) -> void:
-	if not Combat.deal(other, info) or info.parried or other.is_dead:
+	if not _deal(other, info) or info.parried or other.is_dead:
 		return
 	if info.blocked:
 		# The opener beats a guard held up, not one timed to it; the axe

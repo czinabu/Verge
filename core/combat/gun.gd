@@ -67,6 +67,9 @@ var recharge_delay := 1.5
 var recharge_time := 30.0
 var _recharged := 0.0
 var reload_time := 1.7
+## For a gun a world builds for its bots, which is no item: the item whose
+## rounds it fires, so a guard judges them alike (`MeleeWeapon.stops_round`).
+var rounds_as := ""
 var max_range := 150.0
 var spread_deg := 1.2
 var ads_spread_mult := 0.3
@@ -1035,7 +1038,7 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 			if not body in struck:
 				struck.append(body)
 				var info := DamageInfo.make(amount * range_mult(from.distance_to(at)), actor, damage_kind, at)
-				info.weapon_id = item_id
+				info.weapon_id = item_id if item_id != "" else rounds_as
 				info.armor_pierce = armor_pierce
 				info.zone = hit.get("zone", "")
 				if Combat.is_headshot(hit):
@@ -1056,7 +1059,7 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 			if hit.collider is Node and (hit.collider as Node).is_in_group("vehicles"):
 				# A vehicle's hull (or a wheel) takes the round like a wall that can break.
 				var info := DamageInfo.make(amount * range_mult(from.distance_to(at)), actor, damage_kind, at)
-				info.weapon_id = item_id
+				info.weapon_id = item_id if item_id != "" else rounds_as
 				info.zone = hit.get("zone", "")
 				info.part = int(hit.get("part", -1))
 				Combat.deal(hit.collider, info)

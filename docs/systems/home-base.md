@@ -503,3 +503,5 @@ Caleb's pick (December 2026): no words hang in the air round the items.
 - Pictures: `visual_check.tscn -- <dir> --rooms-only --room <id or hub>
   --views door,left`, with `--shape` and `--finish` for the hub's others.
   Checks: `tests/base_polish_tests.gd`.
+- Each room, the hub and the range has its own reflections, and the garage
+  floor its oil and tyre marks: `surface-detail.md`.
