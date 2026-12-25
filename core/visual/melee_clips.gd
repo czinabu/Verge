@@ -97,11 +97,10 @@ static var SETS := {
 	"katana": _whole_set("Katana", ["Heavy"]),
 	"spear": _whole_set("Spear", ["Light_R", "Light_L", "Heavy", "Finish"]),
 	"hammer": _whole_set("Hammer"),
+	"axe": _whole_set("Axe", [], ["Hook"]),
 }
 ## The set of each weapon with a technique of its own (`ActionPose.technique`).
-const WEAPON_SETS := {"slash": "sword", "cut": "katana", "thrust2": "spear", "chop2": "hammer"}
-
-
+const WEAPON_SETS := {"slash": "sword", "cut": "katana", "thrust2": "spear", "chop2": "hammer", "chop": "axe"}
 
 ## A set made whole for one weapon (`tools/blender/clips/<name>.py`), its
 ## clips named alike: a cut from each side, the heavy and a string's two
@@ -109,8 +108,8 @@ const WEAPON_SETS := {"slash": "sword", "cut": "katana", "thrust2": "spear", "ch
 ## in with none to meet (`_guard_shown`); a blow stopped and one turned aside
 ## on each side. Drawn and standing, or with a foe near, the weapon is held in
 ## its stance ("stands"); only going somewhere is it carried. `thrusts` are
-## the blows that go in point first.
-static func _whole_set(name: String, thrusts: Array = []) -> Dictionary:
+## the blows that go in point first, `abilities` those with a clip of their own.
+static func _whole_set(name: String, thrusts: Array = [], abilities: Array = []) -> Dictionary:
 	var by_side := func(kind: String) -> Dictionary:
 		return {
 			MeleeWeapon.Dir.RIGHT: "Verge_%s_%sR" % [name, kind],
@@ -120,7 +119,7 @@ static func _whole_set(name: String, thrusts: Array = []) -> Dictionary:
 	var swings: Dictionary = by_side.call("Light_")
 	swings[MeleeWeapon.Dir.OVERHEAD] = "Verge_%s_Overhead" % name
 	var guards: Dictionary = by_side.call("Guard_")
-	for own: String in ["Heavy", "Opener", "Finish"]:
+	for own: String in ["Heavy", "Opener", "Finish"] + abilities:
 		swings[own.to_lower()] = "Verge_%s_%s" % [name, own]
 	for way: String in ["Back", "In"]:
 		guards[way.to_lower()] = "Verge_%s_Guard_%s" % [name, way]

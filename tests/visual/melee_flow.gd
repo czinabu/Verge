@@ -15,7 +15,7 @@ extends RefCounted
 const FootPlant := preload("res://tests/visual/foot_plant.gd")
 
 ## [row, the stick held, ticks the light is pressed on, tick the button is
-## held from (-1 never), how long for, tick the guard comes up (-1 never),
+## held from (-1 never, -2 the weapon's ability at the start), how long for, tick the guard comes up (-1 never),
 ## frames filmed, tick a blow is parried on (none if left out), or "blocked" on,
 ## the side it comes to (`MeleeWeapon.guard_dir`)]
 const ROWS := [
@@ -40,6 +40,7 @@ const ROWS := [
 	["guard_back", Vector2(0, -1), [], -1, 0, 4, 60],
 	["guard_in", Vector2(0, 1), [], -1, 0, 4, 60],
 	["riposte", Vector2.ZERO, [26], -1, 0, 4, 70, 14, "parried", MeleeWeapon.Dir.OVERHEAD],
+	["ability", Vector2.ZERO, [], -2, 0, -1, 80],
 ]
 
 
@@ -105,6 +106,7 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 			for i in int(row[6]) + ((beat - 14) * 3 if string else 0):
 				if i in presses:
 					p.cmd.primary_pressed = true
+				p.cmd.weapon_ability_pressed = from == -2 and i == 0
 				var holding := from >= 0 and i >= from and i < from + int(row[4])
 				if holding and i == from:
 					p.cmd.primary_pressed = true
