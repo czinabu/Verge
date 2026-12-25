@@ -122,8 +122,8 @@ const DESCENT_ROOF := 3.0
 ## Its cover: one on the east landing, two at the foot.
 const DESCENT_CRATES := [Vector3(-6.0, GALLERY_FLOOR - DESCENT_DROP / 3.0, 161.0), Vector3(3.0, DESCENT_FLOOR, 165.0),
 		Vector3(-2.0, DESCENT_FLOOR, 161.0)]
-## Where the collision ground is cut away ([x0, x1, z0, z1]) so the way on
-## from the Shaft's foot passes the edge of the ground dropped under it. It is
+## Where the ground is cut away ([x0, x1, z0, z1]) so the way on from the
+## Shaft's foot passes the edge of the ground dropped under it. It is
 ## all under the hall's floor, so nobody can reach the hole from above.
 const ENGINE_HOLE := [-6.5, 6.5, 32.5, 36.3]
 ## The cable lift (`WorldDef`'s "lift_stop"): its stop in the hall, its stop
@@ -775,8 +775,9 @@ func _build_ground() -> void:
 
 ## Cuts the collision ground away over `ENGINE_HOLE` (a heightfield's hole
 ## is a NaN height), so the way on from the Shaft's foot to the galleries
-## passes the edge of the ground dropped under the Shaft. Only the collision:
-## the drawn ground there is under the hall's floor.
+## passes the edge of the ground dropped under the Shaft. `Terrain.build`
+## leaves the same cells undrawn, or that edge hangs across the way like a
+## wall of ice you can walk through.
 static func _cut_holes(collision: PackedFloat32Array, width: int) -> PackedFloat32Array:
 	var half := (width - 1) * 0.5
 	var hole: Array = ENGINE_HOLE

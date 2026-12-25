@@ -1,15 +1,17 @@
 extends RefCounted
 ## `--engine-look-only`, a mode `visual_check.gd` finds by itself.
 ## `-- <output_dir> --engine-look-only [--views hall,heart]` shows the
-## Engine's inside, only the Engine built (no valley, no raid), so a view
-## takes seconds on a cloud renderer. Most are from a player's eyes. For
+## Engine's inside, only the Engine and the ground it lies in built (no
+## walls, no raid), so a view takes seconds on a cloud renderer. The ground
+## is there because it dips under the Shaft, where it once hung across the
+## way to the galleries unseen by this. Most are from a player's eyes. For
 ## the squad, the garrison and the keeper in it, use `--engine-only`.
 
 const MapScript := preload("res://worlds/frostline/map.gd")
 const EYE := 1.7
 
 
-## The map with nothing but its Engine.
+## The map with nothing but its Engine and its ground.
 class EngineOnly extends MapScript:
 	var dressed := false
 
@@ -19,10 +21,7 @@ class EngineOnly extends MapScript:
 		_build_environment()
 		nav_region = NavigationRegion3D.new()
 		add_child(nav_region)
-		terrain = Terrain.new()
-		terrain.cell = CELL
-		terrain.side = SIDE
-		terrain.shape(func(_x: float, _z: float) -> float: return engine_bed())
+		_build_ground()
 		_build_engine()
 		var art := Look.dressing(self)
 		await _dress_engine(art)
@@ -46,14 +45,18 @@ static func views() -> Dictionary:
 		"hall_walk": [Vector3(-17.5, f + 8.0 + EYE, -34), Vector3(2, f + 5.0, 8)],
 		"shaft": [Vector3(-4, f + 3.5, 3.5), Vector3(2, f - 20.0, 26)],
 		"shaft_foot": [Vector3(-3, g + EYE, 0.5), Vector3(2, g + 8.0, 30)],
+		"way_on": [Vector3(0, g + EYE, 20), Vector3(0, g + 3.0, 34)],
+		"way_back": [Vector3(0, g + EYE, 46), Vector3(0, g + 3.0, 34)],
 		"gallery": [Vector3(10, g + EYE, 40), Vector3(13, g + 3.0, 80)],
 		"gallery_walk": [Vector3(18, g + 4.5 + EYE, 50), Vector3(11, g + 2.0, 90)],
 		"coolant": [Vector3(-9, g + EYE, 40), Vector3(-14, g + 2.2, 80)],
 		"alcove": [Vector3(15, g + EYE, 56), Vector3(25, g + 2.8, 56)],
 		"cross": [Vector3(-9, g + EYE, 74), Vector3(6, g + 2.8, 74)],
+		"way_down": [Vector3(0, g + EYE, 101), Vector3(0, g + 3.0, 114)],
 		"descent": [Vector3(-3, g + 3.0, 116), Vector3(3, g - 18.0, 160)],
 		"descent_foot": [Vector3(3, d + EYE, 152), Vector3(-1, d + 5.0, 176)],
 		"descent_up": [Vector3(6, d + EYE, 170), Vector3(-3, d + 24.0, 135)],
+		"way_heart": [Vector3(0, d + EYE, 164), Vector3(0, d + 3.0, 177)],
 		"heart_door": [Vector3(0, d + EYE, c - 38), Vector3(0, d + 11.0, c)],
 		"heart": [Vector3(-15, d + EYE, c - 24), Vector3(3, d + 13.0, c + 6)],
 		"heart_balcony": [Vector3(-30, d + 9.0 + EYE, c - 12), Vector3(4, d + 8.0, c + 6)],

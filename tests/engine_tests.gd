@@ -17,6 +17,7 @@ const MapScript := preload("res://worlds/frostline/map.gd")
 static func run(t: Node) -> void:
 	_shape(t)
 	await _inside(t)
+	_ground_out(t)
 	await _deeper(t)
 	await _lift(t)
 	await _heart(t)
@@ -487,6 +488,45 @@ static func _heart(t: Node) -> void:
 	t.check((raid.map.get_meta("keepers", {}) as Dictionary).get(kind) == 0, "a client copies the keeper's phase")
 	raid.queue_free()
 	await t.frames(2)
+
+
+## None of the valley's drawn ground shows inside: it dips under the Shaft,
+## and that dip's edge once hung across the way on to the galleries, a wall
+## of ice you could walk through (Caleb's playtest).
+static func _ground_out(t: Node) -> void:
+	print("Engine: the valley's ground stays out")
+	var map: Node3D = MapScript.new()
+	map.planet = PlanetTypes.get_type("glacier")
+	map.nav_region = NavigationRegion3D.new()
+	map.add_child(map.nav_region)
+	map._seed_layout()
+	map._build_ground()
+	var near := 0
+	var showing := 0
+	var worst := Vector3.ZERO
+	for tile: MeshInstance3D in map.terrain.tiles:
+		var arrays := tile.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in range(0, indices.size(), 3):
+			var a := MapScript.engine_local(verts[indices[i]])
+			if absf(a.x) > 45.0 or a.z < -45.0 or a.z > MapScript.HEART_Z + 45.0:
+				continue
+			near += 1
+			var b := MapScript.engine_local(verts[indices[i + 1]])
+			var c := MapScript.engine_local(verts[indices[i + 2]])
+			for u in 7:
+				for v in 7 - u:
+					var p := a + (b - a) * (u / 6.0) + (c - a) * (v / 6.0)
+					# The ground lies level with the floors it is under.
+					if absf(p.y - MapScript.HALL_FLOOR) < 0.1 or absf(p.y - MapScript.GALLERY_FLOOR) < 0.1:
+						continue
+					if MapScript.inside_engine(MapScript.engine_frame() * p):
+						showing += 1
+						worst = p
+	t.check(near > 1000 and showing == 0, "no ground is drawn inside the Engine (%d of its triangles near, %d spots showing%s)"
+			% [near, showing, "" if showing == 0 else ", one at %s" % worst])
+	map.free()
 
 
 static func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
