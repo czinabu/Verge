@@ -135,7 +135,7 @@ var lane_size := Vector3(3.0, 3.5, 17.0)
 var lane_counter := 3.2
 var lane_plates: Array[float] = [4.0, 8.0, 12.0]
 var lane_pop := 1.5
-## The flight course (Caleb's balance pass): an open-topped yard past the
+## The flight hall: a roofed yard past the
 ## far end of the range, entered through a door `course_door` (x offset,
 ## width, height) in the range's end wall, to time each rig on a climb, a
 ## gap and a sprint. Its size is width (x), wall height (y) and length (z);
@@ -143,8 +143,10 @@ var lane_pop := 1.5
 ## The climb is a tower `course_tower` (width, height, depth) with a ramp up
 ## its side for rigs that cannot climb, the gap is `course_gap` meters of
 ## open air to a second tower, and the sprint `course_sprint` meters on to
-## the finish line. Touching the floor in the gap ends the run.
-var course_size := Vector3(30.0, 56.0, 112.0)
+## the finish line. Touching the floor in the gap ends the run. The hall's
+## width and what lies past the finish are for the flight drills and the
+## practice runs (`FlightDrills`, `FlightRuns`).
+var course_size := Vector3(48.0, 56.0, 150.0)
 var course_door := Vector3(-4.0, 2.4, 3.0)
 var course_tower := Vector3(6.0, 8.0, 6.0)
 var course_gap := 14.0
@@ -540,6 +542,8 @@ var course_best := {}
 var course_board: Label3D
 ## The flight drills down the yard's left side, and their lift (`FlightDrills`).
 var drills: FlightDrills
+## The rings, pads and drones of the same hall (`FlightRuns`).
+var runs: FlightRuns
 ## The sparring room and the partner in it (`spar_room.gd`).
 var spar: SparRoom
 var _course_prev_z := INF
@@ -1025,6 +1029,7 @@ func _build_static() -> void:
 	course_board = null
 	course_stage = -1
 	drills = null
+	runs = null
 	if spar != null:
 		spar.stop()
 	spar = null
@@ -1308,13 +1313,15 @@ func _physics_process(delta: float) -> void:
 		return
 	if drills != null:
 		drills.tick(player, delta)
+		runs.tick(player, delta)
 	_tick_course(delta)
 	if spar != null:
 		spar.tick(player, delta)
-	# Weapons are free only past the firing line, and never run dry there. In
-	# the sparring room blades are, and no gun comes out.
+	# Weapons are free only past the firing line, and in the flight hall while
+	# its drones are up, and never run dry there. In the sparring room blades
+	# are, and no gun comes out.
 	var here := to_local(player.global_position)
-	var on_range := in_range(here)
+	var on_range := in_range(here) or (runs != null and runs.guns_free(here))
 	player.weapons_locked = false
 	player.guns_locked = in_spar_room(here)
 	player.fire_safe = not on_range and not player.guns_locked
@@ -1336,6 +1343,9 @@ func _on_range_shot(from: Vector3, to: Vector3, gun: Gun) -> void:
 				target_hit.emit()
 				break
 		_update_lane_board()
+		return
+	if in_course(to_local(from)):
+		runs.shot(player, to)
 		return
 	if not in_range(to_local(from)):
 		return
@@ -1703,8 +1713,8 @@ func _tick_course(delta: float) -> void:
 	var marks := course_marks()
 	var crossed: bool = _course_prev_z >= marks.start and lp.z < marks.start and in_course(lp)
 	_course_prev_z = lp.z
-	if drills != null and drills.running != "":
-		# A drill's run is its own, not the course's.
+	if drills != null and (drills.running != "" or runs.running != ""):
+		# A drill's or a practice run is its own, not the course's.
 		if course_stage >= 0:
 			_end_course("Run cancelled. Cross the start line to go again.")
 		return
@@ -4998,7 +5008,6 @@ func _build_course() -> void:
 	for at: float in [marks.tower_a, marks.tower_b]:
 		var block := _box(course_tower, Vector3(tx, course_tower.y * 0.5, at), tower)
 		block.name = "CourseTower"
-		add_child(_part(Vector3(course_tower.x, 0.04, course_tower.z), Vector3(tx, course_tower.y + 0.02, at), accent.darkened(0.5), true))
 	# The ramp up the first tower's side, for rigs that cannot climb.
 	var rise := course_tower.y
 	var run := rise / tan(deg_to_rad(34.0))
@@ -5026,7 +5035,7 @@ func _build_course() -> void:
 	# The board: hung over the yard just past the start, facing the way in.
 	var board := Node3D.new()
 	board.name = "CourseBoard"
-	board.position = Vector3(-w * 0.25, 3.4, marks.start - 3.0)
+	board.position = Vector3(-7.5, 3.4, marks.start - 3.0)
 	add_child(board)
 	board.add_child(_part(Vector3(6.2, 1.3, 0.12), Vector3(0, 0, -0.08), Color(0.1, 0.11, 0.12)))
 	board.add_child(_part(Vector3(6.0, 1.12, 0.02), Vector3(0, 0, -0.01), Color(0.02, 0.05, 0.07), true))
@@ -5040,8 +5049,10 @@ func _build_course() -> void:
 	_update_course_board()
 	drills = FlightDrills.new()
 	drills.setup(self, marks.start)
+	runs = FlightRuns.new()
+	runs.setup(self, marks.start)
 	if Look.enabled:
-		for at_z: float in [marks.start, marks.tower_a, marks.tower_b, marks.finish]:
+		for at_z: float in [marks.start, marks.tower_a, marks.tower_b, marks.finish, marks.finish - 40.0]:
 			var light := Look.lamp(Color(0.85, 0.92, 1.0), 4.0, 22.0)
 			light.position = Vector3(0, 9.0, at_z)
 			add_child(light)
@@ -5074,7 +5085,8 @@ func _build_targets(line_z: float) -> void:
 
 ## One range target of this kind standing (or flying) at `at`: a plate on a
 ## post or a drone, with its collision. The caller names it and adds it.
-func _make_target(kind: String, at: Vector3, phase := 0.0) -> RangeTarget:
+## `drone_size` is how many times the range's own a drone is.
+func _make_target(kind: String, at: Vector3, phase := 0.0, drone_size := 1.0) -> RangeTarget:
 	var target := RangeTarget.new()
 	target.kind = kind
 	target.home = at
@@ -5084,7 +5096,7 @@ func _make_target(kind: String, at: Vector3, phase := 0.0) -> RangeTarget:
 	var size := Vector3(0.8, 1.6, 0.1)
 	var centre := Vector3(0, 1.3, 0)
 	if kind == "drone":
-		size = Vector3(0.7, 0.3, 0.7)
+		size = Vector3(0.7, 0.3, 0.7) * drone_size
 		centre = Vector3.ZERO
 		face = Color(0.4, 0.9, 1.0)
 	else:

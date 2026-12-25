@@ -344,6 +344,24 @@ date in the same PR.
   alone and written on its board, never on the screen.
   The flight drills run down its left wall (`FlightDrills`, rules in
   `gear.md`); while one is being flown the course's clock is off.
+  The practice runs (`FlightRuns`, `core/flight/flight_runs.gd`, DESIGN.md
+  "Flight practice runs", `tests/flight_runs_tests.gd`) use the whole hall:
+  - Rings, landings and air targets, each begun at a panel inside the door
+    (`RunPanel`) and timed from its first mark to its last. One runs at a
+    time, and the course's clock and the drills stay out of its way.
+  - Routes are data for each kind of rig (`RingCourse.kind_of`): `routes`,
+    `landings`, `perches`. Wings cannot climb, so their pads only go down.
+    The tests fly every ring route, and fail when a ring or a drone's perch
+    cuts into something solid, so run them after moving anything in the hall.
+  - Guns fire in the hall only while the drones are up (`guns_free`), a shot
+    counts only from the air, and nothing there is real damage.
+  - Keep it quiet: three marks lit at most, and nothing at all between runs.
+    The hoops are the ring races' own (`ring_course.gdshader`).
+  - Bests are the player's own, in `user://flight_runs.json`, and pay nothing.
+  - The hall is 48 m by 150 m (`course_size`): the drills' lane and the wall
+    chain's alley on the left, the course on the right, the landing pillars
+    past the finish.
+  - Look at it with `visual_check.tscn -- <dir> --flight-runs-only`.
   The base grows with the account's upgrades (`core/base/base_upgrades.gd`,
   static rules like `Economy`): a list of owned upgrade ids kept beside the
   stash and scrip (`Profile.base_upgrades` solo, the account's online, sent

@@ -1,10 +1,11 @@
 class_name FlightDrills
 extends Node3D
 ## The flight drills in the base's flight hall (DESIGN.md "Flight drills"):
-## one short run for each rig's signature move, with a ghost to chase. The
-## lift by the start carries you up to the worn rig's height, the clock
-## starts as you leave its edge and stops at the drill's finish, and a run
-## counts when the move was hit cleanly on the way.
+## a short run for each of a rig's moves, with a ghost to chase. The lift by
+## the start carries you up to the drill's height (its panel picks the drill
+## among the worn rig's), the clock starts as you leave its edge and stops at
+## the drill's finish, and a run counts when the move was hit cleanly on the
+## way.
 ##
 ## A piece of the base like its flight course: `HomeBase._build_course` makes
 ## one, `HomeBase` ticks it and says who flies. It reads the actor and its
@@ -17,13 +18,20 @@ extends Node3D
 ## your own best (`FlightGhost`), and shows only while you fly.
 
 const COACH := "res://core/flight/drill_coach.json"
-## Each drill, by the rig's signature move:
+## Each drill, a rig's first being its signature move:
 ##   high    how high the lift takes you (m)
 ##   signal  the rig's own word that the move was hit
+##   times   how often it has to be, 1 if not said
+##   reach   the finish, this far past the start line, `reach` if not said
+##   turn    out past the turn posts and back to `home` instead
 const DRILLS := {
 	"burn": {"title": "LATE BURN", "high": 24.0, "signal": "late_burn_fired"},
+	"skip": {"title": "DOUBLE BURN", "high": 24.0, "signal": "late_burn_fired", "times": 2, "reach": 124.0},
 	"kick": {"title": "SLOPE KICK", "high": 9.0, "signal": "slope_kick_fired"},
+	"flip": {"title": "FLIP TURN", "high": 14.0, "signal": "flip_fired", "turn": true},
+	"chain": {"title": "WALL CHAIN", "high": 9.0, "signal": "wall_chain_fired", "times": 3},
 	"pull": {"title": "CLEAN PULL-OUT", "high": 30.0, "signal": "clean_pull_fired"},
+	"over": {"title": "WINGOVER", "high": 24.0, "signal": "wingover_fired", "turn": true},
 }
 
 ## Where best runs are kept (only while `Profile.persist`).
@@ -37,6 +45,18 @@ var lane_wide := 6.0
 var slope := [[8.0, 9.0], [30.0, 1.5], [6.0, 0.4], [6.0, 0.4], [9.0, 1.7]]
 ## The finish, this far past the start line.
 var reach := 78.0
+## A drill out and back: the posts to turn beyond and the line to come home
+## to, this far past the start line.
+var turn_at := 46.0
+var home := 14.0
+## The wall chain's alley: the hall's left wall and a wall of its own facing
+## it, with this much room between them, from and to this far past the start
+## line, and how high the wall is.
+var alley_wide := 6.5
+var alley := Vector2(16.0, 70.0)
+var alley_high := 22.0
+## The wall across its far end, which only a climb up the alley clears.
+var alley_end := 12.0
 ## The lift's plate, how fast it goes (m/s at its middle) and how long it
 ## waits empty before it comes down.
 var plate := Vector3(4.4, 0.2, 3.2)
@@ -52,6 +72,13 @@ var start_z := 0.0
 var running := ""
 var time := 0.0
 var hit_at := -1.0
+## How often the move has been hit this run, and whether it is on its way
+## back from the turn posts.
+var hits := 0
+var turned := false
+## Which of a rig's drills is on the panel: "jetpack" and so on
+## (`RingCourse.kind_of`) -> its place in `drills_of`.
+var picked := {}
 ## The last run's result: {"kind", "clean", "secs", "best", "beat"}.
 var last := {}
 ## Best clean runs: kind -> `FlightTape`.
@@ -85,6 +112,23 @@ class LiftPanel:
 
 	func interact(actor: Actor) -> void:
 		drills.call_lift(actor)
+
+
+## The smaller plate under it: the next of the rig's drills.
+class NextPlate:
+	extends Interactable
+
+	var drills: FlightDrills
+
+	func get_prompt() -> String:
+		var kinds := FlightDrills.drills_of(drills.base.player)
+		if kinds.size() < 2 or drills.running != "":
+			return ""
+		var after: String = kinds[(kinds.find(drills.kind_of(drills.base.player)) + 1) % kinds.size()]
+		return "[F] Next drill: %s" % str(DRILLS[after]["title"]).to_lower()
+
+	func interact(actor: Actor) -> void:
+		drills.pick_next(actor)
 
 
 ## Builds the lane into `p_base`, its start line at `p_start` (z).
@@ -138,6 +182,22 @@ func _build() -> void:
 		for side: float in [-1.0, 1.0]:
 			base._box(Vector3(0.35, top, 0.35), Vector3(lane_x + side * (lane_wide * 0.5 - 0.4), top * 0.5, start_z - post), steel)
 	_strip(Vector3(lane_wide, 0.03, 0.2), Vector3(lane_x, 0.03, start_z - reach), accent)
+	_strip(Vector3(lane_wide, 0.03, 0.2), Vector3(lane_x, 0.03, start_z - float(DRILLS["skip"]["reach"])), accent)
+	# The turn posts, tall enough to be seen from any drill's height.
+	for side: float in [-1.0, 1.0]:
+		var post := Vector3(lane_x + side * (lane_wide * 0.5 + 0.4), 0, start_z - turn_at)
+		base._box(Vector3(0.3, 26.0, 0.3), post + Vector3(0, 13.0, 0), steel).name = "TurnPost"
+		_strip(Vector3(0.06, 24.0, 0.04), post + Vector3(0, 13.0, 0.18), accent)
+	# The alley's own wall, lit along its top and at its mouth.
+	var wall_x := alley_x() + alley_wide * 0.5 + 0.25
+	var long := alley.y - alley.x
+	var wall := base._box(Vector3(0.5, alley_high, long), Vector3(wall_x, alley_high * 0.5, start_z - alley.x - long * 0.5), steel)
+	wall.name = "AlleyWall"
+	var across := base._box(Vector3(alley_wide, alley_end, 0.5), Vector3(alley_x(), alley_end * 0.5, start_z - alley.y + 0.25), steel)
+	across.name = "AlleyEnd"
+	_strip(Vector3(alley_wide, 0.04, 0.12), Vector3(alley_x(), alley_end + 0.03, start_z - alley.y + 0.25), accent)
+	_strip(Vector3(0.12, 0.04, long), Vector3(wall_x, alley_high + 0.03, start_z - alley.x - long * 0.5), accent)
+	_strip(Vector3(0.12, alley_high, 0.04), Vector3(wall_x, alley_high * 0.5, start_z - alley.x + 0.03), accent)
 	# The lift's rails up the near wall, behind the plate.
 	var high := 0.0
 	for kind: String in DRILLS:
@@ -183,10 +243,29 @@ func _build() -> void:
 	panel.add_child(base._part(Vector3(1.22, 0.78, 0.01), Vector3.ZERO, Color(0.02, 0.05, 0.07), true))
 	panel.add_child(base._part(Vector3(0.08, 1.0, 0.08), Vector3(0, -0.85, -0.05), Color(0.3, 0.31, 0.33)))
 	_board(panel, Vector3(0, 0, 0.012), 0.072)
-	# And one on the end wall, to read as you pull up.
+	# The next drill's plate under it, on the same post.
+	var next := NextPlate.new()
+	next.name = "NextPlate"
+	next.drills = self
+	next.collision_layer = Actor.LAYER_WORLD | Actor.LAYER_INTERACT
+	next.position = panel.position + panel.basis * Vector3(0, -0.62, 0.02)
+	next.rotation = panel.rotation
+	lift.add_child(next)
+	var small := BoxShape3D.new()
+	small.size = Vector3(0.9, 0.24, 0.12)
+	var pressable := CollisionShape3D.new()
+	pressable.shape = small
+	next.add_child(pressable)
+	next.add_child(base._part(small.size - Vector3(0, 0, 0.06), Vector3(0, 0, -0.02), Color(0.1, 0.11, 0.12)))
+	var word := base._label("NEXT DRILL", accent, 0.09)
+	word.outline_size = 0
+	word.position.z = 0.015
+	next.add_child(word)
+	# And one on the wall past the finish, to read as you pull up.
 	var far := Node3D.new()
 	far.name = "DrillBoard"
-	far.position = Vector3(lane_x + 1.5, 3.2, start_z - (base.course_size.z - 4.0) + 0.2)
+	far.position = Vector3(-base.course_size.x * 0.5 + 3.4, 3.2, start_z - reach - 24.0)
+	far.rotation.y = 0.75
 	base.add_child(far)
 	far.add_child(base._part(Vector3(6.4, 3.4, 0.12), Vector3(0, 0, -0.08), Color(0.1, 0.11, 0.12)))
 	far.add_child(base._part(Vector3(6.2, 3.2, 0.02), Vector3(0, 0, -0.01), Color(0.02, 0.05, 0.07), true))
@@ -214,16 +293,55 @@ func _board(on: Node3D, at: Vector3, tall: float) -> void:
 
 # --- The lift -----------------------------------------------------------------
 
-## The drill for what `actor` wears, or "" with no rig that has one.
-func kind_of(actor: Actor) -> String:
+## The middle of the wall chain's alley (x).
+func alley_x() -> float:
+	return -base.course_size.x * 0.5 + alley_wide * 0.5
+
+
+## Every drill for what `actor` wears, by what the rig can do.
+static func drills_of(actor: Actor) -> Array[String]:
+	var out: Array[String] = []
 	if actor == null or not is_instance_valid(actor) or actor.flight == null or not actor.flight.enabled:
-		return ""
+		return out
 	var rig := actor.flight
 	if rig.late_burn_rise > 0.0:
-		return "burn"
+		out.append_array(["burn", "skip"])
 	if rig.slope_speed > 0.0:
-		return "kick"
-	return "pull" if rig.stoop_fall > 0.0 else ""
+		out.append("kick")
+	if rig.flip_keep > 0.0:
+		out.append("flip")
+	if rig.wall_chain_push > 0.0:
+		out.append("chain")
+	if rig.stoop_fall > 0.0:
+		out.append("pull")
+	if rig.wingover_time > 0.0:
+		out.append("over")
+	return out
+
+
+## The drill on the panel for what `actor` wears, or "" with no rig that has
+## one.
+func kind_of(actor: Actor) -> String:
+	var kinds := drills_of(actor)
+	return "" if kinds.is_empty() else kinds[int(picked.get(RingCourse.kind_of(actor), 0)) % kinds.size()]
+
+
+## Puts `kind` on the panel. A lift that is up goes to its height.
+func pick(actor: Actor, kind: String) -> void:
+	var at := drills_of(actor).find(kind)
+	if at < 0 or running != "":
+		return
+	picked[RingCourse.kind_of(actor)] = at
+	_aboard = ""
+	if is_up():
+		_want = float(DRILLS[kind]["high"]) - plate.y
+	_write(kind)
+
+
+func pick_next(actor: Actor) -> void:
+	var kinds := drills_of(actor)
+	if not kinds.is_empty():
+		pick(actor, kinds[(kinds.find(kind_of(actor)) + 1) % kinds.size()])
 
 
 func is_up() -> bool:
@@ -292,7 +410,11 @@ func tick(player: Actor, delta: float) -> void:
 	_tape.record(time, at, player.cmd.yaw, ghost.held)
 	if kind != running or time > longest or at.z > start_z + 0.5 or not base.in_course(at):
 		_stop({})
-	elif at.z < start_z - reach:
+	elif DRILLS[kind].has("turn"):
+		turned = turned or at.z < start_z - turn_at
+		if turned and at.z > start_z - home:
+			_finish()
+	elif at.z < start_z - float(DRILLS[kind].get("reach", reach)):
 		_finish()
 
 
@@ -301,6 +423,8 @@ func _begin(player: Actor, kind: String, at: Vector3) -> void:
 	running = kind
 	time = 0.0
 	hit_at = -1.0
+	hits = 0
+	turned = false
 	_tape = FlightTape.new()
 	_rig = player.flight
 	_rig.connect(DRILLS[kind]["signal"], _on_hit)
@@ -311,7 +435,10 @@ func _begin(player: Actor, kind: String, at: Vector3) -> void:
 
 
 func _on_hit() -> void:
-	if running != "" and hit_at < 0.0:
+	if running == "":
+		return
+	hits += 1
+	if hits == int(DRILLS[running].get("times", 1)):
 		hit_at = time
 
 
@@ -374,6 +501,14 @@ static func how(kind: String) -> String:
 	match kind:
 		"burn":
 			return "%s + %s dives,\n%s just above the floor" % [_key("sprint"), _key("crouch"), _key("jump")]
+		"skip":
+			return "%s + %s dives, %s just above\nthe floor, then again" % [_key("sprint"), _key("crouch"), _key("jump")]
+		"flip":
+			return "Hold %s past the posts,\n%s + %s flips you back" % [_key("sprint"), _key("move_back"), _key("dash")]
+		"chain":
+			return "Up the alley on the left and over its end:\n%s at one wall, then the other" % _key("jump")
+		"over":
+			return "%s past the posts to climb,\n%s or %s at the top turns you back" % [_key("move_back"), _key("move_left"), _key("move_right")]
 		"kick":
 			return "Jump, hold %s down the slope,\n%s as it turns up" % [_key("sprint"), _key("jump")]
 		"pull":
