@@ -2819,47 +2819,7 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 	_trunk.resize(slices * clear_bins)
 	_trunk.fill(0.0)
 	var chest_rest := skeleton.get_bone_global_rest(_chest).affine_inverse()
-	var to_skeleton := skeleton.global_transform.affine_inverse()
-	var trunk_bones := ["Chest", "Torso", "Abdomen", "Hips", "Neck"]
-	var thick := 0.0
-	var around := 0
-	for node in skeleton.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.skin == null or mi.mesh == null or not String(mi.name) in ["PartBody", "PartLegs"]:
-			continue
-		var at := to_skeleton * mi.global_transform
-		# Whose each bind is: 1 the trunk's, 2 an upper arm's.
-		var owners := PackedByteArray()
-		owners.resize(mi.skin.get_bind_count())
-		for i in mi.skin.get_bind_count():
-			var bone := skeleton.find_bone(mi.skin.get_bind_name(i)) if mi.skin.get_bind_name(i) != "" else mi.skin.get_bind_bone(i)
-			var owner := skeleton.get_bone_name(bone) if bone >= 0 else ""
-			owners[i] = 1 if owner in trunk_bones else (2 if owner.begins_with("UpperArm") else 0)
-		for surface in mi.mesh.get_surface_count():
-			var arr := MeshArrays.of(mi.mesh, surface)
-			if arr[Mesh.ARRAY_BONES] == null:
-				continue
-			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
-			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
-			var per := bones.size() / maxi(1, verts.size())
-			for k in verts.size():
-				var trunk_w := 0.0
-				var arm_w := 0.0
-				for j in per:
-					var owner := owners[bones[k * per + j]]
-					if owner == 1:
-						trunk_w += weights[k * per + j]
-					elif owner == 2:
-						arm_w += weights[k * per + j]
-				if trunk_w > 0.5:
-					_widen(chest_rest * (at * verts[k]))
-				elif arm_w > 0.5:
-					var off := _off_upper_arm(at * verts[k])
-					if off >= 0.0:
-						thick += off
-						around += 1
-	_slim = clampf(upper_radius - thick / around / _unit(), 0.0, slim_most) if around > 0 else 0.0
+	_learn_skin(chest_rest)
 	var bare := _trunk.duplicate()
 	for part: Variant in parts:
 		if not is_instance_valid(part) or not part is BoneAttachment3D:
@@ -2909,6 +2869,72 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 		for t: float in [0.35, 0.7, 1.0]:
 			_carve(at[1].lerp(at[2], t), (fore_radius + _arm_extra.y) * unit)
 	_learn_reach()
+
+
+## What the body's own skin makes of the outline, and how slim its upper arms
+## are (`_slim`), by the parts it is made of, their rig and its size: a walk
+## over every corner of the body, so every body alike shares the first one's.
+static var _skins_learned := {}
+
+
+## Takes the body's own skin into the outline (`learn_trunk`).
+func _learn_skin(chest_rest: Transform3D) -> void:
+	var skins := []
+	var key := [chest_rest, snappedf(_unit(), 0.0001), clear_low, clear_high, clear_band, clear_bins, upper_radius, slim_most]
+	for bone: int in [_upper, _forearm, _off_upper, _off_forearm]:
+		key.append(skeleton.get_bone_global_rest(bone) if bone >= 0 else null)
+	for node in skeleton.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.skin == null or mi.mesh == null or not String(mi.name) in ["PartBody", "PartLegs"]:
+			continue
+		var at := mi.transform if mi.get_parent() == skeleton \
+				else skeleton.global_transform.affine_inverse() * mi.global_transform
+		skins.append([mi, at])
+		key.append_array([mi.mesh.get_instance_id(), mi.skin.get_instance_id(), at])
+	var known: Variant = _skins_learned.get(hash(key))
+	if known != null:
+		_trunk = (known[0] as PackedFloat32Array).duplicate()
+		_slim = known[1]
+		return
+	var trunk_bones := ["Chest", "Torso", "Abdomen", "Hips", "Neck"]
+	var thick := 0.0
+	var around := 0
+	for found: Array in skins:
+		var mi: MeshInstance3D = found[0]
+		var at: Transform3D = found[1]
+		# Whose each bind is: 1 the trunk's, 2 an upper arm's.
+		var owners := PackedByteArray()
+		owners.resize(mi.skin.get_bind_count())
+		for i in mi.skin.get_bind_count():
+			var bone := skeleton.find_bone(mi.skin.get_bind_name(i)) if mi.skin.get_bind_name(i) != "" else mi.skin.get_bind_bone(i)
+			var owner := skeleton.get_bone_name(bone) if bone >= 0 else ""
+			owners[i] = 1 if owner in trunk_bones else (2 if owner.begins_with("UpperArm") else 0)
+		for surface in mi.mesh.get_surface_count():
+			var arr := MeshArrays.of(mi.mesh, surface)
+			if arr[Mesh.ARRAY_BONES] == null:
+				continue
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			var per := bones.size() / maxi(1, verts.size())
+			for k in verts.size():
+				var trunk_w := 0.0
+				var arm_w := 0.0
+				for j in per:
+					var owner := owners[bones[k * per + j]]
+					if owner == 1:
+						trunk_w += weights[k * per + j]
+					elif owner == 2:
+						arm_w += weights[k * per + j]
+				if trunk_w > 0.5:
+					_widen(chest_rest * (at * verts[k]))
+				elif arm_w > 0.5:
+					var off := _off_upper_arm(at * verts[k])
+					if off >= 0.0:
+						thick += off
+						around += 1
+	_slim = clampf(upper_radius - thick / around / _unit(), 0.0, slim_most) if around > 0 else 0.0
+	_skins_learned[hash(key)] = [_trunk.duplicate(), _slim]
 
 
 ## Works out `_trunk_reach` and `_slice_reach` once the outline is learned,

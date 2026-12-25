@@ -57,10 +57,7 @@ func add_box(key: String, size: Vector3, xform: Transform3D) -> void:
 
 ## Adds one surface of `mesh` at `xform` to surface `key`.
 func add_mesh(key: String, mesh: Mesh, surface: int, xform: Transform3D) -> void:
-	var id := "%d:%d" % [mesh.get_instance_id(), surface]
-	if not _arrays.has(id):
-		_arrays[id] = mesh.surface_get_arrays(surface)
-	var arrays: Array = _arrays[id]
+	var arrays := MeshArrays.of(mesh, surface)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()

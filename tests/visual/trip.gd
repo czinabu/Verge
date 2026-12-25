@@ -1,22 +1,39 @@
 extends RefCounted
 ## `-- <output_dir> --trip-only`, a mode `visual_check.gd` finds by itself.
-## The real trip out of your base to the Concourse, as the door does it
-## (`Main.head_out`: a server of your own started and joined, the lane
-## between worlds over the trip, the Concourse built and dressed under it,
-## the lane clearing onto it). Every frame is timed from the step into the
-## door until the lane is gone and the decoration is done, so a stall shows
-## wherever it lands: under the lane (the lane stops moving) or after it.
-## Prints the worst frames with what was going on, and writes `trip.json`.
-## Add `--trips N` (default 2: the first is cold) to go out and home again.
-## The server started runs the plaza and one world, so a slow computer is
-## not timed starting every world; `--full-server` goes through the door
-## itself, with the whole server.
+## Real trips through the game's portals, every frame timed from the step
+## into the portal until the lane between worlds is gone and a little after,
+## so a stall shows wherever it lands: on the way in, under the lane (the
+## lane stops moving) or after it. For each trip it prints how its frames
+## went stage by stage (`_stage_lines`) and the worst frames with what was
+## going on, and writes `trip.json`.
+##
+## `--route <leg>,<leg>...` names the trips, one after another from your own
+## base (default `plaza`, or `plaza,<world>` with `--to <world>`):
+##   `plaza`     the Concourse: out of the base by its door, or out of a
+##               world by signing out.
+##   `<world>`   a world's id: out of the Concourse through its gate (the
+##               connection made ahead, as standing at the gate does), or
+##               out of the base through the watch's portal (a solo world).
+##   `home`      your own base: out of the Concourse by its lift, or out of a
+##               solo world.
+## A leg that cannot be made from where the last one ended stops the run.
+## `--trips N` runs the whole route N times (the first is cold).
+##
 ## Your server starts in the background while you are home
 ## (`Main._warm_server`), so the bench stands in the base `--home-wait`
-## seconds (default 20) before each trip out, as a player would; `--cold`
-## turns that off and times a trip that starts the server too.
-## `--to <world id>` goes on from the Concourse through that world's gate,
-## timed the same way (one trip per run then: a world has no door home).
+## seconds (default 20) before a trip out to it, as a player would; `--cold`
+## turns that off and times a trip that starts the server too. The server
+## runs the plaza and the world the route visits online, so a slow computer
+## is not timed running every world; `--full-server` runs them all.
+##
+## With `--look`, `--headless` times the building alone: the art is on and
+## nothing is drawn, so a frame is the script's and the engine's own work
+## (no graphics driver, no shader compiled). Frames follow one another there
+## as fast as they are done.
+## `--dev-kit` fills the stash and the base as dev mode does, the fullest
+## base there is. `--slow <ms>` names build steps over that (`Look.slow_ms`).
+## Run by `tools/profile/profile.gd --scene res://tests/visual_check.tscn`,
+## the profiler covers leg `--profile-leg <n>` (from 1, default the last).
 ## Uses accounts of its own (`user://trip_bench_accounts`) and never saves
 ## the profile (`visual_check` turns `Profile.persist` off).
 
@@ -24,19 +41,23 @@ const ACCOUNTS := "user://trip_bench_accounts"
 const PORT := 24981
 ## Frames longer than this are listed.
 const LONG_MS := 50.0
+## A frame at 60 a second: what is over it is time the picture stood still.
+const FRAME_MS := 1000.0 / 60.0
+## How long the place is watched after the lane is gone.
+const AFTER_MS := 2000.0
+const DevMode := preload("res://core/dev/dev_mode.gd")
 
 
 static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	# Long build steps and dressings name themselves (`Look.report_slow`).
 	Look.report_slow = true
-	var trips := 2
-	var at := args.find("--trips")
-	if at >= 0 and at + 1 < args.size() and args[at + 1].is_valid_int():
-		trips = int(args[at + 1])
-	var full_server := "--full-server" in args
-	var to_world := ""
-	if args.find("--to") >= 0 and args.find("--to") + 1 < args.size():
-		to_world = args[args.find("--to") + 1]
+	Look.slow_ms = float(_arg(args, "--slow", str(Look.slow_ms)))
+	if "--look" in args and not Look.enabled:
+		Look.enabled = true
+		Look.warm_people()
+	var trips := maxi(int(_arg(args, "--trips", "1")), 1)
+	var to_world := _arg(args, "--to", "")
+	var route := _arg(args, "--route", "plaza" if to_world == "" else "plaza," + to_world).split(",", false)
 	var tree := vc.get_tree()
 	_wipe(ACCOUNTS)
 	Profile.reset()
@@ -45,219 +66,137 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	Profile.welcome_granted = true
 	# The new player's tour would keep the gates shut (`Main._tour_refuses`).
 	Profile.onboarding = preload("res://core/progression/onboarding.gd").finished()
+	if "--dev-kit" in args:
+		Profile.scrip = DevMode.top_up(Profile.stash)
+		DevMode.top_up_base(Profile.base_upgrades)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.host_port = PORT
 	main.host_args = PackedStringArray(["--accounts", ACCOUNTS, "--bots", "0"])
 	var cold := "--cold" in args
 	main.warm_server = not cold
-	if not full_server:
-		main.warm_world = Worlds.raid_worlds()[0].id
-	var home_wait := 20.0
-	if args.find("--home-wait") >= 0 and args.find("--home-wait") + 1 < args.size():
-		home_wait = float(args[args.find("--home-wait") + 1])
+	# The server's one world: the first the route goes on to from the plaza.
+	var online := _online_world(route)
+	if "--full-server" not in args:
+		main.warm_world = online if online != "" else Worlds.raid_worlds()[0].id
+	var home_wait := float(_arg(args, "--home-wait", "20"))
 	vc.add_child(main)
-	var first := Stamp.new()
-	first.process_priority = -100000
-	first.process_physics_priority = -100000
-	vc.add_child(first)
-	var last_stamp := Stamp.new()
-	last_stamp.process_priority = 100000
-	last_stamp.process_physics_priority = 100000
-	vc.add_child(last_stamp)
-	var marks := Marks.new()
-	tree.physics_frame.connect(marks.on_physics)
-	RenderingServer.frame_pre_draw.connect(marks.on_pre_draw)
-	RenderingServer.frame_post_draw.connect(marks.on_post_draw)
-	tree.node_added.connect(marks.on_node_added)
+	var watch := Watch.new()
+	watch.setup(vc, main)
 	for i in 60:
 		await tree.process_frame
 	var out := {}
-	# The drawing's own cost, on the processor and on the graphics card.
-	var view := vc.get_viewport().get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(view, true)
-	for trip in trips:
-		if main.base == null:
-			print("trip %d: not at home, so it cannot head out" % (trip + 1))
+	var legs := route.size() * trips
+	var profiled := int(_arg(args, "--profile-leg", str(legs)))
+	for n in legs:
+		var to := route[n % route.size()]
+		var label := "%d_%s" % [n + 1, to]
+		var solo: bool = main.net == null and to != "plaza" and to != "home"
+		if main.base != null and not solo and not cold:
+			await _wait_for_server(main, tree, home_wait)
+		elif main.base != null:
+			await _wait(tree, 1.0)
+		var go := await _ready_to(main, tree, to)
+		if not go.is_valid():
+			print("%s: cannot go there from here" % label)
 			break
-		if not cold:
-			# Home a while first, the server starting in the background.
-			var home_from := Time.get_ticks_msec()
-			while Time.get_ticks_msec() - home_from < int(home_wait * 1000.0):
-				await tree.process_frame
-		var label := "trip_%d" % (trip + 1)
-		var go := func() -> void:
-			if full_server:
-				main.base.leave_requested.emit()
-			else:
-				# `Main.head_out` with a server that runs the plaza and one world.
-				main._show_travel("Heading out to %s..." % main._outside_name(), Worlds.social_world())
-				main.host_and_join(Worlds.raid_worlds()[0].id)
-		var result := await _leg(vc, main, out_dir, out, label, Worlds.social_world().id, go, marks, first, last_stamp, view)
-		var arrived_at: float = result.world_standing_ms
-		var status: String = result.status
-		if arrived_at < 0.0:
-			print("trip %d never reached the Concourse (%s)" % [trip + 1, status])
+		if n + 1 == profiled and EngineDebugger.is_active():
+			EngineDebugger.send_message("ares_bench:measure", [])
+		var result := await watch.leg(label, to, go)
+		if n + 1 == profiled and EngineDebugger.is_active():
+			EngineDebugger.send_message("ares_bench:done", [])
+		out[label] = result
+		_write(out_dir, out)
+		if not result.arrived:
+			print("%s: never got there (%s)" % [label, result.status])
 			break
-		# On through a gate to a world (`--to <world id>`), as a player
-		# walks into it: its way in, the lane, the world built under it.
-		if to_world != "":
-			for i in 120:
-				await tree.process_frame
-			var through := func() -> void:
-				main.use_portal("world:" + to_world)
-			var onward := await _leg(vc, main, out_dir, out, "%s_to_%s" % [label, to_world], to_world, through,
-					marks, first, last_stamp, view)
-			if onward.world_standing_ms < 0.0:
-				print("%s never reached %s (%s)" % [label, to_world, onward.status])
-				break
-			# Out in a world there is no door home: one trip there per run
-			# (a second run is the warm one: the shader cache is kept).
-			for i in 120:
-				await tree.process_frame
-			break
-		# Home again for the next trip.
-		if trip + 1 < trips:
-			# Out of the Concourse by its door home, as a player leaves.
-			print("trip %d: going home" % (trip + 1))
-			main.use_portal("leave")
-			var home_by := Time.get_ticks_msec() + 60_000
-			while (main.base == null or main.net != null) and Time.get_ticks_msec() < home_by:
-				await tree.process_frame
-			if main.base == null or main.net != null:
-				print("trip %d: not home after 60 s (base %s, still online %s)" % [trip + 1, main.base != null, main.net != null])
-			for i in 60:
-				await tree.process_frame
+		await _wait(tree, 1.0)
 	main.queue_free()
 	for i in 10:
 		await tree.process_frame
 
 
-## One leg of a trip, timed every frame from `go` until the lane is gone
-## onto world `to` and its decoration is done. Prints and returns it, and
-## writes `out` (with it, under `label`) to `trip.json`.
-static func _leg(vc: Node, main: Node, out_dir: String, out: Dictionary, label: String, to: String, go: Callable,
-		marks: Marks, first: Stamp, last_stamp: Stamp, view: RID) -> Dictionary:
-	var tree := vc.get_tree()
-	print("%s: heading out" % label)
-	var frames: Array = []
-	var phase := "door"
-	var began := Time.get_ticks_usec()
-	var last := began
-	go.call()
-	var status := ""
-	var covering := ""
-	var pipelines := _pipelines()
-	var arrived_at := -1.0
-	var dressed_at := -1.0
-	var open_at := -1.0
-	while Time.get_ticks_usec() - began < 120_000_000:
+## The world a route visits from the plaza (the one its server must run), ""
+## for none.
+static func _online_world(route: PackedStringArray) -> String:
+	var at := "home"
+	for leg in route:
+		if at == "plaza" and leg != "home" and leg != "plaza":
+			return leg
+		at = leg if leg in ["home", "plaza"] else "world"
+	return ""
+
+
+## Home until the server started in the background is up, at least
+## `seconds`. The base's door then joins it, whichever worlds it runs.
+static func _wait_for_server(main: Node, tree: SceneTree, seconds: float) -> void:
+	if DisplayServer.get_name() == "headless" and main._server_pid <= 0:
+		# `Main._warm_server` leaves this to a test without a display.
+		main._start_local_server(main.warm_world, false)
+	await _wait(tree, seconds)
+	if main._server_pid > 0:
+		main._server_for = ""
+
+
+static func _wait(tree: SceneTree, seconds: float) -> void:
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < until:
 		await tree.process_frame
-		var now := Time.get_ticks_usec()
-		var ms := (now - last) / 1000.0
-		last = now
-		var t_ms := (now - began) / 1000.0
-		var standing: bool = main.raid != null and main.raid.player != null and main.raid.world.id == to
-		if standing and arrived_at < 0.0:
-			arrived_at = t_ms
-		if standing:
-			phase = "dressing" if Look.is_dressing() else ("lane" if main.passage_open() < 1.0 else "open")
-		elif main.raid != null:
-			phase = "world"
-		elif main.net != null:
-			phase = "joining"
-		# What the frame went to: render pipelines compiled for materials
-		# drawn the first time (Vulkan only; 0 on the compatibility renderer).
-		# The split (from the two `Stamp`s, first and last to process) is
-		# of the frame before: work resumed from awaits and deferred calls
-		# before the first node's process, the nodes' process, and from the
-		# last node's process to the next frame (mostly drawing).
-		var compiled := _pipelines()
-		# From the last node's process on: to the drawing, the drawing
-		# itself, the wait for the next frame, the nodes' physics, and what
-		# runs after them before the next process: the engine's physics
-		# step and the network messages (`NetSession` builds the world the
-		# server sends in one of them).
-		var physics_ran := marks.physics_began > marks.post_draw
-		var split := ("awaited and deferred work %.0f ms, nodes' process %.0f ms, then before drawing %.0f ms, "
-				+ "drawing %.0f ms, after drawing %.0f ms, nodes' physics %.0f ms, then the engine's physics step and network messages (a world the server sends is built here) %.0f ms") % [
-				(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,
-				(marks.pre_draw - last_stamp.at) / 1000.0, (marks.post_draw - marks.pre_draw) / 1000.0,
-				((marks.physics_began if physics_ran else Look._frame_began) - marks.post_draw) / 1000.0,
-				(last_stamp.phys_at - marks.physics_began) / 1000.0 if physics_ran else 0.0,
-				(Look._frame_began - last_stamp.phys_at) / 1000.0 if physics_ran else 0.0]
-		if marks.added > 0:
-			# What was built: nodes added to the tree since the last look,
-			# and over how long a stretch (a world built in one call).
-			split += "; %d nodes added over %.0f ms" % [marks.added, (marks.last_added - marks.first_added) / 1000.0]
-			marks.gaps.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-			for gap: Array in marks.gaps.slice(0, 5):
-				split += "\n      %.0f ms before %s" % gap
-			# Where they went: the busiest branches of the tree.
-			var where: Array = []
-			for place: String in marks.places:
-				where.append([int(marks.places[place]), place])
-			where.sort()
-			where.reverse()
-			for entry: Array in where.slice(0, 4):
-				split += "\n      %d under %s" % entry
-		marks.added = 0
-		frames.append({"split": split, "t": t_ms, "ms": ms, "phase": phase, "pipelines": compiled - pipelines,
-				"render_cpu": RenderingServer.viewport_get_measured_render_time_cpu(view),
-				"render_gpu": RenderingServer.viewport_get_measured_render_time_gpu(view)})
-		pipelines = compiled
-		# When the lane starts and stops covering the view, and whether a
-		# world built now is spread over frames (`Look.spread_dressing`).
-		var cover := "lane %s, spread %s, hub %s %s" % [main._travelling, Look.spread_dressing, main.hub.visible, main.hub.station]
-		if cover != covering:
-			covering = cover
-			print("  %.0f ms: %s" % [t_ms, cover])
-		var now_status: String = main.hub.online_status() if main.hub != null else ""
-		if now_status != status:
-			status = now_status
-			print("  %.0f ms: %s" % [t_ms, status])
-		if standing and not Look.is_dressing() and dressed_at < 0.0:
-			dressed_at = t_ms
-		if standing and main.passage_open() >= 1.0 and open_at < 0.0:
-			open_at = t_ms
-		if dressed_at >= 0.0 and open_at >= 0.0 and t_ms > open_at + 1000.0:
-			break
-	var long: Array = frames.filter(func(f: Dictionary) -> bool: return f.ms > LONG_MS)
-	var worst := 0.0
-	var worst_after := 0.0
-	for f: Dictionary in frames:
-		worst = maxf(worst, f.ms)
-		if f.phase == "open":
-			worst_after = maxf(worst_after, f.ms)
-	var result := {
-		"world_standing_ms": arrived_at, "dressed_ms": dressed_at, "lane_gone_ms": open_at,
-		"worst_frame_ms": worst, "worst_frame_after_lane_ms": worst_after,
-		"frames": frames.size(), "long_frames": long, "status": status,
-	}
-	print("%s: standing %.0f ms, dressed %.0f ms, lane gone %.0f ms, worst frame %.1f ms (after the lane %.1f ms)" % [
-			label, arrived_at, dressed_at, open_at, worst, worst_after])
-	for f: Dictionary in long:
-		print("  long frame %.1f ms at %.0f ms (%s): %d render pipelines compiled, drawing %.1f ms on the processor and %.1f ms on the graphics card; the frame before: %s" % [
-				f.ms, f.t, f.phase, f.pipelines, f.render_cpu, f.render_gpu, f.split])
-	out[label] = result
-	# Written after every trip, so a run cut short still leaves its numbers.
+
+
+## Gets ready for the leg to `to` from where the player is and returns what
+## starts it: the call the game itself makes as you step in. Invalid when
+## there is no way there from here.
+static func _ready_to(main: Node, tree: SceneTree, to: String) -> Callable:
+	if main.base != null:
+		if to == "plaza":
+			return func() -> void: main.base.leave_requested.emit()
+		if to == "home" or main.net != null:
+			return Callable()
+		# The watch's portal, open in front of you, then a step into it.
+		main._on_portal_requested(to)
+		await _wait(tree, 1.5)
+		if main.base.portal == null:
+			return Callable()
+		return func() -> void: main.walk_through_portal(to)
+	if main.raid == null:
+		return Callable()
+	if main.net == null:
+		# A solo world: the trip home, as after a finished sign-out.
+		return (func() -> void: main._leave_by_portal({}, main._show_hub.bind({}))) if to == "home" else Callable()
+	if main.raid.world.safe_zone:
+		if to == "home":
+			return func() -> void: main.use_portal("leave")
+		var way: Array = main._where_leads("world:" + to)
+		if way.is_empty():
+			return Callable()
+		# Standing at the gate, the game connects ahead (`Main._tick_ahead`).
+		main._connect_ahead(way[0], way[1], way[2])
+		await _wait(tree, 4.0)
+		return func() -> void: main.use_portal("world:" + to)
+	if to != "plaza":
+		return Callable()
+	# Out in a world online: signed out by the server, which takes its time.
+	main.net.sign_out(true)
+	var done := [false]
+	main.net.run_finished.connect(func(_result: Dictionary) -> void: done[0] = true, CONNECT_ONE_SHOT)
+	var until := Time.get_ticks_msec() + 60_000
+	while not done[0] and Time.get_ticks_msec() < until:
+		await tree.process_frame
+	return (func() -> void: pass) if done[0] else Callable()
+
+
+static func _write(out_dir: String, out: Dictionary) -> void:
+	# Written after every leg, so a run cut short still leaves its numbers.
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var file := FileAccess.open(out_dir.path_join("trip.json"), FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(out, "\t"))
 		file.close()
-		print("wrote ", ProjectSettings.globalize_path(out_dir.path_join("trip.json")))
-	return result
 
-## Render pipelines compiled so far, of every kind.
-static func _pipelines() -> int:
-	var total := 0
-	for info in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS,
-			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
-			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
-			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
-			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
-		total += RenderingServer.get_rendering_info(info)
-	return total
+
+static func _arg(args: PackedStringArray, key: String, fallback: String) -> String:
+	var at := args.find(key)
+	return args[at + 1] if at >= 0 and at + 1 < args.size() else fallback
 
 
 ## A fresh accounts folder each run, so the bench's player always signs in.
@@ -269,6 +208,172 @@ static func _wipe(dir: String) -> void:
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
+
+
+## Times the legs of a trip frame by frame.
+class Watch extends RefCounted:
+	var main: Node
+	var tree: SceneTree
+	var view: RID
+	var first := Stamp.new()
+	var last_stamp := Stamp.new()
+	var marks := Marks.new()
+
+	func setup(vc: Node, p_main: Node) -> void:
+		main = p_main
+		tree = vc.get_tree()
+		first.process_priority = -100000
+		first.process_physics_priority = -100000
+		vc.add_child(first)
+		last_stamp.process_priority = 100000
+		last_stamp.process_physics_priority = 100000
+		vc.add_child(last_stamp)
+		tree.physics_frame.connect(marks.on_physics)
+		RenderingServer.frame_pre_draw.connect(marks.on_pre_draw)
+		RenderingServer.frame_post_draw.connect(marks.on_post_draw)
+		tree.node_added.connect(marks.on_node_added)
+		# The drawing's own cost, on the processor and on the graphics card.
+		view = vc.get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(view, true)
+
+	## Whether the player stands in the place `to` names.
+	func _standing(to: String) -> bool:
+		if to == "home":
+			return main.base != null and main.raid == null and main.net == null
+		return main.raid != null and main.raid.player != null and is_instance_valid(main.raid.player) \
+				and main.raid.world.id == (Worlds.social_world().id if to == "plaza" else to)
+
+	## One leg, timed every frame from `go` until the lane is gone onto the
+	## place `to` with its decoration done, and `AFTER_MS` more. Prints and
+	## returns it.
+	func leg(label: String, to: String, go: Callable) -> Dictionary:
+		print("%s: stepping in" % label)
+		var frames: Array = []
+		var began := Time.get_ticks_usec()
+		var last := began
+		go.call()
+		var status := ""
+		var covering := ""
+		var pipelines := _pipelines()
+		var covered_at := -1.0
+		var arrived_at := -1.0
+		var dressed_at := -1.0
+		var open_at := -1.0
+		while Time.get_ticks_usec() - began < 180_000_000:
+			await tree.process_frame
+			var now := Time.get_ticks_usec()
+			var ms := (now - last) / 1000.0
+			last = now
+			var t_ms := (now - began) / 1000.0
+			var standing := _standing(to)
+			if standing and arrived_at < 0.0:
+				arrived_at = t_ms
+			# The stage the frame just timed was in.
+			var stage := "after"
+			if covered_at < 0.0:
+				stage = "way in"
+			elif open_at < 0.0:
+				stage = "lane"
+			var phase := stage
+			if stage == "lane":
+				if standing:
+					phase = "dressing" if Look.is_dressing() else "settling and clearing"
+				elif main.raid != null:
+					phase = "building"
+				else:
+					phase = "joining" if main.net != null else "between"
+			# What the frame went to: render pipelines compiled for materials
+			# drawn the first time (Vulkan only; 0 on the compatibility renderer).
+			var compiled := _pipelines()
+			frames.append({"split": marks.split(first, last_stamp), "t": t_ms, "ms": ms, "stage": stage, "phase": phase,
+					"pipelines": compiled - pipelines,
+					"render_cpu": RenderingServer.viewport_get_measured_render_time_cpu(view),
+					"render_gpu": RenderingServer.viewport_get_measured_render_time_gpu(view)})
+			pipelines = compiled
+			var up: bool = main._cover != null and main._cover.visible and main._cover.color.a > 0.5
+			if up and covered_at < 0.0:
+				covered_at = t_ms
+			# When the lane starts and stops covering the view, and whether a
+			# world built now is spread over frames (`Look.spread_dressing`).
+			var cover := "lane %s, travelling %s, spread %s" % [up, main._travelling, Look.spread_dressing]
+			if cover != covering:
+				covering = cover
+				print("  %.0f ms: %s" % [t_ms, cover])
+			var now_status: String = main.hub.online_status() if main.hub != null else ""
+			if now_status != status:
+				status = now_status
+				print("  %.0f ms: %s" % [t_ms, status])
+			if standing and not Look.is_dressing() and dressed_at < 0.0:
+				dressed_at = t_ms
+			if standing and covered_at >= 0.0 and main.passage_open() >= 1.0 and open_at < 0.0:
+				open_at = t_ms
+			if dressed_at >= 0.0 and open_at >= 0.0 and t_ms > open_at + AFTER_MS:
+				break
+			if main.net == null and main.raid == null and main.base != null and to != "home" and t_ms > 5000.0:
+				# Back home: the trip was refused or failed.
+				break
+		var worst := 0.0
+		for f: Dictionary in frames:
+			worst = maxf(worst, f.ms)
+		var stages := {}
+		for stage: String in ["way in", "lane", "after"]:
+			stages[stage] = _stats(frames.filter(func(f: Dictionary) -> bool: return f.stage == stage))
+		var long: Array = frames.filter(func(f: Dictionary) -> bool: return f.ms > LONG_MS)
+		print("%s: lane up %.0f ms, standing %.0f ms, dressed %.0f ms, lane gone %.0f ms, worst frame %.1f ms" % [
+				label, covered_at, arrived_at, dressed_at, open_at, worst])
+		for stage: String in stages:
+			print("  %-6s  %s" % [stage, _stage_line(stages[stage])])
+		long.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.ms > b.ms)
+		for f: Dictionary in long.slice(0, 12):
+			print("  long frame %.1f ms at %.0f ms (%s): %d render pipelines compiled, drawing %.1f ms on the processor and %.1f ms on the graphics card; the frame before: %s" % [
+					f.ms, f.t, f.phase, f.pipelines, f.render_cpu, f.render_gpu, f.split])
+		if long.size() > 12:
+			print("  (%d more frames over %.0f ms in trip.json)" % [long.size() - 12, LONG_MS])
+		return {
+			"arrived": arrived_at >= 0.0 and open_at >= 0.0, "status": status,
+			"lane_up_ms": covered_at, "standing_ms": arrived_at, "dressed_ms": dressed_at, "lane_gone_ms": open_at,
+			"worst_frame_ms": worst, "frames": frames.size(), "stages": stages,
+			"long_frames": long, "times": frames.map(func(f: Dictionary) -> float: return snappedf(f.ms, 0.1)),
+		}
+
+	## A stage's frames in numbers: how many and for how long, the middle,
+	## 95th and 99th in a hundred and worst frame, how many were over one,
+	## two and three frames of a 60 a second screen, and `late`, the
+	## milliseconds in all that frames ran over one (the picture's standing
+	## still added up).
+	static func _stats(frames: Array) -> Dictionary:
+		var times: Array = frames.map(func(f: Dictionary) -> float: return f.ms)
+		times.sort()
+		var out := {"frames": times.size(), "ms": 0.0, "median": 0.0, "p95": 0.0, "p99": 0.0, "worst": 0.0,
+				"over_1": 0, "over_2": 0, "over_3": 0, "late": 0.0}
+		if times.is_empty():
+			return out
+		for ms: float in times:
+			out.ms += ms
+			out.late += maxf(ms - FRAME_MS, 0.0)
+			out.over_1 += int(ms > FRAME_MS + 1.0)
+			out.over_2 += int(ms > FRAME_MS * 2.0 + 1.0)
+			out.over_3 += int(ms > LONG_MS)
+		out.median = times[times.size() / 2]
+		out.p95 = times[mini(int(times.size() * 0.95), times.size() - 1)]
+		out.p99 = times[mini(int(times.size() * 0.99), times.size() - 1)]
+		out.worst = times[-1]
+		return out
+
+	static func _stage_line(s: Dictionary) -> String:
+		return "%5.2f s in %4d frames: median %5.1f, 95%% %6.1f, 99%% %6.1f, worst %6.1f ms; over 17/34/50 ms: %d/%d/%d; late %.0f ms in all" % [
+				s.ms / 1000.0, s.frames, s.median, s.p95, s.p99, s.worst, s.over_1, s.over_2, s.over_3, s.late]
+
+	## Render pipelines compiled so far, of every kind.
+	static func _pipelines() -> int:
+		var total := 0
+		for info in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS,
+				RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
+				RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
+				RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
+				RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+			total += RenderingServer.get_rendering_info(info)
+		return total
 
 
 class Stamp extends Node:
@@ -331,3 +436,37 @@ class Marks extends RefCounted:
 		# Deep enough to tell one part of a map from another.
 		var branch := "/".join(path.slice(at + 1, mini(at + 6, path.size() - 1))) if at >= 0 else "/".join(path.slice(0, 4))
 		places[branch] = int(places.get(branch, 0)) + 1
+
+	## What the frame before went to, in words. From the two `Stamp`s, first
+	## and last to process: work resumed from awaits and deferred calls before
+	## the first node's process, the nodes' process, and from the last node's
+	## process on: to the drawing, the drawing itself, the wait for the next
+	## frame, the nodes' physics, and what runs after them before the next
+	## process: the engine's physics step and the network messages
+	## (`NetSession` builds the world the server sends in one of them).
+	func split(first: Stamp, last_stamp: Stamp) -> String:
+		var physics_ran := physics_began > post_draw
+		var text := ("awaited and deferred work %.0f ms, nodes' process %.0f ms, then before drawing %.0f ms, "
+				+ "drawing %.0f ms, after drawing %.0f ms, nodes' physics %.0f ms, then the engine's physics step and network messages (a world the server sends is built here) %.0f ms") % [
+				(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,
+				(pre_draw - last_stamp.at) / 1000.0, (post_draw - pre_draw) / 1000.0,
+				((physics_began if physics_ran else Look._frame_began) - post_draw) / 1000.0,
+				(last_stamp.phys_at - physics_began) / 1000.0 if physics_ran else 0.0,
+				(Look._frame_began - last_stamp.phys_at) / 1000.0 if physics_ran else 0.0]
+		if added > 0:
+			# What was built: nodes added to the tree since the last look,
+			# and over how long a stretch (a world built in one call).
+			text += "; %d nodes added over %.0f ms" % [added, (last_added - first_added) / 1000.0]
+			gaps.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+			for gap: Array in gaps.slice(0, 5):
+				text += "\n      %.0f ms before %s" % gap
+			# Where they went: the busiest branches of the tree.
+			var where: Array = []
+			for place: String in places:
+				where.append([int(places[place]), place])
+			where.sort()
+			where.reverse()
+			for entry: Array in where.slice(0, 4):
+				text += "\n      %d under %s" % entry
+		added = 0
+		return text

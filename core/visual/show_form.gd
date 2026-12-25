@@ -209,8 +209,8 @@ static func _still_part(root: Node3D, part: MeshInstance3D, skeleton: Skeleton3D
 			customs = 0
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, customs)
-		MeshArrays.keep(mesh, 0, arrays)
 		mesh.surface_set_material(0, plain if head else part.get_surface_override_material(s))
+		MeshArrays.keep(mesh, 0, arrays)
 		var still := MeshInstance3D.new()
 		still.name = "%s%d" % [part.name, s]
 		still.mesh = mesh

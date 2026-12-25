@@ -318,8 +318,7 @@ func _merge(from: Array, rig: Array, flames: Array) -> void:
 			for surface in piece.mesh.get_surface_count():
 				if piece.mesh is ArrayMesh and (piece.mesh as ArrayMesh).surface_get_primitive_type(surface) != Mesh.PRIMITIVE_TRIANGLES:
 					continue
-				var arrays: Array = (piece.mesh as PrimitiveMesh).get_mesh_arrays() if piece.mesh is PrimitiveMesh \
-						else MeshArrays.of(piece.mesh, surface)
+				var arrays := MeshArrays.of(piece.mesh, surface)
 				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				if points.is_empty() or arrays[Mesh.ARRAY_NORMAL] == null:
 					continue

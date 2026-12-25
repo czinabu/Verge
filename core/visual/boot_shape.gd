@@ -64,7 +64,7 @@ static func apply(rig: Node, build: String) -> void:
 static func make(node: MeshInstance3D) -> ArrayMesh:
 	if node.mesh == null or node.mesh.get_surface_count() != 1:
 		return null
-	var arrays := node.mesh.surface_get_arrays(0)
+	var arrays := MeshArrays.copy_of(node.mesh, 0)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	if verts.is_empty():
 		return null

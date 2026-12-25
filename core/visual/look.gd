@@ -735,37 +735,53 @@ var iron_sight_reach := 15.0
 ## A world's decoration (the `Dressing` under its map) can be built a slice
 ## at a time, so standing a world up is never one long frame: while
 ## `spread_dressing` is on (`Main` turns it on while the lane between worlds
-## covers the view), `breathe` waits for the next frame once this one has run
-## `dress_slice_ms`, counted from the frame's start. Off, it never waits and
-## a map is dressed as it is built.
+## covers the view), whatever builds takes turns (`_turn`), one step each,
+## until the frame has had its slice, `dress_slice_ms` from its start. Off,
+## nothing waits and a map is dressed as it is built.
 var spread_dressing := false
 ## Hologram labels (`HoloText`) whose plates are refitted in turn, and how
 ## many are looked at a frame.
 var holo_refits_per_frame := 6
 var _holo_labels: Array[int] = []
 var _holo_cursor := -1
-var dress_slice_ms := 12.0
+## Half of a frame at 60 a second: the rest is the game's own tick and the
+## drawing, which go on while the lane runs.
+var dress_slice_ms := 8.0
+## A frame that began late (a tick caught up on) still builds for this long,
+## so a slow computer gets there.
+var dress_least_ms := 3.0
 var _frame_began := 0
-## Nodes dressed at the end of their frame (`_dress_when_ready`) this frame.
-var _dressed_in_frame := 0
-## While spreading, how many may be dressed a frame: one shop's display
-## model is over a hundred nodes, and a few at once were a long frame.
-var dress_per_frame := 1
+var _ticked := false
+var _slice_ends := 0
+## Those waiting to build a step (`_turn`), first come first served, and the
+## jobs still on a worker (`off_thread`).
+var _turns: Array[Turn] = []
+var _off_frame := 0
+
+
+## One wait for room in a frame.
+class Turn extends RefCounted:
+	signal come
+
+
 ## The decoration nodes still being built (`dressing`, `dressed`), by id.
 var _dressing := {}
 
 
-## Leaving at quit: empties the armor's mesh caches before the renderer
-## shuts down (`ArmorModel.release`, `GearShapes.release`).
+## Leaving at quit: empties the armor's mesh caches and lets go of the workers
+## before the renderer shuts down (`ArmorModel.release`,
+## `GearShapes.release`, `HeadShape.release`).
 func _exit_tree() -> void:
 	# Asked by path: `ArmorModel` names `Look`, so naming it here would be a cycle.
 	(load("res://core/visual/armor_model.gd") as Script).call("release")
 	(load("res://core/visual/gear_shapes.gd") as Script).call("release")
+	Human.HeadShape.release()
 
 
 func _ready() -> void:
 	_add_storm_globals()
 	get_tree().node_added.connect(_on_node_added)
+	get_tree().physics_frame.connect(_on_tick)
 	get_tree().process_frame.connect(_on_frame)
 	if enabled:
 		UiTheme.apply()
@@ -807,10 +823,46 @@ func warm_people() -> void:
 				_warming.erase(path)
 
 
+## A frame begins with the ticks it catches up on, when it has any.
+func _on_tick() -> void:
+	if not _ticked:
+		_ticked = true
+		_frame_began = Time.get_ticks_usec()
+
+
 func _on_frame() -> void:
-	_frame_began = Time.get_ticks_usec()
-	_dressed_in_frame = 0
+	var now := Time.get_ticks_usec()
+	if not _ticked:
+		_frame_began = now
+	_ticked = false
+	_slice_ends = maxi(_frame_began + int(dress_slice_ms * 1000.0), now + int(minf(dress_least_ms, dress_slice_ms) * 1000.0))
 	_refit_holo_labels()
+	_give_turns()
+
+
+## Lets those waiting build, one step each in turn, until the frame's slice
+## is used up. One step always goes: however late the frame is, something
+## gets built.
+func _give_turns() -> void:
+	var given := 0
+	while not _turns.is_empty() and (given == 0 or has_room()):
+		given += 1
+		(_turns.pop_front() as Turn).come.emit()
+
+
+## Whether this frame has time left to build in.
+func has_room() -> bool:
+	return Time.get_ticks_usec() < _slice_ends
+
+
+## Awaited before a step of building: goes on at once while the frame has
+## room and nobody is waiting, else when its turn comes.
+func _turn() -> void:
+	if _turns.is_empty() and has_room():
+		return
+	var turn := Turn.new()
+	_turns.append(turn)
+	await turn.come
 
 
 ## Every piece of floating world text gets the one hologram look
@@ -898,24 +950,23 @@ func is_building(place: Node) -> bool:
 	return place != null and _dressing.has(place.get_instance_id())
 
 
-## True while some map's decoration is still being built.
+## True while some map's decoration is still being built, or anything else
+## (a shop's display, a body) is waiting its turn or on a worker.
 func is_dressing() -> bool:
 	for id: int in _dressing.keys():
 		if not is_instance_valid(instance_from_id(id)):
 			_dressing.erase(id)
-	return not _dressing.is_empty()
+	return not _dressing.is_empty() or not _turns.is_empty() or _off_frame > 0
 
 
 ## Called in a decoration's loops, and awaited: carries on at once, unless
 ## decoration is spread (`spread_dressing`) and this frame has had its
-## slice, then it waits for the next frame. False if `art` went meanwhile
-## (the map was freed), and the loop must stop.
+## slice or others are waiting, then it waits its turn (`_turn`). False if
+## `art` went meanwhile (the map was freed), and the loop must stop.
 func breathe(art: Node) -> bool:
 	_report_slow("a build step", _since_breath)
-	if not spread_dressing or Time.get_ticks_usec() - _frame_began < int(dress_slice_ms * 1000.0):
-		_since_breath = Time.get_ticks_usec()
-		return is_instance_valid(art)
-	await get_tree().process_frame
+	if spread_dressing:
+		await _turn()
 	_since_breath = Time.get_ticks_usec()
 	return is_instance_valid(art)
 
@@ -931,9 +982,13 @@ func off_thread(art: Node, job: Callable, spread := spread_dressing) -> Variant:
 		return job.call()
 	var out := []
 	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), false, "Dressing off the frame")
+	_off_frame += 1
 	while not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(task)
+	_off_frame -= 1
+	# What is made of it is a step like any other.
+	await _turn()
 	_since_breath = Time.get_ticks_usec()
 	if not is_instance_valid(art) or out.is_empty():
 		return null
@@ -1011,13 +1066,9 @@ func _dress_when_ready(dress: Callable, id: int) -> void:
 	# A place built a slice at a time (`spread_dressing`) dresses its bodies,
 	# displays and props within the frame's slice too: a plaza's shop
 	# displays all dressed on its first frame were a long one.
-	# What began to wait goes on waiting its turn once the spreading ends, or
-	# all that was left of it would land in that one frame.
 	var spread := spread_dressing
-	while spread and (Time.get_ticks_usec() - _frame_began >= int(dress_slice_ms * 1000.0)
-			or _dressed_in_frame >= dress_per_frame):
-		await get_tree().process_frame
-	_dressed_in_frame += 1
+	if spread:
+		await _turn()
 	var node := instance_from_id(id)
 	if node != null:
 		var began := Time.get_ticks_usec()
@@ -1200,6 +1251,14 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 static func bake_still(root: Node3D, reach := 0.0, shadows := false) -> void:
 	if root == null:
 		return
+	var plan := _still_plan(root, shadows)
+	_put_still(root, plan, _still_arrays(plan), reach, shadows)
+
+
+## The first third of `bake_still`: what is baked with what, [[material,
+## [[a surface's arrays, where it sits], ...]] a group, the pieces taken].
+## The middle one (`_still_arrays`) runs on any thread.
+static func _still_plan(root: Node3D, shadows: bool) -> Array:
 	var groups := {}
 	var order: Array[String] = []
 	var taken: Array[MeshInstance3D] = []
@@ -1239,11 +1298,19 @@ static func bake_still(root: Node3D, reach := 0.0, shadows := false) -> void:
 				order.append(key)
 			(groups[key][1] as Array).append([surface[2], place])
 		taken.append(piece)
-	for key in order:
-		var group: Array = groups[key]
+	return [order.map(func(key: String) -> Array: return groups[key]), taken]
+
+
+## Each group's one surface (`_joined`).
+static func _still_arrays(plan: Array) -> Array:
+	return (plan[0] as Array).map(func(group: Array) -> Array: return _joined(group[1]))
+
+
+static func _put_still(root: Node3D, plan: Array, joined: Array, reach: float, shadows: bool) -> void:
+	for i in joined.size():
 		var merged := MeshInstance3D.new()
-		merged.name = "Still%d" % order.find(key)
-		merged.mesh = _joined_mesh(group[1], group[0])
+		merged.name = "Still%d" % i
+		merged.mesh = _mesh_of(joined[i], plan[0][i][0])
 		merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows \
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if reach > 0.0:
@@ -1253,7 +1320,10 @@ static func bake_still(root: Node3D, reach := 0.0, shadows := false) -> void:
 		root.add_child(merged)
 	# A piece holding others (a gun's body with its sights under it) only
 	# stops drawing; a bare one goes.
-	for piece: MeshInstance3D in taken:
+	for held: Variant in plan[1]:
+		if not is_instance_valid(held):
+			continue
+		var piece := held as MeshInstance3D
 		if piece.get_child_count() > 0:
 			piece.mesh = null
 		else:
@@ -1448,14 +1518,15 @@ static func _bake_key(mat: Material) -> String:
 	var shader := mat as ShaderMaterial
 	if shader == null:
 		return _material_key(mat)
-	var parts := PackedStringArray([str(shader.shader.get_instance_id()) if shader.shader else "-",
-			str(shader.next_pass.get_instance_id()) if shader.next_pass else "-", str(shader.render_priority)])
-	for prop: Dictionary in shader.get_property_list():
-		var name := str(prop["name"])
-		if name.begins_with("shader_parameter/"):
-			var value: Variant = shader.get(name)
-			parts.append(name + "=" + (str(value.get_instance_id()) if value is Object else var_to_str(value)))
-	return "|".join(parts)
+	var set_to: Array = [shader.shader, shader.next_pass, shader.render_priority]
+	if shader.shader != null:
+		var id := shader.shader.get_instance_id()
+		if not _shader_settings.has(id):
+			_shader_settings[id] = shader.shader.get_shader_uniform_list().map(
+					func(uniform: Dictionary) -> StringName: return StringName(uniform["name"]))
+		for name: StringName in _shader_settings[id]:
+			set_to.append(shader.get_shader_parameter(name))
+	return "s%d" % _alike_number(set_to)
 
 
 static func _still_piece(piece: MeshInstance3D, root: Node3D) -> bool:
@@ -1557,8 +1628,7 @@ static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = [])
 				skin.add_bind(bone, Transform3D.IDENTITY)
 			var bind: int = binds[bone]
 			for s in piece.mesh.get_surface_count():
-				var arrays: Array = (piece.mesh as PrimitiveMesh).get_mesh_arrays() if piece.mesh is PrimitiveMesh \
-						else MeshArrays.of(piece.mesh, s)
+				var arrays := MeshArrays.of(piece.mesh, s)
 				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				var own_normals: Variant = arrays[Mesh.ARRAY_NORMAL]
 				var has_normals := own_normals is PackedVector3Array and (own_normals as PackedVector3Array).size() == points.size()
@@ -1725,6 +1795,19 @@ static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
 ## One mesh in `mat` from `parts`, each [a surface's arrays, where it sits].
 ## Every part must carry the same arrays (`_layout`).
 static func _joined_mesh(parts: Array, mat: Material) -> ArrayMesh:
+	return _mesh_of(_joined(parts), mat)
+
+
+static func _mesh_of(arrays: Array, mat: Material) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, GearShapes.SURFACE_FORMAT if _is_worn(arrays) else 0)
+	mesh.surface_set_material(0, mat)
+	MeshArrays.keep(mesh, 0, arrays)
+	return mesh
+
+
+## The arrays of `_joined_mesh`. Runs on any thread.
+static func _joined(parts: Array) -> Array:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var tangents := PackedFloat32Array()
@@ -1752,16 +1835,26 @@ static func _joined_mesh(parts: Array, mat: Material) -> ArrayMesh:
 		var turn := xform.basis.inverse().transposed()
 		var base := verts.size()
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for v in points:
-			verts.append(xform * v)
+		verts.append_array(xform * points)
 		if has_normal:
-			for n: Vector3 in arrays[Mesh.ARRAY_NORMAL]:
-				normals.append((turn * n).normalized())
+			var turned := Transform3D(turn, Vector3.ZERO) * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+			# Only a stretched piece's come out longer or shorter.
+			if not turn.is_equal_approx(turn.orthonormalized()):
+				for i in turned.size():
+					turned[i] = turned[i].normalized()
+			normals.append_array(turned)
 		if has_tangent:
-			var t: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
-			for i in range(0, t.size(), 4):
-				var along := (xform.basis * Vector3(t[i], t[i + 1], t[i + 2])).normalized()
-				tangents.append_array(PackedFloat32Array([along.x, along.y, along.z, t[i + 3]]))
+			var own_tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+			if xform.basis.is_equal_approx(Basis.IDENTITY):
+				tangents.append_array(own_tangents)
+			else:
+				var from := tangents.size()
+				tangents.append_array(own_tangents)
+				for i in range(from, tangents.size(), 4):
+					var along := (xform.basis * Vector3(tangents[i], tangents[i + 1], tangents[i + 2])).normalized()
+					tangents[i] = along.x
+					tangents[i + 1] = along.y
+					tangents[i + 2] = along.z
 		if has_uv:
 			uvs.append_array(arrays[Mesh.ARRAY_TEX_UV])
 		if has_uv2:
@@ -1772,6 +1865,8 @@ static func _joined_mesh(parts: Array, mat: Material) -> ArrayMesh:
 		if own == null:
 			for i in points.size():
 				indices.append(base + i)
+		elif base == 0:
+			indices.append_array(own)
 		else:
 			for i: int in own:
 				indices.append(base + i)
@@ -1793,11 +1888,7 @@ static func _joined_mesh(parts: Array, mat: Material) -> ArrayMesh:
 		out[Mesh.ARRAY_CUSTOM0] = rests
 		out[Mesh.ARRAY_CUSTOM1] = abouts
 		out[Mesh.ARRAY_CUSTOM2] = creases
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, GearShapes.SURFACE_FORMAT if worn else 0)
-	MeshArrays.keep(mesh, 0, out)
-	mesh.surface_set_material(0, mat)
-	return mesh
+	return out
 
 
 ## What a one-surface piece is drawn in: its override, else its surface's.
@@ -1813,7 +1904,7 @@ static var _lod_meshes := {}
 ## makes them, or `mesh` itself when it is small. The same shape is made
 ## once (`_lod_meshes`).
 static func _with_lods(mesh: ArrayMesh) -> ArrayMesh:
-	var arrays := mesh.surface_get_arrays(0)
+	var arrays := MeshArrays.of(mesh, 0)
 	var index: Variant = arrays[Mesh.ARRAY_INDEX]
 	if index == null or (index as PackedInt32Array).size() / 3 <= LOD_FROM:
 		return mesh
@@ -1834,11 +1925,33 @@ static func _with_lods(mesh: ArrayMesh) -> ArrayMesh:
 static func _material_key(mat: Material) -> String:
 	if not mat is StandardMaterial3D:
 		return str(mat.get_instance_id())
-	var parts := PackedStringArray()
-	for prop: Dictionary in mat.get_property_list():
-		if int(prop["usage"]) & PROPERTY_USAGE_STORAGE and prop["name"] != "resource_name":
-			parts.append(var_to_str(mat.get(prop["name"])))
-	return "|".join(parts)
+	if _plain_settings.is_empty():
+		for prop: Dictionary in ClassDB.class_get_property_list("StandardMaterial3D"):
+			# (Its emission intensity can only be asked for with physical
+			# light units, which the game does not use.)
+			if int(prop["usage"]) & PROPERTY_USAGE_STORAGE and prop["name"] not in ["resource_name", "emission_intensity"]:
+				_plain_settings.append(StringName(prop["name"]))
+	var set_to := []
+	for name in _plain_settings:
+		set_to.append(mat.get(name))
+	return "p%d" % _alike_number(set_to)
+
+
+## What a plain material can be set to, and a shader's parameters by its id:
+## asked once, since a merge compares every piece's material and Godot writes
+## the whole list out each time.
+static var _plain_settings: Array[StringName] = []
+static var _shader_settings := {}
+## Values -> the number they were given (`_alike_number`).
+static var _alike_numbers := {}
+
+
+## The same number for the same values, objects by which one they are.
+static func _alike_number(values: Array) -> int:
+	var written := var_to_bytes(values)
+	if not _alike_numbers.has(written):
+		_alike_numbers[written] = _alike_numbers.size()
+	return _alike_numbers[written]
 
 
 static func _piece_material(piece: MeshInstance3D) -> Material:
@@ -3236,7 +3349,7 @@ func _baked_still(root: Node3D) -> ArrayMesh:
 			if not parts.has(material):
 				parts[material] = [PackedVector3Array(), PackedVector3Array(), PackedFloat32Array(), PackedVector2Array(), PackedInt32Array()]
 			var into: Array = parts[material]
-			var arrays := piece.mesh.surface_get_arrays(i)
+			var arrays := MeshArrays.of(piece.mesh, i)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var normals: Variant = arrays[Mesh.ARRAY_NORMAL]
 			var tangents: Variant = arrays[Mesh.ARRAY_TANGENT]
@@ -3407,7 +3520,7 @@ func light_lamp(lamp: Node3D, color: Color, energy := 6.0, reach := 22.0) -> voi
 				continue
 			mi.set_surface_override_material(i, lens)
 			var box := AABB()
-			var verts: PackedVector3Array = mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+			var verts: PackedVector3Array = MeshArrays.of(mi.mesh, i)[Mesh.ARRAY_VERTEX]
 			if verts.is_empty():
 				continue
 			var to_lamp := lamp.global_transform.affine_inverse() * mi.global_transform \
@@ -4104,6 +4217,13 @@ func dress_actor_now(actor: Actor) -> void:
 		_dress_actor(actor)
 
 
+## Has workers make what is slow about a person's look before they are
+## dressed in it (`Human.prepare`): ask for a whole crowd at once, then
+## again before dressing each. True when they can be dressed without a wait.
+func prepare_person(appearance: Dictionary) -> bool:
+	return not enabled or Human.prepare(self, appearance)
+
+
 func _dress_actor(actor: Actor) -> void:
 	if not is_instance_valid(actor) or actor.has_node("Skin"):
 		return
@@ -4752,7 +4872,7 @@ func _clear_sight(model: Node3D, bore: Array) -> void:
 func _cut_bore(mesh: ArrayMesh, from: Vector3, to: Vector3, radius: float) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for i in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(i)
+		var arrays := MeshArrays.copy_of(mesh, i)
 		var mat := mesh.surface_get_material(i)
 		var glass := mat != null and mat.resource_name.to_lower().contains("glass")
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -5084,7 +5204,7 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 			if up is Node3D:
 				xform = (up as Node3D).transform * xform
 			up = up.get_parent()
-		for v in mesh_node.mesh.get_faces():
+		for v in MeshArrays.corners(mesh_node.mesh):
 			points.append(xform * v)
 	if points.is_empty():
 		return {}
@@ -5510,7 +5630,7 @@ func _gun_outline(model: Node3D, key: String) -> Array:
 			if up is Node3D:
 				xform = (up as Node3D).transform * xform
 			up = up.get_parent()
-		var faces := mesh_node.mesh.get_faces()
+		var faces := MeshArrays.corners(mesh_node.mesh)
 		for f in range(0, faces.size(), 3):
 			var a := xform * faces[f]
 			var b := xform * faces[f + 1]
@@ -5782,7 +5902,7 @@ func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: flo
 		if mesh == null:
 			continue
 		# Along every edge, since a low-poly haft has corners only at its ends.
-		var faces := mesh.get_faces()
+		var faces := MeshArrays.corners(mesh)
 		for f in range(0, faces.size() - 2, 3):
 			for e in 3:
 				var a := xforms[i] * faces[f + e]
@@ -5808,7 +5928,7 @@ func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: flo
 		var made := ArrayMesh.new()
 		var touched := false
 		for surface in mesh.get_surface_count():
-			var arrays := mesh.surface_get_arrays(surface)
+			var arrays := MeshArrays.copy_of(mesh, surface)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			for k in points.size():
 				var q := xforms[i] * points[k]
@@ -5858,6 +5978,9 @@ const MELEE_CLIPS := "res://assets/characters/humans/clips/verge_%s_%s.glb"
 ## "set@build" -> {"anims": {clip name -> Animation}, "marks": {clip name ->
 ## {mark -> frame}}, "fps": frames a second}, loaded the first time asked.
 var _melee_clips := {}
+## What a body of a build reads of those sets, worked out for the first one
+## (`MeleeClips._book`).
+var melee_books := {}
 
 
 ## The clip set `set` (as "sword") made for a body of `build`, as
@@ -6250,7 +6373,7 @@ func _measure_handle(holder: Node3D) -> Dictionary:
 			if up is Node3D:
 				xform = (up as Node3D).transform * xform
 			up = up.get_parent()
-		for v in mesh_node.mesh.get_faces():
+		for v in MeshArrays.corners(mesh_node.mesh):
 			points.append(xform * v)
 	if points.size() < 3:
 		return {}
@@ -6425,7 +6548,7 @@ func _top_of(mesh: Mesh, surface: int, xform: Transform3D) -> Vector3:
 	var key := "top/%d/%d/%s" % [mesh.get_instance_id(), surface, xform]
 	if not _spans.has(key):
 		var top := Vector3(0.0, -INF, 0.0)
-		for v: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+		for v: Vector3 in MeshArrays.of(mesh, surface)[Mesh.ARRAY_VERTEX]:
 			var at := xform * v
 			if at.y > top.y:
 				top = at
@@ -6470,7 +6593,7 @@ func _surface_span(mesh: Mesh, surface: int, xform: Transform3D) -> Vector2:
 	if _spans.has(key):
 		return _spans[key]
 	var span := Vector2(INF, -INF)
-	var verts: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+	var verts: PackedVector3Array = MeshArrays.of(mesh, surface)[Mesh.ARRAY_VERTEX]
 	for v in verts:
 		var y := (xform * v).y
 		span = Vector2(minf(span.x, y), maxf(span.y, y))
@@ -6582,7 +6705,7 @@ func _surface_box(mesh: Mesh, surface: int) -> AABB:
 	var key := "box/%d/%d" % [mesh.get_instance_id(), surface]
 	if _spans.has(key):
 		return _spans[key]
-	var verts: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+	var verts: PackedVector3Array = MeshArrays.of(mesh, surface)[Mesh.ARRAY_VERTEX]
 	var box := AABB(verts[0], Vector3.ZERO) if not verts.is_empty() else mesh.get_aabb()
 	for v in verts:
 		box = box.expand(v)
@@ -7186,7 +7309,7 @@ var _forming := false
 func _dress_forms() -> void:
 	_forming = true
 	while not _forms_waiting.is_empty():
-		await get_tree().process_frame
+		await _turn()
 		var display := instance_from_id(_forms_waiting.pop_front()) as Node3D
 		if display != null:
 			await _dress_shown(display, true)
@@ -7194,10 +7317,22 @@ func _dress_forms() -> void:
 	_forming = false
 
 
-## Waits a frame if `spread`; false if `node` went meanwhile.
+## Waits, the frames going on, until the workers are done with the worn
+## surfaces under `model` (`GearShapes.Unfinished`); then for its turn. False
+## if it went meanwhile.
+func _worn_ready(model: Variant) -> bool:
+	_off_frame += 1
+	while is_instance_valid(model) and not GearShapes.ready(model):
+		await get_tree().process_frame
+	_off_frame -= 1
+	await _turn()
+	return is_instance_valid(model)
+
+
+## Waits its turn (`_turn`) if `spread`; false if `node` went meanwhile.
 func _rest(node: Variant, spread: bool) -> bool:
 	if spread:
-		await get_tree().process_frame
+		await _turn()
 	return is_instance_valid(node)
 
 
@@ -7206,13 +7341,22 @@ func _dress_shown(display: Node3D, spread: bool) -> void:
 	if not is_instance_valid(display) or not display.has_meta("still"):
 		return
 	var model := display.get_node_or_null("Model") as Node3D
-	if display.has_meta("form") and not await _rest(display, spread):
+	if model == null:
 		return
-	bake_still(model, float(display.get_meta("still")), bool(display.get_meta("still_shadow", false)))
+	var reach := float(display.get_meta("still"))
+	var shadows := bool(display.get_meta("still_shadow", false))
+	# Worn gear's surface is on a worker still: baking it now would wait.
+	if spread and not await _worn_ready(model):
+		return
+	var plan := _still_plan(model, shadows)
+	var joined: Variant = await off_thread(model, _still_arrays.bind(plan), spread)
+	if joined == null:
+		return
+	_put_still(model, plan, joined, reach, shadows)
 	if display.has_meta("still_near"):
-		if display.has_meta("form") and not await _rest(display, spread):
+		if not await _rest(model, spread):
 			return
-		await _far_still(model, float(display.get_meta("still_near")), float(display.get_meta("still")),
+		await _far_still(model, float(display.get_meta("still_near")), reach,
 				float(display.get_meta("still_detail", FAR_STILL_DETAIL)), spread)
 	if is_instance_valid(display) and display.has_meta("copies"):
 		_copy_still(model, display.get_meta("copies"))
@@ -7369,8 +7513,8 @@ static func _light_mesh(light: Array) -> ArrayMesh:
 		_far_still_mat.metallic = 0.1
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, light)
-	MeshArrays.keep(mesh, 0, light)
 	mesh.surface_set_material(0, _far_still_mat)
+	MeshArrays.keep(mesh, 0, light)
 	return mesh
 
 

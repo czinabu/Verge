@@ -183,8 +183,10 @@ static func _from_model(root: Node3D, m: Kit, path: String, tier := 1) -> void:
 		for i in mi.mesh.get_surface_count():
 			var source := mi.mesh.surface_get_material(i)
 			var slot := source.resource_name.get_slice(".", 0) if source != null else "plate"
+			var arrays := MeshArrays.of(mi.mesh, i)
 			var one := ArrayMesh.new()
-			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mi.mesh.surface_get_arrays(i))
+			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			MeshArrays.keep(one, 0, arrays)
 			G.add(root, part, one, kit.get(slot, m.plate), xform.origin, xform.basis)
 	inst.free()
 

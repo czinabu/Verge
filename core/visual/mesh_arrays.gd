@@ -6,14 +6,17 @@ extends RefCounted
 ## separate render thread stalls it every time; the same body parts, worn
 ## pieces and kit models are read again on every spawn and every baked
 ## pose. Read through here instead, and treat what comes back as read-only:
-## it is shared with every other caller (copy it before changing it).
+## it is shared with every other caller, down to the packed arrays in it
+## (`copy_of` gives one to change).
+##
+## The built-in shapes (boxes, cylinders, spheres, rings) are never read:
+## the engine keeps no copy of those either, so they are worked out here
+## (`Shapes`), and a mesh built in code hands its arrays over (`keep`).
 ##
 ## A mesh whose surfaces change (`Resource.changed`, which `ArrayMesh`
 ## sends when surfaces are added or cleared) is dropped and read afresh.
 ## Entries for meshes that are gone are swept out as the cache grows, so an
 ## endless session that keeps building bodies does not keep every one.
-
-const GearShapes := preload("res://core/visual/gear_shapes.gd")
 
 ## "instance id:surface" -> [WeakRef to the mesh, arrays].
 static var _cache := {}
@@ -21,27 +24,66 @@ static var _cache := {}
 static var _watched := {}
 ## The size at which the cache is next swept of meshes that are gone.
 static var _sweep_at := 256
+## Surfaces read back from the renderer so far (for checks and timings).
+static var reads := 0
 
 
 ## Surface `s` of `mesh`'s arrays (`Mesh.surface_get_arrays`), shared.
 static func of(mesh: Mesh, s: int) -> Array:
+	if mesh is PrimitiveMesh:
+		var shape := Shapes.of(mesh as PrimitiveMesh)
+		if not shape.is_empty():
+			return shape
 	var id := mesh.get_instance_id()
 	var key := "%d:%d" % [id, s]
 	var entry: Variant = _cache.get(key)
 	if entry != null and (entry[0] as WeakRef).get_ref() == mesh:
 		return entry[1]
-	# What is kept is the finished surface, not the one drawn till a worker has it.
-	GearShapes.settle(mesh)
+	# What is kept is the finished surface, not the one drawn till a worker
+	# has it (`GearShapes.Unfinished`), which leaves its arrays here.
+	if mesh.has_meta("unfinished"):
+		load("res://core/visual/gear_shapes.gd").settle(mesh)
+		return of(mesh, s)
 	var arrays := mesh.surface_get_arrays(s)
+	reads += 1
 	_keep(mesh, s, arrays)
 	return arrays
 
 
-## Hands `of` the arrays a surface was just made from (after
-## `add_surface_from_arrays`), so a mesh built in code is never read back.
-## `arrays` is shared from then on: never change it.
+## The same, a copy of the caller's own to change.
+static func copy_of(mesh: Mesh, s: int) -> Array:
+	return of(mesh, s).duplicate(true)
+
+
+## Hands `of` the arrays a surface was just made from, so a mesh built in
+## code is never read back. Call it last: giving the surface its material
+## counts as a change to the mesh, which drops what was kept. `arrays` is
+## shared from then on: never change it.
 static func keep(mesh: Mesh, s: int, arrays: Array) -> void:
 	_keep(mesh, s, arrays)
+
+
+## The corners of every triangle of `mesh`, three after three, as
+## `Mesh.get_faces` gives them but never read back.
+static func corners(mesh: Mesh) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for s in mesh.get_surface_count():
+		if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+			continue
+		var arrays := of(mesh, s)
+		var index: Variant = arrays[Mesh.ARRAY_INDEX]
+		if index == null or (index as PackedInt32Array).is_empty():
+			out.append_array(arrays[Mesh.ARRAY_VERTEX])
+			continue
+		var only := []
+		only.resize(Mesh.ARRAY_MAX)
+		only[Mesh.ARRAY_VERTEX] = arrays[Mesh.ARRAY_VERTEX]
+		only[Mesh.ARRAY_INDEX] = index
+		var tool := SurfaceTool.new()
+		tool.create_from_arrays(only)
+		tool.deindex()
+		out.append_array(tool.commit_to_arrays()[Mesh.ARRAY_VERTEX])
+	return out
 
 
 static func _keep(mesh: Mesh, s: int, arrays: Array) -> void:
@@ -73,3 +115,188 @@ static func _sweep() -> void:
 			_cache.erase(key)
 			_watched.erase(int(key.get_slice(":", 0)))
 	_sweep_at = maxi(256, _cache.size() * 2)
+
+
+## The built-in shapes' arrays, as the engine makes them (`PrimitiveMesh`):
+## its own `get_mesh_arrays` reads them back from the graphics card like any
+## other mesh's. `tests/mesh_arrays_tests.gd` holds each against the
+## engine's own.
+class Shapes:
+	## Shapes made so far, by kind and measurements.
+	static var _made := {}
+	## Let go all at once past this many.
+	const MOST := 1024
+
+	## `mesh`'s arrays, shared; empty for one this does not know (the rarer
+	## shapes, a second set of UVs, faces turned inside out).
+	static func of(mesh: PrimitiveMesh) -> Array:
+		if mesh.add_uv2 or mesh.flip_faces:
+			return []
+		var key := []
+		if mesh is BoxMesh:
+			key = [0, mesh.size, mesh.subdivide_width, mesh.subdivide_height, mesh.subdivide_depth]
+		elif mesh is CylinderMesh:
+			key = [1, mesh.top_radius, mesh.bottom_radius, mesh.height, mesh.radial_segments, mesh.rings, mesh.cap_top, mesh.cap_bottom]
+		elif mesh is SphereMesh:
+			key = [2, mesh.radius, mesh.height, mesh.radial_segments, mesh.rings, mesh.is_hemisphere]
+		elif mesh is TorusMesh:
+			key = [3, mesh.inner_radius, mesh.outer_radius, mesh.rings, mesh.ring_segments]
+		else:
+			return []
+		var arrays: Variant = _made.get(key)
+		if arrays == null:
+			if _made.size() >= MOST:
+				_made.clear()
+			var shape := Shape.new()
+			match key[0]:
+				0:
+					shape.box(mesh.size, Vector3i(key[2], key[3], key[4]) + Vector3i.ONE)
+				1:
+					shape.cylinder(mesh)
+				2:
+					shape.sphere(mesh)
+				3:
+					shape.torus(mesh)
+			arrays = shape.arrays()
+			_made[key] = arrays
+		return arrays
+
+
+	class Shape:
+		var verts := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var tangents := PackedFloat32Array()
+		var uvs := PackedVector2Array()
+		var index := PackedInt32Array()
+
+		func arrays() -> Array:
+			var out := []
+			out.resize(Mesh.ARRAY_MAX)
+			out[Mesh.ARRAY_VERTEX] = verts
+			out[Mesh.ARRAY_NORMAL] = normals
+			out[Mesh.ARRAY_TANGENT] = tangents
+			out[Mesh.ARRAY_TEX_UV] = uvs
+			out[Mesh.ARRAY_INDEX] = index
+			return out
+
+		func point(at: Vector3, normal: Vector3, tangent: Vector3, uv: Vector2) -> void:
+			verts.append(at)
+			normals.append(normal)
+			tangents.append(tangent.x)
+			tangents.append(tangent.y)
+			tangents.append(tangent.z)
+			tangents.append(1.0)
+			uvs.append(uv)
+
+		## Two triangles between points `a` and `b` of the row before and `c`
+		## and `d` of this one.
+		func square(a: int, b: int, c: int, d: int) -> void:
+			index.append_array(PackedInt32Array([a, b, c, b, d, c]))
+
+		## Two sides at a time, a point of one then a point of the other.
+		func box(size: Vector3, cuts: Vector3i) -> void:
+			var half := size * 0.5
+			for pair in 3:
+				var across := cuts.z if pair == 1 else cuts.x
+				var down := cuts.z if pair == 2 else cuts.y
+				var row := verts.size()
+				for j in down + 1:
+					var v := j / (2.0 * down)
+					var t := float(j) / down * 2.0 - 1.0
+					for i in across + 1:
+						var u := i / (3.0 * across)
+						var s := float(i) / across * 2.0 - 1.0
+						match pair:
+							0:
+								point(Vector3(s, -t, 1.0) * half, Vector3.BACK, Vector3.RIGHT, Vector2(u, v))
+								point(Vector3(-s, -t, -1.0) * half, Vector3.FORWARD, Vector3.LEFT, Vector2(2.0 / 3.0 + u, v))
+							1:
+								point(Vector3(1.0, -t, -s) * half, Vector3.RIGHT, Vector3.FORWARD, Vector2(1.0 / 3.0 + u, v))
+								point(Vector3(-1.0, -t, s) * half, Vector3.LEFT, Vector3.BACK, Vector2(u, 0.5 + v))
+							2:
+								point(Vector3(-s, 1.0, -t) * half, Vector3.UP, Vector3.LEFT, Vector2(1.0 / 3.0 + u, 0.5 + v))
+								point(Vector3(s, -1.0, -t) * half, Vector3.DOWN, Vector3.RIGHT, Vector2(2.0 / 3.0 + u, 0.5 + v))
+						if i > 0 and j > 0:
+							var above := row + ((j - 1) * (across + 1) + i) * 2
+							var here := row + (j * (across + 1) + i) * 2
+							for side in 2:
+								square(above - 2 + side, above + side, here - 2 + side, here + side)
+
+		func cylinder(mesh: CylinderMesh) -> void:
+			var ways := around(mesh.radial_segments)
+			var lean := (mesh.bottom_radius - mesh.top_radius) / mesh.height
+			var row := mesh.radial_segments + 1
+			for j in mesh.rings + 2:
+				var v := float(j) / (mesh.rings + 1)
+				var radius := mesh.top_radius + (mesh.bottom_radius - mesh.top_radius) * v
+				for i in row:
+					var way := ways[i]
+					point(Vector3(way.x * radius, mesh.height * (0.5 - v), way.y * radius), Vector3(way.x, lean, way.y).normalized(),
+							Vector3(way.y, 0.0, -way.x), Vector2(float(i) / mesh.radial_segments, v * 0.5))
+					if i > 0 and j > 0:
+						var here := j * row + i
+						square(here - row - 1, here - row, here - 1, here)
+			if mesh.cap_top and mesh.top_radius > 0.0:
+				_cap(ways, mesh.top_radius, mesh.height * 0.5, Vector3.UP)
+			if mesh.cap_bottom and mesh.bottom_radius > 0.0:
+				_cap(ways, mesh.bottom_radius, mesh.height * -0.5, Vector3.DOWN)
+
+		func _cap(ways: PackedVector2Array, radius: float, y: float, normal: Vector3) -> void:
+			var top := normal.y > 0.0
+			var middle := verts.size()
+			point(Vector3(0.0, y, 0.0), normal, Vector3.RIGHT, Vector2(0.25 if top else 0.75, 0.75))
+			for i in ways.size():
+				var way := ways[i]
+				var uv := (way + Vector2.ONE) * 0.25
+				point(Vector3(way.x * radius, y, way.y * radius), normal, Vector3.RIGHT,
+						Vector2(uv.x, 0.5 + uv.y) if top else Vector2(0.5 + uv.x, 1.0 - uv.y))
+				if i > 0:
+					var last := middle + 1 + i
+					index.append_array(PackedInt32Array([middle, last, last - 1] if top else [middle, last - 1, last]))
+
+		func sphere(mesh: SphereMesh) -> void:
+			var ways := around(mesh.radial_segments)
+			var tall := mesh.height / mesh.radius * (1.0 if mesh.is_hemisphere else 0.5)
+			var row := mesh.radial_segments + 1
+			for j in mesh.rings + 2:
+				var v := float(j) / (mesh.rings + 1)
+				var w := 0.0 if j == mesh.rings + 1 else sin(PI * v)
+				var y := -1.0 if j == mesh.rings + 1 else cos(PI * v)
+				for i in row:
+					var way := ways[i]
+					var tangent := Vector3(way.y, 0.0, -way.x)
+					var uv := Vector2(float(i) / mesh.radial_segments, v)
+					if mesh.is_hemisphere and y < 0.0:
+						point(Vector3(way.x * w, 0.0, way.y * w) * mesh.radius, Vector3.DOWN, tangent, uv)
+					else:
+						point(Vector3(way.x * w, y * tall, way.y * w) * mesh.radius,
+								Vector3(way.x * w * tall, y, way.y * w * tall).normalized(), tangent, uv)
+					if i > 0 and j > 0:
+						var here := j * row + i
+						square(here - row - 1, here - row, here - 1, here)
+
+		func torus(mesh: TorusMesh) -> void:
+			var near := minf(mesh.inner_radius, mesh.outer_radius)
+			var thick := absf(mesh.outer_radius - mesh.inner_radius) * 0.5
+			var row := mesh.ring_segments + 1
+			for i in mesh.rings + 1:
+				var turn := float(i) / mesh.rings
+				var out := Vector2(0.0, -1.0) if i == mesh.rings else Vector2(-sin(turn * TAU), -cos(turn * TAU))
+				for j in row:
+					var round_it := float(j) / mesh.ring_segments
+					var side := Vector2(-1.0, 0.0) if j == mesh.ring_segments else Vector2(-cos(round_it * TAU), sin(round_it * TAU))
+					var at := side * thick + Vector2(near + thick, 0.0)
+					point(Vector3(out.x * at.x, at.y, out.y * at.x), Vector3(out.x * side.x, side.y, out.y * side.x),
+							Vector3(out.y, 0.0, -out.x), Vector2(turn, round_it))
+					if i > 0 and j > 0:
+						var here := i * row + j
+						index.append_array(PackedInt32Array([here - 1, here - row, here - row - 1, here - 1, here, here - row]))
+
+		## The way out at each point round a circle of `segments`, the last on
+		## the first.
+		static func around(segments: int) -> PackedVector2Array:
+			var out := PackedVector2Array()
+			for i in segments + 1:
+				var turn := float(i) / segments * TAU
+				out.append(Vector2(0.0, 1.0) if i == segments else Vector2(sin(turn), cos(turn)))
+			return out

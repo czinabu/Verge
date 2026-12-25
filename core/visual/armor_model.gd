@@ -1637,7 +1637,7 @@ class Yoke:
 		weight = w
 		build = b
 		for s in body.get_surface_count():
-			var arr := body.surface_get_arrays(s)
+			var arr := MeshArrays.of(body, s)
 			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var bo: PackedInt32Array = arr[Mesh.ARRAY_BONES] if arr[Mesh.ARRAY_BONES] != null else PackedInt32Array()
 			var we: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS] if arr[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
@@ -2040,7 +2040,7 @@ static func conform_job(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := Pa
 	var waits: Variant = mesh.get_meta("unfinished") if mesh.has_meta("unfinished") else null
 	for s in mesh.get_surface_count():
 		if waits == null:
-			surfaces.append(mesh.surface_get_arrays(s))
+			surfaces.append(MeshArrays.copy_of(mesh, s))
 		materials.append(mesh.surface_get_material(s))
 		rigid_list.append(rigid_groups(mesh.get_meta("groups", [])) if materials[s] == G.worn_surface() else [])
 	return {"key": key, "to_body": to_body, "bind": bind, "keep": keep, "surfaces": surfaces, "materials": materials, "rigid": rigid_list, "waits": waits}
@@ -2229,7 +2229,7 @@ class Bind:
 
 	func _init(body: Mesh) -> void:
 		for s in body.get_surface_count():
-			var arr := body.surface_get_arrays(s)
+			var arr := MeshArrays.of(body, s)
 			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			if v.is_empty() or arr[Mesh.ARRAY_BONES] == null:
 				continue

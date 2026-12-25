@@ -31,6 +31,7 @@ extends Node
 
 const WeaponArm := preload("res://core/visual/weapon_arm.gd")
 const FightSteps := preload("res://core/visual/fight_steps.gd")
+const Locomotion := preload("res://core/visual/locomotion.gd")
 
 ## The clip sets and their clips, by the set's name: a swing for each side
 ## a blow comes from (`MeleeWeapon.Dir`) and "heavy", a guard for each side,
@@ -333,23 +334,71 @@ class Step extends RefCounted:
 func setup(build: String, look: Node) -> bool:
 	if skeleton == null or look == null or not look.has_method("melee_clips"):
 		return false
+	var book := _book(build, look)
+	if book.is_empty():
+		return false
+	_anims = book["anims"]
+	_marks = book["marks"]
+	_reach = book["reach"]
+	_slides = book["slides"]
+	_fps = book["fps"]
+	_tracks = book["tracks"]
+	_hips_track = book["hips_track"]
+	_hips = skeleton.find_bone("Hips")
+	_spine = [skeleton.find_bone("Abdomen"), skeleton.find_bone("Torso"), skeleton.find_bone("Chest")]
+	_shoulders = [skeleton.find_bone("UpperArm.R"), skeleton.find_bone("UpperArm.L")]
+	_hook("ClipBody", _lay_body, "StandLegs", 1)
+	_hook("ClipSteps", _step_feet, "PlantFeet", 0)
+	_hook("ClipReach", _lay_arms, "ClearReach", 0)
+	_hook("ClipOffReach", _reach_off, "ClearOffReach", 0)
+	_hook("ClipHands", _lay_hands, "Grip", 0)
+	return true
+
+
+## What every body of `build` on this rig reads alike: the sets' clips in
+## one, their marks, reach and slides, and which of a clip's tracks turns
+## which bone. Worked out by the first such body and shared by the rest
+## (`Look.melee_books`), which only read it: over a hundred clips, it was
+## half of what dressing a person cost. {} when there are no clips.
+func _book(build: String, look: Node) -> Dictionary:
+	var key := "%s@%d" % [build, Locomotion.rig_key(skeleton)]
+	var books: Dictionary = look.melee_books
+	if books.has(key):
+		return books[key]
+	var book := {"anims": {}, "marks": {}, "reach": {}, "slides": {}, "fps": 30.0, "tracks": {}, "hips_track": {}}
 	for set_name: String in SETS:
 		var found: Dictionary = look.melee_clips(set_name, build)
 		if found.is_empty():
 			continue
-		_anims.merge(found["anims"])
-		_marks.merge(found["marks"])
-		_reach.merge(found.get("reach", {}))
-		_slides.merge(found.get("slide", {}))
-		_fps = found["fps"]
-	if _anims.is_empty():
-		return false
-	var legs_root := skeleton.find_bone("Hips")
-	_hips = legs_root
-	_spine = [skeleton.find_bone("Abdomen"), skeleton.find_bone("Torso"), skeleton.find_bone("Chest")]
-	_shoulders = [skeleton.find_bone("UpperArm.R"), skeleton.find_bone("UpperArm.L")]
-	for clip_name: String in _anims:
-		var anim: Animation = _anims[clip_name]
+		(book["anims"] as Dictionary).merge(found["anims"])
+		(book["marks"] as Dictionary).merge(found["marks"])
+		(book["reach"] as Dictionary).merge(found.get("reach", {}))
+		(book["slides"] as Dictionary).merge(found.get("slide", {}))
+		book["fps"] = found["fps"]
+	if (book["anims"] as Dictionary).is_empty():
+		book = {}
+	else:
+		_find_tracks(book)
+	books[key] = book
+	return book
+
+
+## Fills in a book's "tracks" and "hips_track" (`_tracks`, `_hips_track`).
+func _find_tracks(book: Dictionary) -> void:
+	# Which part each bone is of, asked once a bone and not once a track.
+	var hips := skeleton.find_bone("Hips")
+	var parts := PackedInt32Array()
+	for bone in skeleton.get_bone_count():
+		var part := 0
+		if bone == hips or _under(bone, ["UpperLeg.L", "UpperLeg.R"]):
+			part = 1
+		elif _under(bone, ["Wrist.L", "Wrist.R"]) and not skeleton.get_bone_name(bone).begins_with("Wrist."):
+			part = 3
+		elif _under(bone, ["UpperArm.L", "UpperArm.R"]):
+			part = 2
+		parts.append(part)
+	for clip_name: String in book["anims"]:
+		var anim: Animation = book["anims"][clip_name]
 		var tracks := []
 		for track in anim.get_track_count():
 			var type := anim.track_get_type(track)
@@ -360,25 +409,12 @@ func setup(build: String, look: Node) -> bool:
 			if bone < 0 or bone_name in SKIPPED:
 				continue
 			# Positions only for the hips: everything else keeps its length.
-			if type == Animation.TYPE_POSITION_3D and bone != legs_root:
+			if type == Animation.TYPE_POSITION_3D and bone != hips:
 				continue
-			var part := 0
-			if bone == legs_root or _under(bone, ["UpperLeg.L", "UpperLeg.R"]):
-				part = 1
-			elif _under(bone, ["Wrist.L", "Wrist.R"]) and not bone_name.begins_with("Wrist."):
-				part = 3
-			elif _under(bone, ["UpperArm.L", "UpperArm.R"]):
-				part = 2
-			tracks.append([bone, track, type, part])
-			if bone == legs_root and type == Animation.TYPE_ROTATION_3D:
-				_hips_track[clip_name] = track
-		_tracks[clip_name] = tracks
-	_hook("ClipBody", _lay_body, "StandLegs", 1)
-	_hook("ClipSteps", _step_feet, "PlantFeet", 0)
-	_hook("ClipReach", _lay_arms, "ClearReach", 0)
-	_hook("ClipOffReach", _reach_off, "ClearOffReach", 0)
-	_hook("ClipHands", _lay_hands, "Grip", 0)
-	return true
+			tracks.append([bone, track, type, parts[bone]])
+			if bone == hips and type == Animation.TYPE_ROTATION_3D:
+				book["hips_track"][clip_name] = track
+		book["tracks"][clip_name] = tracks
 
 
 ## A hook running `run` just before (`after` 0) or after (1) the modifier

@@ -1027,8 +1027,9 @@ func _ready() -> void:
 
 	_player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _player:
+		var clips_named := _clips_by_name()
 		for key: String in def.get("anims", {}):
-			var found := _find_animation(def["anims"][key])
+			var found: String = clips_named.get(def["anims"][key], "")
 			if found != "":
 				_anims[key] = found
 				if key not in ["death", "death_forward", "attack", "roll", "roll_right", "backstep", "backstep_right", "kick", "fist", "knock_fall", "knock_rise",
@@ -1302,12 +1303,15 @@ func _mark_storm() -> void:
 	look.mark_storm_readable(actor, look.storm_accent(actor.body_color))
 
 
-func _find_animation(wanted: String) -> String:
+## The player's clips by their short name ("Run" for "Human|Run"), the first
+## of each.
+func _clips_by_name() -> Dictionary:
+	var out := {}
 	for anim_name in _player.get_animation_list():
 		var short := String(anim_name).get_slice("|", String(anim_name).get_slice_count("|") - 1)
-		if short == wanted:
-			return anim_name
-	return ""
+		if not out.has(short):
+			out[short] = String(anim_name)
+	return out
 
 
 ## Dead: the body falls the way the killing hit pushed it, read once from

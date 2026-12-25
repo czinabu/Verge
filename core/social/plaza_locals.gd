@@ -148,27 +148,40 @@ func _populate() -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED
 	var rng := RandomNumberGenerator.new()
 	rng.seed = CROWD_SEED
-	for plan in plan_crowd(layout, rng, {"strollers": strollers, "shoppers": shoppers, "watchers": watchers,
-			"chats": chats, "wanderers": wanderers, "diners": diners}):
-		if not await Look.breathe(art):
-			return
-		_spawn(plan, rng)
-	var markers: Array = raid.get_tree().get_nodes_in_group("talker")
-	for node: Variant in markers:
-		if not await Look.breathe(art):
-			return
-		if not is_instance_valid(node):
-			continue
+	var plans := plan_crowd(layout, rng, {"strollers": strollers, "shoppers": shoppers, "watchers": watchers,
+			"chats": chats, "wanderers": wanderers, "diners": diners})
+	for plan in plans:
+		plan["look"] = Human.random(rng, plan.get("dress", {}))
+	var talking: Array[Dictionary] = []
+	for node: Variant in raid.get_tree().get_nodes_in_group("talker"):
 		var marker := node as Node3D
 		if marker == null or not raid.map.is_ancestor_of(marker):
 			continue
-		var id := str(marker.get_meta("id", ""))
 		var routine := Routine.new()
 		routine.dwell(marker.global_position, float(marker.get_meta("yaw", 0.0)), 60.0)
 		var look_rng := RandomNumberGenerator.new()
-		look_rng.seed = hash(["talker", id])
-		var entry := _spawn({"routine": routine, "offset": 0.0, "speed": 1.2, "side": 0.0,
-				"dress": marker.get_meta("dress", {})}, look_rng)
+		look_rng.seed = hash(["talker", str(marker.get_meta("id", ""))])
+		talking.append({"routine": routine, "offset": 0.0, "speed": 1.2, "side": 0.0, "marker": marker,
+				"look": Human.random(look_rng, marker.get_meta("dress", {}))})
+	# Everyone's head asked for first, so workers make them side by side while
+	# the bodies are stood up.
+	for plan: Dictionary in plans + talking:
+		if not await Look.breathe(art):
+			return
+		if Look.spread_dressing:
+			Look.prepare_person(plan.look)
+	for plan in plans:
+		if not await _ready_for(plan, art):
+			return
+		_spawn(plan)
+	for plan in talking:
+		if not await _ready_for(plan, art):
+			return
+		if not is_instance_valid(plan.marker):
+			continue
+		var marker: Node3D = plan.marker
+		var id := str(marker.get_meta("id", ""))
+		var entry := _spawn(plan)
 		entry["talker"] = id
 		entry["name"] = str(marker.get_meta("name", id.capitalize()))
 		entry["role"] = str(marker.get_meta("role", ""))
@@ -205,11 +218,22 @@ func _populate() -> void:
 	Look.dressed(art)
 
 
-func _spawn(plan: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+## Waits its turn (`Look.breathe`), and under the lane until workers have made
+## the head `plan`'s look needs (`Look.prepare_person`). False when the place went
+## meanwhile.
+func _ready_for(plan: Dictionary, art: Node) -> bool:
+	while Look.spread_dressing and not Look.prepare_person(plan.look):
+		await get_tree().process_frame
+		if not is_instance_valid(art):
+			return false
+	return await Look.breathe(art)
+
+
+func _spawn(plan: Dictionary) -> Dictionary:
 	var actor := Actor.new()
 	actor.name = "Local%d" % locals.size()
 	actor.display_name = "Local"
-	actor.set_meta("appearance", Human.random(rng, plan.get("dress", {})))
+	actor.set_meta("appearance", plan.look)
 	var routine: Routine = plan.routine
 	var start := routine.sample(_now() + float(plan.offset))
 	actor.position = start.pos + Vector3(0, 0.05, 0)

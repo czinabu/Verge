@@ -60,7 +60,7 @@ static func rbox(size: Vector3, r: float) -> ArrayMesh:
 						st.add_vertex(p)
 	st.index()
 	st.generate_normals()
-	return st.commit()
+	return _built_mesh(st)
 
 
 ## A shell cut from the ellipsoid of radii `r`, from polar angle `top(az)`
@@ -112,7 +112,7 @@ static func cap(r: Vector3, top: Callable, bot: Callable, from: float, to: float
 	if flat:
 		st.index()
 	st.generate_normals()
-	return st.commit()
+	return _built_mesh(st)
 
 
 ## A curved band round an upright elliptical cylinder of radii `rx` and
@@ -166,7 +166,7 @@ static func band(rx: float, rz: float, from: float, to: float, low: float, high:
 			var side: Vector3 = (inner[j][mini(i + 1, cols)] - inner[j][maxi(i - 1, 0)]).normalized() \
 					* (1.0 if i == cols else -1.0)
 			quad.call([inner[j][i], inner[j + 1][i], outer[j + 1][i], outer[j][i]], [side, side, side, side], 1.0)
-	return st.commit()
+	return _built_mesh(st)
 
 
 ## A plate laid over any surface: `point(u, v)` (u and v from 0 to 1) is
@@ -253,7 +253,7 @@ static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel :=
 		for i: int in [0, cols]:
 			var d: Vector3 = (inner[j + 1][i] - inner[j][i]).cross(normals[j][i]).normalized() * (-1.0 if i == 0 else 1.0)
 			quad.call([inner[j][i], inner[j + 1][i], outer[j + 1][i], outer[j][i]], [d, d, d, d], 1.0)
-	return st.commit()
+	return _built_mesh(st)
 
 
 ## How far in from its edges a plate's `tuck` is eased (`sheet`), metres.
@@ -427,7 +427,7 @@ static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foo
 				emit.call([r0[0], r1[1], r0[1]], [slant0, slant1, slant0])
 				emit.call([r0[1], r1[1], r1[2]], [r0[4], r1[4], r1[4]])
 				emit.call([r0[1], r1[2], r0[2]], [r0[4], r1[4], r0[4]])
-	return st.commit()
+	return _built_mesh(st)
 
 
 ## The corners and facets of a plate that is the same on both sides, from
@@ -482,7 +482,7 @@ static func bead(points: PackedVector3Array, ways: PackedVector3Array, wide: flo
 				for k: int in ([0, 2, 1] if turn.dot(t[3] + t[4] + t[5]) > 0.0 else [0, 1, 2]):
 					st.set_normal(t[3 + k])
 					st.add_vertex(t[k])
-	return st.commit()
+	return _built_mesh(st)
 
 
 ## The polar angle at height `y` (a share of the radius, 1 the top).
@@ -783,6 +783,16 @@ static func _joined(made: Array, groups: Array) -> Array:
 	return out
 
 
+## The mesh `st` holds, its arrays kept (`MeshArrays`): `merge` asks for them
+## next, and a mesh is only ever read back from the graphics card.
+static func _built_mesh(st: SurfaceTool) -> ArrayMesh:
+	var arrays := st.commit_to_arrays()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	MeshArrays.keep(mesh, 0, arrays)
+	return mesh
+
+
 ## The worn surface of a merged piece still being worked out: a worker does it
 ## (a frame's ten pieces would hold a frame up a quarter of a second), then the
 ## mesh is changed in place, so every body and stand wearing it gets it.
@@ -808,8 +818,9 @@ class Unfinished:
 static var _unfinished: Array[Unfinished] = []
 
 
-## Gives `mesh` its worn surface now if a worker still has it: for what reads
-## a mesh's corners once and keeps them (`MeshArrays`).
+## Gives `mesh` its worn surface now, even if a worker still has it: for what
+## reads a mesh's corners once and keeps them (`MeshArrays`), which finds them
+## there. The frame waits for it: whoever can wait instead asks `ready`.
 static func settle(mesh: Mesh) -> void:
 	if not mesh.has_meta("unfinished"):
 		return
@@ -825,6 +836,16 @@ static func settle(mesh: Mesh) -> void:
 	piece.surface_set_material(0, worn_surface())
 	piece.set_block_signals(false)
 	piece.set_meta("groups", made[1])
+	MeshArrays.keep(piece, 0, made[0])
+
+
+## Whether every merged piece under `root` has its worn surface.
+static func ready(root: Node) -> bool:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (node as MeshInstance3D).mesh
+		if mesh != null and mesh.has_meta("unfinished"):
+			return false
+	return true
 
 
 static func _finish(job: Unfinished) -> void:
@@ -1224,39 +1245,30 @@ static func merge(root: Node3D, solid_shapes := false, wear := WEAR_USUAL, soil 
 	var clear := ArrayMesh.new()
 	var corners := {}
 	var parts := []
+	# What keeps a material of its own: [arrays, material].
+	var plain := []
 	for material in order:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for item: Array in groups[material]:
-			var mesh: Mesh = item[0]
-			for s in mesh.get_surface_count():
-				# Every piece goes in unindexed: appended after an indexed
-				# one, an unindexed piece would lose its triangles.
-				var one := SurfaceTool.new()
-				one.create_from(mesh, s)
-				one.deindex()
-				st.append_from(one.commit(), 0, item[1])
 		var other := material as StandardMaterial3D
 		if kind_of(material) >= 0:
-			parts.append([st.commit_to_arrays(), material])
+			parts.append([_soup(groups[material], false), material])
 			continue
+		var st := SurfaceTool.new()
+		st.create_from_arrays(_soup(groups[material], true))
 		st.index()
-		st.set_material(material)
-		st.commit(clear if other != null and _glassy(other) else solid)
+		if other != null and _glassy(other):
+			clear.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
+			clear.surface_set_material(clear.get_surface_count() - 1, material)
+		else:
+			plain.append([st.commit_to_arrays(), material])
 	if not parts.is_empty():
 		# A piece with a material of its own beside the worn one is rare, and
 		# is worked out at once.
-		var alone := solid.get_surface_count() == 0
+		var alone := plain.is_empty()
 		var made := _sketch(parts, wear, soil) if alone else surface(parts, wear, soil)
 		var arrays: Array = made[0]
-		var rest := solid
-		solid = ArrayMesh.new()
 		solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, SURFACE_FORMAT)
 		solid.surface_set_material(0, worn_surface())
 		solid.set_meta("groups", made[1])
-		for s in rest.get_surface_count():
-			solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rest.surface_get_arrays(s))
-			solid.surface_set_material(s + 1, rest.surface_get_material(s))
 		if alone:
 			var job := Unfinished.new()
 			job.work = surface.bind(parts, wear, soil)
@@ -1276,6 +1288,9 @@ static func merge(root: Node3D, solid_shapes := false, wear := WEAR_USUAL, soil 
 					end += 1
 				(corners.get_or_add(stuff(group[3]), []) as Array).append([verts, index.slice(at, end)])
 				at = end
+	for own: Array in plain:
+		solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, own[0])
+		solid.surface_set_material(solid.get_surface_count() - 1, own[1])
 	if not corners.is_empty():
 		solid.set_meta("corners", corners)
 	for pair: Array in [["Gear", solid], ["Glass", clear]]:
@@ -1290,6 +1305,68 @@ static func merge(root: Node3D, solid_shapes := false, wear := WEAR_USUAL, soil 
 		root.add_child(mi)
 	root.set_meta("parts", names)
 	return root
+
+
+## Every triangle of `items` ([mesh, where it sits] each) placed, corner after
+## corner: their points and normals, and with `all` what else a material of
+## its own may read (UVs, tangents, colours; none where a piece has none).
+static func _soup(items: Array, all: bool) -> Array:
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var kinds := [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]
+	if all:
+		kinds += [Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR]
+	var count := 0
+	for item: Array in items:
+		var mesh: Mesh = item[0]
+		var at: Transform3D = item[1]
+		var turn := Transform3D(at.basis, Vector3.ZERO)
+		for s in mesh.get_surface_count():
+			var source := MeshArrays.of(mesh, s)
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			for kind: int in kinds:
+				arrays[kind] = source[kind]
+			var index: Variant = source[Mesh.ARRAY_INDEX]
+			if index != null and not (index as PackedInt32Array).is_empty():
+				arrays[Mesh.ARRAY_INDEX] = index
+				var one := SurfaceTool.new()
+				one.create_from_arrays(arrays)
+				one.deindex()
+				arrays = one.commit_to_arrays()
+			var size := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			for kind: int in kinds:
+				var per := 4 if kind == Mesh.ARRAY_TANGENT else 1
+				if arrays[kind] == null:
+					if out[kind] != null:
+						out[kind].resize((count + size) * per)
+					continue
+				if out[kind] == null:
+					out[kind] = arrays[kind].duplicate()
+					out[kind].clear()
+					out[kind].resize(count * per)
+				match kind:
+					Mesh.ARRAY_VERTEX:
+						out[kind].append_array(at * (arrays[kind] as PackedVector3Array))
+					Mesh.ARRAY_NORMAL:
+						out[kind].append_array(turn * (arrays[kind] as PackedVector3Array))
+					Mesh.ARRAY_TANGENT:
+						out[kind].append_array(_turned(arrays[kind], at.basis))
+					_:
+						out[kind].append_array(arrays[kind])
+			count += size
+	return out
+
+
+## Tangents (four numbers each) turned with their piece.
+static func _turned(tangents: PackedFloat32Array, by: Basis) -> PackedFloat32Array:
+	var out := tangents.duplicate()
+	for i in range(0, out.size(), 4):
+		var way := by * Vector3(out[i], out[i + 1], out[i + 2])
+		out[i] = way.x
+		out[i + 1] = way.y
+		out[i + 2] = way.z
+	return out
 
 
 ## Where `node` sits in `root`'s space, out of the tree.
