@@ -182,7 +182,7 @@ const SCHEMA := [
 	{"key": "fine_smoke", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
 			"label": "Fine smoke detail", "default": true},
 	{"key": "surface_detail", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
-			"label": "Fine surface detail on gear", "default": true},
+			"label": "Fine surface detail", "default": true},
 	{"key": "bloom", "tab": "view", "section": "PERFORMANCE", "kind": "toggle",
 			"label": "Glow around bright lights", "default": true},
 	# Read by Godot at start from `RENDER_THREAD_PATH` (`save` writes it), so
@@ -797,6 +797,7 @@ static func apply_graphics() -> void:
 	RenderingServer.environment_set_volumetric_fog_volume_size(grid.x, grid.y)
 	GearShapes.set_detail(surface_detail)
 	Look.set_gear_detail(surface_detail)
+	SurfaceDetail.fit(tree)
 	HoloText.fit_glass()
 	tree.root.mesh_lod_threshold = VIEW_DISTANCE[view_distance][4]
 	for map: Node in tree.get_nodes_in_group(DRAWN_MAP_GROUP):

@@ -112,7 +112,7 @@ static func ashland() -> PlanetType:
 		"slope_range": Vector2(0.86, 0.7), "strata_every": 1.6, "strata": 0.4,
 		"patch_a": Color(0.4, 0.37, 0.328), "patch_b": Color(0.345, 0.312, 0.274), "patch_amount": 0.6,
 		"patch_edge": 0.09, "patch_torn": 0.24, "patch_drift": 1.1, "patch_bump": 0.45, "patch_molten": 0.0, "cracks": 0.8, "crack_reach": 0.2, "crack_glow": Color(1.0, 0.35, 0.08), "crack_energy": 1.6,
-		"detail_scale": 0.3, "saturation": 0.95,
+		"detail_scale": 0.3, "saturation": 0.95, "unrepeat_turn": 0.3,
 		# Loose ash snaking over the ground on the wind.
 		"blown": 0.55, "blown_dir": Vector2(1.0, 0.35), "blown_color": Color(0.42, 0.385, 0.34),
 	}
@@ -181,7 +181,7 @@ static func glacier() -> PlanetType:
 		"cap_color": Color(0.9, 0.93, 0.98), "cap_range": Vector2(30.0, 45.0), "cap_on_slopes": 0.12,
 		"patch_a": Color(0.36, 0.56, 0.74), "patch_b": Color(0.5, 0.7, 0.84), "patch_amount": 0.7,
 		"patch_edge": 0.04, "patch_low": 1.0, "patch_low_at": -3.0, "patch_wet": 0.75,
-		"sparkle": 0.35, "detail_scale": 0.3, "saturation": 0.9,
+		"sparkle": 0.35, "detail_scale": 0.3, "saturation": 0.9, "unrepeat_turn": 0.25,
 	}
 	t.horizon = {"reach": 3000.0, "peaks": 320.0}
 	t.weather = {"air": "snow", "storm": "snow"}
@@ -424,7 +424,7 @@ static func dunes() -> PlanetType:
 		"slope_range": Vector2(0.6, 0.45), "strata_every": 1.1, "strata": 0.6,
 		"patch_a": Color(0.68, 0.48, 0.32), "patch_b": Color(0.74, 0.54, 0.36), "patch_amount": 0.2,
 		"ripple_dir": Vector2(0.9, 0.42), "ripple_every": 0.5, "ripples": 1.0,
-		"detail_scale": 0.4, "detail_strength": 0.5, "saturation": 1.0,
+		"detail_scale": 0.4, "unrepeat_turn": 0.25, "detail_strength": 0.5, "saturation": 1.0,
 	}
 	t.horizon = {"reach": 3000.0, "peaks": 90.0}
 	t.weather = {"air": "", "storm": "sand"}
