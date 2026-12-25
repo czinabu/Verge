@@ -99,6 +99,9 @@ func _ready() -> void:
 	_streams["plasma_shot"] = _tones([220.0, 330.0, 95.0], 0.35, 8.0, 0.5)
 	_streams["arc_shot"] = _tones([480.0, 960.0, 1210.0], 0.22, 14.0, 0.4)
 	_streams["pulse"] = _tones([620.0, 1240.0], 0.07, 45.0, 0.3)
+	# The flak launcher's hollow thump, and its shell going off in the air.
+	_streams["shot_flak"] = _noise_burst(0.3, 14.0, 0.9, 62.0)
+	_streams["flak_burst"] = _noise_burst(0.4, 12.0, 0.9, 90.0)
 	_streams["plasma_burst"] = _noise_burst(0.7, 6.0, 0.95, 42.0)
 	# The watch: a rising digital sweep as something materializes out of it,
 	# the same falling as it goes back in, a soft chime once the watch is
@@ -166,6 +169,7 @@ const GUN_VOICES := {
 	"shot_scrap": -1.0, "shot_carbine": -1.0, "shot_smg": -4.5, "shot_dmr": 0.0,
 	"shot_shotgun": 0.0, "shot_pistol": -3.0, "shot_mpistol": -5.5, "shot_cannon": 0.0,
 	"rail": 0.0, "plasma_shot": -1.0, "arc_shot": -2.0, "pulse": -6.0,
+	"shot_flak": -1.0, "flak_burst": -2.0,
 }
 ## Older names that still reach a voice: the plain "shot" every gun had.
 const GUN_ALIASES := {"shot": "shot_carbine"}

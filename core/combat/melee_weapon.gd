@@ -1248,16 +1248,9 @@ func _try_feint() -> void:
 	swung.emit("feint")
 
 
-## True when `other` stands on this body's side: a clanmate, a signed-on
-## army, or for a bot its own faction (every player is a side of their own).
+## True when `other` stands on this body's side (`Combat.same_side`).
 func _ally(other: Actor) -> bool:
-	if actor.clan != "" and actor.clan == other.clan:
-		return true
-	if actor.allegiance != "" and other.faction == actor.allegiance:
-		return true
-	if other.allegiance != "" and actor.faction == other.allegiance:
-		return true
-	return not BotBrain.is_person(actor) and not BotBrain.is_person(other) and actor.faction == other.faction
+	return Combat.same_side(actor, other)
 
 
 ## True when the nearest foe in reach has a blade drawn: a duel of blades,

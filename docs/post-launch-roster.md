@@ -1,6 +1,8 @@
 # Post-launch weapons, vehicles, abilities and artifacts (candidates)
 
-A written list for later updates, not a build order. Nothing here is built, and
+A written list for later updates, not a build order. (Two new guns are being
+built before launch instead, Caleb's call of 2026-12-25, and are not in it: the
+Skyguard Flak Launcher and a cell rifle.) Nothing here is built, and
 none of it settles an open decision: Caleb picks what ships. Every entry is
 data (an `ItemDB` item with tags and stats), so none needs a new class, except
 where a row says "needs a mechanic". Ships are in a separate doc and left out.
@@ -17,6 +19,7 @@ and the gun table in DESIGN.md "Gun roles". Re-measure with `gun_bench` and
 | SMG | none | Stinger | none | none | none |
 | Marksman / sniper | none | none | Longshot DMR | none | none |
 | Shotgun | none | none | Breacher | none | none |
+| Launcher | none | none | Skyguard Flak Launcher | none | none |
 | Sidearm | Service Pistol | Hornet | Warden Hand Cannon | none | none |
 | Power weapon | none | none | none | Rail Lance, Helion, Arc Mortar, Storm Cannon | none |
 | One-hand melee | Scrap Blade, Gutter Knife | Splitter Axe, Marsh Hookblade | none | none | none |

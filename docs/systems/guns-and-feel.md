@@ -83,7 +83,9 @@ date in the same PR.
   Warden revolver and the free Scrap Rifle (`guns/scrap.py`: the
   conventional rifle's frame, grip and markers dressed in salvage, a
   folded sheet stock, a drilled pipe fore end, tape and a taped-on cell,
-  in the same seven-material budget). They are built round the game's body, measured with
+  in the same seven-material budget), and the Skyguard Flak Launcher
+  (`guns/flak.py`: its cream, sage and brass are paints of its own in
+  `gunkit.PALETTE`, worn like the kind `KIND_OF` names). They are built round the game's body, measured with
   `tools/gun_fit` (length of pull, grip rake, sight height, the off hand's
   reach): every long gun shares the carbine's grip, trigger, stock and
   sight line, every sidearm the pistol's grip and trigger, so the same
@@ -176,6 +178,25 @@ date in the same PR.
   while held, red while winded. Fitting happens at
   the home base's gunsmith bench (`BaseLayout` kind "gunsmith", which is
   kept at the bench, never hung on show: `BaseLayout.is_at_bench`).
+- Flak: a carried launcher (item tag "flak", `launcher_flak`) whose
+  `projectile` is "flak", a `Gun.Round` with `airburst` set: how near
+  (metres) it must pass to someone `Gun.aloft` (nothing solid within
+  `ALOFT`, 2 m, under them, so a jump or a rooftop is not flying; read from
+  the world, so every machine agrees). It bursts at the nearest point of
+  its path, not on entering the ball, so a better aimed shell hurts more.
+  Friends (`Combat.same_side`), the protected, anyone the world shields and
+  anyone behind a wall never set it off, nor does anything in its first
+  `airburst_arm` metres. A burst with nobody flying in reach is worth
+  `ground_mult` of its damage. As with every round, clients fly it for show
+  and only the server's `Combat.deal` hurts. It loads "grenade" ammo from
+  the pack, is found on Ashfront's rooftops and on some raiders, never sold,
+  and trains the "flak" mastery track. Its shell going off is
+  `ShotFx.flak` and the "flak_burst" voice. A bot leads any gun whose
+  rounds take time (`BotBrain._lead`), and one with a flak launcher takes
+  its sidearm to people on the ground (`_pick_by_air`). Tuned on
+  `tests/flak_bench.tscn` (each rig, against other guns) for three things:
+  it beats the carbine on flyers past about 25 m, never kills from full
+  health in one, and loses badly on foot. `tests/flak_tests.gd`.
 - Power weapons are items tagged "power" (Rail Lance, Helion launcher, Arc
   Mortar, Storm Cannon), still plain `Gun` data: stats such as
   `charge_time`, `pierce`, `projectile` ("rocket"/"grenade", flown by
@@ -356,7 +377,8 @@ date in the same PR.
 - Firing effects (`core/fx/shot_fx.gd`, view only, nothing on a headless
   server): every gun belongs to one effect family, named by its item's
   "fx" stat (`Gun.fx`, "rifle" when unset; `ShotFx.FAMILIES`: rifle, smg,
-  pistol, marksman, shotgun, hand_cannon, rail, pulse, launcher, mortar).
+  pistol, marksman, shotgun, hand_cannon, rail, pulse, launcher, mortar,
+  flak).
   The family sets the muzzle flash's shape and size, its glow and light,
   the smoke, the spent case thrown out, the tracer (its width, length and
   speed: a tracer flies from the muzzle to where the round stopped, the
@@ -433,7 +455,9 @@ date in the same PR.
   (`StruckGround`), clods and a scorch, and on loose ground (`LOOSE`) spikes
   of earth. Its fire opens to about the splash radius, so it still shows
   where it hurt, and it has thinned enough to see through within about two
-  seconds. Never add `Fx.burst` to one: that is the old ball, kept for small
+  seconds. A flak shell
+  (`ShotFx.flak`) is a smaller, harder one: splinters thrown mostly on ahead
+  and dark puffs left hanging, seen from across the map. Never add `Fx.burst` to one: that is the old ball, kept for small
   magic-like pops (chips, relics, coins).
   The pictures (`assets/textures/fx`, `ShotFx.book`) are gas simulations
   drawn by `tools/blast_sheets/build_sheets.py` (about five minutes for all

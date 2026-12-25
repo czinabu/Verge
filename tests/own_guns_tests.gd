@@ -9,7 +9,7 @@ extends RefCounted
 
 const MARKERS := ["Grip", "Trigger", "Sight", "Muzzle"]
 ## The long guns: a sidearm takes no attachments.
-const GUNS := ["rifle_carbine", "rifle_scrap", "smg_stinger", "dmr_longshot", "shotgun_breacher"]
+const GUNS := ["rifle_carbine", "rifle_scrap", "smg_stinger", "dmr_longshot", "shotgun_breacher", "launcher_flak"]
 
 
 static func run(t: Node) -> void:
@@ -98,9 +98,10 @@ static func _check_gun(t: Node, gun_id: String) -> void:
 			t.check(part != null and part.has_meta("dressed"), "%s: wears its own model" % what)
 			if part != null and Loadout.attachment_slot(id) == "magazine":
 				# It hangs the way the gun's own magazine goes in: straight
-				# down a rifle's well, down the grip of a grip-fed gun.
+				# down a rifle's well, down the grip of a grip-fed gun,
+				# leaning forward out of the flak launcher.
 				var down := -(part.basis * Vector3.UP)
-				var want := 0.25 if gun_id == "smg_stinger" else 0.0
+				var want: float = {"smg_stinger": 0.25, "launcher_flak": -0.12}.get(gun_id, 0.0)
 				t.check(down.y < -0.9 and absf(down.z - want) < 0.1, "%s: hangs raked with the gun's own (%s)" % [what, down])
 			if part != null:
 				var meshes := part.find_children("*", "MeshInstance3D", true, false)

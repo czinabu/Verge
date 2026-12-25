@@ -843,6 +843,10 @@ func _physics_process(delta: float) -> void:
 		cmd.sprint = false
 
 
+## A target off the ground this long (seconds, past any jump) is one to take
+## the flak launcher to (`_pick_by_air`).
+var flak_up := 0.9
+
 ## Looks after a player's kit (`uses_kit`): heal when hurt and safe enough,
 ## put the primary back in hand and reload it between fights, and in a fight
 ## swap off a gun with nothing left for one with rounds, or the blade.
@@ -859,6 +863,8 @@ func _tend_kit(cmd: ActorCommand) -> void:
 		return
 	var held := actor.get_active_weapon()
 	var gun := held as Gun
+	if state == State.ATTACK and _pick_by_air(cmd, gun):
+		return
 	if state == State.ATTACK:
 		# A primary run dry mid-fight: the sidearm, as a player would press 2
 		# (a gun never switches itself).
@@ -883,6 +889,28 @@ func _tend_kit(cmd: ActorCommand) -> void:
 	elif held == null:
 		var any := _loaded_gun()
 		cmd.switch_weapon = any if any >= 0 else _blade_index()
+
+
+## A flak launcher (`Gun.airburst`) is for people in the air: in a fight
+## with someone on the ground the bot takes its other gun, and the launcher
+## again once they fly. True when it pressed the switch.
+func _pick_by_air(cmd: ActorCommand, held: Gun) -> bool:
+	if held == null or target == null or not is_instance_valid(target) or held.is_reloading():
+		return false
+	if target.airborne_time > flak_up:
+		if held.airburst > 0.0:
+			return false
+		for i in actor.weapons.size():
+			var flak := actor.weapons[i] as Gun
+			if flak != null and flak.airburst > 0.0 and not flak.is_spent():
+				cmd.switch_weapon = i
+				return true
+	elif held.airburst > 0.0 and target.airborne_time <= 0.0:
+		var sidearm := _loaded_sidearm()
+		if sidearm >= 0:
+			cmd.switch_weapon = sidearm
+			return true
+	return false
 
 
 ## How far it opens fire: its own kind's range, or a mounted gun's (a
@@ -1084,7 +1112,7 @@ func _aim_gun(cmd: ActorCommand, eye: Vector3, chest: Vector3, dist: float, delt
 	if _shaken_left > 0.0:
 		_shaken_left -= delta
 		error *= shaken_mult
-	var to := (chest - target.velocity * _lag - eye).normalized()
+	var to := (chest - target.velocity * _lag + _lead(dist) - eye).normalized()
 	var side := to.cross(Vector3.UP).normalized()
 	var up := side.cross(to).normalized()
 	var off := deg_to_rad(error)
@@ -1098,6 +1126,17 @@ func _aim_gun(cmd: ActorCommand, eye: Vector3, chest: Vector3, dist: float, delt
 	_on_target = _aim.angle_to(want) < deg_to_rad(fire_cone_deg)
 	_look_along(cmd, _aim)
 	cmd.aim_dir = _aim
+
+
+## How far ahead of its target a bot aims a gun whose rounds take time to
+## get there (a launcher), and how far over it for their drop. None for the
+## rest: their rounds land the tick they leave.
+func _lead(dist: float) -> Vector3:
+	var gun := actor.get_active_weapon() as Gun
+	if gun == null or gun.projectile == "" or gun.projectile_speed <= 0.0:
+		return Vector3.ZERO
+	var time := minf(dist / gun.projectile_speed, 2.0)
+	return target.velocity * time + Vector3.UP * gun.projectile_gravity * 10.0 * time * time
 
 
 ## Rush the target and swing when in reach. A bot that reads an incoming

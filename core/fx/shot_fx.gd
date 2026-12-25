@@ -76,6 +76,9 @@ const FAMILIES := {
 	"mortar": {"flash": "ring", "flash_len": 0.05, "flash_width": 0.3, "flash_life": 0.1, "glow": 0.35,
 		"light": 2.6, "smoke": 2, "smoke_size": 0.18, "casing": "", "tracer_width": 0.0,
 		"tracer_len": 0.0, "tracer_speed": 0.0, "core": 0.0, "energy": true, "impact": "arc"},
+	"flak": {"flash": "cone", "flash_len": 0.5, "flash_width": 0.6, "flash_life": 0.07, "glow": 0.36,
+		"light": 3.2, "smoke": 3, "smoke_size": 0.2, "casing": "", "tracer_width": 0.0,
+		"tracer_len": 0.0, "tracer_speed": 0.0, "core": 0.0, "impact": "dust"},
 }
 ## Powder's flash, before a gun's own colour.
 const POWDER := Color(1.0, 0.62, 0.26)
@@ -151,7 +154,7 @@ const BOOK_DIR := "res://assets/textures/fx/"
 const MODEL_DIR := "res://assets/weapons/verge/fx/"
 const FLASH_MODELS := {"star": "flash_star", "cone": "flash_cone", "brake": "flash_brake", "ring": "flash_ring"}
 const CASING_MODELS := {"rifle": "casing_rifle", "pistol": "casing_pistol", "shell": "casing_shell", "cell": "casing_cell"}
-const ROUND_MODELS := {"rocket": "round_rocket", "grenade": "round_arc", "slug": "round_slug"}
+const ROUND_MODELS := {"rocket": "round_rocket", "grenade": "round_arc", "slug": "round_slug", "flak": "round_flak"}
 
 ## An explosion (`_blast`), against its radius: half the width of the filmed
 ## card (its fire fills about two thirds of it), how long it plays for a
@@ -163,6 +166,8 @@ var blast_time := 1.15
 var earth_high := 1.7
 var scorch := 0.55
 var billows := 6
+## Dark puffs a flak shell leaves in the air (`_flak`).
+var flak_puffs := 5
 var soot := Color(0.12, 0.1, 0.086, 0.6)
 ## The kinds of ground (`StruckGround.KINDS`) a blast throws up in spikes.
 const LOOSE := ["dirt", "snow", "soft"]
@@ -296,12 +301,21 @@ static func blast(parent: Node, at: Vector3, radius: float, color: Color) -> voi
 		host._blast(at, radius, color)
 
 
+## A flak shell going off, its steel reaching `radius`, flying along `dir`: a
+## hard flash, splinters thrown out all round and most of them on ahead, and
+## a dark puff left hanging where it burst.
+static func flak(parent: Node, at: Vector3, radius: float, dir: Vector3, color: Color) -> void:
+	var host := of(parent)
+	if host != null:
+		host._flak(at, radius, dir, color)
+
+
 ## A vehicle or a big machine going up: burning fuel, `radius` across.
 static func wreck(parent: Node, at: Vector3, radius: float) -> void:
 	blast(parent, at, radius, Color(1.0, 0.5, 0.17))
 
 
-## The model of a round in flight ("rocket", "grenade" or "slug"), pointing
+## The model of a round in flight ("rocket", "grenade", "flak" or "slug"), pointing
 ## along -Z, or null when effects are off. One shared mesh.
 static func round_model(kind: String) -> MeshInstance3D:
 	if not enabled:
@@ -1196,6 +1210,12 @@ func _exhaust(kind: String, from: Vector3, to: Vector3, color: Color) -> void:
 				(_layers["smoke"] as Layer).vel[s] = _rand_dir() * 0.4
 				(_layers["smoke"] as Layer).drag[s] = 1.5
 				(_layers["smoke"] as Layer).gravity[s] = -0.15
+	elif kind == "flak":
+		# A tracer in its base, and a thin thread of smoke to follow it by.
+		_glow(to + back * 0.06, 0.1, 0.05, 0.07, Color(color.r, color.g, color.b, 1.6))
+		if far < SMOKE_RANGE * 2.0:
+			var s := _smoke(to + back * 0.15, 0.05, 0.22, 0.6, Color(0.6, 0.59, 0.57, 0.22))
+			(_layers["smoke"] as Layer).gravity[s] = -0.05
 	else:
 		_glow(to, 0.12, 0.04, 0.18, Color(color.r, color.g, color.b, 1.2))
 		if _rng.randf() < 0.5:
@@ -1241,6 +1261,41 @@ func _blast(at: Vector3, radius: float, color: Color) -> void:
 		layer.spin[s] = _rng.randf_range(-0.15, 0.15)
 	if not under.is_empty():
 		_blast_ground(under, radius, life)
+
+
+func _flak(at: Vector3, radius: float, dir: Vector3, color: Color) -> void:
+	var far := _far(at)
+	if far > GLOW_RANGE:
+		return
+	_glow(at, radius * 0.55, radius * 0.9, 0.1, Color(color.r, color.g, color.b, 2.0).lerp(Color(1, 1, 1, 2.0), 0.5))
+	_light(at, color, 7.0, 0.14, true)
+	var fire: Layer = _layers["blast"]
+	var i := fire.take(_rng)
+	fire.s0[i] = radius * 0.5 * blast_wide
+	fire.pos[i] = at + Vector3.UP * fire.s0[i] * 0.2
+	fire.life[i] = 0.55
+	fire.col[i] = Color(color.r, color.g, color.b, 1.0)
+	# The puff: seen from across the map, so everyone knows a flyer is shot at.
+	var layer: Layer = _layers["billow"]
+	for k in flak_puffs:
+		var way := _rand_dir()
+		var s := layer.take(_rng)
+		layer.pos[s] = at + way * radius * 0.16
+		layer.vel[s] = way * radius * 0.7 + dir * radius * 0.35
+		layer.drag[s] = 3.2
+		layer.gravity[s] = -0.1
+		layer.s0[s] = radius * 0.14
+		layer.s1[s] = radius * _rng.randf_range(0.3, 0.45)
+		layer.life[s] = _rng.randf_range(1.3, 2.0)
+		layer.col[s] = soot
+		layer.spin[s] = _rng.randf_range(-0.2, 0.2)
+	if far > IMPACT_RANGE:
+		return
+	_sparks(at, dir * 0.9, 16, color.lerp(Color.WHITE, 0.45), radius * 7.0)
+	_sparks(at, Vector3.ZERO, 10, color.lerp(Color.WHITE, 0.3), radius * 5.0)
+	var under := _under(at, radius)
+	if not under.is_empty():
+		_blast_ground(under, radius * 0.55, 0.6)
 
 
 ## The ground close under a blast at `at`, as a ray query gives it, or empty.

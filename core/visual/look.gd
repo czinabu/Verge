@@ -473,6 +473,7 @@ const DEFAULT_SKIN := "raider"
 ## optional third value is the length in meters (default `GUN_LENGTH`); 0
 ## keeps the size it was built at (our own guns, `OWN_GUNS`).
 const GUN_MODELS := [
+	["flak", "Verge_Flak.glb", 0.0],
 	["hand_cannon", "Verge_HandCannon.glb", 0.0],
 	["machine_pistol", "Verge_MachinePistol.glb", 0.0],
 	["sidearm", "Verge_Pistol.glb", 0.0],
@@ -534,6 +535,7 @@ const GUN_GLOW := [
 	["smg", Color(1.0, 0.55, 0.15)],
 	["marksman", Color(0.8, 0.35, 1.0)],
 	["shotgun", Color(1.0, 0.3, 0.25)],
+	["flak", Color(0.9, 0.95, 1.0)],
 	["rifle", Color(0.25, 0.9, 1.0)],
 ]
 ## Melee models picked by item tag, first match wins: file, length in meters,

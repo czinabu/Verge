@@ -37,7 +37,7 @@ PALETTE = {
 }
 
 PIECES = ("flash_star", "flash_cone", "flash_brake", "flash_ring", "casing_rifle", "casing_pistol",
-		"casing_shell", "casing_cell", "round_rocket", "round_arc", "round_slug")
+		"casing_shell", "casing_cell", "round_rocket", "round_arc", "round_slug", "round_flak")
 
 
 def material(name: str) -> bpy.types.Material:
@@ -313,6 +313,20 @@ def round_arc() -> bpy.types.Object:
 		rot = v.to_track_quat("Z", "Y").to_matrix().to_4x4()
 		bmesh.ops.transform(bm, matrix=Matrix.Translation(v * 0.085) @ rot, verts=spike["verts"])
 	return to_object("round_arc", bm, ["Gunmetal", "GlowViolet"])
+
+
+def round_flak() -> bpy.types.Object:
+	"""The flak launcher's shell: a fat 40 mm round with a brass driving band,
+	a dark fuse cap ringed with its sensor's lit eye, and a tracer in its base."""
+	bm = bmesh.new()
+	lathe(bm, [(0.0, 0.0), (0.0, 0.017), (0.004, 0.0195), (0.016, 0.0195)], 20, 0, cap0=False, cap1=False)
+	lathe(bm, [(0.016, 0.0205), (0.024, 0.0205)], 20, 3, cap0=False, cap1=False)
+	lathe(bm, [(0.024, 0.0195), (0.07, 0.0195), (0.076, 0.018)], 20, 1, cap0=False, cap1=False)
+	lathe(bm, [(0.076, 0.0165), (0.081, 0.0162)], 20, 2, cap0=False, cap1=False)
+	lathe(bm, [(0.081, 0.0165), (0.092, 0.0145), (0.103, 0.0095), (0.108, 0.0)], 20, 0, cap0=False, cap1=False)
+	lathe(bm, [(-0.002, 0.0), (-0.002, 0.01), (0.0, 0.01)], 12, 2, cap0=False, cap1=False)
+	centre_on_length(bm)
+	return to_object("round_flak", bm, ["Gunmetal", "Shell", "GlowOrange", "Brass"], smooth=True)
 
 
 def round_slug() -> bpy.types.Object:

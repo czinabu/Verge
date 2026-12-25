@@ -244,6 +244,7 @@ godot --headless --fixed-fps 60 --path . res://tests/anim_bench.tscn -- --kits b
 godot --headless --fixed-fps 60 --path . res://tests/duel_bench.tscn   # how each enemy type fights a reference player (DESIGN.md "Enemy balance")
 godot --headless --fixed-fps 60 --path . res://tests/ship_bench.tscn   # how each ship flies in space, beside Neon Trench's own formulas
 godot --headless --path . res://tests/gun_bench.tscn   # every gun's time to kill by range and armor (DESIGN.md "Gun roles")
+godot --headless --fixed-fps 60 --path . res://tests/flak_bench.tscn   # the flak launcher against someone flying each rig, beside the other guns (DESIGN.md "Gun roles")
 godot --path . res://tests/equip_bench.tscn -- --walk   # what an equip costs in the base, and whether you keep moving
 godot --headless --fixed-fps 60 --path . res://tests/race_bench.tscn   # lap times per race machine, flags any 3% off its class
 godot --headless --path . res://tools/new_world/new_world.tscn -- --id <id> --name "<Name>" [--planet <type>]   # a new world's folder, map, roster, tests and rules file from the template

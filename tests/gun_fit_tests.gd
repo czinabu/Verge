@@ -14,7 +14,7 @@ extends RefCounted
 ##    for the fore end; stretched out once, it never came back).
 
 const Fit := preload("res://tests/visual/gun_fit.gd")
-const GUNS := ["rifle_carbine", "shotgun_breacher", "dmr_longshot"]
+const GUNS := ["rifle_carbine", "shotgun_breacher", "dmr_longshot", "launcher_flak"]
 const CARRIED := ["stand", "jog", "crouch", "crouch_walk"]
 const AIMED := ["aim", "crouch_aim"]
 ## How far (cm) the arm may sink into the gun: a sleeve brushing the stock (a

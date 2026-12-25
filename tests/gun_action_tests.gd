@@ -15,6 +15,7 @@ const TICK := 1.0 / 60.0
 ## Each gun, the kind of action it has and the part to watch.
 const GUNS := {"pistol_service": ["slide", "Slide"], "pistol_machine": ["slide", "Slide"],
 		"rifle_carbine": ["bolt", "ChargeHandle"], "dmr_longshot": ["bolt", "ChargeHandle"],
+		"launcher_flak": ["bolt", "ChargeHandle"],
 		"smg_stinger": ["bolt", "Bolt"], "rifle_scrap": ["bolt", "Bolt"],
 		"shotgun_breacher": ["pump", "Pump"], "pistol_hand_cannon": ["revolver", "Hammer"]}
 

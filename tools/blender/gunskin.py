@@ -102,7 +102,7 @@ def _detail_uv(mesh) -> None:
 def _paint(mesh, kind: str) -> None:
 	color = gunkit.PALETTE[kind][0]
 	attr = mesh.color_attributes.new(name="Paint", type="FLOAT_COLOR", domain="CORNER")
-	value = [_srgb(c) for c in color] + [(KINDS.index(kind) + 0.5) / KIND_STEPS]
+	value = [_srgb(c) for c in color] + [(KINDS.index(gunkit.KIND_OF.get(kind, kind)) + 0.5) / KIND_STEPS]
 	attr.data.foreach_set("color", value * len(mesh.loops))
 	mesh.color_attributes.active_color = attr
 
@@ -311,7 +311,7 @@ def dress(root, name: str, out_dir: str, size: int = 1024, markings: list = ()) 
 		group = "Barrels" if o.parent != root else group_of(base, names)
 		groups.setdefault(group, []).append(o)
 		_detail_uv(mesh)
-		if kind in KINDS:
+		if gunkit.KIND_OF.get(kind, kind) in KINDS:
 			_paint(mesh, kind)
 			painted.append(o)
 			corners.append(points)

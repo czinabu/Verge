@@ -5,7 +5,7 @@ extends RefCounted
 ## views, so the checks read the posed bones (inside `skeleton_updated`).
 
 const BLADES := ["blade_scrap", "blade_arc", "knife_gutter", "axe_splitter", "hammer_breaker", "spear_lancer"]
-const GUNS := ["rifle_scrap", "rifle_carbine", "smg_stinger", "dmr_longshot", "shotgun_breacher",
+const GUNS := ["rifle_scrap", "rifle_carbine", "smg_stinger", "dmr_longshot", "shotgun_breacher", "launcher_flak",
 		"pistol_service", "pistol_machine", "pistol_hand_cannon", "power_rail_lance", "power_storm_cannon"]
 
 

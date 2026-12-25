@@ -446,7 +446,7 @@ class Mark:
 
 ## What kinds of thing the tags name, first match wins.
 const KINDS := [
-	["power", "heavy weapon"], ["mounted", "mounted gun"], ["railgun", "rail gun"], ["marksman", "marksman rifle"],
+	["power", "heavy weapon"], ["mounted", "mounted gun"], ["railgun", "rail gun"], ["flak", "flak launcher"], ["marksman", "marksman rifle"],
 	["shotgun", "shotgun"], ["smg", "submachine gun"], ["machine_pistol", "machine pistol"],
 	["hand_cannon", "revolver"], ["pistol", "pistol"], ["rifle", "assault rifle"],
 	["unarmed", "pair of fists"], ["knife", "knife"], ["axe", "axe"], ["hammer", "two-handed hammer"], ["spear", "spear"],
@@ -634,6 +634,10 @@ static func _gun_facts(_id: String, stats: Dictionary) -> Array[String]:
 		out.append("Damage: %d a hit" % roundi(gun.damage))
 	if gun.splash_radius > 0.0:
 		out.append("Blast: %d damage across %d m" % [roundi(gun.splash_damage), roundi(gun.splash_radius)])
+	if gun.airburst > 0.0:
+		out.append("Bursts within %s m of anyone flying" % str(snappedf(gun.airburst, 0.1)).trim_suffix(".0"))
+	if gun.ground_mult < 1.0:
+		out.append("On the ground: %d%% of its damage" % roundi(gun.ground_mult * 100.0))
 	if gun.charge_time > 0.0:
 		out.append("Hold %.1f s to charge each shot" % gun.charge_time)
 	var per_minute := roundi(60.0 / maxf(gun.fire_interval, 0.01))

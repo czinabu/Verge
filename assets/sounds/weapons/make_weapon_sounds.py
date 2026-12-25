@@ -257,6 +257,7 @@ class Gun:
         self.extra = None          # a function(rng, n) -> layer for odd guns
         self.bark = 0.0            # how loud the real gun under it is
         self.bark_pitch = 1.0      # and how it is pitched (below 1: a bigger gun)
+        self.bark_of = ""          # a voice with no recording of its own borrows this one's
         self.tail_tight = 0.5
         self.tail_hall = 0.5
         self.pow = 0.0             # the 'pow': a fat mid-low blast (Caleb's ask)
@@ -329,7 +330,7 @@ def bark(name, i, g):
 def take(g, rng, where, name="", i=0):
     dry = norm(ballistic_dry(g, rng) if not callable(g.dry) else fade_end(g.dry(g, rng), 0.25))
     if g.bark > 0.0:
-        real = bark(name, i, g) * g.bark
+        real = bark(g.bark_of or name, i, g) * g.bark
         dry = dry + np.pad(real, (0, max(0, len(dry) - len(real))))[: len(dry)]
         dry = norm(sat(norm(dry), 2.0))
     # The room never drowns the gun: the tail's peak is set against the
@@ -539,6 +540,23 @@ GUNS = {
             body_f0=240, body_f1=95, body_k=0.03, body_tau=0.09, body=1.0, far_hz=800, far_len=1.6),
     "pulse": Gun(dry=energy_dry("pulse"), length=0.14, room=0.8, tail_out=0.34, tail_in=0.32,
             body_f0=170, body_f1=60, body_k=0.012, body_tau=0.04, body=1.0, far_hz=1000, far_len=1.3),
+    # New voices go in here, at the end: each one's noise is seeded by its
+    # place in this list, so one put in the middle changes every gun after it.
+    # Skyguard Flak Launcher: a wide tube throwing a fat shell. A hollow
+    # 'thoonk' with a real gun's thump under it, more push than crack, then
+    # the heavy bolt running home.
+    "shot_flak": Gun(bark=1.10, bark_of="shot_shotgun", bark_pitch=0.62, pow=1.35, pow_hz=165, crack_hz=2300, crack=0.42,
+            crack_tau=0.006, body_f0=190, body_f1=62, body_k=0.045, body_tau=0.12, body=1.6, rumble_hz=150, rumble=0.9,
+            rumble_tau=0.08, mid_hz=430, mid=0.95, mid_q=4.5, drive=1.4, length=0.6, room=1.1,
+            tail_out=0.6, tail_in=0.52, far_len=1.9,
+            cycle=[(0.2, dict(bright=1700, ring=(820, 1400, 2300), tau=0.022, gain=0.6)),
+                   (0.34, dict(bright=2300, ring=(1150, 1900, 3100), tau=0.018, gain=0.7))]),
+    # Its shell going off in the air: a hard flat crack and a dull slap, no
+    # deep boom, the sky rolling it back.
+    "flak_burst": Gun(bark=1.40, bark_of="shot_dmr", bark_pitch=0.7, pow=1.25, pow_hz=210, crack_hz=3300, crack=1.0,
+            crack_tau=0.009, body_f0=130, body_f1=48, body_k=0.03, body_tau=0.1, body=1.3, rumble_hz=260, rumble=1.3,
+            rumble_tau=0.14, mid_hz=700, mid=0.6, mid_q=0.8, drive=1.7, length=0.7, room=1.6,
+            tail_out=0.85, tail_in=0.55, far_hz=800, far_len=2.4),
 }
 for _g in GUNS.values():
     if not hasattr(_g, "dry"):

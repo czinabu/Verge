@@ -13,7 +13,7 @@ static func run(t: Node) -> void:
 	# Data: every track is reachable from an item, and every variant names real
 	# stats and changes at least two of them (a sidegrade, not an upgrade).
 	var item_for := {}
-	for id in ["rifle_scrap", "rifle_carbine", "smg_stinger", "dmr_longshot", "shotgun_breacher",
+	for id in ["rifle_scrap", "rifle_carbine", "smg_stinger", "dmr_longshot", "shotgun_breacher", "launcher_flak",
 			"blade_scrap", "blade_arc", "hammer_breaker", "knife_gutter", "axe_splitter", "spear_lancer", "chip_blink", "chip_barrier", "chip_pulse",
 			"plate_light", "frame_runner", "frame_trooper", "frame_bulwark"]:
 		item_for[MasteryDB.track_for_item(id)] = id
