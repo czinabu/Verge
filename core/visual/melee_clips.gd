@@ -871,6 +871,12 @@ func _step_feet() -> void:
 		var hip := skeleton.get_bone_global_pose(leg[0]).origin
 		var knee := skeleton.get_bone_global_pose(leg[1]).origin - hip
 		var posed := hip.distance_to(foot.origin)
+		if _fades() and posed > 0.001:
+			# The way the knee stands out from the leg as it is posed: measured
+			# against the leg moved forward, a knee bent ahead lay on its line
+			# and swung out to the side for a frame.
+			var along := (foot.origin - hip) / posed
+			knee -= along * knee.dot(along)
 		foot.origin += to_skeleton.basis * by
 		toe.origin += to_skeleton.basis * by
 		# Left further behind than the clip has it, the leg eases short of

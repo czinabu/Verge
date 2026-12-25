@@ -432,11 +432,11 @@ date in the same PR.
   forearm says nothing about it, and decided frame by frame the hand flipped
   over at a thrust's hit. An arm thrown from down to up needs a key on the
   way, out past the side, or the elbow swings round the shoulder in a frame.
-- A person fights with the knife reversed the whole time (Caleb's call): its
-  clips never turn it over. Where the clips do not show it, a knife held
-  reversed turns over in the fingers as a blow starts and back after it
-  (`WeaponArm.turn_over_time`, done before the quickest cut starts), the
-  wrist following, never thrown round in a frame.
+- A knife is held reversed whatever is done with it (Caleb's call), by the
+  clips and the techniques alike: it never turns over in the hand
+  (`ActionPose.ready_holds`). A weapon drawn after one held the other way
+  round comes round over `WeaponArm.turn_over_time`, the wrist following,
+  never thrown round in a frame.
 - The Marsh
   Hookblade is a one-hander with a look of its own ("hookblade" tag, its
   `Look.MELEE_MODELS` row): the plain sword with its point curled back over
@@ -461,7 +461,7 @@ date in the same PR.
   forearm rolls the fist round toward the blade before the wrist bends
   (`WeaponArm.forearm_roll_limit`, keeping the way it last rolled near a
   half turn, `roll_keep`, so a guard held on the move never flips each
-  stride, and, for a knife that turns over in the fist, never faster than
+  stride, and, for a blade held reversed, never faster than
   `roll_rate` from where the fist lay, not from the arm's own turn under
   it, or the blade swings with the run, and keeping most of the roll it had while the blade lies nearly
   along the forearm, where the roll is barely defined and could throw the
