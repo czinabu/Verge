@@ -24,7 +24,11 @@ date in the same PR.
   whenever either changes; a client's predicted reload is overwritten by
   them. An energy gun (`Gun.battery`, any gun of kind "cell") loads one
   cell a reload, which fills it, and refills on its own after
-  `recharge_delay`, from empty to full in `recharge_time`, put away too.
+  `recharge_delay`, from empty to full in `recharge_time`, put away too. It
+  has no chamber, so swapping its cell is the same reload empty or not
+  (`Gun.reloads_from_empty`), and where rounds are free it is given cells,
+  not magazines (`Gun.full_reserve`). A bot between fights spends a cell
+  only on a battery under a third full.
   How a reload looks (the hand stripping, dropping, seating and racking the
   magazine) is view only and lives in bodies-and-animation.md; it follows
   the reload clock and never changes its length.
@@ -72,7 +76,11 @@ date in the same PR.
   roles"): each sets its own `headshot_mult` (more than 1 on every gun but
   a shotgun), close-range guns fall off with distance (`falloff_start`,
   `falloff_end`, `falloff_min`, `Gun.range_mult`) and marksman rounds go
-  partly past armor (`Gun.armor_pierce`). Measure a change with
+  partly past armor (`Gun.armor_pierce`). An energy rifle strips armor:
+  `Gun.armor_mult` wears out that many points of armor for each point it
+  soaks, and `Gun.flesh_mult` scales what is left for the body
+  (`DamageInfo`, applied in `HealthComponent.apply_damage`; both 1 on every
+  other gun and on every blow; a vehicle's hull takes the plain damage). Measure a change with
   `godot --headless --path . res://tests/gun_bench.tscn`, which prints
   every gun's time to kill by range and armor.
 - Our own guns: every firearm wears a model built in
@@ -83,7 +91,8 @@ date in the same PR.
   Warden revolver and the free Scrap Rifle (`guns/scrap.py`: the
   conventional rifle's frame, grip and markers dressed in salvage, a
   folded sheet stock, a drilled pipe fore end, tape and a taped-on cell,
-  in the same seven-material budget). They are built round the game's body, measured with
+  in the same seven-material budget), and the Cell Rifle
+  (`guns/cell_rifle.py`, Caleb's pick "Split barrel"). They are built round the game's body, measured with
   `tools/gun_fit` (length of pull, grip rake, sight height, the off hand's
   reach): every long gun shares the carbine's grip, trigger, stock and
   sight line, every sidearm the pistol's grip and trigger, so the same
@@ -93,7 +102,9 @@ date in the same PR.
   anything measured from the outline, keeps its own materials like a hero
   gun and its built size (length 0 in `GUN_MODELS`). A fitted optic folds
   its "Iron*" parts away and a fitted magazine its "Magazine*" parts
-  (`Look._fold_own_parts`); put away, its flip-up irons fold down
+  (`Look._fold_own_parts`), unless the model has no "Mag" marker (the
+  shotgun's tube, the Cell Rifle's cage): then a fitted magazine counts but
+  is not shown, and the reloading hand works at "MagWell"; put away, its flip-up irons fold down
   (`ActorSkin._stow`), so a rig's rail clamps hold the gun's top, not
   the tip of its rear sight. Their optics co-witness: an optic's line sits
   `OPTIC_LINE` over the rail, on the irons' line. Change one by editing
@@ -351,12 +362,13 @@ date in the same PR.
   there, never in one of them. `Gun.tick` plays "reload_<kind>_<step>" as the
   reload passes each step and emits `Gun.reload_step`; a reload cut off is
   heard no further. The kinds (`ReloadCues.KINDS`, by `Gun.fx`): pistol, smg,
-  rifle, marksman, shotgun, revolver, heavy. A reload's length and what it
+  rifle, marksman, shotgun, revolver, heavy, cell (a battery's: cell out,
+  cell in, nothing racked). A reload's length and what it
   loads are the gun's alone.
 - Firing effects (`core/fx/shot_fx.gd`, view only, nothing on a headless
   server): every gun belongs to one effect family, named by its item's
   "fx" stat (`Gun.fx`, "rifle" when unset; `ShotFx.FAMILIES`: rifle, smg,
-  pistol, marksman, shotgun, hand_cannon, rail, pulse, launcher, mortar).
+  pistol, marksman, shotgun, hand_cannon, rail, pulse, cell, launcher, mortar).
   The family sets the muzzle flash's shape and size, its glow and light,
   the smoke, the spent case thrown out, the tracer (its width, length and
   speed: a tracer flies from the muzzle to where the round stopped, the

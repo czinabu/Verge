@@ -2598,8 +2598,8 @@ rig. At home they hang on hooks in the gear room.
 
 Every gun has a range and a target it wins against, so the pick is a
 choice and not one best gun. Headshots pay on every gun, close-range guns
-lose damage past their reach, and marksman rounds punch partly through
-plates. The gun bench (`tests/gun_bench.tscn`) prints each gun's time to
+lose damage past their reach, marksman rounds punch partly through
+plates, and energy bolts strip them. The gun bench (`tests/gun_bench.tscn`) prints each gun's time to
 kill by range and armor with every round landing. Against a mid kit
 (Trooper Frame, 85 armor):
 
@@ -2608,11 +2608,25 @@ kill by range and armor with every round landing. Against a mid kit
 | Ashfront Carbine | The all-rounder | 8 rounds, 0.70 s | 6, 0.50 s | 50 to 100 m, to 80% |
 | Scrap Rifle | Starter all-rounder | 10, 0.99 s | 7, 0.66 s | 40 to 90 m, to 75% |
 | Stinger SMG | Wins inside about 15 m | 10, 0.58 s | 8, 0.46 s | 12 to 30 m, to 55% |
+| Cell Rifle | Strips armor, weak on a bare body | 7, 0.66 s | 5, 0.44 s | 40 to 85 m, to 70% |
 | Longshot DMR | Precision at any range, through plates | 3, 0.84 s | 2, 0.42 s | Never |
 | Breacher Shotgun | Two blasts at blade range | 2, 0.75 s | (pellets) | 8 to 22 m, to 35% |
 | Service Pistol | Accurate backup | 9, 1.28 s | 5, 0.64 s | 25 to 60 m, to 70% |
 | Hornet Machine Pistol | Close spray backup | 19, 0.99 s | 15, 0.77 s | 10 to 28 m, to 50% |
 | Warden Hand Cannon | Head and any second hit drops a bare target | 4, 1.65 s | 2, 0.55 s | 35 to 80 m, to 75% |
+
+The Cell Rifle (Caleb's pick, one of two guns added before launch; the flak
+launcher is the other) trades places with the carbine as armor goes up. Its
+bolts wear armor out twice as fast and do 0.85 of their damage to the body.
+Body kills in seconds, every round landing at 15 m:
+
+| Armor | 0 | 30 | 85 | 125 |
+| --- | --- | --- | --- | --- |
+| Cell Rifle | 0.44 | 0.55 | 0.66 | 0.77 |
+| Ashfront Carbine | 0.40 | 0.50 | 0.70 | 0.90 |
+
+It runs on a 28-shot battery that refills by itself in about 30 seconds; an
+energy cell, swapped at the cage in front of the left hand, fills it at once.
 
 Army soldiers aim at the chest and get no headshot bonus, so the enemy
 balance bands above hold (re-measured after this pass: every row still in

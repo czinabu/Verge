@@ -14,6 +14,7 @@ extends Node
 ##   bot but a scripted rusher, `Rusher`: it sprints at the nearest foe, opens
 ##   with a dash-strike, cuts as fast as its stamina lets it and goes on to
 ##   the next, the way a person charges a crowd)
+##   ... -- --gun rifle_cell   (the reference carries that primary instead)
 ##   ... -- --cover   (the ground between is broken up as Ashfront's open
 ##   field is, `_lay_cover`: no spot further than the map's `APPROACH_GAP`
 ##   from a wreck or barricade; add --smoke for a smoke screen beside the
@@ -151,6 +152,7 @@ func _ready() -> void:
 	var seed_base := int(_arg(args, "--seed", "1"))
 	_world = Worlds.get_world(_arg(args, "--world", "ashfront"))
 	_targets = WORLD_TARGETS.get(_world.id, TARGETS)
+	_ref_kit[0] = _arg(args, "--gun", _ref_kit[0])
 	var blade := _arg(args, "--melee", "")
 	if blade != "":
 		_melee = true

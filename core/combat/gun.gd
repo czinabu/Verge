@@ -41,6 +41,11 @@ var falloff_min := 1.0
 ## Share of each round that goes past armor (`DamageInfo.armor_pierce`):
 ## heavy marksman rounds punch through some of the plates.
 var armor_pierce := 0.0
+## How hard its rounds are on plates and on the body under them
+## (`DamageInfo.armor_mult`, `flesh_mult`): an energy rifle strips armor and
+## does less to flesh.
+var armor_mult := 1.0
+var flesh_mult := 1.0
 ## Projectiles per shot. Each one deals `damage` and gets its own spread.
 var pellets := 1
 var fire_interval := 0.11
@@ -685,9 +690,16 @@ func start_reload() -> void:
 
 
 ## True when a reload now has to work the action too: nothing in the
-## chamber, or a jam to clear.
+## chamber, or a jam to clear. A battery has no chamber: swapping its cell is
+## the same work empty or not.
 func reloads_from_empty() -> bool:
-	return ammo_in_mag <= 0 or jammed
+	return (ammo_in_mag <= 0 and not battery) or jammed
+
+
+## A full reserve where rounds are free (the arena, the base range): four
+## magazines, or four cells.
+func full_reserve() -> int:
+	return 4 if battery else mag_size * 4
 
 
 ## How many rounds a reload now puts in.
@@ -1040,6 +1052,8 @@ func _trace_shot(from: Vector3, dir: Vector3) -> Vector3:
 				var info := DamageInfo.make(amount * range_mult(from.distance_to(at)), actor, damage_kind, at)
 				info.weapon_id = item_id if item_id != "" else rounds_as
 				info.armor_pierce = armor_pierce
+				info.armor_mult = armor_mult
+				info.flesh_mult = flesh_mult
 				info.zone = hit.get("zone", "")
 				if Combat.is_headshot(hit):
 					info.headshot = true

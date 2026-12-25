@@ -411,6 +411,9 @@ func _well_up() -> Vector3:
 func _mag_base() -> Vector3:
 	var up := _well_up()
 	var top: Variant = _marker("Mag")
+	if top == null:
+		# A cell's cage takes no fitted magazine, so names only its well.
+		top = _marker("MagWell")
 	var deepest := 0.0
 	var to_visual := _frame_xform().affine_inverse()
 	for i in _parts.size():

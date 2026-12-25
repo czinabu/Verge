@@ -27,6 +27,12 @@ var armor_pierce := 0.0
 ## Armor torn off by this hit, as a share of its amount, on top of what the
 ## armor soaks: a two-handed weapon breaks plates for the guns that follow.
 var armor_break := 0.0
+## How hard the hit is on plates and on the body under them: each point the
+## armor soaks costs it `armor_mult` points, and what gets through does
+## `flesh_mult` of itself. 1 and 1 for an ordinary round; an energy bolt
+## strips plates and does less to flesh (`Gun.armor_mult`).
+var armor_mult := 1.0
+var flesh_mult := 1.0
 ## The item that fired or swung it, or "" (a gun sets it). A blade's guard
 ## reads its tags to tell small arms from rounds it cannot stop.
 var weapon_id := ""

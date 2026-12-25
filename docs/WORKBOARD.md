@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-25: The Cell Rifle, an energy rifle that strips armor (one of two new guns Caleb picked for launch; the flak launcher follows).
 - 2026-12-25: The phone drawn from a thigh pocket and held in the palm.
 - 2026-12-25: More to practise in the base's flight hall: four more drills, a ring run, landings and air targets.
 - 2026-12-25: Melee rework, piece 3: the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword.
@@ -19,7 +20,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - Half an hour on the reference PC to time third-person Ashfront (after #772) and the Concourse's new sky, traffic and shops.
 - Playtest the ship flight prototype (#730): does it feel like Neon Trench? (DESIGN.md section 16.)
 - Playtest Frostline's beacon run (#774): its numbers are placeholders.
-- Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, new guns, shorter portal trips.
+- Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, shorter portal trips.
 - Six Concourse and base lore notes invent or contradict canon Caleb has not settled.
 - Official server: none is running; Caleb chose to wait (2026-12-23).
 

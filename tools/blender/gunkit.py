@@ -61,6 +61,8 @@ PALETTE = {
 	"Accent": ((0.85, 0.32, 0.05), 0.0, 0.45, 0.0),
 	# Lit details: the round counter, the sight dots, the strip lights.
 	"Glow": ((0.25, 0.9, 1.0), 0.0, 0.3, 6.0),
+	# The cell rifle's charge: mint green, no other gun's colour.
+	"GlowMint": ((0.05, 0.62, 0.27), 0.0, 0.3, 1.2),
 	# Glass: optics.
 	"Glass": ((0.05, 0.12, 0.14), 0.0, 0.05, 0.0),
 	# A red warning light: a long scope's ranging lamp.
@@ -232,6 +234,30 @@ def tube(name: str, radius: float, x0: float, x1: float, mat: str, sides: int = 
 		cutter = _new_obj(name + "_bore", bm)
 		_boolean(obj, cutter)
 	return obj
+
+
+def post(name: str, radius: float, z0: float, z1: float, mat: str, x: float, y: float = 0.0, sides: int = 24,
+		inner: float = 0.0, bevel: float = 0.001) -> bpy.types.Object:
+	"""A round bar standing up along Z at `x`; `inner` > 0 bores it out to
+	that radius."""
+	def ring(r: float, z: float) -> list:
+		return [bm.verts.new((x + r * math.cos(2 * math.pi * (i + 0.5) / sides), y + r * math.sin(2 * math.pi * (i + 0.5) / sides), z))
+				for i in range(sides)]
+	bm = bmesh.new()
+	low, high = ring(radius, z0), ring(radius, z1)
+	low_in, high_in = (ring(inner, z0), ring(inner, z1)) if inner > 0.0 else (None, None)
+	for i in range(sides):
+		j = (i + 1) % sides
+		bm.faces.new((low[i], low[j], high[j], high[i]))
+		if inner > 0.0:
+			bm.faces.new((low_in[j], low_in[i], high_in[i], high_in[j]))
+			bm.faces.new((low[j], low[i], low_in[i], low_in[j]))
+			bm.faces.new((high[i], high[j], high_in[j], high_in[i]))
+	if inner <= 0.0:
+		bm.faces.new(list(reversed(low)))
+		bm.faces.new(high)
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+	return _finish(_new_obj(name, bm), mat, bevel, 1, 60.0)
 
 
 def cut_box(obj: bpy.types.Object, lo: tuple, hi: tuple) -> None:

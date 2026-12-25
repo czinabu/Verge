@@ -622,7 +622,7 @@ static func refresh_fighter(fighter: Actor) -> void:
 		var gun := weapon as Gun
 		if gun:
 			gun.ammo_in_mag = gun.mag_size
-			gun.reserve_ammo = maxi(gun.reserve_ammo, gun.mag_size * 4)
+			gun.reserve_ammo = maxi(gun.reserve_ammo, gun.full_reserve())
 
 
 func _spawn_gladiator(equip_seed: int, at: Vector3) -> Actor:
