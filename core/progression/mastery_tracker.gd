@@ -34,7 +34,7 @@ static func apply_variants(target: Actor, picks: Dictionary) -> void:
 	for weapon in target.weapons:
 		var mods := _mods_for(weapon.item_id, picks)
 		if not mods.is_empty():
-			MasteryDB.apply_mods(weapon, mods)
+			MasteryDB.apply_mods(weapon, (weapon as Gun).unstacked(mods) if weapon is Gun else mods)
 	if target.ability.enabled:
 		var mods := _mods_for(target.ability.item_id, picks)
 		if not mods.is_empty():
