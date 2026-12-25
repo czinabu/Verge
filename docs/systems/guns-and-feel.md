@@ -134,7 +134,15 @@ date in the same PR.
   or a power weapon (tag "power", see `Loadout.is_primary`).
   `Loadout.equip` fits them with `Gun.fit` before the gun is equipped: their
   stats are data ("mult" scales the gun's tuning vars, "zoom" sets
-  `Gun.ads_zoom`, "quiet" suppresses, "model" picks the shape). They go in
+  `Gun.ads_zoom`, "quiet" suppresses, "model" picks the shape). Each is a
+  trade (DESIGN.md "Gun attachments"): "mult" names only stats in
+  `Gun.PART_STATS`, which says which way is better and how a card words it
+  (`Gun.part_effects`), and must hold a gain and a cost every primary feels,
+  never damage (`tests/attachment_trade_tests.gd`; compare them with
+  `gun_bench.tscn -- --attachments`). `falloff_start` does nothing on the
+  DMR and bloom nothing on the shotgun, so neither may be a part's only
+  cost. An attachment and a mastery pick never add up on `Gun.ONE_PART`
+  stats (`Gun.unstacked`). They go in
   `gear_items`, so they drop and come home with the gun. `Gun.build_attachment`
   builds each greybox shape with its origin at the mount; `Look.mount_attachments`
   moves them onto the real model (`Look.GUN_MOUNTS`), and
@@ -246,6 +254,9 @@ date in the same PR.
   names a pattern in its stats. Bots take the same kick into their aim
   and pull against a share of it by skill (`BotBrain._take_recoil`,
   `RECOIL_CONTROL`); measure with `gun_bench.tscn -- --recoil`.
+  A spray's spread (`bloom_per_shot`, `max_bloom`) settles only once the gun
+  has rested `spray_reset`, never between two shots, so a new gun's bloom is
+  what a held trigger really costs it (`gun_bench.tscn -- --spread`).
   What only the player sees is the controller's job and view only: recoil
   reaching the view over a few frames and settling back
   (`PlayerController._update_recoil`), the view widening with speed

@@ -564,8 +564,11 @@ static func facts(id: String) -> Array[String]:
 	elif ItemDB.has_tag(id, "attachment"):
 		out.append("Fits any primary weapon, in its %s slot" % str(Loadout.SLOT_NAMES.get(
 				Loadout.attachment_slot(id), "")).to_lower())
-		if float(stats.get("zoom", 1.0)) > 1.0:
-			out.append("Zoom %sx when aimed" % str(snappedf(float(stats.zoom), 0.1)).trim_suffix(".0"))
+		var effects := Gun.part_effects(id)
+		if not effects.gains.is_empty():
+			out.append("Gains: %s" % ", ".join(effects.gains))
+		if not effects.costs.is_empty():
+			out.append("Costs: %s" % ", ".join(effects.costs))
 		out.append("Fitted at the gunsmith bench")
 	elif ItemDB.has_tag(id, "heal") or Boosts.usable(id):
 		if ItemDB.has_tag(id, "heal"):
