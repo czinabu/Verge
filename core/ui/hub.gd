@@ -376,6 +376,7 @@ func _refresh_gear() -> void:
 ## Builds the pages that wait, if any do: under the lane on the way home, a
 ## page a step, so the first station opened there opens at once.
 func freshen() -> void:
+	await Look.breathe(self)
 	if pages_stale:
 		_refresh_pages()
 
@@ -384,7 +385,9 @@ func freshen() -> void:
 ## except under the lane (`Look.breathe`).
 func _refresh_pages() -> void:
 	pages_stale = false
-	_refresh_loadout()
+	_locker.refresh()
+	await Look.breathe(self)
+	_mastery.refresh()
 	await Look.breathe(self)
 	var record: Variant = account if in_lobby() else Profile
 	var lifetime := int(record.get("renown")) if record.get("renown") != null else 0
@@ -403,6 +406,7 @@ func _refresh_pages() -> void:
 	_craft.refresh()
 	await Look.breathe(self)
 	_insure.refresh()
+	await Look.breathe(self)
 	_refresh_jobs()
 
 
@@ -454,11 +458,6 @@ func options_for(slot: String) -> Array[String]:
 			out.append(id)
 	out.sort_custom(func(a: String, b: String) -> bool: return ItemDB.item_value(a) > ItemDB.item_value(b))
 	return out
-
-
-func _refresh_loadout() -> void:
-	_locker.refresh()
-	_mastery.refresh()
 
 
 ## What the locker's card says about an item: whether you wear it, how many

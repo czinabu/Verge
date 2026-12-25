@@ -1318,7 +1318,7 @@ func _dress_when_ready(dress: Callable, id: int) -> void:
 	if spread:
 		await _turn()
 	var node := instance_from_id(id) as Node
-	if node != null and node.is_inside_tree():
+	if enabled and node != null and node.is_inside_tree():
 		var began := Time.get_ticks_usec()
 		if spread and node.has_meta("display_item"):
 			node.set_meta("dress_spread", true)
@@ -1446,7 +1446,10 @@ func fit_draw_distance(map: Node3D) -> void:
 static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods := false) -> void:
 	if root == null:
 		return
-	for group: Array in _merge_groups(root, keep_named, alike):
+	var found := {}
+	for child in root.get_children():
+		_sort_piece(child as MeshInstance3D, found, keep_named, alike)
+	for group: Array in _merge_groups(found):
 		var mesh := _merged_mesh(group[1], _piece_material(group[1][0]))
 		if mesh != null:
 			_put_merged(root, group, _with_lods(mesh) if lods else mesh)
@@ -1460,8 +1463,18 @@ func merge_spread(root: Node3D, keep_named := false, alike := false) -> void:
 	if not spread_dressing:
 		merge_pieces(root, keep_named, alike)
 		return
-	var groups := _merge_groups(root, keep_named, alike)
-	var parts := groups.map(func(group: Array) -> Array: return _merge_parts(group[1]))
+	var found := {}
+	var pieces := root.get_children()
+	for i in pieces.size():
+		_sort_piece(pieces[i] as MeshInstance3D, found, keep_named, alike)
+		if i % 10 == 9 and not await breathe(root):
+			return
+	var groups := _merge_groups(found)
+	var parts := []
+	for group in groups:
+		parts.append(_merge_parts(group[1]))
+		if not await breathe(root):
+			return
 	var joined: Variant = await off_thread(root, func() -> Array: return parts.map(MeshArrays.joined))
 	if joined == null:
 		return
@@ -1471,30 +1484,30 @@ func merge_spread(root: Node3D, keep_named := false, alike := false) -> void:
 			return
 
 
-## The pieces right under `root` that `merge_pieces` draws as one mesh:
-## [the mesh's number, its pieces] each.
-static func _merge_groups(root: Node3D, keep_named: bool, alike: bool) -> Array:
-	var groups := {}
-	var order: Array[String] = []
-	for child in root.get_children():
-		var piece := child as MeshInstance3D
-		if piece == null or not _mergeable(piece):
-			continue
-		if keep_named and not str(piece.name).begins_with("@"):
-			continue
-		var mat := _piece_material(piece)
-		var layout := _layout(MeshArrays.of(piece.mesh, 0))
-		if mat == null or layout == "":
-			continue
-		var key := "%s:%d:%s" % [_material_key(mat) if alike else str(mat.get_instance_id()), piece.cast_shadow, layout]
-		if not groups.has(key):
-			groups[key] = []
-			order.append(key)
-		(groups[key] as Array).append(piece)
+## Puts a piece `merge_pieces` may take with those it can share a mesh with:
+## their key -> the pieces.
+static func _sort_piece(piece: MeshInstance3D, into: Dictionary, keep_named: bool, alike: bool) -> void:
+	if piece == null or not _mergeable(piece) or keep_named and not str(piece.name).begins_with("@"):
+		return
+	var mat := _piece_material(piece)
+	var layout := _layout(MeshArrays.of(piece.mesh, 0))
+	if mat == null or layout == "":
+		return
+	var key := "%s:%d:%s" % [_material_key(mat) if alike else str(mat.get_instance_id()), piece.cast_shadow, layout]
+	if not into.has(key):
+		into[key] = []
+	(into[key] as Array).append(piece)
+
+
+## The meshes to make of the pieces `sorted` (`_sort_piece`), those of one
+## piece left out: [the mesh's number, its pieces] each.
+static func _merge_groups(sorted: Dictionary) -> Array:
 	var out := []
-	for i in order.size():
-		if (groups[order[i]] as Array).size() >= 2:
-			out.append([i, groups[order[i]]])
+	var number := 0
+	for key: String in sorted:
+		if (sorted[key] as Array).size() >= 2:
+			out.append([number, sorted[key]])
+		number += 1
 	return out
 
 

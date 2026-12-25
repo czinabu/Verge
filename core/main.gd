@@ -275,15 +275,19 @@ var _veil: Node3D = null
 ## and lives, so a third-person trip comes out behind your body.
 var _view_mode := PlayerController.ViewMode.FIRST
 ## Whether a server of your own starts in the background while you are in
-## your base (`_warm_server`), how long one takes to start, and the one
-## running: its plaza's port, the world it runs ("" every world) and when
-## it was started.
+## your base (`_warm_server`) and stays up when you come home
+## (`_keeps_server`), how long one takes to start, and the one running: its
+## plaza's port, the world it runs ("" every world) and when it was started.
 var warm_server := true
+## The same without a display, for a bench: tests start and stop their own.
+var warm_headless := false
 ## The world a server started ahead runs ("" every world, what the door asks).
 var warm_world := ""
 var server_boot := 20.0
 var _server_port := -1
 var _server_for := ""
+## DEV MODE: whether it was started in dev mode, which it is told once.
+var _server_dev := false
 var _server_started := 0
 var _warm_check := 0.0
 ## Online: seconds to the next report of where you stand in a shared base.
@@ -516,7 +520,7 @@ func _process(delta: float) -> void:
 			_watch_host_trip()
 	if _travel != null:
 		_travel.visible = hub.visible and hub.station == ""
-		_fade_travel(_travel.visible or _still_dressing(delta), delta)
+		_fade_travel(_travel.visible or _leaving or _still_dressing(delta), delta)
 		_ahead_check -= delta
 		if _ahead_check <= 0.0:
 			_ahead_check = 0.5
@@ -595,6 +599,8 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 		_cover.color.a = 1.0
 		_arrive_time = 0.0
 		_lane.jump()
+		# A trip that came to nothing: back among the people who had left.
+		get_tree().call_group("crowd", "come_back")
 	elif _cover.color.a > 0.0:
 		# A long frame (the new place's last pieces being built) must not
 		# skip the arrival: it plays out over frames that are drawn.
@@ -638,6 +644,8 @@ func _fade_travel(travelling: bool, delta: float) -> void:
 ## over as the camera reaches it. Without a camera or art (headless) `go`
 ## runs at once. A second step in while one plays is ignored.
 func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable, surface: MeshInstance3D = null) -> void:
+	if _leaving:
+		return
 	if _veil != null and is_instance_valid(_veil):
 		if _veil.mode != Look.PortalVeil.OUT:
 			return
@@ -677,7 +685,7 @@ func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable, surface: Mesh
 
 
 ## The way in has filled the view: the view between places is up on this
-## same frame, showing the same picture, and the trip goes.
+## same frame, showing the same picture, and the trip goes once the crowd has.
 func _plunged(veil: Node3D, go: Callable) -> void:
 	if is_instance_valid(veil):
 		veil.queue_free()
@@ -688,7 +696,25 @@ func _plunged(veil: Node3D, go: Callable) -> void:
 	(_cover.material as ShaderMaterial).set_shader_parameter("flare", 0.9)
 	if base_hud != null and is_instance_valid(base_hud):
 		base_hud.passing = false
+	await _crowd_leaves()
 	go.call()
+
+
+## How long a frame the crowd of a place takes to leave it (milliseconds),
+## and whether it is at it: the lane is up and the trip has yet to begin.
+var crowd_ms := 4.0
+var _leaving := false
+
+
+## The people of the place you leave go ahead of it, a few a frame
+## (`PlazaLocals.make_way`): with all of them going in the frame that takes
+## the place down, that one held the lane for over 20 ms more. Where there
+## is no crowd the trip goes at once.
+func _crowd_leaves() -> void:
+	_leaving = true
+	while get_tree().get_nodes_in_group("crowd").any(func(crowd: Node) -> bool: return crowd.call("make_way", crowd_ms)):
+		await get_tree().process_frame
+	_leaving = false
 
 
 ## Arriving, once the lane has flared: the way out of the lane plays out in
@@ -1260,7 +1286,7 @@ func _reach_out() -> void:
 		var at := _address_in(door)
 		if at[0] != "":
 			_connect_ahead(at[0], at[1], social)
-	elif _server_pid > 0 and _server_for == "" and not port_free(_server_port) and OS.is_process_running(_server_pid):
+	elif _own_server_fits("") and not port_free(_server_port):
 		_meet_own_server()
 		_hand_over_profile()
 		_connect_ahead("127.0.0.1", _server_port, social)
@@ -2364,7 +2390,10 @@ const RAID_PIECES := 3
 const BASE_PIECES := 2
 ## Milliseconds a step of clearing away what is left of them takes.
 var clear_ms := 1.5
-var _left_over: Array[Node] = []
+## What is left of them: [a piece out of the tree, how many levels under it
+## are still to be freed on their own] each, the last first.
+var _left_over: Array[Array] = []
+var _clearing := false
 
 
 ## Takes down a place you have gone from. The Concourse is over ten thousand
@@ -2385,40 +2414,50 @@ func _come_apart(id: int, deep: int) -> void:
 	var place := instance_from_id(id) as Node
 	if place == null:
 		return
+	for crowd in get_tree().get_nodes_in_group("crowd"):
+		if place.is_ancestor_of(crowd):
+			for body: Node in crowd.call("gone"):
+				_left_over.append([body, 0])
 	if place.get_parent() != null:
 		place.get_parent().remove_child(place)
-	var clearing := not _left_over.is_empty()
 	_shed(place, deep)
 	place.free()
-	if not clearing:
+	if not _clearing:
 		_clear_left_over()
 
 
-## Hands every node down to `deep` levels under `node` over to be freed on
-## its own.
+## Hands `node`'s children over to be freed on their own, and theirs in turn,
+## down to `deep` levels under it.
 func _shed(node: Node, deep: int) -> void:
-	for i in range(node.get_child_count() - 1, -1, -1):
-		var child := node.get_child(i)
-		if deep > 1:
-			_shed(child, deep - 1)
-		node.remove_child(child)
-		_left_over.append(child)
+	# All asked for at once: Godot sorts them again after each one that goes.
+	var children := node.get_children()
+	for i in range(children.size() - 1, -1, -1):
+		node.remove_child(children[i])
+		_left_over.append([children[i], deep - 1])
 
 
 func _clear_left_over() -> void:
+	_clearing = true
 	while not _left_over.is_empty():
 		if not await Look.breathe(self):
 			return
 		var until := Time.get_ticks_usec() + int(clear_ms * 1000.0)
 		while not _left_over.is_empty() and Time.get_ticks_usec() < until:
 			_free_left_over()
+	_clearing = false
 
 
 func _free_left_over() -> void:
+	var last: Array = _left_over.pop_back()
 	# Some go with another piece whose script looks after them.
-	var piece: Variant = _left_over.pop_back()
-	if is_instance_valid(piece):
-		(piece as Node).free()
+	if not is_instance_valid(last[0]):
+		return
+	var piece: Node = last[0]
+	if int(last[1]) > 0 and piece.get_child_count() > 0:
+		_left_over.append([piece, 0])
+		_shed(piece, last[1])
+	else:
+		piece.free()
 
 
 # ----------------------------------------------------------------- phone ----
@@ -3616,7 +3655,7 @@ func host_and_join(world_id := "") -> void:
 	_door_fallback = false
 	_remember_address = ""
 	_host_restarts_left = HOST_RESTARTS
-	if _server_pid > 0 and _server_for == world_id and OS.is_process_running(_server_pid):
+	if _own_server_fits(world_id):
 		# Started ahead in the background (`_warm_server`), or still up from
 		# the last trip: no waiting for it to start (Caleb's pick).
 		_join_local_server()
@@ -3629,12 +3668,30 @@ func host_and_join(world_id := "") -> void:
 ## joins it. Not in a visited base, a lobby, a game that heads out to a
 ## remembered server, or headless (tests start their own).
 func _warm_server() -> void:
-	if not warm_server or _server_pid > 0 and OS.is_process_running(_server_pid):
-		return
 	if base == null or base.read_only or raid != null or net != null or hub.in_lobby() \
-			or Profile.door_server() != "" or DisplayServer.get_name() == "headless":
+			or not _wants_server() or _own_server_fits(warm_world):
 		return
 	_start_local_server(warm_world, false)
+
+
+## Whether this game has a server of your own ready while you are home.
+func _wants_server() -> bool:
+	return warm_server and Profile.door_server() == "" and (warm_headless or DisplayServer.get_name() != "headless")
+
+
+## Whether the server this game started is still up, and is the one a trip
+## out for `world_id` would start now.
+func _own_server_fits(world_id: String) -> bool:
+	return _server_pid > 0 and _server_for == world_id and _server_dev == DevMode.active() \
+			and OS.is_process_running(_server_pid)
+
+
+## Whether it stays up while you are home, instead of stopping as you leave
+## it and another starting in its place (up to `server_boot` seconds): going straight
+## out again waited for the new one. It takes on your profile at each
+## sign-in (`_hand_over_profile`), and its worlds go on as any server's do.
+func _keeps_server() -> bool:
+	return _wants_server() and _own_server_fits(warm_world)
 
 
 ## Starts the server for `host_and_join` (again, on a retry) and, unless
@@ -3667,6 +3724,7 @@ func _start_local_server(world_id: String, join := true) -> void:
 		return
 	_server_port = port
 	_server_for = world_id
+	_server_dev = DevMode.active()
 	_server_started = Time.get_ticks_msec()
 	if join:
 		_join_local_server()
@@ -3694,6 +3752,9 @@ func _join_local_server() -> void:
 ## back as you play. Written fresh before every join, so a server started
 ## ahead (`_warm_server`) never takes an old copy.
 func _hand_over_profile() -> void:
+	# It is taken on at a sign-in with your pass, not at one with the token
+	# of your last trip, which a server still up since then would accept.
+	_tickets.erase("127.0.0.1")
 	# The save this server's snapshots may go back into (see `_keep_profile_in_step`).
 	_hosted_save = Profile.save_path
 	_handed = _handoff()
@@ -4726,7 +4787,8 @@ func leave_server() -> void:
 		return
 	_plaza_port = -1
 	_drop_ahead()
-	_stop_local_server()
+	if not _keeps_server():
+		_stop_local_server()
 	if base == null and Look.enabled and _cover != null:
 		# From out in a place, down the lane like any other way home.
 		_lane_trip("Going home...", null, go_home)

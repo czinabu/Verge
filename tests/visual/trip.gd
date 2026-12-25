@@ -20,11 +20,12 @@ extends RefCounted
 ## `--trips N` runs the whole route N times (the first is cold).
 ##
 ## Your server starts in the background while you are home
-## (`Main._warm_server`), so the bench stands in the base `--home-wait`
-## seconds (default 20) before a trip out to it, as a player would; `--cold`
-## turns that off and times a trip that starts the server too. The server
-## runs the plaza and the world the route visits online, so a slow computer
-## is not timed running every world; `--full-server` runs them all.
+## (`Main._warm_server`), so the bench stands in the base until it has had
+## `--home-wait` seconds (default 20) before a trip out to it, as a player
+## would; it stays up from then on, so home again two seconds are enough.
+## `--cold` turns that off and times trips that start the server too. The
+## server runs the plaza and the world the route visits online, so a slow
+## computer is not timed running every world; `--full-server` runs them all.
 ##
 ## With `--look`, `--headless` times the building alone: the art is on and
 ## nothing is drawn, so a frame is the script's and the engine's own work
@@ -85,6 +86,7 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	main.host_args = PackedStringArray(["--accounts", ACCOUNTS, "--bots", "0"])
 	var cold := "--cold" in args
 	main.warm_server = not cold
+	main.warm_headless = true
 	# The server's one world: the first the route goes on to from the plaza.
 	var online := _online_world(route)
 	if "--full-server" not in args:
@@ -172,15 +174,17 @@ static func _online_world(route: PackedStringArray) -> String:
 	return ""
 
 
-## Home until the server started in the background is up, at least
-## `seconds`. The base's door then joins it, whichever worlds it runs.
+## Home for a moment, and until the server started in the background
+## (`Main._warm_server`) has had `seconds` to come up: one still up from the
+## last trip is not waited for. The base's door then joins it, whichever
+## worlds it runs.
 static func _wait_for_server(main: Node, tree: SceneTree, seconds: float) -> void:
-	if DisplayServer.get_name() == "headless" and main._server_pid <= 0:
-		# `Main._warm_server` leaves this to a test without a display.
-		main._start_local_server(main.warm_world, false)
-	await _wait(tree, seconds)
-	if main._server_pid > 0:
-		main._server_for = ""
+	await _wait(tree, 2.0)
+	if main._server_pid <= 0:
+		return
+	await _wait(tree, seconds - (Time.get_ticks_msec() - main._server_started) / 1000.0)
+	main._server_for = ""
+	main.warm_world = ""
 
 
 static func _wait(tree: SceneTree, seconds: float) -> void:

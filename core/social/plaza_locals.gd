@@ -128,6 +128,7 @@ func setup(p_raid: Raid) -> void:
 
 
 func _ready() -> void:
+	add_to_group("crowd")
 	if raid == null or raid.map == null or not raid.map.has_method("locals_layout"):
 		return
 	layout = raid.map.call("locals_layout")
@@ -268,6 +269,49 @@ func _add_name_tag(entry: Dictionary) -> void:
 	tag.visibility_range_end = 14.0
 	tag.position = Vector3(0, 2.05, 0)
 	(entry.actor as Actor).add_child(tag)
+
+
+## Locals who have left ahead of you (`make_way`), out of the tree.
+var _away: Array[Dictionary] = []
+
+
+## You are leaving and see nobody any more (`Main._crowd_leaves`): the crowd steps out
+## of the tree, for `ms` milliseconds a call. True while some are still here.
+## The people you talk to stay.
+func make_way(ms: float) -> bool:
+	var until := Time.get_ticks_usec() + int(ms * 1000.0)
+	for i in range(locals.size() - 1, -1, -1):
+		if locals[i].talker != "":
+			continue
+		if Time.get_ticks_usec() >= until:
+			return true
+		var actor: Variant = locals[i].actor
+		if is_instance_valid(actor):
+			remove_child(actor)
+			_away.append(locals[i])
+		locals.remove_at(i)
+	return false
+
+
+## You did not leave after all: everyone is back where their day has them.
+func come_back() -> void:
+	for entry in _away:
+		add_child(entry.actor)
+		locals.append(entry)
+	_away.clear()
+
+
+## The bodies of those who left, for whoever takes the place down to free.
+func gone() -> Array:
+	var bodies := _away.map(func(entry: Dictionary) -> Node: return entry.actor)
+	_away.clear()
+	return bodies
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for body: Node in gone():
+			body.free()
 
 
 func _now() -> float:

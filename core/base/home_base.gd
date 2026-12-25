@@ -1085,9 +1085,9 @@ func _build_static() -> void:
 	_build_range()
 	await _step()
 	spar = SparRoom.new()
-	spar.setup(self)
+	await spar.setup(self)
 	await _step()
-	_build_course()
+	await _build_course()
 	await _step()
 	_build_door()
 	await _merge_static(before)
@@ -1114,18 +1114,29 @@ func _merge_static(before: Dictionary) -> void:
 		return
 	var shell := Node3D.new()
 	shell.name = "ShellPieces"
+	_loose = shell
 	var moved := 0
 	for child in get_children():
 		if not before.has(child) and child is MeshInstance3D and str(child.name).begins_with("@"):
 			remove_child(child)
 			shell.add_child(child)
 			moved += 1
-			if moved % 200 == 0:
+			if moved % 10 == 0:
 				await _step()
 	await _step()
 	# Merged before it joins the base: only the few meshes left enter the tree.
 	await Look.merge_spread(shell, false, true)
 	add_child(shell)
+
+
+## The shell's pieces while they are merged, out of the tree: a base left
+## before it stands takes them along.
+var _loose: Node3D
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_loose) and _loose.get_parent() == null:
+		_loose.free()
 
 
 ## After the rooms are built again: a player left standing where no room is
@@ -5077,6 +5088,7 @@ func _build_course() -> void:
 	var over := h - range_size.y
 	_wall(Vector3(range_size.x + 1.0, over, 0.5), Vector3(0, range_size.y + over * 0.5, start + 0.25), Vector3.FORWARD)
 	_ceiling(Vector2(w + 1.0, length + 0.5), Vector3(0, 0, mid), h)
+	await _step()
 	var marks := course_marks()
 	var tx := _tower_x()
 	var tower := _shell("wall")
@@ -5122,8 +5134,10 @@ func _build_course() -> void:
 	course_board.position = Vector3(0, 0, 0.02)
 	board.add_child(course_board)
 	_update_course_board()
+	await _step()
 	drills = FlightDrills.new()
 	drills.setup(self, marks.start)
+	await _step()
 	runs = FlightRuns.new()
 	runs.setup(self, marks.start)
 	if Look.enabled:

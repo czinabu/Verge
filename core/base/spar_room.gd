@@ -235,8 +235,10 @@ func setup(p_base: HomeBase) -> void:
 	fight.beaten.connect(_on_beaten)
 	fight.struck.connect(func(hit: Array) -> void: base.spar_struck.emit(hit))
 	_build_shell()
+	await base._step()
 	_build_posts()
 	_build_plates()
+	await base._step()
 	_build_board()
 	caller = Label3D.new()
 	caller.name = "SparCall"

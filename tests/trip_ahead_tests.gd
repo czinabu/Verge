@@ -3,11 +3,13 @@ extends RefCounted
 ## carried through the door (`Main._reach_out`), and that server is known by
 ## the certificate it keeps on this computer (`ServerTrust.meet_own`): the
 ## trip takes over the connection already made, hands your profile over
-## once, and starts afresh if anything changed at home meanwhile. Starts a
-## server, so it runs in the online tier. `-- --groups TripAheadTests` runs just these.
+## once, and starts afresh if anything changed at home meanwhile. The server
+## stays up while you are home (`Main._keeps_server`). Starts one, so it
+## runs in the online tier. `-- --groups trip_ahead` runs just these.
 
 const PORT := 25241
 const ServerTrust := preload("res://core/net/server_trust.gd")
+const DevMode := preload("res://core/dev/dev_mode.gd")
 
 
 static func run(t: Node) -> void:
@@ -23,9 +25,11 @@ static func run(t: Node) -> void:
 	t.add_child(main)
 	await t.frames(20)
 	main._reach_out()
-	t.check(main._ahead == null, "with no server of your own up yet there is nothing to reach")
-	main._start_local_server("", false)
-	await t._wait_until(func() -> bool: return not main.port_free(main._server_port), 3600)
+	t.check(main._ahead == null and main._server_pid <= 0, "with no server of your own up yet there is nothing to reach")
+	main.warm_headless = true
+	await t._wait_until(func() -> bool: return main._server_pid > 0 and not main.port_free(main._server_port), 3600)
+	var pid: int = main._server_pid
+	t.check(pid > 0 and main.net == null and main.base != null, "one starts by itself while you are home")
 
 	main._reach_out()
 	var ahead: NetSession = main._ahead
@@ -47,13 +51,21 @@ static func run(t: Node) -> void:
 	await t._wait_until(func() -> bool: return main.base != null and main.net == null, 1800)
 	t.check(main.base != null and main.net == null, "home again")
 	if main.base == null:
+		main._stop_local_server()
 		main.queue_free()
 		return
-	main._start_local_server("", false)
-	await t._wait_until(func() -> bool: return not main.port_free(main._server_port), 3600)
+	t.check(main._server_pid == pid and OS.is_process_running(pid) and not main.port_free(main._server_port),
+			"and your server is still up for the next trip")
+	Profile.home_server = "198.51.100.7"
+	t.check(not main._keeps_server(), "it would not be, were your door to lead to somebody else's")
+	Profile.home_server = ""
+	var dev := DevMode.enabled
+	DevMode.enabled = not DevMode.active()
+	t.check(not main._keeps_server() or not DevMode.available(), "nor had dev mode changed, which a server is told as it starts")
+	DevMode.enabled = dev
 	main._reach_out()
 	ahead = main._ahead
-	t.check(ahead != null, "the next trip reaches out too")
+	t.check(ahead != null, "straight out again, the trip reaches it at once")
 	await t._wait_until(func() -> bool: return not is_instance_valid(ahead) or not ahead.account.is_empty(), 1800)
 	Profile.scrip += 321
 	var scrip: int = Profile.scrip
@@ -63,6 +75,8 @@ static func run(t: Node) -> void:
 	t.check(main.net != null and int(main.net.account.get("scrip", -1)) == scrip and Profile.scrip == scrip,
 			"and the server has your profile as you left it (%s scrip, %d at home)" % [
 			main.net.account.get("scrip", "no") if main.net != null else "no", scrip])
+	t.check(not FileAccess.file_exists(main.HOST_PROFILE), "with no copy left lying for a later one")
+	t.check(main._server_pid == pid, "the same server all along")
 	main._stop_local_server()
 	main.queue_free()
 	await t.frames(30)
