@@ -16,7 +16,10 @@ date in the same PR.
   Every melee weapon spends one budget its own way (Caleb's calls: weapons
   differ in damage, and rarity buys a more unusual trait, never more power;
   DESIGN.md "What each axis means"). The slower the type, the harder each
-  hit (hammer, axe, sword, knife), and the hammer swings widest; a slow,
+  hit (hammer, axe, sword, knife), and the hammer swings widest and fights
+  like a great sword (Caleb's call: slow, committed swings, wide open after a
+  miss, the stoutest guard: `block_stamina_per_damage` 0.36 against 0.6, and
+  `bullet_block_fraction` 0.7 of a round against half); a slow,
   readable windup lands less often, so it pays for the damage. The score is
   damage a second, times how often a swing lands, times reach, area (arc)
   and traits (`melee_balance_tests.gd`, its weights a first guess for
@@ -122,9 +125,56 @@ date in the same PR.
   never changes how fast the body goes or when a blow lands. Traps: knees
   bend the way the clip has them (`Locomotion._sink`), or they swing round as
   the clip gets the legs; a body put somewhere else (over 2 m) starts its
-  steps anew. The axe, hammer, katana and spear have no clips with legs yet
-  and run as before. Checks: `tests/fight_steps_tests.gd`; by eye with
+  steps anew. Every melee weapon a person holds has clips with legs now
+  ("A set for each weapon"), so they all shuffle. Checks: `tests/fight_steps_tests.gd`; by eye with
   `--melee-flow-only only=combo_jog,combo_back,combo_diagonal`.
+- A set for each weapon (Caleb's call: every weapon stands, blocks and
+  strikes the way someone who really uses it would, and none looks like
+  another). A person's katana, spear, hammer, axes and knife are shown by
+  whole-body clips, one set a weapon (`tools/blender/clips/<set>.py`,
+  `MeleeClips.WEAPON_SETS`, `_whole_set`), all made alike: a stance, a light
+  from each side, the heavy, the two endings, a guard for each side a blow
+  comes to and two more for a guard held going back or in, a blow stopped
+  and one turned aside on each side. The katana is samurai two-handed: it
+  stands in chudan (the middle guard, the point at the foe's eyes) and winds
+  up through the other guards of the school, ending in a full turn; the
+  spear thrusts low and high as Chinese and Japanese spearmen do and slams
+  from above, springing back out of its finish; the hammer is a great
+  sword's fighting, hauled right back and swung by the hips, ending in a
+  leap; the axe is a Viking's, chopping on long steps, hooking the guard,
+  ending in a full circle that hauls the foe in; the knife is Kali held
+  reversed the whole time ("pakal"), the free hand checking the foe's arm.
+  What every set keeps to:
+  - The arms swing from the shoulder, and a windup shows in where the hands
+    hold the handle (by the ear, over the far shoulder, over the brow), not
+    only in where the point is. Fists are keyed from the middle of the
+    shoulders and swing past the hip opposite.
+  - Each blow has a step of its own and the hips and chest turn right
+    through it; a heavy steps longest and turns most.
+  - Every blow ends where the next one starts, so a string never goes home.
+    A finish's first frames must pass near where the last light ends, or
+    `MeleeClips._entry` skips its turn.
+  - The weapon is held in its stance as long as it is out and nobody is
+    going anywhere ("stands"), not for a moment after a blow.
+  - Both hands stay on a two-hander: the off hand sits `slide` metres up the
+    handle ("hands": the clips' marks), the game lays both arms to the one
+    handle (`WeaponArm._clip_both`, `clip_slide`), and a test that wants the
+    second hand's place asks `clip_slide`, not the model's "off_grip".
+  - Between blows the old pose is held and faded out as the new clip runs
+    in (`_fades`), rather than its difference laid over the new one: with
+    arms that go right round, the difference threw a hand or an elbow for a
+    frame.
+  - A foot is picked up to move, one after the other, and set down where it
+    stands: in the clip ("picks_feet_up") and, where the game moves it on,
+    in `_step_feet` (`step_lift_pace`), which lifts a foot that goes fast.
+  - A blow that goes in point first is listed in the set's `thrusts`; the
+    edge of any other must lead (`melee_orientation_tests.gd`).
+  - A low blow rises into view as it lands, and after a cut the head of the
+    weapon is back in the first-person view within about 0.2 s.
+  Checks: `tests/weapon_flow_tests.gd` (no part of the body goes there and
+  back in a frame, no foot slides, the off hand stays on, a finish follows
+  two lights that landed), `melee_guard_move_tests.gd`; by eye with
+  `--melee-flow-only held=<id> only=combo,heavy,finish views=side,front,first`.
 - The bare hands in front of the eyes. The guard is keyed with the fists at
   the chin in both views, never a first-person offset, and the arms frame
   the first-person view rather than fill it (Caleb, backing up through a
@@ -243,7 +293,10 @@ date in the same PR.
   shot, at most every `Gun.noise_every`): patrolling bots hear it through
   `Actor.heard`. Never make a blade call it; melee kills are silent.
   Each weapon fights its own way (Caleb's call: every attack and guard
-  matches how the weapon is really used; view only). Its `swing_style`
+  matches how the weapon is really used; view only). A person shows it with
+  the weapon's clips ("A set for each weapon", above); a body the clips do not
+  fit, and the arm's reach under a clip, use the keyed techniques here. Its
+  `swing_style`
   ("slash", "thrust", "chop", "cut"), `heavy_style`, hold and hands pick a
   technique (`ActionPose.technique`): a table in `ActionPose.techniques` of
   keyed swings per side (and a heavy from the middle) and a guard per side.
@@ -276,7 +329,11 @@ date in the same PR.
   ("grip_clip" meta); `WeaponArm.use_grip` closes the weapon hand with it
   and runs the handle where it was fitted, and gives the one fist back for
   a gun or a body that is not a person's (`WeaponArm.build` empty). The off
-  hand keeps its fist. Handles are drawn no thicker than
+  hand keeps its fist. Each is fitted twice: the clip sets hold a handle
+  aslant across the palm (`vb.GRIP_TILT`, 40 degrees), so there is a second
+  pose, `<name>_Lean`, that `WeaponArm` closes to and runs the handle by as
+  far as a set is shown (`clip_lean`, `_leaning`); ask `handle_axis()` and
+  `handle_middle()` where the handle runs, never `_grip_axis`. Handles are drawn no thicker than
   `Look.grip_radius` where hands hold them (`Look.slim_handle`, Caleb's
   call: the models came 5 to 10 cm thick); view only. A new melee model, or
   a change to a model, its length, `grip_radius` or `_fit_hands`, needs
@@ -366,9 +423,11 @@ date in the same PR.
   forearm says nothing about it, and decided frame by frame the hand flipped
   over at a thrust's hit. An arm thrown from down to up needs a key on the
   way, out past the side, or the elbow swings round the shoulder in a frame.
-- A knife held reversed turns over in the fingers as a blow starts and back
-  after it (`WeaponArm.turn_over_time`, done before the quickest cut
-  starts), the wrist following, never thrown round in a frame.
+- A person fights with the knife reversed the whole time (Caleb's call): its
+  clips never turn it over. Where the clips do not show it, a knife held
+  reversed turns over in the fingers as a blow starts and back after it
+  (`WeaponArm.turn_over_time`, done before the quickest cut starts), the
+  wrist following, never thrown round in a frame.
 - The Marsh
   Hookblade is a one-hander with a look of its own ("hookblade" tag, its
   `Look.MELEE_MODELS` row): the plain sword with its point curled back over
@@ -563,14 +622,19 @@ date in the same PR.
   `eyes`; `guard` to compare a guarded combo; run with `--fixed-fps 60`).
 - How a string ends is a choice (Caleb's pick, "combos with choices"), all
   on the one button. `MeleeWeapon.ending` names the blow under way, set as
-  its windup begins from how many lights came first (`next_ending`):
+  its windup begins from how many lights came first (`next_ending`). The
+  finish is earned (Caleb's call): both lights before it must have connected
+  (`string_hits`, `finish_hits`), struck or blocked, never missed, dodged or
+  parried; after two that did not, a held blow is a plain heavy. A stagger
+  ends the string, hits and all. Views read `ending`, so nothing shows a
+  finish that was not earned:
   - Tap, hold: the **opener**. A heavy after one light, quick
     (`opener_speed`) and lighter (`opener_mult`), from the side. It knocks a
     guard held up open (`_open_guard`: a reel long enough for this weapon's
     next light, `opener_stagger`) and deals nothing through it. A timed
     block holds and a parry turns it, so it tells as a heavy, never as
     unblockable.
-  - Tap, tap, hold: the **finish**. A heavy after two lights, at
+  - Tap, tap, hold: the **finish**. A heavy after two lights that landed, at
     `combo_heavy_speed`, over the top. What it does is the weapon's own,
     its `finish` stat (`FINISH_NAMES`): "shove" (swords) drives a foe struck
     clean about 2 m off; "slip" (knife) carries its user `slip_deg` round
@@ -597,11 +661,9 @@ date in the same PR.
   string alive long enough for all three. A new melee type picks a `finish`
   (or keeps the sword's) and goes in `tests/melee_endings_tests.gd`. Bots
   press on after a light at `string_chance` by ring (`BotBrain._press_on`)
-  and rest longer for it. The one-handed sword and the bare hands show the endings with clips
-  of their own (`Verge_Sword_Opener`, `Verge_Sword_Finish`,
-  `Verge_Fists_Opener`, `Verge_Fists_Body`), the axe and the
-  katana with a "finish" in `ActionPose.techniques`; the rest use their side
-  and middle heavies. See them with `visual_check.tscn -- <dir>
+  and rest longer for it. Every set shows the endings with clips of its own
+  (`Verge_<set>_Opener`, `Verge_<set>_Finish`; the bare hands'
+  `Verge_Fists_Body`). See them with `visual_check.tscn -- <dir>
   --melee-endings-only [only=axe_finish]`.
 - Who is winning is read off the body, never off a bar (Caleb's pick from
   the duel review, "seeing who is winning"; DESIGN.md "A broken guard is

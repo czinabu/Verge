@@ -18,11 +18,25 @@ source, and every clip file is rebuilt from it.
   with it), "knee_L_way" and "knee_R_way" (which way each knee points),
   "wrist_most" and "soft_wrist" (a fist held in line with its forearm) and
   "fit_body" (hands and elbows moved in and down to a smaller body's head
-  and shoulders, so one set of keys fits all four builds).
+  and shoulders, so one set of keys fits all four builds), "hinged_legs"
+  (each knee just the way its keys point it; the IK threw a back knee from
+  side to side in a long lunge), "fist_past" (how far a straight arm's fist
+  reaches past its wrist, for a thrust) and "steps" (a foot picked up over
+  the ground it crosses).
 - `clips/<set>.py`: the specs, one file per weapon or set.
 - `clips/blocking.py`: what sets blocked from whole-body poses share (the bare
   hands' and the one-handed blade's): the fighting stance, a pose written as
-  what differs from another, and the spec made from a list of them.
+  what differs from another, and the spec made from a list of them. The sets
+  of the katana, spear, hammer, axe and knife hold a weapon with `holding`:
+  where the weapon fist is from the middle of the shoulders, which way the
+  weapon runs out of it, and `slide`, how far up it the other hand is. The
+  arms are worked out from those over the whole clip at once
+  (`haft.py`), never keyed. `picks_feet_up` lifts each foot that moves,
+  one after the other. A knife held reversed has a negative `tip` and takes
+  its handle's way from the forearm (`_handle` in `clips/knife.py`), or every
+  new place for the fist broke the wrist. An upper arm turned over 100
+  degrees about its length makes the game's `JointLimits` flip the elbow, so
+  `haft.py` prices it (`WRUNG`).
 - `clips/keyposes.py`: builds a walking or running cycle from a few key poses given as joint
   angles, with the planted foot solved to the ground at the clip's speed. The
   walk, the slow run, the run, the runs back and the sprint in `clips/gait.py` are made with it, and the crouched walks and the slide in `clips/crouch.py`; make the next movement cycles so too.
@@ -73,7 +87,8 @@ so a clip is checked from the eyes before it reaches the game.
 
 `make_grips.py` fits the weapon hand's fingers to every melee model's handle,
 for each body build, and writes `assets/characters/humans/clips/verge_grips_<build>.glb`
-(one one-frame finger clip a model) and `.tres` (where the handle runs through
+(two one-frame finger clips a model: the handle straight across the hand, and
+`_Lean`, at the slant the clip sets hold it) and `.tres` (where the handle runs through
 each fitted hand, in a frame built from the knuckles, so it reads the same in
 Godot). It first runs the game (`godot` on the path, or `--godot <path>`) with
 `game_grips.gd`, which builds each model the way `Look._melee_model` does

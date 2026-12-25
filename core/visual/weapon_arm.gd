@@ -2512,8 +2512,11 @@ func clip_reach(weight: float, places: Array = [], places_weight := 0.0) -> void
 			# (A fist by the chin has its own rule, `_eye_clear`: pushed down
 			# with a weapon's hand, the guard sat on the chest.)
 			var at := to_world * wrist.origin
+			# Sunk after it is clear, or a guard held just under the eyes hid
+			# all of a tired fighter's sinking in the room it was given.
 			if not box:
-				at = actor.global_transform * _clear_of_face(actor.global_transform.affine_inverse() * at, aim, _clip_both(melee))
+				var tired := to_world.basis * sunk
+				at = actor.global_transform * _clear_of_face(actor.global_transform.affine_inverse() * (at - tired), aim, _clip_both(melee)) + tired
 			_target.global_position = _target.global_position.lerp(at, weight)
 			_pole.global_position = _pole.global_position.lerp(to_world * pole, weight)
 			reach_ik.influence = lerpf(reach_ik.influence, 1.0, weight)

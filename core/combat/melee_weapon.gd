@@ -240,7 +240,7 @@ var guard_rearm := 0.4
 ## (`parry_stagger_now`).
 var parry_stagger := 0.7
 var parry_margin := 0.08
-var parry_stagger_most := 0.95
+var parry_stagger_most := 1.05
 ## A blow that lands on someone winding up or charging a swing cuts it off
 ## and holds them this long: the quicker blade wins a trade. A guard or a
 ## body at rest is never held, so a landed light never locks anyone up.
