@@ -547,16 +547,16 @@ var course_best := {}
 var course_board: Label3D
 ## The flight drills down the yard's left side, and their lift (`FlightDrills`).
 var drills: FlightDrills
+## The sparring room and the partner in it (`spar_room.gd`).
+var spar: SparRoom
+var _course_prev_z := INF
+var _range_time := 0.0
 ## Who this player is in the ring: their account id online, "me" alone.
 var my_id := "me"
 ## This base is shared through a server, so friends may take a corner.
 var spar_online := false
 ## The ring's card as the server last sent it, kept for a room built again.
 var spar_card := {}
-## The sparring room and the partner in it (`spar_room.gd`).
-var spar: SparRoom
-var _course_prev_z := INF
-var _range_time := 0.0
 var stash: Array = []
 var loadout := {}
 ## The armor paints the owner wears, frame look to paint (`ArmorPaint`,

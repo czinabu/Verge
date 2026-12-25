@@ -8,9 +8,9 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-25: A bigger sparring ring in the base, with AI bouts at three levels and bouts with friends (#797).
 - 2026-12-24: Worn surfaces on armor plates.
 - 2026-12-24: Ground and surface detail.
+- 2026-12-25: A bigger sparring ring in the base, with AI bouts at three levels and bouts with friends (#797).
 
 ## Waiting on Caleb
 
