@@ -167,6 +167,10 @@ var relax_rate := 3.0
 ## Snappy between the blows of a combo, relaxed back into the stance.
 var blend_time := 0.06
 var settle_time := 0.22
+## How much sooner than the rest an off hand is where the new clip has it on
+## the shaft: carried back with the weapon hand at first, it went out and back
+## in a frame.
+var slide_haste := 2.0
 ## The same cut thrown again: the blade has its whole arc to go back over.
 var again_time := 0.13
 ## How far into the heavy's windup a charge draws the blade, as a share of
@@ -193,6 +197,10 @@ var step_rest := 0.03
 var step_time := 0.13
 var step_lift := 0.025
 var step_lift_far := 0.12
+## How high (metres) a step of a set made whole goes for each metre it moves in
+## a tick, and how fast (m/s) it comes down from there.
+var step_lift_pace := 0.3
+var step_lift_down := 1.2
 var step_ahead := 0.05
 var step_most := 0.32
 ## How fast a foot that leaves the ground in a hop (`_hopping`) comes from
@@ -261,7 +269,7 @@ var _fps := 30.0
 ## 2 the arms, 3 the fingers.
 var _tracks := {}
 ## The pose last laid over the body, bone -> [position, rotation]. What is
-## left of it over the clip now shown, bone -> [shift, turn] and the places',
+## left of it over the clip now shown, bone -> [shift, turn] (or the pose itself, `_fades`) and the places',
 ## fades as `_blend` goes to 1 (`_leave`).
 var _shown := {}
 var _left := {}
@@ -314,6 +322,9 @@ class Step extends RefCounted:
 	## from where the stance has it the step began.
 	var through := -1.0
 	var from := Vector3.ZERO
+	## Where it was shown last, and how high its pace carries it.
+	var shown := Vector3.INF
+	var air := 0.0
 
 
 ## Learns the clips made for this body's build; false when there are none
@@ -474,7 +485,7 @@ func step(delta: float) -> void:
 		arm.clip_edge = -1.0 if _set != "" and clip in SETS[_set]["backhands"] else 1.0
 		arm.clip_thrust = _set != "" and clip in SETS[_set].get("thrusts", [])
 		if _slides.has(clip):
-			_slide_shown = _slide_of(clip, frame) + _slide_left * (1.0 - smoothstep(0.0, 1.0, _blend))
+			_slide_shown = _slide_of(clip, frame) + _slide_left * (1.0 - smoothstep(0.0, 1.0, _blend * slide_haste))
 			arm.clip_slide = _slide_shown
 	if locomotion != null:
 		locomotion.set("clip_legs", legs)
@@ -511,7 +522,9 @@ func shuffles() -> bool:
 ## Keeps how far the pose shown is from where clip `to` has it on its frame
 ## `at`: that difference is what fades, while the new clip already runs. Faded
 ## from the old pose itself, the clip's first frames hardly showed and a blow
-## answered its button two frames late.
+## answered its button two frames late. (A set made whole keeps the old pose
+## and is faded from it, `_fades`: its windups go so far that a hand still
+## moves a hand's width in the first frame.)
 func _leave(to: String, at: float) -> void:
 	_left.clear()
 	var anim: Animation = _anims[to]
@@ -523,15 +536,23 @@ func _leave(to: String, at: float) -> void:
 		if not _left.has(bone):
 			_left[bone] = [Vector3.ZERO, Quaternion.IDENTITY]
 		if entry[2] == Animation.TYPE_ROTATION_3D:
-			_left[bone][1] = (_shown[bone][1] as Quaternion) * anim.rotation_track_interpolate(entry[1], time).inverse()
+			_left[bone][1] = _shown[bone][1] if _fades() else (_shown[bone][1] as Quaternion) * anim.rotation_track_interpolate(entry[1], time).inverse()
 		else:
-			_left[bone][0] = (_shown[bone][0] as Vector3) - anim.position_track_interpolate(entry[1], time)
+			_left[bone][0] = _shown[bone][0] if _fades() else (_shown[bone][0] as Vector3) - anim.position_track_interpolate(entry[1], time)
 	_slide_left = _slide_shown - _slide_of(to, at) if _slides.has(to) and _slides.has(clip) else 0.0
 	_places_left = []
 	var places := _places_of(to, at)
 	if places.size() == _places_shown.size():
 		for i in places.size():
 			_places_left.append((_places_shown[i] as Vector3) - (places[i] as Vector3))
+
+
+## True for a set made whole: its arms go so far from one blow to the next
+## that what was left of the last pose (`_left`), laid over a windup already on
+## its way, threw the weapon out and back for a frame. Its blows are mixed with
+## the pose they came from instead.
+func _fades() -> bool:
+	return SETS.get(_set, {}).get("stands", false)
 
 
 func _slide_of(clip_name: String, on: float) -> float:
@@ -825,6 +846,14 @@ func _step_feet() -> void:
 			if step.through >= 1.0:
 				step.through = -1.0
 				lift = 0.0
+			if _fades():
+				# The two feet of one blow change places for the next while it
+				# comes in: the faster one goes, the higher it is carried, and
+				# never through the ground the legs are mixed down into.
+				var gone := step.at - step.shown
+				step.air = maxf(Vector2(gone.x, gone.z).length() * step_lift_pace, step.air - delta * step_lift_down)
+				lift = maxf(lift, step.air) + maxf(actor.global_position.y + 0.02 - step.at.y, 0.0)
+		step.shown = step.at
 		var leg: Array[int] = limbs[i]
 		if leg.size() != 3:
 			continue
@@ -1003,6 +1032,8 @@ func _choose_step(wants: Array[Vector3], going: Vector3) -> void:
 
 func _lift(i: int, gap: Vector3) -> void:
 	_steps[i].through = 0.0
+	_steps[i].shown = _steps[i].at
+	_steps[i].air = 0.0
 	_steps[i].from = gap
 
 
@@ -1102,13 +1133,13 @@ func _lay(parts: Array) -> bool:
 		if entry[2] == Animation.TYPE_ROTATION_3D:
 			var q := anim.rotation_track_interpolate(entry[1], time)
 			if left > 0.0 and _left.has(bone):
-				q = Quaternion.IDENTITY.slerp(_left[bone][1], left) * q
+				q = q.slerp(_left[bone][1], left) if _fades() else Quaternion.IDENTITY.slerp(_left[bone][1], left) * q
 			_keep(bone, 1, q)
 			skeleton.set_bone_pose_rotation(bone, _toward(bone, skeleton.get_bone_pose_rotation(bone), q, minf(amount, 1.0)))
 		else:
 			var p := anim.position_track_interpolate(entry[1], time)
 			if left > 0.0 and _left.has(bone):
-				p += (_left[bone][0] as Vector3) * left
+				p = p.lerp(_left[bone][0], left) if _fades() else p + (_left[bone][0] as Vector3) * left
 			_keep(bone, 0, p)
 			skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone).lerp(p, minf(amount, 1.0)))
 	return true

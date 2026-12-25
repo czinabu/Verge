@@ -32,6 +32,7 @@ FEEL = {"off": ((-0.13, 1.33, -0.46),) + PALM, "off_elbow": (-0.36, 1.00, -0.16)
 REACH = {"off": ((-0.12, 1.34, -0.56),) + PALM, "off_elbow": (-0.34, 1.02, -0.22), "off_shoulder": (0.26, 0.04)}
 SLAP = {"off": ((0.10, 1.20, -0.42),) + PALM, "off_elbow": (-0.24, 0.98, -0.18), "off_shoulder": (0.26, 0.0)}
 RIBS = {"off": ((-0.17, 1.16, -0.09),) + PALM, "off_elbow": (-0.40, 0.90, 0.18), "off_shoulder": (0.0, 0.0)}
+HEART = {"off": ((-0.10, 1.19, -0.28),) + PALM, "off_elbow": (-0.35, 0.94, -0.02), "off_shoulder": (0.10, 0.0)}
 WIDE = {"off": ((-0.42, 1.26, -0.16),) + PALM, "off_elbow": (-0.48, 1.00, 0.06), "off_shoulder": (-0.02, 0.05)}
 
 
@@ -75,7 +76,7 @@ def pose(at=None, roll=None, base=None, lean=20.0, **changes) -> dict:
 def clip(name: str, frames: int, marks: tuple, poses: list, **more) -> dict:
 	keys = ("windup_start", "lead", "hit", "follow_end", "ready")
 	return blocking.clip("Verge_Knife_" + name, frames, dict(zip(keys, marks)) if isinstance(marks, tuple) else marks, poses,
-			stance=STANCE, tip=-0.32, hinged_legs=True, loose_fist=0.3, **more)
+			stance=STANCE, tip=-0.32, hinged_legs=True, picks_feet_up=True, loose_fist=0.3, **more)
 
 
 _AT, _ROLL = (0.16, 0.10, -0.35), 28.0
@@ -88,6 +89,7 @@ PASSING = dict(foot_R=(-0.03, 0.07, -0.30), foot_L=(0.0, 0.0, 0.16), foot_R_turn
 PASS = dict(foot_R=(0.0, 0.0, -0.62), foot_L=(0.0, 0.0, 0.40), foot_R_turn=(0.70, -0.10, 0.0), foot_L_turn=(0.40, 0.42, 0.0))
 LONG_PASS = dict(foot_R=(0.0, 0.0, -0.80), foot_L=(0.0, 0.0, 0.52), foot_R_turn=(0.75, -0.10, 0.0), foot_L_turn=(0.50, 0.46, 0.0))
 LIFTED = dict(foot_L=(0.0, 0.10, -0.02), foot_R=(0.0, 0.0, 0.0), foot_L_turn=(0.0, -0.12, 0.0))
+COMING = dict(foot_L=(0.0, 0.09, -0.16))
 STAMP = dict(foot_L=(0.0, 0.0, -0.30), foot_R=(0.0, 0.0, 0.02), foot_R_turn=(0.30, 0.34, 0.0))
 
 # From the right: a hook, thumb up, the blade under the fist going through the
@@ -124,10 +126,10 @@ OVERHEAD = clip("Overhead", 28, (0, 6, 8.5, 12.5, 28), [
 	(0, READY, "inout"),
 	(3, pose((0.25, 0.22, -0.28), 5, **REACH, chest=(-0.12, 0.08, 0.0), pelvis=(-0.08, 0.0), hips=(0.0, 0.03, 0.02)), "out"),
 	(6, pose((0.25, 0.36, -0.20), 0, **REACH, chest=(-0.20, 0.17, 0.02), pelvis=(-0.12, 0.0), hips=(0.0, 0.07, 0.02), **LIFTED), "inout"),
-	(7.4, pose((0.19, 0.28, -0.40), 0, **SLAP, chest=(0.12, 0.0, 0.0), pelvis=(0.06, 0.0), hips=(0.0, 0.0, -0.08)), "in"),
+	(7.4, pose((0.19, 0.28, -0.40), 0, **SLAP, chest=(0.12, 0.0, 0.0), pelvis=(0.06, 0.0), hips=(0.0, 0.0, -0.08), **COMING), "in"),
 	(8.5, pose((0.09, 0.05, -0.53), 0, **SLAP, chest=(0.40, -0.14, 0.0), pelvis=(0.18, 0.0), hips=(0.0, -0.06, -0.19), **STAMP), "linear"),
 	(10.4, pose((0.04, -0.17, -0.46), 0, **SLAP, chest=(0.52, -0.24, 0.0), pelvis=(0.22, 0.0), hips=(0.0, -0.12, -0.21), **STAMP), "linear"),
-	(13, pose((0.03, -0.24, -0.40), 0, **RIBS, chest=(0.54, -0.27, 0.0), pelvis=(0.22, 0.0), hips=(0.0, -0.14, -0.21), **STAMP), "out"),
+	(13, pose((0.03, -0.24, -0.40), 0, **HEART, chest=(0.54, -0.27, 0.0), pelvis=(0.22, 0.0), hips=(0.0, -0.14, -0.21), **STAMP), "out"),
 	(19.5, pose((0.10, -0.06, -0.40), 30, chest=(0.26, -0.11, 0.0), pelvis=(0.10, 0.0), hips=(0.0, -0.07, -0.12)), "inout"),
 	(28, READY, "out"),
 ])

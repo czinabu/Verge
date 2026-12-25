@@ -31,7 +31,7 @@ def pose(at=None, blade=None, base=None, **changes) -> dict:
 def clip(name: str, frames: int, marks: tuple, poses: list, **more) -> dict:
 	keys = ("windup_start", "lead", "hit", "follow_end", "ready")
 	return blocking.clip("Verge_Spear_" + name, frames, dict(zip(keys, marks)) if isinstance(marks, tuple) else marks, poses,
-			stance=STANCE, tip=1.35, hinged_legs=True, fist_past=0.085, **more)
+			stance=STANCE, tip=1.35, hinged_legs=True, picks_feet_up=True, fist_past=0.085, **more)
 
 
 # Zhongping, the middle spear: the back hand by the hip, the point at the
@@ -47,6 +47,7 @@ STEP_IN = dict(foot_L=(0.0, 0.0, -0.26), foot_R=(0.0, 0.0, 0.03), foot_R_turn=(0
 PASSING = dict(foot_R=(-0.03, 0.07, -0.34), foot_L=(0.0, 0.0, 0.18), foot_R_turn=(0.40, -0.10, 0.0), foot_L_turn=(0.12, 0.10, 0.0))
 PASS = dict(foot_R=(0.02, 0.0, -0.74), foot_L=(-0.02, 0.0, 0.50), foot_R_turn=(0.85, -0.10, 0.0), foot_L_turn=(0.50, 0.42, 0.0))
 LIFTED = dict(foot_L=(0.0, 0.09, 0.04), foot_R=(0.0, 0.0, 0.0), foot_L_turn=(0.0, -0.12, 0.0))
+COMING = dict(foot_L=(0.0, 0.09, -0.16))
 STAMP = dict(foot_L=(0.0, 0.0, -0.30), foot_R=(0.0, 0.0, -0.04))
 SUNK = dict(foot_L=(0.0, 0.0, 0.03), foot_L_turn=(0.0, -0.10, 0.0))
 LUNGE = dict(foot_L=(0.0, 0.0, -0.44), foot_R=(0.0, 0.0, 0.07), foot_R_turn=(0.45, 0.36, 0.0))
@@ -95,7 +96,7 @@ OVERHEAD = clip("Overhead", 34, (0, 8, 11, 15, 34), [
 	(2.5, pose((0.16, -0.06, -0.26), (-0.12, 0.72, -0.68), slide=0.30, chest=(0.04, 0.08, 0.0), pelvis=(0.0, 0.0), hips=(0.0, 0.01, 0.02)), "in"),
 	(5.4, pose((0.16, 0.20, -0.34), (-0.03, 0.94, 0.34), slide=0.26, chest=(0.0, 0.14, 0.02), pelvis=(-0.02, 0.0), hips=(0.0, 0.03, 0.02), **LIFTED), "out"),
 	(8, pose((0.16, 0.26, -0.33), (-0.03, 0.76, 0.65), slide=0.25, chest=(-0.04, 0.18, 0.02), pelvis=(-0.04, 0.0), hips=(0.0, 0.03, 0.02), **LIFTED), "inout"),
-	(9.6, pose((0.12, 0.10, -0.36), (-0.05, 0.96, -0.28), slide=0.28, chest=(0.08, 0.06, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.02, -0.05)), "in"),
+	(9.6, pose((0.12, 0.10, -0.36), (-0.05, 0.96, -0.28), slide=0.28, chest=(0.08, 0.06, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.02, -0.05), **COMING), "in"),
 	(11, pose((0.12, -0.20, -0.22), (-0.08, 0.26, -0.96), slide=0.34, chest=(0.26, -0.16, 0.0), pelvis=(0.16, 0.0), hips=(0.0, -0.09, -0.18), **STAMP), "linear"),
 	(13, pose((0.15, -0.31, -0.16), (-0.12, -0.10, -0.988), slide=0.36, chest=(0.32, -0.26, 0.0), pelvis=(0.20, 0.0), hips=(0.0, -0.14, -0.21), **STAMP), "linear"),
 	(17, pose((0.16, -0.32, -0.14), (-0.13, -0.20, -0.97), slide=0.36, chest=(0.32, -0.28, 0.0), pelvis=(0.20, 0.0), hips=(0.0, -0.15, -0.21), **STAMP), "out"),

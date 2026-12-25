@@ -498,6 +498,12 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 					off = at - m.translation
 				else:
 					off = to_blender(sample_point(keys[fk], frame))
+				# "steps" ({side: [(from, to, height), ...]}): the foot picked up
+				# over the ground it crosses between those frames.
+				for start, end, high in spec.get("steps", {}).get(s, ()):
+					if start < frame < end:
+						t = (frame - start) / (end - start)
+						off.z += high * math.sin(math.pi * t * t * (3.0 - 2.0 * t))
 				m.translation = m.translation + off
 				# The knee's pole goes with the foot (sideways and along), so a
 				# foot set wide or stepped in keeps its knee over the toes

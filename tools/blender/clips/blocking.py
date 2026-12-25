@@ -132,4 +132,45 @@ def clip(name: str, frames: int, marks: dict, poses: list, stance: dict = STANCE
 			"keyed_elbows": True, "loose_fist": 1.0, "knees_follow": True, "knee_out": 0.12, "tuck": 0.2,
 			"feet_flat": True, "by_head": by_head, "soft_wrist": 8.0, "wrist_most": 20.0, "fit_body": True}
 	spec.update(more)
+	if spec.pop("picks_feet_up", False):
+		spec["steps"] = _picked_up(keys, marks.get("hit", marks.get("beat", 0)))
 	return spec
+
+
+# A foot set down more than this far (metres) from where it stood steps there,
+# as high as the game's own steps are for as far (`MeleeClips.step_lift`).
+STEP_FROM = 0.07
+
+
+def _picked_up(keys: dict, hit: float) -> dict:
+	"""The steps a clip's feet take along the ground, {side: [(from, to,
+	height), ...]}, for the keyer to pick them up over. Going in, the foot that
+	goes ahead steps and the other stands where it is while the body leaves it.
+	Coming home both have to step, and never both at once: the back one comes
+	up first, then the front one goes back."""
+	steps = {"L": [], "R": []}
+	home = {}
+	for side in steps:
+		track = keys.get("foot_" + side, [])
+		out = track[:1]
+		for a, b in zip(track, track[1:]):
+			far = math.hypot(b[1][0] - a[1][0], b[1][2] - a[1][2])
+			if far > STEP_FROM and max(a[1][1], b[1][1]) < 0.02:
+				if a[0] >= hit:
+					home.setdefault((a[0], b[0]), {})[side] = (a, b, far)
+				elif b[1][2] < a[1][2]:
+					steps[side].append((a[0], b[0], 0.025 + 0.12 * far))
+			out.append(b)
+	for (start, end), both in home.items():
+		first = max(both, key=lambda side: both[side][0][1][2])
+		for side, (a, b, far) in both.items():
+			at, to = start, end
+			if len(both) == 2:
+				at, to = (start, (start + end) / 2.0) if side == first else ((start + end) / 2.0, end)
+				track = keys["foot_" + side]
+				i = track.index(b)
+				track.insert(i, (to, b[1], "inout") if side == first else (at, a[1], "linear"))
+				if side == first:
+					track[i + 1] = (end, b[1], "linear")
+			steps[side].append((at, to, 0.025 + 0.12 * far))
+	return steps

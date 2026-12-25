@@ -32,7 +32,7 @@ def pose(at=None, blade=None, base=None, **changes) -> dict:
 def clip(name: str, frames: int, marks: tuple, poses: list, **more) -> dict:
 	keys = ("windup_start", "lead", "hit", "follow_end", "ready")
 	return blocking.clip("Verge_Hammer_" + name, frames, dict(zip(keys, marks)) if isinstance(marks, tuple) else marks, poses,
-			stance=STANCE, tip=0.78, hinged_legs=True, **more)
+			stance=STANCE, tip=0.78, hinged_legs=True, picks_feet_up=True, **more)
 
 
 # The head up in front of the right shoulder, the haft slanting down to the
@@ -50,6 +50,7 @@ PASSING = dict(foot_R=(-0.02, 0.08, -0.32), foot_L=(0.0, 0.0, 0.18), foot_R_turn
 PASS = dict(foot_R=(0.0, 0.0, -0.72), foot_L=(0.0, 0.0, 0.48), foot_R_turn=(0.70, -0.10, 0.0), foot_L_turn=(0.40, 0.42, 0.0))
 LONG_PASS = dict(foot_R=(0.0, 0.0, -0.82), foot_L=(0.0, 0.0, 0.54), foot_R_turn=(0.80, -0.10, 0.0), foot_L_turn=(0.50, 0.44, 0.0))
 LIFTED = dict(foot_L=(0.0, 0.11, 0.02), foot_R=(0.0, 0.0, 0.0), foot_L_turn=(0.0, -0.12, 0.0))
+COMING = dict(foot_L=(0.0, 0.09, -0.16))
 STAMP = dict(foot_L=(0.0, 0.0, -0.34), foot_R=(0.0, 0.0, 0.0), foot_R_turn=(0.30, 0.34, 0.0))
 
 # From the right: hauled back over the shoulder till the head hangs behind,
@@ -91,7 +92,7 @@ OVERHEAD = clip("Overhead", 42, (0, 10, 14, 19, 42), [
 	(3.4, pose((0.16, 0.10, -0.32), (0.18, 0.97, 0.14), slide=FOOT, chest=(0.0, 0.08, 0.0), pelvis=(-0.06, 0.0), hips=(0.0, 0.02, 0.03)), "in"),
 	(7, pose((0.07, 0.38, -0.20), (0.06, 0.44, 0.90), slide=FOOT, chest=(0.06, 0.20, 0.02), pelvis=(-0.06, 0.0), hips=(0.0, 0.05, 0.05), **LIFTED), "out"),
 	(10, pose((0.05, 0.42, -0.14), (0.04, 0.10, 0.99), slide=FOOT, chest=(0.06, 0.26, 0.02), pelvis=(-0.06, 0.0), hips=(0.0, 0.06, 0.06), **LIFTED), "inout"),
-	(12.2, pose((0.05, 0.34, -0.40), (0.02, 0.96, 0.28), slide=FOOT, chest=(0.16, 0.0, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.02, -0.06)), "in"),
+	(12.2, pose((0.05, 0.34, -0.40), (0.02, 0.96, 0.28), slide=FOOT, chest=(0.16, 0.0, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.02, -0.06), **COMING), "in"),
 	(14, pose((0.03, -0.06, -0.57), (-0.01, 0.20, -0.98), slide=FOOT, chest=(0.30, -0.22, 0.0), pelvis=(0.12, 0.0), hips=(0.0, -0.10, -0.20), **STAMP), "linear"),
 	(16, pose((0.03, -0.38, -0.44), (-0.02, -0.48, -0.88), slide=FOOT, chest=(0.36, -0.40, 0.0), pelvis=(0.16, 0.0), hips=(0.0, -0.20, -0.24), **STAMP), "linear"),
 	(20, pose((0.03, -0.43, -0.40), (-0.02, -0.58, -0.81), slide=FOOT, chest=(0.36, -0.46, 0.0), pelvis=(0.16, 0.0), hips=(0.0, -0.23, -0.24), **STAMP), "out"),
