@@ -687,6 +687,9 @@ static func _setup_weapon(weapon: Weapon, id: String, stats: Dictionary) -> void
 	if gun != null:
 		gun.ammo_kind = Ammo.kind_of(id)
 		gun.battery = gun.battery or gun.ammo_kind == "cell"
+	var blade := weapon as MeleeWeapon
+	if blade != null:
+		blade.carried = ItemDB.has_tag(id, "melee")
 
 
 ## Copies item stats onto matching properties. A stat with no matching

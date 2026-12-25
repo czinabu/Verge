@@ -10,6 +10,10 @@ extends Node
 ##   (--world ashfront, frostline, marsh, dunes or rift)
 ##   ... -- --melee blade_scrap   (the melee bench: the reference fights with
 ##   that blade only, against each type; DESIGN.md "Melee bots")
+##   ... -- --melee blade_scrap --rush   (with --melee: the reference is not a
+##   bot but a scripted rusher, `Rusher`: it sprints at the nearest foe, opens
+##   with a dash-strike, cuts as fast as its stamina lets it and goes on to
+##   the next, the way a person charges a crowd)
 ##   ... -- --cover   (the ground between is broken up as Ashfront's open
 ##   field is, `_lay_cover`: no spot further than the map's `APPROACH_GAP`
 ##   from a wreck or barricade; add --smoke for a smoke screen beside the
@@ -129,6 +133,7 @@ var _ref_kit: Array[String] = REF_KIT.duplicate()
 var _melee := false
 ## The rows for this world: `TARGETS` for Ashfront, else `WORLD_TARGETS`.
 var _targets: Dictionary = TARGETS
+var _rush := false
 var _cover := false
 var _smoke := false
 ## What `_lay_cover` put down for the matchup running, freed after it.
@@ -150,6 +155,7 @@ func _ready() -> void:
 	if blade != "":
 		_melee = true
 		_ref_kit.assign([blade, "frame_trooper", "medkit"])
+	_rush = _melee and args.has("--rush")
 	_cover = args.has("--cover")
 	_smoke = args.has("--smoke")
 	var field := Field.new()
@@ -211,6 +217,13 @@ func _matchup(type: String, distance: float, count: int, seed_from: int, group :
 			_face(foe, ref)
 			foes.append(foe)
 		_face(ref, foes[0])
+		if _rush:
+			ref.get_node("Brain").free()
+			var rusher := Rusher.new()
+			rusher.name = "Brain"
+			rusher.actor = ref
+			rusher.foes = foes
+			ref.add_child(rusher)
 		pairs.append({"ref": ref, "foe": foes[0], "foes": foes, "ended": -1.0, "winner": ""})
 		if _cover:
 			_lay_cover(row, foes, seed_from + i)
@@ -244,8 +257,9 @@ func _matchup(type: String, distance: float, count: int, seed_from: int, group :
 				_stop(ref)
 				for f in foes:
 					_stop(f)
-	var out := {"win": 0, "loss": 0, "draw": 0, "ttk_win": 0.0, "ttk_loss": 0.0, "hp": 0.0, "closed": 0, "closed_hp": 0.0}
+	var out := {"win": 0, "loss": 0, "draw": 0, "ttk_win": 0.0, "ttk_loss": 0.0, "hp": 0.0, "closed": 0, "closed_hp": 0.0, "downed": 0}
 	for pair in pairs:
+		out.downed += (pair.foes as Array).filter(func(f: Actor) -> bool: return f.is_dead).size()
 		if pair.has("closed"):
 			out.closed += 1
 			out.closed_hp += pair.closed
@@ -362,6 +376,8 @@ func _report(type: String, distance: float, r: Dictionary, kind := "") -> void:
 	# much health (`closed`, the crossing `--cover` is for).
 	var closed := ("  closed %3.0f%% at %3.0f%% hp" % [r.closed / total * 100.0,
 			r.closed_hp / maxf(r.closed, 1) * 100.0]) if _melee else ""
+	if kind != "":
+		closed += "  downed %.2f a fight" % (r.downed / total)
 	if kind != "":
 		# Group rows have no agreed band yet: print the numbers only.
 		print("%-18s %4.0fm  %5.0f%% %5.0f%% %5.0f%%  %7.1fs %7.1fs  %6.0f%%%s" % [type, distance,
@@ -485,6 +501,51 @@ func _flat(v: Vector3) -> float:
 func _arg(args: PackedStringArray, key: String, fallback: String) -> String:
 	var at := args.find(key)
 	return args[at + 1] if at >= 0 and at + 1 < args.size() else fallback
+
+
+## A scripted player with a blade (`--rush`): sprints at the nearest foe
+## standing, opens with a dash-strike, taps its string in reach and moves on.
+## No guard but when it is too tired to swing.
+class Rusher extends Node:
+	var actor: Actor
+	var foes: Array[Actor] = []
+
+	func _physics_process(_delta: float) -> void:
+		if actor.is_dead:
+			return
+		var cmd := actor.cmd
+		cmd.clear_one_shots()
+		cmd.primary = false
+		cmd.secondary = false
+		cmd.sprint = false
+		cmd.move = Vector2.ZERO
+		var foe: Actor = null
+		var near := INF
+		for other in foes:
+			var gap := actor.global_position.distance_to(other.global_position)
+			if not other.is_dead and gap < near:
+				near = gap
+				foe = other
+		var blade := actor.get_active_weapon() as MeleeWeapon
+		if foe == null or blade == null:
+			return
+		var to := foe.global_position - actor.global_position
+		cmd.yaw = atan2(-to.x, -to.z)
+		cmd.aim_dir = to.normalized()
+		if near > blade.reach * 0.7:
+			cmd.move = Vector2(0.0, 1.0)
+			cmd.sprint = true
+		if blade.is_winding_up():
+			return
+		if near > blade.reach * 1.4:
+			if near < blade.reach + blade.dash_range * 0.8 and not blade.is_busy() \
+					and actor.stamina >= blade.heavy_stamina + blade.dash_stamina:
+				cmd.tertiary_pressed = true
+		elif near <= blade.reach:
+			if actor.stamina >= blade.light_stamina:
+				cmd.primary_pressed = true
+			else:
+				cmd.secondary = true
 
 
 ## Open, flat ground with nothing on it, and the source world's rules and
