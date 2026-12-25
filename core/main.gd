@@ -954,6 +954,18 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 		base.paints = _my_look().get("paints", {})
 		base.trail = RigTrail.clean(_my_look().get("trail", ""))
 	base.show_gear(stash, loadout, upgrades, plan)
+	if net != null and is_instance_valid(net) and not net.account.is_empty():
+		base.my_id = str(net.account.get("account_id", ""))
+		base.spar_online = true
+	base.spar_asked.connect(func(op: String, value: int) -> void:
+		if net != null and is_instance_valid(net):
+			net.spar(op, value))
+	base.spar_reported.connect(func(packet: PackedByteArray, state: Array) -> void:
+		if net != null and is_instance_valid(net):
+			net.send_spar_report(packet, state))
+	base.spar_struck.connect(func(hit: Array) -> void:
+		if net != null and is_instance_valid(net):
+			net.send_spar_hit(hit))
 	if not base.read_only:
 		base.set_scrip(hub.scrip())
 	if net != null and is_instance_valid(net):
@@ -995,6 +1007,8 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 func _join_base_room() -> void:
 	if base == null or net == null or not is_instance_valid(net) or net.account.is_empty():
 		return
+	base.my_id = str(net.account.get("account_id", ""))
+	base.spar_online = true
 	net.open_base_room(base.read_only)
 
 
@@ -1026,6 +1040,28 @@ func _on_base_room_changed(members: Array) -> void:
 	for id: String in base.guests.keys():
 		if not here.has(id):
 			base.remove_guest(id)
+
+
+## The sparring ring's card in the base you are in changed. Someone waiting
+## in a corner is news wherever in the base you stand.
+func _on_spar_card(card: Dictionary) -> void:
+	if base == null:
+		return
+	var waited := base.spar_waiting()
+	base.take_spar_card(card)
+	var waits := base.spar_waiting()
+	if waits != "" and waits != waited and base_hud:
+		base_hud.show_notice("%s wants to spar. Take the other corner in the sparring room." % waits, 6.0)
+
+
+func _on_spar_report(account_id: String, packet: PackedByteArray, state: Array) -> void:
+	if base != null and base.spar != null:
+		base.spar.fight.take_report(account_id, packet, state)
+
+
+func _on_spar_hit(hit: Array) -> void:
+	if base != null and base.spar != null:
+		base.spar.fight.take_hit(hit)
 
 
 func _on_base_presence(account_id: String, data: Array) -> void:
@@ -1078,7 +1114,8 @@ func _send_base_presence(delta: float) -> void:
 	if base == null or net == null or not is_instance_valid(net) or net.base_room.size() < 2:
 		return
 	var me: Actor = base.player
-	if me == null or not is_instance_valid(me):
+	if me == null or not is_instance_valid(me) or (base.spar != null and base.spar.fight.mine() and base.spar.ring_taken()):
+		# In a bout with a friend, the ring's own report says it, sooner.
 		return
 	net.send_base_presence([base.to_local(me.global_position), me.velocity, me.cmd.to_array()])
 
@@ -3633,6 +3670,9 @@ func _try_join() -> void:
 	net.base_visit_requested.connect(_on_base_visit_requested)
 	net.base_room_changed.connect(_on_base_room_changed)
 	net.base_presence_received.connect(_on_base_presence)
+	net.spar_card_changed.connect(_on_spar_card)
+	net.spar_report_received.connect(_on_spar_report)
+	net.spar_hit_received.connect(_on_spar_hit)
 	net.base_gear_changed.connect(_on_base_gear_changed)
 	net.base_portal_opened.connect(_on_base_portal)
 	net.base_visit_elsewhere.connect(_on_base_visit_elsewhere)

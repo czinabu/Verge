@@ -100,8 +100,17 @@ static func _way_in(t: Node, base: HomeBase) -> void:
 	await t.frames(45)
 	me.cmd.move = Vector2.ZERO
 	await t.frames(30)
-	t.check(base.in_spar_room(base.to_local(me.global_position)) and base.spar.partner != null,
-			"you walk in from the range's lobby, and the partner is there")
+	t.check(base.in_spar_room(base.to_local(me.global_position)) and base.spar.partner == null,
+			"you walk in from the range's lobby, and the ring is empty until you call the partner")
+	var call_plate: SparRoom.Plate = base.spar.plates.filter(func(p: SparRoom.Plate) -> bool: return p.kind == "partner")[0]
+	call_plate.interact(me)
+	await t.frames(3)
+	t.check(base.spar.partner != null and call_plate.word.text == "SEND AWAY", "it comes when it is called")
+	call_plate.interact(me)
+	await t.frames(2)
+	t.check(base.spar.partner == null, "and goes when it is sent away")
+	call_plate.interact(me)
+	await t.frames(3)
 	t.check(not me.get_active_weapon() is Gun and me.guns_locked and not me.fire_safe, "no gun stays in hand there, and a blade swings")
 	var was := me.health.health
 	Combat.deal(me, DamageInfo.make(20.0, base.spar.partner, "melee", me.global_position))
@@ -121,7 +130,8 @@ static func _plates(t: Node, base: HomeBase) -> void:
 		await t.frames(1)
 		if me.find_interactable() == plate:
 			seen.append(plate)
-	t.check(seen.size() == Sparring.MOVES.size() + Sparring.WEAPONS.size() + 1, "every plate can be aimed at (%d)" % seen.size())
+	t.check(seen.size() == room.plates.size() and seen.size() == Sparring.MOVES.size() + Sparring.WEAPONS.size() + 9,
+			"every plate can be aimed at (%d of %d)" % [seen.size(), room.plates.size()])
 	var named := func(what: String) -> SparRoom.Plate:
 		return room.plates.filter(func(p: SparRoom.Plate) -> bool: return p.name == "SparPlate_" + what)[0]
 	named.call("kick").interact(me)
@@ -131,7 +141,7 @@ static func _plates(t: Node, base: HomeBase) -> void:
 			and not named.call("light").lit.visible and room.partner.weapons[room.partner.blade_index()].item_id == "hammer_breaker",
 			"the plates pick the move and what the partner holds, and stay lit")
 	named.call("start").interact(me)
-	t.check(room.sparring != null and named.call("start").get_prompt() == "[F] Stop sparring" and room.board.text.contains("KICK"),
+	t.check(room.sparring != null and named.call("start").get_prompt() == "[F] Stop practice" and room.board.text.contains("KICK"),
 			"the last one starts the set, and the board says what it is")
 	named.call("start").interact(me)
 	t.check(room.sparring == null, "and stops it")
@@ -282,8 +292,8 @@ static func _driven_back(t: Node, room: SparRoom, me: Actor) -> void:
 		await _try(t, spar, -1.0)
 		thrown += int(spar.answers > before)
 	var back := me.global_position.distance_to(spar.mark)
-	t.check(thrown == 8 and back > 3.0, "driven back to the wall, it keeps coming (%d of 8, %.1f m from its mark)" % [thrown, back])
-	me.global_position = room.base.to_global(room.base.spar_middle() + Vector3(4.5, 0.05, -5.2))
+	t.check(thrown == 8 and back > 3.0, "driven back, it keeps coming (%d of 8, %.1f m from its mark)" % [thrown, back])
+	me.global_position = room.base.to_global(room.base.spar_middle() + Vector3(8.4, 0.05, -11.2))
 	await t.frames(60)
 	var got := await _try(t, spar, -1.0)
 	t.check(got == "hit" and spar.answers == 9, "and into a far corner (%s, %d answers)" % [got, spar.answers])
