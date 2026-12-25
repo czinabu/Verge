@@ -1,0 +1,156 @@
+# Smooth trips: getting there without a long frame
+
+Read this before you add anything a place is built or dressed from, or
+touch how a trip goes. What a trip looks like and where it connects is in
+`online.md`; this page is how the work behind it is kept out of the frame.
+
+The rule (Caleb: "the teleporting screen should take as long as it needs to
+smoothly load up the next world"): from the step into a portal until you
+stand in the new place, no frame waits for work that could be done a piece at
+a time, on another core, or before you left.
+
+## The order of a trip
+
+1. At home and near a gate, the next place is made ready (`Main._load_ahead`):
+   its map worked out on another thread (`WorldDef.prepare_map`) and its files
+   loaded (`Look.load_ahead`). The Concourse's as soon as you are home, and
+   for good, since every trip leads back to it.
+2. You are carried through the portal (`Main._plunge`). Out of the base the
+   game connects meanwhile (`Main._reach_out`): a connection takes half a
+   second of handshake whatever the computer.
+3. The lane covers the view. The people of the place you left go first, a
+   few a frame (`PlazaLocals.make_way`), then the place comes out of the tree
+   whole and is freed a piece at a time between the next one's steps
+   (`Main._take_down`).
+4. The new place goes up a step at a time (below), once its files are in and
+   its map worked out (`Look.awaited_place`; a file that never comes holds it
+   `file_patience_ms` at most).
+5. The lane clears once nothing is being dressed and the frames are even
+   (`Main._still_dressing`, `_settled`).
+
+Home goes the same way: `HomeBase` raises itself a step a frame when it
+enters the tree under the lane (`rising`, `raised`), and is `Main.base` only
+once it stands, so `await` what opens it (`go_home`, `_open_base`).
+
+## A step at a time
+
+- While `Look.spread_dressing` is on, whatever builds asks for its turn
+  before each step: `if not await Look.breathe(art): return`. It goes on at
+  once while the frame has room (`dress_slice_ms`, 8 ms from the frame's
+  start) and nobody is ahead of it, else it waits. One step always goes,
+  however late the frame, so **a step is the longest frame you can make**:
+  keep each under about 10 ms on a small computer.
+- False means the place went meanwhile: stop, touching nothing. After any
+  `await`, whatever you hold may be gone.
+- Off the lane, headless and on a server nothing waits: the same code builds
+  the place in one go, in the same order. Steps are awaited one after
+  another, so `_art_rng` and the layout's random numbers come out the same.
+  `tests/place_spread_tests.gd` raises every launch world and the base both
+  ways and compares each solid shape, mark and drawn thing: run it after any
+  change to how one is built.
+- A map that spreads its layout (Ashfront, Frostline, the Concourse) keeps its
+  steps in a list with a pause before each, counts as being built until it
+  stands (`Look.building`, `Look.built`), and the raid neither ticks nor
+  reads its markers before then. Its first step waits too: the map joins the
+  world inside a network message, outside the frame's slice.
+- A crowd stands up a body a turn and holds still until the last is up, then
+  wakes `wake_per_frame` at a time: a first pose costs far more than the rest.
+
+## On another core
+
+`await Look.off_thread(art, job)` runs `job` on a worker while the lane is up
+and at once otherwise, and gives back what it returns (null if `art` went).
+
+- Numbers only: mesh arrays, noise, a kit's fit, letters. Never the scene
+  tree, never the renderer, never a `load()` (one on a worker can wait for
+  the main thread, which may be waiting for it).
+- Never `self` of a node, nor a method or lambda of one: the place may be
+  freed while the job runs. Copy what it needs into locals, pass a static
+  function its arguments with `bind`, and ask `Terrain.height_reader()` for the
+  ground.
+- The mesh or texture made of the result is a step on the main thread. A big
+  one goes over a surface at a time (`KitMesh.raised`).
+- Collision cannot be made there: the physics server works on the main thread
+  whoever asks.
+- There are ready-made ones: `KitMesh.merged` and `raised` (scenery from kit
+  pieces), `Look.merge_spread` (`merge_pieces` for a place going up),
+  `Look.noise_picture` and `noise_block`, `Look.letters`, `Look.gear_ready`
+  (worn gear and helmets), `GroundDress.mark_arrays`, `Planet.horizon_arrays`,
+  `Terrain.tile_arrays`, and `MeshArrays.joined`, `blocks` and `mesh_of` for
+  many shapes as one mesh.
+
+## What costs a long frame without looking like it
+
+Each of these was one, with what it cost in a headless run in the cloud.
+
+- **Reading a mesh back.** `surface_get_arrays`, `get_faces`,
+  `SurfaceTool.append_from` and `create_from` make the graphics card finish
+  what it is drawing first. `MeshArrays.of` keeps what was made or loaded,
+  works boxes, cylinders, spheres, rings and wedges out itself, and reads
+  nothing twice. A trip to the Concourse did it 4,500 times; now never.
+- **A file nobody holds.** The engine forgets a file when the last thing made
+  of it goes, and reads it from disk again at the next `load`. What
+  `Look._instance` makes holds its file (meta `file`); do the same with
+  anything built from one and shown again and again.
+- **A body with many shapes.** The physics engine fits a body already in the
+  world together again for every shape added. Build it whole, then add it
+  (Frostline's Engine: 157 ms, then 31).
+- **Ground.** A height field's first time in the world is 25 to 32 ms, kept
+  with its shape: hand `Terrain.build_solid` the one from the last visit.
+- **`NoiseTexture2D` and `NoiseTexture3D`** draw their first picture on the
+  game's own thread whatever they are set to (a storm's: 74 ms).
+- **Big letters.** A font draws each letter at each size, and again for each
+  outline, the first time a label shows it: 15 ms for one shop sign. Under the
+  lane, `Look.letters` first; then `Look.dress_label_now` in the step that
+  makes the label, or its words are drawn plain and then again as a hologram.
+- **A shared `Animation` changed**, by even one key, makes every body playing
+  from its library go through all its clips again. Copy the clip, or set it
+  once when the library is made (`clips_by_skin`).
+- **`get_child(i)` after a `remove_child`** sorts all the children again each
+  time: take `get_children()` once.
+- **A first of anything**: the first body of a build measures it
+  (`Look.learn_build` does it ahead), the first of each gun finds where hands
+  and attachments go (`_learn_gun`, as its file comes in), a new kit is fitted
+  to the body (`WornFit.work_out`; the gear hangs unfitted for a few frames).
+
+## Files ahead
+
+A world's `art_files.json` beside its `world.gd` lists the files it is dressed
+from (`WorldDef.art_files`): path to whether its meshes' arrays are wanted.
+They load on the engine's own threads, `files_at_once` at a time, and are held
+until another place is asked for. After changing what a world is dressed from,
+have the trip bench add what it found loading in the frame:
+
+```
+godot --headless --verbose --path . res://tests/visual_check.tscn -- <dir> --trip-only --look --write-files --route plaza,<world>
+```
+
+A file missing from the list is only slower (it loads as it is needed); one in
+the list that is gone is skipped.
+
+## Your own server stays up
+
+The server your game starts while you are home (`online.md`) stays up when you
+come home from it (`Main._keeps_server`), so going straight out again does not
+wait up to `server_boot` seconds for another. Its worlds go on meanwhile, as
+any server's do. It takes your profile on at each sign-in with your pass, so
+`_hand_over_profile` drops the last trip's token, and never leaves a copy of
+the profile no sign-in will read: the next one would put you back to it.
+
+## Measuring a trip
+
+`--trip-only` (`tests/visual/trip.gd`, which lists its flags) makes real trips
+through a server of your own and times every frame from the door until two
+seconds after the lane is gone, with what each long one went to. In the cloud
+or for scripts alone, headless:
+
+```
+godot --headless --path . res://tests/visual_check.tscn -- <dir> --trip-only --look --route plaza,home,plaza --home-wait 14 --slow 14
+```
+
+`--route` takes `plaza`, `home` and any world's id, `--slow <ms>` names every
+build step over that, and `tools/profile/profile.gd --scene
+res://tests/visual_check.tscn` profiles one leg (`--profile-leg <n>`). Headless
+frames never take under 7 ms, one run of the same code can be twice as late as
+the next, and nothing about the graphics card shows: compare several runs on a
+quiet machine. Never run two at once: they share a port.

@@ -162,13 +162,18 @@ Drawing (the renderer's CPU and the draw calls):
 Never waiting on the renderer (it stops the frame every time, see "Waiting
 on the renderer" in `view-budget.md`):
 
-- No `surface_get_arrays`, `get_image`, `ShaderMaterial.duplicate()` or
-  `RenderingServer` getters while playing. Mesh arrays come from
-  `MeshArrays.of`, and a mesh built in code hands its arrays over with
-  `MeshArrays.keep`. A shader material is copied with
+- No `surface_get_arrays`, `SurfaceTool.append_from`, `get_image`,
+  `ShaderMaterial.duplicate()` or `RenderingServer` getters while playing.
+  Mesh arrays come from `MeshArrays.of`, and a mesh built in code hands its
+  arrays over with `MeshArrays.keep`. A shader material is copied with
   `Look.copy_shader_material`.
 - A frame bench run on the reference PC with the render thread must log no
   "causing RenderingServer synchronizations" warning while measuring.
+
+Never one long frame on the way in: a world is built and dressed a step at
+a time under the lane, its numbers worked out on other cores or before the
+trip, its files loaded ahead. `smooth-trips.md` has how, the things that cost
+a long frame without looking like it, and how to time a trip.
 
 The game tick (it runs 60 times a second, whatever the frame rate):
 

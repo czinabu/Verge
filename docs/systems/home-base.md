@@ -547,6 +547,10 @@ Caleb's pick (December 2026): no words hang in the air round the items.
 - A room's and the hub's still, unnamed pieces are merged one mesh a
   material once built (`Look.merge_pieces`), so trim costs almost no
   draws. A piece that must be found or changed later needs a name.
+- Coming home, the base is raised a step a frame under the lane (`rising`,
+  `_step`, then `raised`; `smooth-trips.md`): a new room's work goes between
+  steps, and nothing outside asks the base for anything before `raised`
+  (`await` what opens it). Everywhere else it stands at once.
 - Pictures: `visual_check.tscn -- <dir> --rooms-only --room <id or hub>
   --views door,left`, with `--shape` and `--finish` for the hub's others.
   Checks: `tests/base_polish_tests.gd`.

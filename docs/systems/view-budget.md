@@ -126,6 +126,9 @@ playing reads back from it:
   `duplicate()`, which reads the shader's uniforms and their defaults from
   the renderer (`get_shader_uniform_list`, `shader_get_parameter_default`).
   `get_shader_parameter` on a material is fine: it reads what was set.
+- `SurfaceTool.append_from` and `create_from` read a mesh back too: join
+  many shapes with `MeshArrays.joined` and `blocks`, and make the mesh with
+  `MeshArrays.mesh_of`, which keeps its arrays for whoever asks next.
 - A texture's image (`get_image`) is read once and kept.
 - `RenderingServer` getters (`get_rendering_info`, measured render times)
   belong in benches only.

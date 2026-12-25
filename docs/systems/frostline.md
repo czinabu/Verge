@@ -106,7 +106,11 @@ date in the same PR.
   call), built in the map's drum frame (`engine_frame`, `engine_local`) on
   a levelled bed whose ground drops away under the Shaft (`_engine_ground`,
   kept under the hall's floor). Its parts are drawn merged, one mesh per
-  material (`_part`, `_flush_parts`). A dungeon's garrison is "spawn_guard"
+  material (`_part`, `_flush_parts`), and its hundreds of solid boxes join
+  the world together, once the body holding them is whole (added one by one
+  the physics engine fits the lot again for each, `smooth-trips.md`). The
+  valley itself is raised a step a frame under the lane, solids before
+  dressing (`_ready`). A dungeon's garrison is "spawn_guard"
   markers: the `Raid` keeps a bot of the marker's faction posted there
   (`_spawn_guards`, `_tick_guards`, `is_guard`), outside the armies like a
   boss, back after `WorldDef.guard_respawn_time`. Frostline is a world of

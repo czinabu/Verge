@@ -177,6 +177,11 @@ date in the same PR.
   a client only asks (`NetSession.market_ask`) from the Exchange kiosk in
   the plaza and shows `market_state`. Trading needs a safe zone and no
   deploy; there is no solo market.
+  Before the market opens (it is held back at launch): your own server runs
+  while you are home, and your profile takes your account's place there at
+  the next sign-in (`StashService._adopt_host_profile`), so a sale made or a
+  listing run out meanwhile would be lost. What the market owes an account
+  that is not signed in has to wait for its next sign-in.
 - Furniture (`furniture`, small pieces also `decor`) and clothing
   (`cosmetic`, with an `outfits` stat of customizer outfit ids) are ordinary
   stash items that fit no loadout slot, so they never go on a raid.

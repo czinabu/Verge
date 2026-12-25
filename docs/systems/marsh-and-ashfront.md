@@ -206,7 +206,9 @@ date in the same PR.
   The field's greybox landmarks are clad in the same kit
   (`worlds/ashfront/kit_dress.gd`, called from the map's dressing): the
   map's plain boxes stay the collision, and the kit pieces are laid over
-  their faces, merged into one `KitMesh` node a landmark. Kit pieces keep
+  their faces, merged into one `KitMesh` node a landmark (`KitMesh.raised`:
+  the merging on another core, the mesh a surface a turn, so a landmark
+  never costs the frame it appears in; `smooth-trips.md`). Kit pieces keep
   their UVs and wear the kit's own trim sheets (`Look.kit_trim`,
   `KitMesh.trims`, the "t1" to "t3" keys), tinted per landmark; plain
   boxes in the same mesh use `Look.surface`. The rim fort carries

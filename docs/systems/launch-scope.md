@@ -30,7 +30,8 @@ anything it covers, and keep it up to date in the same PR.
   refuse it, the hub's arena gate has its shutter down and Sola talks about
   it opening), "races" (the phone's Racing app), "market" (the Exchange on
   Market Row is a shuttered front, `NetSession._request_market` and
-  `Main.open_market` refuse), "trophies" (`BaseLayout.spots` gives the
+  `Main.open_market` refuse; what it needs before it opens is in
+  `economy-and-progression.md`), "trophies" (`BaseLayout.spots` gives the
   trophy shelf and the artifact case none, and the stores build no shelf
   for them), "lounge" (`BasePlan.held`: its doorway is sealed with no room
   behind it, the plan table leaves it out, its upgrades are not ready).

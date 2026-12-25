@@ -170,6 +170,7 @@ A new system gets a new file and a line here.
 - `docs/systems/ships.md`: Ships and space travel (post-launch): the rules a ship keeps, the dev-only flight prototype (`ShipFlight`, the space sandbox) and the netcode risks.
 - `docs/systems/economy-and-progression.md`: Bounties, mastery, the scrap kit, safety nets, crafting, money, scrip, contracts, the market and cosmetics.
 - `docs/systems/online.md`: Sign-in, auth rate limiting, encryption, input and movement netcode, lag compensation, the account service, server stashes, backup safety, several sessions in one process, one program per world and travel.
+- `docs/systems/smooth-trips.md`: Getting to a place without a long frame: building it a step at a time under the lane, work on other cores, files loaded ahead, clearing the old place, what costs a long frame without looking like it, and timing a trip.
 - `docs/systems/portal-look.md`: What a watch portal looks like ("Open Window"): the picture of each place inside, how to take one, its colours, its opening and its cost.
 - `docs/systems/social-and-plaza.md`: Clans, the Concourse's megacity and people, the War Room, squads and friends, safe zones and squad portals.
 - `docs/systems/ui-phone-watch.md`: The phone and its settings, emotes and shortcut keys, bug and crash reports, the new player's tour, opening in the world, menus in the world and the watch.

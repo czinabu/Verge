@@ -117,7 +117,9 @@ date in the same PR.
   built from the same `PlanetTerrain` as the map's own ground (its `field`
   and all), or it stands over the map's edge (a map whose edge is not one
   height all round joins it with `PlanetTerrain.meet`, as Frostline does); `smooth` blurs it for a
-  ground of short, sharp features (dunes, terraces). Check by eye with
+  ground of short, sharp features (dunes, terraces). A map works its numbers
+  out with its ground, before the trip (`Planet.horizon_arrays`), and
+  hands them over. Check by eye with
   `planet_check.tscn -- <dir> [type ids]`.
   Rocks a type scatters (`boulder`, `slab`, `outcrop`) are scans
   where `PlanetProps.SCANS` names one (CC0 from Poly Haven, and the
@@ -166,7 +168,12 @@ date in the same PR.
   while `height_at` still answers as if it were whole (the marsh's
   Rootways go down through them). Ashfront's map
   (`worlds/ashfront/map.gd`) works its ground and navigation mesh out once
-  per run and shares them between copies (`_shared`), so a new copy is cheap.
+  per run and shares them between copies (`_shared`), so a new copy is cheap;
+  so do Ashfront and Frostline with the drawn tiles' numbers
+  (`Terrain.tile_arrays`) and the collision shape itself
+  (`Terrain.build_solid` returns it and takes it back: the physics engine
+  keeps its own 25 to 32 ms of work with it). A job on another thread asks
+  the ground's height through `Terrain.height_reader()`, never the node.
 - Ground dressing (`core/visual/ground_dress.gd`, `GroundDress`, view
   only): marks draped over open ground (burnt earth, ash drifts, oil,
   frost glaze; `marks`, one opaque mesh for all of a map's marks, its

@@ -25,7 +25,10 @@ date in the same PR.
   from the world position (only the far rings now, see the believable towers below)
   and does its own haze; the traffic is three MultiMeshes flown by
   shaders alone (the flying craft and the trains, below). All of it is a handful of meshes, so a new tower
-  is a box in the same batch, never a node. The map asks the view to draw
+  is a box in the same batch, never a node. Its meshes are worked out on
+  other cores, most of them before the trip (`Megacity.prepare`), and it goes up a
+  step at a time (`smooth-trips.md`): draw from its RNG in the same order, or
+  the skyline changes. The map asks the view to draw
   out to `VIEW_FAR` (its "view_far" meta). Check by eye with
   `visual_check.tscn -- <dir> --hub-only`.
 - The city's believable towers (December 2026: Caleb found the background
@@ -337,7 +340,9 @@ date in the same PR.
   The console before it (the "war_room" portal, `WarRoomPanel`,
   `main.gd open_war_room`) puts a picked world on the screen for that
   viewer only (`WarRoom.focus`) and deploys through `use_portal`, the way
-  its gate does. The army that won last week's war has its banners either
+  its gate does. The front map is drawn in two layers (`Feed.refresh`): what
+  stands still, again only when the front changes, and what moves (2.6 ms a
+  redraw before, 0.5 to 0.8 after). The army that won last week's war has its banners either
   side of the screen (`WarRoom._hang_banners`, `war_banner.gdshader`), in
   `WorldDef.faction_color` with `WorldDef.faction_emblem`'s device.
   Check by eye with `visual_check.tscn -- <dir> --war-room-only`.

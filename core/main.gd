@@ -3690,6 +3690,8 @@ func _own_server_fits(world_id: String) -> bool:
 ## it and another starting in its place (up to `server_boot` seconds): going straight
 ## out again waited for the new one. It takes on your profile at each
 ## sign-in (`_hand_over_profile`), and its worlds go on as any server's do.
+## Nothing there may change your account meanwhile: the player market would,
+## and is held back at launch (docs/systems/economy-and-progression.md).
 func _keeps_server() -> bool:
 	return _wants_server() and _own_server_fits(warm_world)
 

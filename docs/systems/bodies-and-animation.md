@@ -1673,3 +1673,10 @@ third person bend the same.
   hidden (signals mark it), and every `SHADOW_RECHECK` frames for anything
   else, such as a swapped mesh. The worn-gear fit (`_fit_worn`) compares
   its inputs as integers (`_fit_quick`) before it builds its key.
+- What a body stands up with is shared, or a crowd arriving costs a frame
+  each: a person plays from one small library a skin, holding only the clips
+  a person uses (meta `clips_by_skin`), so never write to a clip in it (every
+  body playing from it goes through all its clips again); what a build
+  measures of itself is learned once, off the frame (`Look.learn_build`,
+  `JointLimits.rig_key`); and its files stay in memory once a person has
+  been seen (`Look.warm_people`). `smooth-trips.md` has why.

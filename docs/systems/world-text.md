@@ -27,6 +27,11 @@ to date in the same PR.
   a gun's readout, the emote wheel, a speech panel or the title screen keeps
   its own look. A screen-sized marker (`fixed_size`) gets the words only.
 
+- A label made while a place goes up under the lane has its letters drawn off
+  the frame first (`await Look.letters(self, text, font_size)`) and is dressed
+  in the same step (`Look.dress_label_now`): one shop sign's letters cost 15 ms
+  the first time they show (`smooth-trips.md`).
+
 - Names of things on show are not holograms: they are printed on a plate
   fixed to what holds the thing (`HomeBase._name_tag`, home-base.md "Names
   and cards"). A hologram is for what a machine projects.
