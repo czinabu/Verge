@@ -454,6 +454,7 @@ func _enduro() -> Node3D:
 		return _scrambler()
 	var source := scene.instantiate() as Node3D
 	var root := Node3D.new()
+	root.set_meta("file", scene)  # Held, as `Look._instance` does.
 	root.set_meta("grip_points", ENDURO_GRIPS)
 	var fork := _pivot(root, "Steer", ENDURO_HEAD, ENDURO_HEAD - ENDURO_AXLE, 1.0, true)
 	for node in source.find_children("*", "MeshInstance3D", true, false):

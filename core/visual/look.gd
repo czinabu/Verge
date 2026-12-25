@@ -4323,7 +4323,13 @@ func _instance(path: String) -> Node3D:
 	if scene == null:
 		push_warning("Look: missing model %s" % path)
 		return null
-	return scene.instantiate() as Node3D
+	var made := scene.instantiate() as Node3D
+	if made != null:
+		# It holds the file it came from: the next copy is made of what is in
+		# memory, clips and materials included, not read from disk again
+		# (9 ms a person, over 100 with every clip).
+		made.set_meta("file", scene)
+	return made
 
 
 ## Scales `model` so it measures `target` meters (tallest side if `by_height`,
@@ -5214,6 +5220,7 @@ func dress_attachment(part: Node3D) -> void:
 	if scene == null:
 		return
 	part.set_meta("dressed", true)
+	part.set_meta("file", scene)  # See `_instance`.
 	var model := scene.instantiate() as Node3D
 	_paint_gun(model, path)
 	var lens := part.get_node_or_null("Lens") as MeshInstance3D
@@ -6741,15 +6748,15 @@ func _measure_handle(holder: Node3D) -> Dictionary:
 	for i in count:
 		lows.append(Vector3.INF)
 		highs.append(-Vector3.INF)
-	# Every triangle, sampled finer than a slice, so long faces count too.
+	# Every triangle's sides, sampled finer than a slice, so long faces count
+	# too: what a slice cuts from a face is widest on its sides.
 	for i in range(0, points.size() - 2, 3):
-		var a := points[i]
-		var b := points[i + 1]
-		var c := points[i + 2]
-		var steps := mini(int(maxf(absf(a.y - b.y), maxf(absf(b.y - c.y), absf(a.y - c.y))) / (slice * 0.5)) + 1, 400)
-		for u in steps + 1:
-			for v in steps + 1 - u:
-				var q := a + (b - a) * (float(u) / steps) + (c - a) * (float(v) / steps)
+		for side in 3:
+			var a := points[i + side]
+			var b := points[i + (side + 1) % 3]
+			var steps := mini(int(absf(a.y - b.y) / (slice * 0.5)) + 1, 400)
+			for step in steps:
+				var q := a.lerp(b, float(step) / steps)
 				var row := clampi(int((q.y - low.y) / slice), 0, count - 1)
 				lows[row] = lows[row].min(q)
 				highs[row] = highs[row].max(q)

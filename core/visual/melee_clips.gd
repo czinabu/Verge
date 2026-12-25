@@ -31,7 +31,6 @@ extends Node
 
 const WeaponArm := preload("res://core/visual/weapon_arm.gd")
 const FightSteps := preload("res://core/visual/fight_steps.gd")
-const Locomotion := preload("res://core/visual/locomotion.gd")
 
 ## The clip sets and their clips, by the set's name: a swing for each side
 ## a blow comes from (`MeleeWeapon.Dir`) and "heavy", a guard for each side,
@@ -369,7 +368,7 @@ func _book(build: String, look: Node) -> Dictionary:
 
 
 static func book_key(build: String, skel: Skeleton3D) -> String:
-	return "%s@%d" % [build, Locomotion.rig_key(skel)]
+	return "%s@%d" % [build, JointLimits.rig_key(skel)]
 
 
 ## The `sets` (name -> `Look.melee_clips`) in one: their clips, marks, reach

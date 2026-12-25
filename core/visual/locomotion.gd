@@ -914,7 +914,7 @@ var _turn_still := 0.0
 ## found in the model. Works without a skeleton: clips then get the fallback
 ## speeds and nothing turns.
 func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
-	_rig = rig_key(skeleton)
+	_rig = JointLimits.rig_key(skeleton)
 	for key: String in WALK_KEYS + JOG_KEYS.slice(0, 4) + RUN_KEYS + SPRINT_KEYS:
 		if not anims.has(key) or (player and not player.has_animation(anims[key])):
 			continue
@@ -1327,23 +1327,10 @@ func _tracks_by_bone(anim: Animation) -> Dictionary:
 	return out
 
 
-## Bone names and rest poses: two skeletons with the same key read a clip
-## the same way.
-static func rig_key(skel: Skeleton3D) -> int:
-	if skel == null:
-		return 0
-	var parts := [skel.get_bone_count()]
-	for bone in skel.get_bone_count():
-		parts.append(skel.get_bone_name(bone))
-		parts.append(skel.get_bone_parent(bone))
-		parts.append(skel.get_bone_rest(bone))
-	return hash(parts)
-
-
 ## The key for a fact about `anim` on this rig (`_clip_facts`).
 func _clip_key(kind: String, anim: Animation, extra: Variant = null) -> int:
 	if _rig == 0:
-		_rig = rig_key(skeleton)
+		_rig = JointLimits.rig_key(skeleton)
 	return hash([kind, anim.get_instance_id(), anim.length, anim.get_track_count(), _rig, extra])
 
 
