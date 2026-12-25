@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-25: More to practise in the base's flight hall: four more drills, a ring run, landings and air targets.
 - 2026-12-25: The jog reworked: taller, a full arm swing, shoulders that turn.
 - 2026-12-25: Fix enemies left invisible, and still shooting, after you die and respawn.
 - 2026-12-24: Swords against guns: a melee kill gives stamina back, and a sprinting heavy turns bullets aside (#790).

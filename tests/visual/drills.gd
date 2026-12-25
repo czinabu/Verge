@@ -2,7 +2,7 @@ extends RefCounted
 ## `--drills-only`, a mode `visual_check.gd` finds by itself: the base's
 ## flight drills (`FlightDrills`).
 ##
-##   visual_check.tscn -- <dir> --drills-only [--drill burn,kick,pull] [--ghost mark]
+##   visual_check.tscn -- <dir> --drills-only [--drill burn,skip,kick,flip,chain,pull,over] [--ghost mark]
 ##       [--views third,first]
 ##
 ## (run with `--fixed-fps 60`) saves `drills/hall.png`, the lane from the
@@ -12,7 +12,8 @@ extends RefCounted
 ## small light in the ghost's place, the look it was picked over.
 
 const Pilot := preload("res://tests/flight_drill_pilot.gd")
-const AT := {"burn": [0.7, 1.4, 1.85], "kick": [0.9, 1.9, 2.3], "pull": [1.0, 1.9, 2.4]}
+const AT := {"burn": [0.7, 1.4, 1.85], "skip": [1.4, 2.6, 3.3], "kick": [0.9, 1.9, 2.3], "flip": [1.8, 2.7, 3.4],
+	"chain": [2.1, 3.0, 4.2], "pull": [1.0, 1.9, 2.4], "over": [1.6, 2.4, 3.2]}
 ## How far ahead the ghost flies, in samples (`RaceGhost.STEP`).
 const BEHIND := 3
 
@@ -32,7 +33,7 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	# Drawn only for the frames that are kept: a ride up is hundreds.
 	RenderingServer.render_loop_enabled = false
 	for kind: String in kinds:
-		var base: HomeBase = await Pilot.ready_up(v, Pilot.RIGS[kind], Vector3.ZERO, {"helmet": "visor_scav", "frame": "frame_trooper"})
+		var base: HomeBase = await Pilot.ready_up(v, Pilot.RIGS[kind], Vector3.ZERO, {"helmet": "visor_scav", "frame": "frame_trooper"}, kind)
 		if kind == kinds[0] and not mark:
 			var cam := Camera3D.new()
 			cam.fov = 75.0

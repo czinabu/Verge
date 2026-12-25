@@ -385,7 +385,13 @@ date in the same PR.
   - `FlightDrills` (`core/flight/flight_drills.gd`) is the lane, its lift, the
     clock and the ghost. A drill is an entry in `DRILLS` (the lift's height
     and the `FlightRig` signal that says the move was hit) and a rig is given
-    one by its stats (`kind_of`), never its id. It never changes the actor.
+    its own by its stats (`drills_of`), never its id. A rig has several: the
+    plate under the lift's panel goes round them (`pick_next`), and `kind_of`
+    is the one picked. "times" is how often the move must be hit, "turn" a
+    drill flown out past the posts and back. It never changes the actor.
+  - The wall chain flies the alley between the hall's left wall and the
+    drills' own, over a wall at its end only a climb clears. Keep the alley's
+    wall over 4 m from the lane, or wings skim on it.
   - `FlightTape` (`core/flight/flight_tape.gd`) is a flight as it was flown:
     a `RaceGhost` for the way, 20 bones' turns a sample for the pose, and
     when the move was hit. A pose is read in the skeleton's

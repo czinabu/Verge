@@ -21,17 +21,18 @@ static func run(t: Node) -> void:
 	while left[0] > 0:
 		await t.get_tree().physics_frame
 	await _test_lift(t)
+	await _test_picking(t)
 	_test_save(t)
 	FlightDrills.save_path = kept
 	Profile.persist = persist
 
 
 static func _drill(t: Node, kind: String, at: Vector3, left: Array) -> void:
-	var base: HomeBase = await Pilot.ready_up(t, Pilot.RIGS[kind], at)
+	var base: HomeBase = await Pilot.ready_up(t, Pilot.RIGS[kind], at, {}, kind)
 	var drills := base.drills
 	var p := base.player
 	var high := float(FlightDrills.DRILLS[kind]["high"])
-	t.check(drills.kind_of(p) == kind, "%s: the drill is the worn rig's own" % kind)
+	t.check(drills.kind_of(p) == kind and kind in FlightDrills.drills_of(p), "%s: the drill is the worn rig's own" % kind)
 	t.check(p.is_on_floor() and absf(base.to_local(p.global_position).y - high) < 0.1,
 			"%s: the lift carries you to %.0f m and you stand on it (%.2f)" % [kind, high, base.to_local(p.global_position).y])
 	var coach := drills.chased(kind)
@@ -40,8 +41,10 @@ static func _drill(t: Node, kind: String, at: Vector3, left: Array) -> void:
 		left[0] -= 1
 		return
 	var missed: Dictionary = await Pilot.fly(base, kind, false)
-	t.check(missed.has("clean") and not missed["clean"] and not drills.bests.has(kind), "%s: flown without its move, the run does not count" % kind)
-	t.check(missed.get("secs", 0.0) > coach.seconds() + 0.15, "%s: and the move is worth having (%.2f s against the coach's %.2f)" % [kind, missed.get("secs", 0.0), coach.seconds()])
+	t.check(not missed.get("clean", false) and not drills.bests.has(kind), "%s: flown without its move, the run does not count" % kind)
+	# The wall chain's alley and the wings' turn are not got through without it.
+	if missed.has("secs") or kind not in ["chain", "over"]:
+		t.check(missed.get("secs", 0.0) > coach.seconds() + 0.15, "%s: and the move is worth having (%.2f s against the coach's %.2f)" % [kind, missed.get("secs", 0.0), coach.seconds()])
 	t.check(base.course_stage == -1 and base.course_best.is_empty(), "%s: a drill is not a run of the course" % kind)
 	await Pilot.ride_up(base)
 	var clean: Dictionary = await Pilot.fly(base, kind, true)
@@ -79,6 +82,25 @@ static func _test_lift(t: Node) -> void:
 	t.check(drills.kind_of(base.player) == "", "with no rig on there is no drill")
 	drills.call_lift(base.player)
 	t.check(not drills.is_up(), "and the lift stays down")
+	base.queue_free()
+	await t.frames(2)
+
+
+static func _test_picking(t: Node) -> void:
+	var base: HomeBase = await Pilot.ready_up(t, "boots_thruster", Vector3(0, 0, -18000))
+	var drills := base.drills
+	var p := base.player
+	var seen: Array[String] = []
+	for i in FlightDrills.drills_of(p).size():
+		seen.append(drills.kind_of(p))
+		drills.pick_next(p)
+	t.check(seen == ["kick", "flip", "chain"] and drills.kind_of(p) == "kick", "the plate goes round the rig's drills (%s)" % [seen])
+	drills.pick(p, "flip")
+	for i in 120:
+		await t.get_tree().physics_frame
+	t.check(absf(drills.height() - (float(FlightDrills.DRILLS["flip"]["high"]) - drills.plate.y)) < 0.05 and drills._on_lift(base.to_local(p.global_position)),
+			"and a lift that is up goes to the next one's height with you on it (%.1f m)" % drills.height())
+	t.check(drills.boards[0].text.contains("FLIP TURN"), "with its name on the boards")
 	base.queue_free()
 	await t.frames(2)
 
