@@ -42,6 +42,17 @@ static func run(t: Node) -> void:
 	t.check(Bench.time_to_kill(shotgun, TROOPER, 30.0, false).x > 4, "a shotgun is no use at 30 m")
 	t.check(Bench.time_to_kill(cannon, 0.0, 10.0, true).x == 2 and Bench.time_to_kill(cannon, 0.0, 10.0, false).x == 2,
 			"the hand cannon drops a bare target in two")
+	# The cell rifle: behind the carbine on a bare body, ahead on plates.
+	var cell := Bench.make("rifle_cell")
+	var want := {0.0: 0.44, 30.0: 0.55, 85.0: 0.66, 125.0: 0.77}
+	for armor: float in want:
+		var time := Bench.time_to_kill(cell, armor, 15.0, false).y
+		t.check(absf(time - want[armor]) < 0.01, "the cell rifle drops %d armor in %.2f s (%.2f s)" % [armor, want[armor], time])
+	t.check(Bench.time_to_kill(cell, 0.0, 15.0, false).y > Bench.time_to_kill(carbine, 0.0, 15.0, false).y,
+			"the carbine is the better gun on a bare body")
+	t.check(Bench.time_to_kill(cell, 125.0, 15.0, false).y < Bench.time_to_kill(carbine, 125.0, 15.0, false).y,
+			"and the cell rifle on heavy plates")
+	cell.free()
 	# The flak launcher is for flyers: never a kill in one, and no gun to
 	# bring to a fight on the ground.
 	var flak := Bench.make("launcher_flak")

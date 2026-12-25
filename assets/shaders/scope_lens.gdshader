@@ -25,6 +25,6 @@ void fragment() {
 	float dot_mask = 1.0 - smoothstep(0.012, 0.012 + aa, r);
 	col = mix(col, dot_color.rgb, dot_mask);
 	// The rim falls off into the dark of the tube.
-	col *= smoothstep(1.0, 0.86, r);
+	col *= smoothstep(1.0, 0.94, r);
 	ALBEDO = col;
 }

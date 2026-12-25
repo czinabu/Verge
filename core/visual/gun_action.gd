@@ -55,6 +55,8 @@ var _crown_box := AABB()
 var _cocked := 0.0
 var _posed := []
 var _cased := 0
+## How far through a check of it a gun looked over is (`ReloadMotion.check`).
+var check := -1.0
 
 
 ## Called each pose with the gun in hand (or null), before the hands go to
@@ -70,7 +72,7 @@ func step(gun: Gun, t: float, delta: float) -> void:
 		return
 	var since := gun.since_fire()
 	var empty := gun.reloads_from_empty()
-	var rack := Cues.rack(empty, t)
+	var rack := maxf(Cues.rack(empty, t), Cues.check_rack(check) if check >= 0.0 else 0.0)
 	back = 0.0
 	var turn := 0.0
 	var out := 0.0
@@ -96,7 +98,7 @@ func step(gun: Gun, t: float, delta: float) -> void:
 			if gun.ammo_in_mag > 0 and t < 0.0:
 				turn = smoothstep(cock_beats[0], cock_beats[1], since)
 				turn = 0.0 if turn >= 1.0 else turn
-			out = Cues.cylinder(empty, t)
+			out = maxf(Cues.cylinder(empty, t), Cues.check_cylinder(check) if check >= 0.0 else 0.0)
 	var pull := 1.0 - smoothstep(trigger_time * 0.6, trigger_time, since)
 	var pose := [back, turn, out, _cocked, pull]
 	# Nothing has moved since the last pose: nothing to write.

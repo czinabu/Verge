@@ -154,6 +154,33 @@ date in the same PR.
   the phase (`Raid.keepers`, `NetSession._keeper`, the map's "keepers"
   meta) and the lanes (`Raid.purge_changed`, `NetSession._purge`, drawn
   by the map's `show_purge`). Check by eye with `visual_check.tscn -- <dir> --engine-only`.
+- Frozen furnace, the look of the Engine's inside (Caleb's pick;
+  `worlds/frostline/engine_art.gd`): one model a level
+  (`assets/props/ice/engine/`), built by
+  `tools/blender/run.sh tools/blender/ice/engine_kit.py -- --export
+  assets/props/ice/engine`. It reads every size it shares with the map out
+  of `map.gd`, so after changing an Engine constant run it again
+  (`tests/engine_look_tests.gd` compares `cut_to.json` with the map and
+  names what is stale). The map owns every solid. A solid a model is worn
+  over is made of `WORN`: with the model it only casts its shadow, without
+  it (headless, a missing file) it is the plain box. A model stands no
+  further off a wall than the kit's `REACH`; anything further out needs a
+  solid of its own in `map.gd` (the stator rings, the turbine's hub, the
+  core and its hoops, the vault's door and the deep beacon's mast have one).
+  The floors, walls and roofs are the map's own, in the `IN_*` materials.
+  Each level is under its own holder, and only the levels that can be seen
+  from the camera's are shown (`SEEN_FROM`, `_show_engine`); from the valley
+  only the hall. The levels sit under the valley floor, where the valley's
+  ground haze is solid, so the inside has close air of its own (`AIR`, the
+  mood's `close`), blended in over the first 14 m past the hatch
+  ("close_here"). Light: cold lamps high up by the ice, warm ones low down
+  (`engine_lamps`), and every warm pocket (`_add_hearth`) has a floor grate,
+  a warm lamp and a little steam, so it can be found by eye. Amber is the
+  only warm colour and the Wardens' teal stays theirs. An orange lamp on
+  frost turns pink: keep `EMBER` and `WARM` toward yellow. Shoot it with
+  `visual_check.tscn -- <dir> --engine-look-only [--views hall,heart]`,
+  which builds the Engine alone (about 40 s for two views in the cloud) and
+  prints each view's draws; `--engine-only` is the fights in a whole raid.
 - Frostline's look (Caleb's playtest: it read as a sunny ski slope): the
   Glacier's everyday mood is a cold overcast day, a low pale sun behind
   high cloud, soft long shadows and a blue haze that takes the far rim;

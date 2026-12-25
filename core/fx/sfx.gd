@@ -168,7 +168,7 @@ const WEAPON_DIR := "res://assets/sounds/weapons/"
 const GUN_VOICES := {
 	"shot_scrap": -1.0, "shot_carbine": -1.0, "shot_smg": -4.5, "shot_dmr": 0.0,
 	"shot_shotgun": 0.0, "shot_pistol": -3.0, "shot_mpistol": -5.5, "shot_cannon": 0.0,
-	"rail": 0.0, "plasma_shot": -1.0, "arc_shot": -2.0, "pulse": -6.0,
+	"rail": 0.0, "plasma_shot": -1.0, "arc_shot": -2.0, "pulse": -6.0, "shot_cell": -3.0,
 	"shot_flak": -1.0, "flak_burst": -2.0,
 }
 ## Older names that still reach a voice: the plain "shot" every gun had.
@@ -184,7 +184,7 @@ const RELOAD_VOICES := {
 	"pistol": ["out", "in", "back", "home"], "smg": ["out", "in", "back", "home"],
 	"rifle": ["out", "in", "back", "home"], "marksman": ["out", "in", "back", "home"],
 	"heavy": ["out", "in", "back", "home"], "revolver": ["out", "in", "shut", "back"],
-	"shotgun": ["shell", "back", "home"],
+	"shotgun": ["shell", "back", "home"], "cell": ["out", "in", "back", "home"],
 }
 ## Where a shot heard from far off starts to give way to its far take, and
 ## where only the far take is left. Sound is given its travel time past

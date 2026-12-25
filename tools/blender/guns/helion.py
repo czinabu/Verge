@@ -82,6 +82,11 @@ def build():
 	k.box("SightHood", (0.16, EYE_Y - 0.027, EYE_Z + 0.024), (0.205, EYE_Y + 0.027, EYE_Z + 0.032), "Metal",
 			bevel=0.0015)
 	k.box("SightDot", (0.2, EYE_Y - 0.0015, EYE_Z - 0.0275), (0.204, EYE_Y + 0.0015, EYE_Z - 0.0235), "Glow", bevel=0.0)
+	# What you aim with, on a pane in the middle of the window, dead on the
+	# eye's line: there is no crosshair with the sight up.
+	k.box("SightPane", (0.194, EYE_Y - 0.0225, EYE_Z - 0.0245), (0.195, EYE_Y + 0.0225, EYE_Z + 0.0245), "ClearGlass", bevel=0.0)
+	k.tube("SightRing", 0.0055, 0.1925, 0.193, "Reticle", sides=24, z=EYE_Z, y=EYE_Y, inner=0.0048, bevel=0.0)
+	k.box("SightPoint", (0.1925, EYE_Y - 0.0007, EYE_Z - 0.0007), (0.193, EYE_Y + 0.0007, EYE_Z + 0.0007), "Reticle", bevel=0.0)
 	# Where the sight sits from the eye, read back (`ActionPose.sight_local`):
 	# the eye ends up level with the frame, 0.1 m behind its mark.
 	k.marker("Sight", (SIGHT_X, EYE_Y - 0.17, EYE_Z - 0.02))

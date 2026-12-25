@@ -9,7 +9,10 @@ extends RefCounted
 
 const MARKERS := ["Grip", "Trigger", "Sight", "Muzzle"]
 ## The long guns: a sidearm takes no attachments.
-const GUNS := ["rifle_carbine", "rifle_scrap", "smg_stinger", "dmr_longshot", "shotgun_breacher", "launcher_flak"]
+const GUNS := ["rifle_carbine", "rifle_scrap", "smg_stinger", "dmr_longshot", "shotgun_breacher", "rifle_cell", "launcher_flak"]
+
+## The aimed view with a lens scope (`PlayerController.ads_fov`), degrees.
+const ADS_FOV := 55.0
 
 
 static func run(t: Node) -> void:
@@ -89,9 +92,9 @@ static func _check_gun(t: Node, gun_id: String) -> void:
 			visual.add_child(model)
 			Look.mount_attachments(visual)
 			var part := visual.get_node_or_null("Attachments/" + Loadout.attachment_slot(id)) as Node3D
-			if gun_id == "shotgun_breacher" and Loadout.attachment_slot(id) == "magazine":
-				# Fed from its tube: a box magazine counts but is not shown.
-				t.check(part != null and not part.visible, "%s: fitted but unseen on a tube-fed gun" % what)
+			if gun_id in ["shotgun_breacher", "rifle_cell"] and Loadout.attachment_slot(id) == "magazine":
+				# Fed from its tube or its cage: a box magazine counts but is not shown.
+				t.check(part != null and not part.visible, "%s: fitted but unseen on a gun with no magazine well" % what)
 				visual.free()
 				gun.free()
 				continue
@@ -139,8 +142,51 @@ static func _check_optic(t: Node, optic: String) -> void:
 		var eyepiece := (lens.position if lens != null else Vector3.ZERO)
 		t.check(lens != null and eyepiece.z > 0.03 and eyepiece.z < sight.position.z,
 				"%s: the lens picture sits on the eyepiece, before the eye (%s)" % [what, eyepiece])
+		# Caleb found a third of the view too narrow.
+		var share := (lens.mesh as QuadMesh).size.y * 0.5 / (sight.position.z - eyepiece.z) / tan(deg_to_rad(ADS_FOV) * 0.5)
+		t.check(share > 0.55 and share < 0.7, "%s: the picture fills over half the view's height (%.0f%%)" % [what, share * 100.0])
+	elif sight != null:
+		_check_see_through(t, part, sight.position, what)
 	visual.free()
 	gun.free()
+
+
+## Looking through a sight with no lens picture, only glass stands between
+## the eye and the target: its hood was once closed solid, all black. Looks
+## out over the window's middle, round the reticle.
+static func _check_see_through(t: Node, part: Node3D, eye: Vector3, what: String) -> void:
+	var blocked := 0
+	var looked := 0
+	var pane := false
+	for x in range(-3, 4):
+		for y in range(-3, 4):
+			var way := Vector3(x * 0.035, y * 0.035, -1.0)
+			looked += 1
+			var stopped := false
+			for node in part.find_children("*", "MeshInstance3D", true, false):
+				var piece := node as MeshInstance3D
+				for i in piece.mesh.get_surface_count():
+					var mat := piece.get_active_material(i)
+					var kind := mat.resource_name if mat != null else ""
+					if kind.begins_with("Reticle") or not _crosses(piece, i, eye, way):
+						continue
+					if kind == "ClearGlass":
+						pane = true
+					else:
+						stopped = true
+			blocked += 1 if stopped else 0
+	t.check(blocked == 0 and pane, "%s: the window is clear to look through (%d of %d looks blocked, glass %s)" % [what, blocked, looked, pane])
+
+
+static func _crosses(piece: MeshInstance3D, surface: int, from: Vector3, way: Vector3) -> bool:
+	var arrays := piece.mesh.surface_get_arrays(surface)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(verts.size()))
+	for i in range(0, index.size() - 2, 3):
+		if Geometry3D.ray_intersects_triangle(from, way, piece.transform * verts[index[i]], piece.transform * verts[index[i + 1]],
+				piece.transform * verts[index[i + 2]]) != null:
+			return true
+	return false
 
 
 static func _attachments() -> Array[String]:

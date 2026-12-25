@@ -448,7 +448,7 @@ class Mark:
 const KINDS := [
 	["power", "heavy weapon"], ["mounted", "mounted gun"], ["railgun", "rail gun"], ["flak", "flak launcher"], ["marksman", "marksman rifle"],
 	["shotgun", "shotgun"], ["smg", "submachine gun"], ["machine_pistol", "machine pistol"],
-	["hand_cannon", "revolver"], ["pistol", "pistol"], ["rifle", "assault rifle"],
+	["hand_cannon", "revolver"], ["pistol", "pistol"], ["energy", "energy rifle"], ["rifle", "assault rifle"],
 	["unarmed", "pair of fists"], ["knife", "knife"], ["axe", "axe"], ["hammer", "two-handed hammer"], ["spear", "spear"],
 	["blade", "sword"], ["frame_light", "light armor frame"], ["frame_medium", "medium armor frame"],
 	["frame_heavy", "heavy armor frame"], ["helmet", "helmet"], ["attachment", "weapon attachment"],
@@ -564,8 +564,11 @@ static func facts(id: String) -> Array[String]:
 	elif ItemDB.has_tag(id, "attachment"):
 		out.append("Fits any primary weapon, in its %s slot" % str(Loadout.SLOT_NAMES.get(
 				Loadout.attachment_slot(id), "")).to_lower())
-		if float(stats.get("zoom", 1.0)) > 1.0:
-			out.append("Zoom %sx when aimed" % str(snappedf(float(stats.zoom), 0.1)).trim_suffix(".0"))
+		var effects := Gun.part_effects(id)
+		if not effects.gains.is_empty():
+			out.append("Gains: %s" % ", ".join(effects.gains))
+		if not effects.costs.is_empty():
+			out.append("Costs: %s" % ", ".join(effects.costs))
 		out.append("Fitted at the gunsmith bench")
 	elif ItemDB.has_tag(id, "heal") or Boosts.usable(id):
 		if ItemDB.has_tag(id, "heal"):
@@ -644,6 +647,9 @@ static func _gun_facts(_id: String, stats: Dictionary) -> Array[String]:
 	out.append("Fire rate: %d a minute, %s" % [per_minute, "one shot a pull" if gun.semi_auto else "hold to fire"])
 	if ItemDB.has_tag(_id, "power"):
 		out.append("Shots: %d, then it is spent" % (gun.mag_size + gun.reserve_ammo))
+	elif Ammo.kind_of(_id) == "cell":
+		out.append("Magazine: %d, a cell fills it in %.1f s" % [gun.mag_size, gun.reload_time])
+		out.append("Refills on its own in %d s" % roundi(gun.recharge_time))
 	else:
 		out.append("Magazine: %d, reload %.1f s" % [gun.mag_size, gun.reload_time])
 	if gun.falloff_end > 0.0:
@@ -655,6 +661,8 @@ static func _gun_facts(_id: String, stats: Dictionary) -> Array[String]:
 		out.append("Headshots: x%s" % str(snappedf(gun.headshot_mult, 0.05)))
 	if gun.armor_pierce > 0.0:
 		out.append("%d%% of each hit goes past armor" % roundi(gun.armor_pierce * 100.0))
+	if gun.armor_mult != 1.0 or gun.flesh_mult != 1.0:
+		out.append("Against armor x%s, against the body x%s" % [str(snappedf(gun.armor_mult, 0.05)), str(snappedf(gun.flesh_mult, 0.05))])
 	if gun.pierce > 0:
 		out.append("Goes through %d bodies%s" % [gun.pierce, " and %d walls" % gun.wall_pierce if gun.wall_pierce > 0 else ""])
 	out.append("Recoil: %s" % {"climb": "climbs straight up", "climb_right": "climbs up and right",

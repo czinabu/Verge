@@ -58,6 +58,7 @@ const ROOFTOP_TABLE := [
 	{"id": "reactor_core", "weight": 15.0},
 	{"id": "lattice_shard", "weight": 5.0},
 	{"id": "dmr_longshot", "weight": 9.0},
+	{"id": "rifle_cell", "weight": 8.0},
 	{"id": "pistol_hand_cannon", "weight": 7.0},
 	{"id": "shotgun_breacher", "weight": 9.0},
 	{"id": "launcher_flak", "weight": 8.0},
@@ -308,6 +309,7 @@ const RAIDER_PRIMARY := [
 	{"id": "smg_stinger", "weight": 30.0},
 	{"id": "shotgun_breacher", "weight": 15.0},
 	{"id": "dmr_longshot", "weight": 10.0},
+	{"id": "rifle_cell", "weight": 10.0},
 	{"id": "launcher_flak", "weight": 6.0},
 ]
 const RAIDER_SIDEARM := [

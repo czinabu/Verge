@@ -481,6 +481,7 @@ const GUN_MODELS := [
 	["marksman", "Verge_Marksman.glb", 0.0],
 	["shotgun", "Verge_Shotgun.glb", 0.0],
 	["starter", "Verge_Scrap.glb", 0.0],
+	["energy", "Verge_CellRifle.glb", 0.0],
 	["rifle", "Verge_Carbine.glb", 0.0],
 ]
 ## Vehicles built for this game in Blender (`tools/blender/vehicles/`):
@@ -5170,10 +5171,11 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 
 ## On one of our own guns, a fitted optic folds its iron sights away (parts
 ## named `Iron*`) and a fitted magazine takes the place of its own
-## (`Magazine*`).
+## (`Magazine*`), unless the gun takes no box magazine (no "Mag" marker, the
+## cell rifle): its own cell stays.
 func _fold_own_parts(model: Node3D, fitted: Node3D) -> void:
 	var optic := fitted != null and fitted.has_node("optic")
-	var mag := fitted != null and fitted.has_node("magazine")
+	var mag := fitted != null and fitted.has_node("magazine") and model.find_child("Mag", true, false) != null
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var part := node as Node3D
 		if part.name.begins_with("Iron"):

@@ -42,7 +42,7 @@ func _ready() -> void:
 	register("pistol_service", "Service Pistol", Rarity.COMMON, 0,
 			["weapon", "firearm", "sidearm", "pistol", "starter"],
 			{"recoil_pattern": "kick", "shot_sound": "shot_pistol", "fx": "pistol", "semi_auto": true, "damage": 22.0, "headshot_mult": 1.75, "ads_time": 0.16, "move_spread_deg": 1.0, "fire_interval": 0.16, "mag_size": 12, "ammo_in_mag": 12,
-			"reserve_ammo": 60, "reload_time": 1.1, "spread_deg": 0.6, "bloom_per_shot": 0.5,
+			"reserve_ammo": 60, "reload_time": 1.1, "spread_deg": 0.6, "bloom_per_shot": 0.15,
 			"recoil_kick_deg": 0.7, "max_range": 90.0, "falloff_start": 25.0, "falloff_end": 60.0, "falloff_min": 0.7},
 			"Reliable semi-auto sidearm. Accurate, and quick to reload.")
 	register("jetpack_mk1", "Mk1 Jetpack", Rarity.COMMON, 0, ["flight_rig", "starter"], JETPACK_MK1.duplicate(),
@@ -59,7 +59,7 @@ func _ready() -> void:
 			"Reliable automatic. Harder hitting and tighter than the scrap rifle.")
 	register("smg_stinger", "Stinger SMG", Rarity.UNCOMMON, 420, ["weapon", "firearm", "smg", "vendor"],
 			{"recoil_pattern": "sway", "shot_sound": "shot_smg", "fx": "smg", "damage": 19.0, "headshot_mult": 1.3, "ads_time": 0.18, "move_spread_deg": 1.2, "fire_interval": 0.065, "mag_size": 40, "ammo_in_mag": 40,
-			"reserve_ammo": 200, "spread_deg": 1.9, "recoil_kick_deg": 0.3, "max_range": 80.0,
+			"reserve_ammo": 200, "spread_deg": 1.9, "bloom_per_shot": 0.06, "recoil_kick_deg": 0.3, "max_range": 80.0,
 			"falloff_start": 12.0, "falloff_end": 30.0, "falloff_min": 0.55},
 			"Very fast fire and light recoil. Out-kills a rifle up close, falls off past 12 m.")
 	register("dmr_longshot", "Longshot DMR", Rarity.RARE, 900, ["weapon", "firearm", "marksman"],
@@ -72,6 +72,12 @@ func _ready() -> void:
 			"reserve_ammo": 36, "spread_deg": 4.5, "recoil_kick_deg": 2.4, "reload_time": 2.4,
 			"max_range": 40.0, "falloff_start": 8.0, "falloff_end": 22.0, "falloff_min": 0.35, "stagger_time": 0.3},
 			"Eight pellets a shot. Devastating in reach of a blade.")
+	register("rifle_cell", "Cell Rifle", Rarity.RARE, 900, ["weapon", "firearm", "energy", "rifle"],
+			{"recoil_pattern": "climb_left", "shot_sound": "shot_cell", "fx": "cell", "tracer_color": Color(0.35, 1.0, 0.62),
+			"damage": 24.0, "armor_mult": 2.0, "flesh_mult": 0.85, "headshot_mult": 1.4, "fire_interval": 0.11,
+			"mag_size": 28, "ammo_in_mag": 28, "reserve_ammo": 4, "reload_time": 1.9, "spread_deg": 0.9,
+			"recoil_kick_deg": 0.45, "falloff_start": 40.0, "falloff_end": 85.0, "falloff_min": 0.7},
+			"Fires bolts that strip armor and do less to the body under it. Its battery refills slowly by itself; an energy cell fills it at once.")
 	register("launcher_flak", "Skyguard Flak Launcher", Rarity.RARE, 900, ["weapon", "firearm", "launcher", "flak"],
 			{"recoil_pattern": "kick", "shot_sound": "shot_flak", "fx": "flak", "semi_auto": true, "projectile": "flak",
 			"projectile_speed": 60.0, "projectile_gravity": 0.1, "fuse_time": 2.2, "damage": 20.0, "headshot_mult": 1.0,
@@ -96,7 +102,7 @@ func _ready() -> void:
 	register("pistol_machine", "Hornet Machine Pistol", Rarity.UNCOMMON, 380,
 			["weapon", "firearm", "sidearm", "machine_pistol", "vendor"],
 			{"recoil_pattern": "climb_left", "shot_sound": "shot_mpistol", "fx": "pistol", "damage": 10.0, "headshot_mult": 1.3, "ads_time": 0.16, "move_spread_deg": 1.0, "fire_interval": 0.055, "mag_size": 20, "ammo_in_mag": 20, "reserve_ammo": 100,
-			"reload_time": 1.4, "spread_deg": 2.6, "bloom_per_shot": 0.45, "max_bloom": 4.0,
+			"reload_time": 1.4, "spread_deg": 2.6, "bloom_per_shot": 0.175, "max_bloom": 3.5,
 			"recoil_kick_deg": 0.35, "max_range": 45.0, "falloff_start": 10.0, "falloff_end": 28.0, "falloff_min": 0.5},
 			"Full-auto spray. Deadly up close, useless at range.")
 	register("pistol_hand_cannon", "Warden Hand Cannon", Rarity.RARE, 750,
@@ -135,7 +141,7 @@ func _ready() -> void:
 			"Lobs bouncing arc charges over cover. They burst on a body or when the fuse runs out. 6 shots.")
 	register("power_storm_cannon", "Storm Cannon", Rarity.EPIC, 2500, ["weapon", "firearm", "power", "minigun"],
 			{"recoil_pattern": "climb", "spin_up": 0.9, "spin_move_mult": 0.55, "damage": 13.0, "headshot_mult": 1.0, "fire_interval": 0.045, "mag_size": 180,
-			"ammo_in_mag": 180, "reserve_ammo": 0, "spread_deg": 2.2, "bloom_per_shot": 0.05, "max_bloom": 1.5,
+			"ammo_in_mag": 180, "reserve_ammo": 0, "spread_deg": 2.2, "bloom_per_shot": 0.0,
 			"recoil_kick_deg": 0.15, "max_range": 110.0, "damage_kind": "plasma",
 			"tracer_color": Color(1.0, 0.3, 0.85), "shot_sound": "pulse", "fx": "pulse"},
 			"Rotary pulse cannon. Slow to spin up, slows you right down, shreds anything in front of it. 180 shots.")
@@ -160,7 +166,7 @@ func _ready() -> void:
 	# never carried, looted or sold.
 	register("mount_roof_gun", "Roof Gun", Rarity.RARE, 0, ["mounted"],
 			{"damage": 17.0, "headshot_mult": 1.0, "fire_interval": 0.085, "mag_size": 120, "ammo_in_mag": 120,
-			"reserve_ammo": 9999, "reload_time": 3.0, "spread_deg": 1.4, "bloom_per_shot": 0.03, "max_bloom": 1.2,
+			"reserve_ammo": 9999, "reload_time": 3.0, "spread_deg": 1.4, "bloom_per_shot": 0.0,
 			"recoil_kick_deg": 0.25, "max_range": 140.0, "tracer_color": Color(1.0, 0.8, 0.4)},
 			"A rover's roof gun: heavy rounds, a long belt, and the gunner's head and shoulders out in the open.")
 
@@ -168,31 +174,33 @@ func _ready() -> void:
 	# optic, muzzle, grip or magazine) and fits every primary. `Gun.fit` reads
 	# the stats: "mult" scales the gun's own tuning values, "zoom" is how far an
 	# optic magnifies while aiming, "quiet" hides the shot, and "model" picks the
-	# shape built on the gun. Every one trades something away.
+	# shape built on the gun. Every one trades something away that every primary
+	# feels (`Gun.PART_STATS`, `tests/attachment_trade_tests.gd`).
 	_attachment("optic_reflex", "Reflex Sight", Rarity.UNCOMMON, 260, "optic", true,
-			{"model": "reflex", "zoom": 1.35, "mult": {"ads_spread_mult": 0.8}},
-			"Red dot in a small window. A little zoom, and steadier when aimed.")
+			{"model": "reflex", "zoom": 1.35, "mult": {"ads_spread_mult": 0.8, "spread_deg": 1.1, "move_spread_deg": 1.1}},
+			"Red dot in a small window. A little zoom, and steadier when aimed. A little looser from the hip.")
 	_attachment("optic_scope", "4x Ranger Scope", Rarity.RARE, 700, "optic", false,
-			{"model": "scope", "zoom": 2.6, "lens": true, "sway": 0.35, "mult": {"ads_spread_mult": 0.55, "spread_deg": 1.15}},
-			"Four times zoom and very steady when aimed, though it sways: hold your breath to still it. Looser from the hip.")
+			{"model": "scope", "zoom": 2.6, "lens": true, "sway": 0.35, "mult": {"ads_spread_mult": 0.55, "spread_deg": 1.15, "ads_time": 1.15}},
+			"Four times zoom and very steady when aimed, though it sways: hold your breath to still it. Looser from the hip and slower to the eye.")
 	_attachment("optic_longscope", "8x Longscope", Rarity.EPIC, 1400, "optic", false,
-			{"model": "longscope", "zoom": 4.6, "lens": true, "sway": 0.5, "mult": {"ads_spread_mult": 0.4, "spread_deg": 1.3}},
-			"Eight times zoom for picking off targets across the map. Sways more: hold your breath for the shot. Clumsy up close.")
+			{"model": "longscope", "zoom": 4.6, "lens": true, "sway": 0.5, "mult": {"ads_spread_mult": 0.4, "spread_deg": 1.3, "ads_time": 1.4}},
+			"Eight times zoom for picking off targets across the map. Sways more: hold your breath for the shot. Clumsy up close: loose from the hip and slow to the eye.")
 	_attachment("muzzle_compensator", "Compensator", Rarity.UNCOMMON, 240, "muzzle", true,
-			{"model": "compensator", "mult": {"recoil_kick_deg": 0.7, "recoil_side_deg": 0.75, "spread_deg": 1.08}},
-			"Vents gas upward: much less kick, slightly wider spread.")
+			{"model": "compensator", "mult": {"recoil_kick_deg": 0.7, "recoil_side_deg": 0.75, "spread_deg": 1.12, "shot_noise": 1.3}},
+			"Vents gas upward: much less kick. The blast is louder, and hip fire a little looser.")
 	_attachment("muzzle_booster", "Muzzle Booster", Rarity.UNCOMMON, 300, "muzzle", true,
-			{"model": "booster", "mult": {"fire_interval": 0.88, "recoil_kick_deg": 1.15, "bloom_per_shot": 1.15}},
-			"Cycles the action faster. Kicks harder for it.")
+			{"model": "booster", "mult": {"fire_interval": 0.9, "falloff_start": 0.7, "falloff_end": 0.7, "max_range": 0.75,
+			"recoil_kick_deg": 1.2, "bloom_per_shot": 1.4}},
+			"Cycles the action faster. Rounds lose their punch sooner, and it kicks and spreads more.")
 	_attachment("muzzle_suppressor", "Suppressor", Rarity.RARE, 650, "muzzle", false,
-			{"model": "suppressor", "quiet": true, "mult": {"damage": 0.92, "max_range": 0.9}},
-			"No tracers, no flash and a much quieter shot. Costs a little damage and range.")
+			{"model": "suppressor", "quiet": true, "mult": {"falloff_start": 0.8, "falloff_end": 0.8, "max_range": 0.8, "ads_time": 1.15}},
+			"No tracers, no flash and a much quieter shot. Shorter reach, and slower to the eye.")
 	_attachment("grip_vertical", "Vertical Grip", Rarity.UNCOMMON, 220, "grip", true,
-			{"model": "vertical_grip", "mult": {"recoil_kick_deg": 0.8, "max_bloom": 0.8, "reload_time": 1.06}},
-			"Holds a spray down. Slightly slower reloads.")
+			{"model": "vertical_grip", "mult": {"recoil_kick_deg": 0.8, "max_bloom": 0.75, "ads_time": 1.2}},
+			"Holds a long spray down. Slower to the eye.")
 	_attachment("grip_angled", "Angled Grip", Rarity.UNCOMMON, 220, "grip", true,
-			{"model": "angled_grip", "mult": {"bloom_recovery": 1.5, "spread_deg": 0.9, "recoil_kick_deg": 1.05}},
-			"Tighter shots and spread that settles fast. A touch more kick.")
+			{"model": "angled_grip", "mult": {"spread_deg": 0.88, "bloom_recovery": 1.5, "recoil_kick_deg": 1.15}},
+			"Tighter shots, and a spray that settles sooner once you let go. More kick.")
 	_attachment("mag_extended", "Extended Mag", Rarity.UNCOMMON, 280, "magazine", true,
 			{"model": "extended_mag", "mult": {"mag_size": 1.5, "reload_time": 1.15}},
 			"Half again as many rounds. Slower to reload.")
@@ -200,17 +208,17 @@ func _ready() -> void:
 			{"model": "quick_mag", "mult": {"reload_time": 0.65, "mag_size": 0.85}},
 			"Pull tabs and a flared well: reloads a third faster, holds a few less.")
 	_attachment("mag_drum", "Drum Mag", Rarity.RARE, 750, "magazine", false,
-			{"model": "drum", "mult": {"mag_size": 2.2, "reload_time": 1.45, "spread_deg": 1.1}},
-			"More than twice the rounds. Heavy: slow reloads and a wider spread.")
+			{"model": "drum", "mult": {"mag_size": 2.2, "reload_time": 1.45, "spread_deg": 1.1, "ads_time": 1.15}},
+			"More than twice the rounds. Heavy: slow reloads, a wider spread and slower to the eye.")
 	# Crafted only, from a blueprint found on an expedition (see below).
 	_attachment("grip_glacier", "Glacier Grip", Rarity.UNCOMMON, 300, "grip", false,
 			{"model": "angled_grip", "mult": {"move_spread_deg": 0.6, "ads_time": 1.2}},
 			"Wrapped for gloved hands: much steadier on the move, slower to come up to the eye.")
 	_attachment("muzzle_cryo_vent", "Cryo-Vent Barrel", Rarity.UNCOMMON, 280, "muzzle", false,
-			{"model": "booster", "mult": {"spread_deg": 0.88, "move_spread_deg": 0.9, "recoil_kick_deg": 1.1}},
-			"A fluted survey barrel that draws the cold over the chamber. Tighter shots, a little more kick.")
+			{"model": "booster", "mult": {"spread_deg": 0.88, "move_spread_deg": 0.9, "recoil_kick_deg": 1.15}},
+			"A fluted survey barrel that draws the cold over the chamber. Tighter shots, more kick.")
 	_attachment("grip_amber_coil", "Amber-Coil Stabilizer", Rarity.RARE, 620, "grip", false,
-			{"model": "vertical_grip", "mult": {"ads_time": 0.85, "recoil_kick_deg": 0.8, "reload_time": 1.1}},
+			{"model": "vertical_grip", "mult": {"ads_time": 0.85, "recoil_kick_deg": 0.85, "reload_time": 1.2}},
 			"A heated sleeve that keeps numb fingers tight on the gun. Quicker to the eye and less kick, slower reloads.")
 
 	# Melee. Every melee item is tagged "one_handed" or "two_handed": light

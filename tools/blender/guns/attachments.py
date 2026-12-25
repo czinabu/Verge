@@ -12,20 +12,30 @@ import gunkit as k
 OPTIC_LINE = 0.025   # an optic's line of sight over the rail's top
 
 
+def _window(half: float, low: float, high: float, chamfer: float) -> list:
+	"""A cut-cornered window's outline, (y, z) points."""
+	c = chamfer
+	return [(half, low + c), (half, high - c), (half - c, high), (-half + c, high), (-half, high - c), (-half, low + c),
+			(-half + c, low), (half - c, low)]
+
+
 def reflex():
-	"""A holographic sight: a low armoured body, a hex hood round a tinted
-	pane, and a lit ring-and-dot reticle."""
+	"""A holographic sight: a wide clear window in a thin frame on a low
+	armoured body, with a lit ring-and-dot reticle. Nothing behind the window
+	stands higher than the line from the eye to its bottom edge, so all of
+	it is seen through."""
 	root = k.begin("Att_Reflex")
-	k.side("Base", [(0.0, 0.0), (0.07, 0.0), (0.066, 0.009), (0.004, 0.009)], 0.026, "Metal", bevel=0.001)
-	k.side("Body", [(0.0, 0.008), (0.03, 0.008), (0.036, 0.016), (0.03, 0.02), (0.006, 0.02)], 0.03, "Shell", bevel=0.0015)
+	k.side("Base", [(0.0, 0.0), (0.07, 0.0), (0.068, 0.006), (0.002, 0.006)], 0.026, "Metal", bevel=0.001)
+	k.side("Body", [(0.003, 0.004), (0.036, 0.004), (0.036, 0.0066), (0.024, 0.0078), (0.007, 0.0098), (0.003, 0.0085)],
+			0.03, "Shell", bevel=0.0008)
 	k.box("Lever", (0.03, -0.0175, 0.001), (0.046, -0.0135, 0.006), "Accent", bevel=0.0006)
-	k.box("Battery", (0.008, 0.015, 0.01), (0.026, 0.021, 0.018), "Metal", bevel=0.001)
-	# The hood: a hex ring round the line, open front and back.
-	k.tube("Hood", 0.019, 0.034, 0.07, "Metal", sides=6, z=OPTIC_LINE, inner=0.0155)
-	k.tube("Glass", 0.0158, 0.05, 0.052, "Glass", sides=6, z=OPTIC_LINE)
-	k.tube("ReticleRing", 0.004, 0.049, 0.0495, "Glow", sides=16, z=OPTIC_LINE, inner=0.0034)
-	k.box("ReticleDot", (0.049, -0.0005, OPTIC_LINE - 0.0005), (0.0495, 0.0005, OPTIC_LINE + 0.0005), "Glow", bevel=0.0)
-	k.box("Status", (0.012, 0.0151, 0.018), (0.02, 0.0153, 0.02), "Glow", bevel=0.0)
+	k.box("Battery", (0.008, 0.015, 0.0005), (0.026, 0.021, 0.0075), "Metal", bevel=0.001)
+	# The window's frame, open front and back, and its pane.
+	k.frame("Hood", _window(0.0255, 0.003, 0.0475, 0.009), _window(0.0225, 0.0062, 0.0445, 0.0075), 0.038, 0.056, "Metal")
+	k.section("Glass", _window(0.0228, 0.0059, 0.0448, 0.0076), 0.048, 0.049, "ClearGlass", 0.0)
+	k.tube("ReticleRing", 0.004, 0.047, 0.0475, "Reticle", sides=24, z=OPTIC_LINE, inner=0.0035, bevel=0.0)
+	k.box("ReticleDot", (0.047, -0.0005, OPTIC_LINE - 0.0005), (0.0475, 0.0005, OPTIC_LINE + 0.0005), "Reticle", bevel=0.0)
+	k.box("Status", (0.012, 0.0209, 0.003), (0.02, 0.0212, 0.005), "Glow", bevel=0.0)
 	k.marker("Sight", (-0.1, 0.0, OPTIC_LINE))
 	return root
 
@@ -34,7 +44,9 @@ def scope(long: bool = False):
 	"""A 4x scope on low rings: a faceted tube with an objective bell, a
 	rangefinder pod on top and a lens you look into. `long` makes the 8x:
 	a longer tube, a bigger bell and a red ranging light. Its "Eyepiece"
-	marker is where the game draws the magnified picture."""
+	marker is where the game draws the magnified picture. The eye end is the
+	widest part and its "Sight" sits close behind it, so the picture fills
+	about 60% of the view's height (Caleb found a third too narrow)."""
 	root = k.begin("Att_Longscope" if long else "Att_Scope")
 	axis = OPTIC_LINE + (0.009 if long else 0.006)
 	if long:
@@ -45,17 +57,18 @@ def scope(long: bool = False):
 	k.tube("Tube", 0.0135, -0.01, 0.15, "Metal", sides=8, z=axis)
 	k.tube("Bell", 0.0205, 0.15, 0.19, "Shell", sides=8, z=axis, inner=0.017)
 	k.tube("BellTaper", 0.017, 0.135, 0.152, "Metal", sides=8, z=axis)
-	k.tube("EyeTube", 0.0175, -0.045, -0.008, "Shell", sides=8, z=axis, inner=0.0145)
-	k.tube("EyeCup", 0.0185, -0.05, -0.044, "Rubber", sides=8, z=axis, inner=0.015)
+	k.tube("EyeTaper", 0.0178, -0.014, -0.003, "Metal", sides=8, z=axis)
+	k.tube("EyeTube", 0.022, -0.045, -0.012, "Shell", sides=8, z=axis, inner=0.018)
+	k.tube("EyeCup", 0.0223, -0.05, -0.044, "Rubber", sides=40, z=axis, inner=0.0199, bevel=0.0006)
 	k.tube("Objective", 0.017, 0.175, 0.177, "Glass", sides=16, z=axis)
-	k.tube("GlowRing", 0.0207, 0.186, 0.188, "Glow", sides=8, z=axis)
+	k.tube("GlowRing", 0.0207, 0.186, 0.188, "Glow", sides=8, z=axis, inner=0.0178)
 	k.box("Turret", (0.055, -0.009, axis + 0.011), (0.075, 0.009, axis + 0.02), "Metal", bevel=0.0015)
 	k.box("Pod", (0.04, -0.006, axis + 0.019), (0.1, 0.006, axis + 0.029), "Shell", bevel=0.0015)
 	k.box("PodLens", (0.1, -0.003, axis + 0.021), (0.101, 0.003, axis + 0.027), "Glow", bevel=0.0)
 	k.box("TurretSide", (0.058, 0.013, axis - 0.004), (0.072, 0.02, axis + 0.004), "Metal", bevel=0.0012)
-	k.tube("Eyeglass", 0.0142, -0.046, -0.044, "Glass", sides=16, z=axis)
+	k.tube("Eyeglass", 0.0195, -0.046, -0.044, "Glass", sides=16, z=axis)
 	k.marker("Eyepiece", (-0.0515, 0.0, axis))   # just behind the eye cup, nearest the eye
-	k.marker("Sight", (-0.13, 0.0, axis))
+	k.marker("Sight", (-0.112, 0.0, axis))
 	return k._root
 
 
@@ -66,18 +79,19 @@ def _longscope(axis: float):
 	k.tube("Tube", 0.0145, -0.02, 0.21, "Metal", sides=8, z=axis)
 	k.tube("Bell", 0.026, 0.215, 0.27, "Shell", sides=8, z=axis, inner=0.022)
 	k.tube("BellTaper", 0.021, 0.19, 0.217, "Metal", sides=8, z=axis)
-	k.tube("EyeTube", 0.0185, -0.06, -0.018, "Shell", sides=8, z=axis, inner=0.0155)
-	k.tube("EyeCup", 0.0195, -0.067, -0.059, "Rubber", sides=8, z=axis, inner=0.016)
+	k.tube("EyeTaper", 0.0188, -0.026, -0.012, "Metal", sides=8, z=axis)
+	k.tube("EyeTube", 0.0233, -0.06, -0.024, "Shell", sides=8, z=axis, inner=0.019)
+	k.tube("EyeCup", 0.0236, -0.067, -0.059, "Rubber", sides=40, z=axis, inner=0.0211, bevel=0.0006)
 	k.tube("Objective", 0.022, 0.255, 0.257, "Glass", sides=16, z=axis)
-	k.tube("GlowRing", 0.0263, 0.266, 0.268, "Glow", sides=8, z=axis)
+	k.tube("GlowRing", 0.0263, 0.266, 0.268, "Glow", sides=8, z=axis, inner=0.0228)
 	k.box("Turret", (0.07, -0.01, axis + 0.012), (0.095, 0.01, axis + 0.023), "Metal", bevel=0.0015)
 	k.box("TurretSide", (0.073, 0.014, axis - 0.005), (0.092, 0.022, axis + 0.005), "Metal", bevel=0.0012)
 	k.box("Pod", (0.04, -0.0065, axis + 0.021), (0.14, 0.0065, axis + 0.032), "Shell", bevel=0.0015)
 	k.box("PodLens", (0.14, -0.003, axis + 0.023), (0.141, 0.003, axis + 0.03), "Glow", bevel=0.0)
 	k.box("RangeLight", (0.13, -0.0066, axis + 0.024), (0.136, -0.0064, axis + 0.029), "Warn", bevel=0.0)
-	k.tube("Eyeglass", 0.0152, -0.063, -0.061, "Glass", sides=16, z=axis)
+	k.tube("Eyeglass", 0.0207, -0.063, -0.061, "Glass", sides=16, z=axis)
 	k.marker("Eyepiece", (-0.0685, 0.0, axis))
-	k.marker("Sight", (-0.15, 0.0, axis))
+	k.marker("Sight", (-0.133, 0.0, axis))
 	return k._root
 
 

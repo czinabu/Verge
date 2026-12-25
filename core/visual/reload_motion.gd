@@ -27,6 +27,12 @@ const SEAT_AT := Cues.SEAT_AT
 ## Where the pouch is, from the eyes in the body's frame (metres right, up,
 ## back): on the chest rig, left of the middle.
 var pouch_from_eyes := Vector3(-0.1, -0.5, -0.16)
+## Where a magazine drawn to be checked is held up, from the eyes along the
+## aim (metres right, up, back): beside the gun, clear of the gun hand's arm.
+var look_from_eyes := Vector3(-0.13, -0.2, -0.36)
+## A magazine modelled shorter than this gets a body this long when drawn.
+var stick_under := 0.07
+var stick_long := 0.1
 ## How far a magazine is drawn out of the well.
 var pull_out := 0.13
 var under_by := 0.07
@@ -66,6 +72,11 @@ var _carried: Array[Node3D] = []
 ## space the base, the well and the markers are kept in.
 var _frame: Node3D = null
 var _base := Vector3.ZERO
+## How far through the check of a gun looked over the hand is
+## (`ActionPose.inspect_check`, 0 to 1), or -1. It works the same magazine
+## and handle by `ReloadCues.CHECK`, takes nothing out for good and loads
+## nothing.
+var check := -1.0
 var _up := Vector3.UP
 
 
@@ -80,16 +91,25 @@ static func progress(gun: Gun) -> float:
 	return 1.0 - clampf(gun.reload_left() / gun.reload_time, 0.0, 1.0)
 
 
+## Where in its timetable the hand is: a reload's share, or a check's.
+func _time(gun: Gun) -> float:
+	return check if check >= 0.0 else progress(gun)
+
+
 ## Called each frame with the gun in hand (or null): keeps the reload's
 ## weight, picks up a new reload, puts the magazine back after one, and
 ## moves any dropped magazines.
 func step(gun: Gun, delta: float) -> void:
 	_step_drops(delta)
-	var t := progress(gun) if gun != null and gun.visual != null and gun.visual.visible else -1.0
+	var t := _time(gun) if gun != null and gun.visual != null and gun.visual.visible else -1.0
 	if gun != _gun or t < 0.0 or t < _was:
 		_restore()
 	if t >= 0.0 and (_gun == null or t < _was or _was < 0.0):
 		_begin(gun)
+	if check >= 0.0 and t >= 0.0:
+		for heard: Array in Cues.check_steps(_kind):
+			if _was < float(heard[0]) and t >= float(heard[0]):
+				gun.handling_sound(heard[1])
 	_was = t
 	weight = 0.0 if t < 0.0 else smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.94, 1.0, t))
 
@@ -99,9 +119,11 @@ func step(gun: Gun, delta: float) -> void:
 func grip_curl() -> float:
 	if _gun == null or weight <= 0.0:
 		return 0.0
-	var t := progress(_gun)
+	var t := _time(_gun)
 	if t < 0.0:
 		return 0.0
+	if check >= 0.0:
+		return 0.85
 	if _kind == "shotgun":
 		return 0.85 if t < 0.02 or t > float(Cues.FED_BY[Cues.mood(_empty)]) or _shells_held(t) > 0 else 0.35
 	var kind := Cues.mood(_empty)
@@ -116,7 +138,7 @@ func grip_curl() -> float:
 ## Where the off hand's fist goes now (world), or null outside a reload.
 ## `fore` is where it holds the gun otherwise.
 func hand_point(fore: Vector3, body: Basis, eyes: Vector3) -> Variant:
-	var t := progress(_gun)
+	var t := _time(_gun)
 	if t < 0.0 or _gun.visual == null:
 		return null
 	var keys := _keys
@@ -148,6 +170,9 @@ func _spot(name: String, fore: Vector3, body: Basis, eyes: Vector3) -> Vector3:
 			return frame * (base - up * pull_out)
 		"under":
 			return frame * (base - up * under_by)
+		"look":
+			var tilt: float = arm.actor.cmd.pitch if arm != null else 0.0
+			return eyes + body * Basis(Vector3.RIGHT, tilt) * look_from_eyes
 		"pouch":
 			return eyes + body * pouch_from_eyes
 		"charge", "racked":
@@ -170,6 +195,16 @@ func _spot(name: String, fore: Vector3, body: Basis, eyes: Vector3) -> Vector3:
 ## (base at the fist) until let go, gone while the hand is at the pouch,
 ## in the hand again with a fresh one, and seated once it goes home.
 func _place_magazine(t: float, hand: Vector3) -> void:
+	if check >= 0.0:
+		var drawn := t >= float(Cues.CHECK_MAG[0]) and t < float(Cues.CHECK_MAG[1]) and _kind != "shotgun"
+		var by := hand - _frame_xform() * _base if drawn else Vector3.ZERO
+		_move_parts(by, true)
+		for stick in _carried:
+			if is_instance_valid(stick):
+				stick.transform = stick.get_meta("rest")
+				stick.visible = drawn
+				stick.global_position += by
+		return
 	var kind := Cues.mood(_empty)
 	if _kind == "revolver" and t >= float(DROP_AT[kind]) and not _dropped:
 		_dropped = true
@@ -183,14 +218,49 @@ func _place_magazine(t: float, hand: Vector3) -> void:
 		_drop()
 	var shown := t < float(DROP_AT[kind]) or t >= float(TAKE_AT[kind])
 	# Carried with its base on the fist, turned as it sits in the gun.
-	var shift := hand - _frame_xform() * _base if in_hand else Vector3.ZERO
+	_move_parts(hand - _frame_xform() * _base if in_hand else Vector3.ZERO, shown)
+
+
+## A magazine that sits up inside a grip is modelled only where it shows: a
+## check draws it out whole, so the rest of it is made here.
+func _make_stick() -> void:
+	var part := _parts[0] as MeshInstance3D
+	if part == null or part.mesh == null:
+		return
+	var up := _up.normalized()
+	var box := (_frame_xform().affine_inverse() * part.global_transform) * part.mesh.get_aabb()
+	if absf(box.size.y) >= stick_under:
+		return
+	var stick := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = Vector3(box.size.x * 0.72, stick_long, minf(box.size.z * 0.62, 0.032))
+	stick.mesh = shape
+	# Plain dark steel: the gun's own surface is painted by its model's
+	# vertex colours, which a box has none of (it came out white).
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.07, 0.075, 0.085)
+	steel.metallic = 0.6
+	steel.roughness = 0.45
+	stick.material_override = steel
+	stick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stick.set_meta("readout", true)
+	stick.visible = false
+	_frame.add_child(stick)
+	var side := up.cross(Vector3.BACK).normalized()
+	stick.transform = Transform3D(Basis(side, up, side.cross(up).normalized()), box.get_center() + up * stick_long * 0.5)
+	stick.set_meta("rest", stick.transform)
+	_carried.append(stick)
+
+
+## The magazine's parts moved `shift` (world) from where they sit in the gun.
+func _move_parts(shift: Vector3, shown: bool) -> void:
 	for i in _parts.size():
 		var part := _parts[i]
 		if not is_instance_valid(part):
 			continue
 		part.transform = _rest[i]
 		part.visible = shown and part.get_meta("reload_was_visible", true)
-		if in_hand:
+		if shift != Vector3.ZERO:
 			part.global_position += shift
 
 
@@ -223,6 +293,12 @@ func _begin(gun: Gun) -> void:
 		var out: Vector3 = arm.gun_action.cylinder_out if arm != null else Vector3.ZERO
 		if well != null:
 			_base = (well as Vector3) + out - _up * loader_behind
+	if check >= 0.0:
+		_keys = Cues.CHECK if _kind == "revolver" or not _parts.is_empty() else Cues.CHECK_HELD
+		_trips = []
+		if _kind != "revolver" and not _parts.is_empty():
+			_make_stick()
+		return
 	_make_carried(rounds)
 
 
@@ -278,7 +354,7 @@ func _make_carried(rounds: int) -> void:
 
 
 func _place_carried(t: float, hand: Vector3, body: Basis) -> void:
-	if _carried.is_empty():
+	if _carried.is_empty() or check >= 0.0:
 		return
 	var kind := Cues.mood(_empty)
 	var held := _shells_held(t)
@@ -411,6 +487,9 @@ func _well_up() -> Vector3:
 func _mag_base() -> Vector3:
 	var up := _well_up()
 	var top: Variant = _marker("Mag")
+	if top == null:
+		# A cell's cage takes no fitted magazine, so names only its well.
+		top = _marker("MagWell")
 	var deepest := 0.0
 	var to_visual := _frame_xform().affine_inverse()
 	for i in _parts.size():

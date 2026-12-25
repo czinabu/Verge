@@ -61,10 +61,17 @@ PALETTE = {
 	"Accent": ((0.85, 0.32, 0.05), 0.0, 0.45, 0.0),
 	# Lit details: the round counter, the sight dots, the strip lights.
 	"Glow": ((0.25, 0.9, 1.0), 0.0, 0.3, 6.0),
+	# The cell rifle's charge: mint green, no other gun's colour.
+	"GlowMint": ((0.05, 0.62, 0.27), 0.0, 0.3, 1.2),
 	# Glass: optics.
 	"Glass": ((0.05, 0.12, 0.14), 0.0, 0.05, 0.0),
+	# A pane you aim through (a reflex sight's): barely there.
+	"ClearGlass": ((0.3, 0.65, 0.7), 0.0, 0.05, 0.0),
 	# A red warning light: a long scope's ranging lamp.
 	"Warn": ((1.0, 0.18, 0.1), 0.0, 0.4, 5.0),
+	# A reflex sight's reticle: red, and no brighter, so it stays red instead
+	# of washing out white, and shows against bright sky and snow.
+	"Reticle": ((1.0, 0.06, 0.03), 0.0, 0.4, 1.6),
 	# The scrap rifle's salvage: bare sheet steel gone dull, rusted pipe and
 	# cloth tape.
 	"Scrap": ((0.11, 0.105, 0.095), 0.7, 0.6, 0.0),
@@ -87,6 +94,10 @@ PALETTE = {
 KIND_OF = {"Cream": "Shell", "Sage": "Polymer", "Brass": "Steel"}
 
 
+# How solid each see-through material is.
+GLASS = {"Glass": 0.35, "ClearGlass": 0.02}
+
+
 def material(name: str) -> bpy.types.Material:
 	if name in bpy.data.materials:
 		return bpy.data.materials[name]
@@ -100,8 +111,8 @@ def material(name: str) -> bpy.types.Material:
 	if glow > 0.0:
 		bsdf.inputs["Emission Color"].default_value = (*color, 1)
 		bsdf.inputs["Emission Strength"].default_value = glow
-	if name == "Glass":
-		bsdf.inputs["Alpha"].default_value = 0.35
+	if name in GLASS:
+		bsdf.inputs["Alpha"].default_value = GLASS[name]
 		mat.blend_method = "BLEND" if hasattr(mat, "blend_method") else None
 	mat.diffuse_color = (*color, 1)
 	return mat
@@ -222,7 +233,11 @@ def box(name: str, lo: tuple, hi: tuple, mat: str, bevel: float = 0.0015, segmen
 def tube(name: str, radius: float, x0: float, x1: float, mat: str, sides: int = 24, z: float = 0.0,
 		y: float = 0.0, bevel: float = 0.001, inner: float = 0.0) -> bpy.types.Object:
 	"""A round (or, with few `sides`, faceted) bar along X; `inner` > 0 bores
-	it out to that radius."""
+	it out to that radius. A bevel wider than the wall closes the hole again
+	(it blacked out the reflex sight), so a thin wall gets a finer one."""
+	wall = radius * math.cos(math.pi / sides) - inner
+	if inner > 0.0 and wall > 0.0:
+		bevel = min(bevel, wall * 0.45)
 	pts = [(y + radius * math.cos(2 * math.pi * i / sides + math.pi / sides),
 			z + radius * math.sin(2 * math.pi * i / sides + math.pi / sides)) for i in range(sides)]
 	obj = section(name, pts, x0, x1, mat, bevel, 1, 60.0)
@@ -240,6 +255,46 @@ def tube(name: str, radius: float, x0: float, x1: float, mat: str, sides: int = 
 		cutter = _new_obj(name + "_bore", bm)
 		_boolean(obj, cutter)
 	return obj
+
+
+def post(name: str, radius: float, z0: float, z1: float, mat: str, x: float, y: float = 0.0, sides: int = 24,
+		inner: float = 0.0, bevel: float = 0.001) -> bpy.types.Object:
+	"""A round bar standing up along Z at `x`; `inner` > 0 bores it out to
+	that radius."""
+	def ring(r: float, z: float) -> list:
+		return [bm.verts.new((x + r * math.cos(2 * math.pi * (i + 0.5) / sides), y + r * math.sin(2 * math.pi * (i + 0.5) / sides), z))
+				for i in range(sides)]
+	bm = bmesh.new()
+	low, high = ring(radius, z0), ring(radius, z1)
+	low_in, high_in = (ring(inner, z0), ring(inner, z1)) if inner > 0.0 else (None, None)
+	for i in range(sides):
+		j = (i + 1) % sides
+		bm.faces.new((low[i], low[j], high[j], high[i]))
+		if inner > 0.0:
+			bm.faces.new((low_in[j], low_in[i], high_in[i], high_in[j]))
+			bm.faces.new((low[j], low[i], low_in[i], low_in[j]))
+			bm.faces.new((high[i], high[j], high_in[j], high_in[i]))
+	if inner <= 0.0:
+		bm.faces.new(list(reversed(low)))
+		bm.faces.new(high)
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+	return _finish(_new_obj(name, bm), mat, bevel, 1, 60.0)
+
+
+def frame(name: str, outer: list, inner: list, x0: float, x1: float, mat: str,
+		bevel: float = 0.0006) -> bpy.types.Object:
+	"""A window frame run along X from `x0` to `x1`: its outline and its
+	opening, both (y, z) points, as many of each and in step."""
+	assert len(outer) == len(inner), name
+	bm = bmesh.new()
+	rings = [[bm.verts.new((x, y, z)) for y, z in pts] for x in (x0, x1) for pts in (outer, inner)]
+	back_out, back_in, front_out, front_in = rings
+	for i in range(len(outer)):
+		j = (i + 1) % len(outer)
+		for a, b in ((back_out, back_in), (back_in, front_in), (front_in, front_out), (front_out, back_out)):
+			bm.faces.new((a[i], a[j], b[j], b[i]))
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+	return _finish(_new_obj(name, bm), mat, bevel, 1, 40.0)
 
 
 def cut_box(obj: bpy.types.Object, lo: tuple, hi: tuple) -> None:

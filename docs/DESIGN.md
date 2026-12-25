@@ -638,6 +638,15 @@ loops to flank round. A solo player can get all the way through: nothing
 needs two people, warm pockets on the way down refill body heat, and the
 boss is made for one and scales with company. Its tiers:
 
+It looks like a frozen furnace (Caleb's pick, December 2026): dark iron,
+copper windings and faint amber embers, with the glacier breaking in
+through its plates. Cold light falls from the ice overhead, warm light comes
+from low down, and it gets warmer to look at the deeper you go. Each tier has
+a look of its own: the hall its turbine and stator rings, the Shaft its
+copper-lined well, the galleries their coil columns, bus arches and ice
+channel, the Descent its armoured walls with copper trunks behind, the Heart
+its vaulted ribs, wound pylons and the core in its hoops.
+
 - **The Drum Hall (built).** The drum's inside, 41 m across and 76 m long,
   floored over the bed it lies on, with catwalks 8 m up both walls and a
   ramp up at each end, the stator rings' frozen vanes overhead, fallen
@@ -661,9 +670,9 @@ boss is made for one and scales with company. Its tiers:
   coolant: it is not slick, it is bitter (2.6 a second against the
   galleries' 1.1), so the dry walk beside it is worth keeping to. A heater
   in the middle cross hall, and seven Wardens, one up on the walkway. The
-  halls are dressed as the machine's inside: ribbed walls, roof beams,
-  pipes and cable trays, hung lamps, frosted coil caps and mist over the
-  coolant.
+  halls are dressed as the machine's inside: panelled walls with amber
+  vents, copper-wound columns, roof girders, pipes and cable trays, and ice
+  over the coolant.
 - **The Descent (built).** A well 22 m across and 40 m deep at the
   galleries' east end: three 10 m ramps switch back down it from landing to
   landing to its foot, each ramp railed on its open side, the last solid
@@ -2598,8 +2607,8 @@ rig. At home they hang on hooks in the gear room.
 
 Every gun has a range and a target it wins against, so the pick is a
 choice and not one best gun. Headshots pay on every gun, close-range guns
-lose damage past their reach, and marksman rounds punch partly through
-plates. The gun bench (`tests/gun_bench.tscn`) prints each gun's time to
+lose damage past their reach, marksman rounds punch partly through
+plates, and energy bolts strip them. The gun bench (`tests/gun_bench.tscn`) prints each gun's time to
 kill by range and armor with every round landing. Against a mid kit
 (Trooper Frame, 85 armor):
 
@@ -2608,6 +2617,7 @@ kill by range and armor with every round landing. Against a mid kit
 | Ashfront Carbine | The all-rounder | 8 rounds, 0.70 s | 6, 0.50 s | 50 to 100 m, to 80% |
 | Scrap Rifle | Starter all-rounder | 10, 0.99 s | 7, 0.66 s | 40 to 90 m, to 75% |
 | Stinger SMG | Wins inside about 15 m | 10, 0.58 s | 8, 0.46 s | 12 to 30 m, to 55% |
+| Cell Rifle | Strips armor, weak on a bare body | 7, 0.66 s | 5, 0.44 s | 40 to 85 m, to 70% |
 | Longshot DMR | Precision at any range, through plates | 3, 0.84 s | 2, 0.42 s | Never |
 | Breacher Shotgun | Two blasts at blade range | 2, 0.75 s | (pellets) | 8 to 22 m, to 35% |
 | Service Pistol | Accurate backup | 9, 1.28 s | 5, 0.64 s | 25 to 60 m, to 70% |
@@ -2634,6 +2644,19 @@ aim that wanders 1.5 degrees (time to down, carbine in brackets):
 A much steadier hand (0.8 degrees) still does better with the carbine at 45 m
 (5.2 s against 7.9 s): the launcher forgives a poor aim, it does not beat a
 good one. The numbers are Claude's proposal, for Caleb to play.
+
+The Cell Rifle (Caleb's pick, one of two guns added before launch; the flak
+launcher is the other) trades places with the carbine as armor goes up. Its
+bolts wear armor out twice as fast and do 0.85 of their damage to the body.
+Body kills in seconds, every round landing at 15 m:
+
+| Armor | 0 | 30 | 85 | 125 |
+| --- | --- | --- | --- | --- |
+| Cell Rifle | 0.44 | 0.55 | 0.66 | 0.77 |
+| Ashfront Carbine | 0.40 | 0.50 | 0.70 | 0.90 |
+
+It runs on a 28-shot battery that refills by itself in about 30 seconds; an
+energy cell, swapped at the cage in front of the left hand, fills it at once.
 
 Army soldiers aim at the chest and get no headshot bonus, so the enemy
 balance bands above hold (re-measured after this pass: every row still in
@@ -2711,6 +2734,58 @@ to the eye:
 
 Re-measured on the duel bench over three seeds: every enemy type wins and
 loses about as often as before (all rows within the bench's noise).
+
+### Spray spread
+
+Holding the trigger costs accuracy. Each shot of a spray widens the spread a
+little, up to the gun's limit, and it settles only once the trigger has
+rested 0.3 s. Short bursts stay tight and a held trigger opens up:
+
+| Gun | Added a shot | At most |
+| --- | --- | --- |
+| Scrap Rifle, Ashfront Carbine | 0.12 degrees | 1.6 |
+| Stinger SMG | 0.06 | 1.6 |
+| Hornet Machine Pistol | 0.175 | 3.5 |
+| Service Pistol | 0.15 | 1.6 |
+
+A slow gun (the shotgun, the hand cannon) settles between its shots, and the
+Longshot DMR almost does. The Storm Cannon and mounted guns do not widen.
+Aiming scales it down like the rest of the spread, so aimed fire kills as
+fast as before out to 30 m and full auto pays past it. Measure with
+`gun_bench.tscn -- --spread`.
+
+Re-measured on the duel bench over three seeds (90 duels a row): no enemy
+type moved by more than 11 points of win rate, inside what three seeds can
+tell apart.
+
+### Gun attachments
+
+Every attachment follows the trade-offs rule (section 10, "Mastery"): it
+gains something and costs something that **every** primary feels, and none
+changes how hard a round hits. The numbers are the items' `mult` stats, and
+the shop and pack cards list each part's gains and costs from them.
+
+| Attachment | Gains | Costs |
+| --- | --- | --- |
+| Reflex Sight | Zoom, tighter aimed | Looser from the hip and on the move |
+| 4x Scope, 8x Longscope | Zoom, much tighter aimed | Sway, looser from the hip, slower to aim |
+| Compensator | Much less kick | Louder to enemies, looser hip fire |
+| Slag-Baffle | Less kick | Slower to aim |
+| Muzzle Booster | 10% faster fire | A third less full-damage range, more kick, spray opens sooner |
+| Suppressor | No tracer or flash, quiet | A fifth less range, slower to aim |
+| Cryo-Vent Barrel | Tighter shots | More kick |
+| Vertical Grip | Less kick, tighter long sprays | Slower to aim |
+| Angled Grip | Tighter shots, spray settles sooner | More kick |
+| Glacier Grip | Steadier on the move | Slower to aim |
+| Amber-Coil Stabilizer | Quicker to aim, less kick | Slower reload |
+| Extended Mag, Cinder Drum | More rounds | Slower reload |
+| Drum Mag | Over twice the rounds | Slow reload, slower to aim, looser |
+| Quick Mag | Quicker reload | Fewer rounds |
+
+**One part at a time for fire rate and magazine size.** An attachment and a
+mastery pick that both speed up the fire, or both grow the magazine, do not
+add up: the stronger counts, and both costs stay. Measure with
+`gun_bench.tscn -- --attachments`.
 
 ### Recoil (Caleb's call: learnable patterns)
 

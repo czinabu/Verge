@@ -468,6 +468,20 @@ def energy_dry(kind):
             out += snap * 1.0
             out += crackle(n, 300, rng, 7000) * env(n, 0.0, 0.03) * 0.5
             return sat(out, 1.3)
+        if kind == "cell":
+            # The cell rifle: a round let go down two rails. A hard snap, a
+            # short bright chirp that falls fast, and a thump under it so it
+            # stays a gun; a faint sizzle after. Higher and drier than the
+            # rotary cannon's purr.
+            snap = biquad(rng.standard_normal(n), "hp", 2800) * env(n, 0.0, 0.003)
+            snap[0:3] += np.array([1.0, -0.8, 0.3]) * 2.0
+            out += snap * 1.3
+            out += zap(n, j(2900), j(420), 0.014, rng, 1.5, 1.6) * env(n, 0.0004, 0.028) * 0.75
+            out += drop_sine(n, j(210), 78, 0.014, rng) * env(n, 0.0008, 0.04) * 0.95
+            pop = biquad(rng.standard_normal(n), "bp", j(850), 0.9)
+            out += norm(pop) * env(n, 0.0003, 0.016) * 0.7
+            out += crackle(n, 240, rng, 6200) * env(n, 0.0, 0.05) * 0.45
+            return sat(out, 1.4)
         raise ValueError(kind)
     return build
 
@@ -542,6 +556,9 @@ GUNS = {
             body_f0=170, body_f1=60, body_k=0.012, body_tau=0.04, body=1.0, far_hz=1000, far_len=1.3),
     # New voices go in here, at the end: each one's noise is seeded by its
     # place in this list, so one put in the middle changes every gun after it.
+    # The carried energy rifle.
+    "shot_cell": Gun(dry=energy_dry("cell"), length=0.22, room=0.9, tail_out=0.42, tail_in=0.38,
+            body_f0=210, body_f1=75, body_k=0.016, body_tau=0.05, body=1.0, far_hz=950, far_len=1.4),
     # Skyguard Flak Launcher: a wide tube throwing a fat shell. A hollow
     # 'thoonk' with a real gun's thump under it, more push than crack, then
     # the heavy bolt running home.
@@ -787,6 +804,27 @@ def reload_take(kind, step, rng):
             place(out, clack(rng, bright=4200, ring=(3100, 4700), tau=0.008, gain=0.55), 0.0)
             place(out, clack(rng, bright=3600, ring=(2700, 4100), tau=0.008, gain=0.9), 0.055)
         return finish(sat(norm(out), 1.3), 0.65)
+    if kind == "cell":
+        if step == "out":
+            # The latch, the charge dying in a falling whine, the cell drawn out.
+            place(out, clack(rng, bright=3600, ring=(2500, 3900), gain=0.8), 0.0)
+            m = samples(0.16)
+            place(out, zap(m, 1500 * rng.uniform(0.96, 1.04), 260, 0.05, rng, 0.5, 0.6) * env(m, 0.004, 0.05) * 0.3, 0.01)
+            place(out, scrape(rng, 0.11, 1700, 900, 0.45), 0.02)
+        elif step == "in":
+            # Glass and steel up against the stop, the latch, the charge rising.
+            place(out, knock(rng, 0.8, 1.1, 1.0, 0.25), 0.0)
+            place(out, clack(rng, bright=3900, ring=(2800, 4400), gain=0.6), 0.035)
+            m = samples(0.24)
+            rise = np.sin(2 * np.pi * np.cumsum(np.linspace(420, 1250, m) * rng.uniform(0.97, 1.03)) / SR)
+            place(out, rise * np.sin(np.pi * np.linspace(0, 1, m)) * 0.22, 0.05)
+        elif step == "back":
+            place(out, clack(rng, bright=3000, ring=(2000, 3300), gain=0.7), 0.0)
+            place(out, scrape(rng, 0.06, 1400, 2500, 0.45), 0.004)
+        else:
+            place(out, knock(rng, 0.95, 0.9), 0.0)
+            place(out, clack(rng, bright=3500, ring=(2400, 3900), gain=0.45), 0.02)
+        return finish(sat(norm(out), 1.3), 0.65)
     g = RELOADS[kind]
     size, mass, dull, slack = g["size"], g["mass"], g["plastic"], g["slack"]
     if step == "out":
@@ -871,6 +909,7 @@ def reloads():
     sets = {kind: ["out", "in", "back", "home"] for kind in RELOADS}
     sets["revolver"] = ["out", "in", "shut", "back"]
     sets["shotgun"] = ["shell", "back", "home"]
+    sets["cell"] = ["out", "in", "back", "home"]
     for k, (kind, steps) in enumerate(sets.items()):
         for j, step in enumerate(steps):
             rng = np.random.default_rng(3000 + k * 31 + j * 7)

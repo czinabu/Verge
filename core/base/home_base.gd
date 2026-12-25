@@ -1342,8 +1342,8 @@ func _physics_process(delta: float) -> void:
 	if on_range:
 		for weapon in player.weapons:
 			var gun := weapon as Gun
-			if gun and gun.reserve_ammo < gun.mag_size * 4:
-				gun.reserve_ammo = gun.mag_size * 4
+			if gun and gun.reserve_ammo < gun.full_reserve():
+				gun.reserve_ammo = gun.full_reserve()
 
 
 ## A shot from the player's gun: scored if it was fired on the range.
@@ -6856,18 +6856,18 @@ func _build_bench_gun() -> void:
 	# The card: a lit panel on the board above the gun, the rows on its left
 	# and what the attachments change on its right.
 	var where := bench_transform() * Transform3D(Basis.IDENTITY, Vector3(0, 1.93, -0.35))
-	var tablet := _part(Vector3(1.84, 0.62, 0.02), Vector3.ZERO, Color(0.05, 0.06, 0.07))
+	var tablet := _part(Vector3(1.84, 0.68, 0.02), Vector3.ZERO, Color(0.05, 0.06, 0.07))
 	tablet.name = "SpecTablet"
-	tablet.transform = where
+	tablet.transform = where * Transform3D(Basis.IDENTITY, Vector3(0, -0.03, 0))
 	_display_root.add_child(tablet)
-	var columns := [["SpecCard", bench_card(), -0.46], ["SpecStats", bench_stats(gun, bare), 0.46]]
+	var columns := [["SpecCard", bench_card(), -0.86], ["SpecStats", bench_stats(gun, bare), 0.12]]
 	for column: Array in columns:
 		var label := _label(column[1], Color(0.55, 0.95, 1.0), 0.036)
 		label.name = column[0]
 		label.outline_size = 4
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		# Each column is 0.84 m wide, its text from its left edge.
+		# Its text starts at the column's x and runs right.
 		label.width = 0.84 / label.pixel_size
 		label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		label.transform = where * Transform3D(Basis.IDENTITY, Vector3(column[2], 0.27, 0.012))
@@ -7081,11 +7081,18 @@ static func spec_lines(gun: Gun, bare: Gun) -> Array[String]:
 	var rows := [
 		["Damage", "damage", "%.0f"], ["Fire rate", "rpm", "%.0f/min"], ["Magazine", "mag_size", "%d"],
 		["Reload", "reload_time", "%.1fs"], ["Spread", "spread_deg", "%.2f°"], ["Aimed spread", "ads", "%.2f°"],
-		["Recoil", "recoil_kick_deg", "%.2f°"], ["Range", "max_range", "%.0fm"], ["Zoom", "ads_zoom", "%.1fx"],
+		["Moving spread", "move_spread_deg", "%.2f°"], ["Longest spray", "max_bloom", "+%.2f°"],
+		["Spread a shot", "bloom_per_shot", "+%.2f°"], ["Spray settles", "bloom_recovery", "%.1f°/s"],
+		["Recoil", "recoil_kick_deg", "%.2f°"], ["Aiming takes", "ads_time", "%.2fs"],
+		["Full damage to", "falloff_start", "%.0fm"], ["Range", "max_range", "%.0fm"],
+		["Heard from", "shot_noise", "%.0fm"], ["Zoom", "ads_zoom", "%.1fx"],
 	]
 	for row: Array in rows:
 		var before := _spec_value(bare, row[1])
 		var after := _spec_value(gun, row[1])
+		if row[1] == "max_range" and bare.falloff_start > 0.0:
+			# The full-damage range tells it better, and the card has little room.
+			continue
 		if absf(after - before) > 0.001:
 			lines.append("%s  %s → %s" % [row[0], row[2] % before, row[2] % after])
 	if gun.quiet:
