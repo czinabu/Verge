@@ -140,7 +140,7 @@ def build_attachments(a: dict, out: str) -> None:
 			vb.aim(cam, centre + Vector((0.9, -1.0, 0.55)) * size * 1.3, centre)
 			scene = bpy.context.scene
 			scene.render.resolution_x = int(a.get("size", 640))
-			scene.render.resolution_y = int(a.get("size", 640) * 0.75)
+			scene.render.resolution_y = int(int(a.get("size", 640)) * 0.75)
 			scene.render.filepath = os.path.join(out, "att_%s.png" % name)
 			bpy.ops.render.render(write_still=True)
 

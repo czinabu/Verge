@@ -638,6 +638,15 @@ loops to flank round. A solo player can get all the way through: nothing
 needs two people, warm pockets on the way down refill body heat, and the
 boss is made for one and scales with company. Its tiers:
 
+It looks like a frozen furnace (Caleb's pick, December 2026): dark iron,
+copper windings and faint amber embers, with the glacier breaking in
+through its plates. Cold light falls from the ice overhead, warm light comes
+from low down, and it gets warmer to look at the deeper you go. Each tier has
+a look of its own: the hall its turbine and stator rings, the Shaft its
+copper-lined well, the galleries their coil columns, bus arches and ice
+channel, the Descent its armoured walls with copper trunks behind, the Heart
+its vaulted ribs, wound pylons and the core in its hoops.
+
 - **The Drum Hall (built).** The drum's inside, 41 m across and 76 m long,
   floored over the bed it lies on, with catwalks 8 m up both walls and a
   ramp up at each end, the stator rings' frozen vanes overhead, fallen
@@ -661,9 +670,9 @@ boss is made for one and scales with company. Its tiers:
   coolant: it is not slick, it is bitter (2.6 a second against the
   galleries' 1.1), so the dry walk beside it is worth keeping to. A heater
   in the middle cross hall, and seven Wardens, one up on the walkway. The
-  halls are dressed as the machine's inside: ribbed walls, roof beams,
-  pipes and cable trays, hung lamps, frosted coil caps and mist over the
-  coolant.
+  halls are dressed as the machine's inside: panelled walls with amber
+  vents, copper-wound columns, roof girders, pipes and cable trays, and ice
+  over the coolant.
 - **The Descent (built).** A well 22 m across and 40 m deep at the
   galleries' east end: three 10 m ramps switch back down it from landing to
   landing to its foot, each ramp railed on its open side, the last solid
