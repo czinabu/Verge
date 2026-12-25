@@ -190,7 +190,9 @@ date in the same PR.
   `ground_mult` of its damage. As with every round, clients fly it for show
   and only the server's `Combat.deal` hurts. It loads "grenade" ammo from
   the pack, is found on Ashfront's rooftops and on some raiders, never sold,
-  and trains the "flak" mastery track. Its shell going off is
+  and trains the "flak" mastery track. It has a stock and is aimed down
+  its sights like a rifle; only a "power" launcher's tube rides on the
+  shoulder (`ActionPose.on_shoulder`). Its shell going off is
   `ShotFx.flak` and the "flak_burst" voice. A bot leads any gun whose
   rounds take time (`BotBrain._lead`), and one with a flak launcher takes
   its sidearm to people on the ground (`_pick_by_air`). Tuned on

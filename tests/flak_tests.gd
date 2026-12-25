@@ -56,6 +56,10 @@ static func _check_item(t: Node) -> void:
 	var gun := Bench.make(ID)
 	t.check(gun.semi_auto and gun.mag_size > 1 and gun.mag_size <= 6, "one shell a pull, a few to a magazine")
 	t.check(gun.damage + gun.splash_damage < 100.0, "a shell can never do a full health bar")
+	var pose := ActionPose.new()
+	t.check(not pose.on_shoulder(gun), "it is shouldered like a rifle and aimed down its sights, not ridden on the shoulder like a heavy's tube")
+	if (pose as Object) is Node:
+		pose.free()
 	gun.free()
 
 
