@@ -319,6 +319,9 @@ class Watch extends RefCounted:
 	var main: Node
 	var tree: SceneTree
 	var view: RID
+	## What drawing the last frame took, in milliseconds: on the processor
+	## and on the graphics card (`_ask_drawing`).
+	var drawing := [0.0, 0.0]
 	var first := Stamp.new()
 	var last_stamp := Stamp.new()
 	var marks := Marks.new()
@@ -390,14 +393,14 @@ class Watch extends RefCounted:
 			var frame := {"split": marks.split(first, last_stamp, now), "t": t_ms, "ms": ms, "stage": stage, "phase": phase}
 			# What a long one went to: render pipelines compiled for materials
 			# drawn the first time (Vulkan only; 0 on the compatibility
-			# renderer) since the last long one. Only then, since each question
-			# waits for the renderer to catch up.
+			# renderer) since the last long one.
 			if ms > LONG_MS:
 				var compiled := _pipelines()
 				frame["pipelines"] = compiled - pipelines
-				frame["render_cpu"] = RenderingServer.viewport_get_measured_render_time_cpu(view)
-				frame["render_gpu"] = RenderingServer.viewport_get_measured_render_time_gpu(view)
+				frame["render_cpu"] = drawing[0]
+				frame["render_gpu"] = drawing[1]
 				pipelines = compiled
+			RenderingServer.call_on_render_thread(_ask_drawing.bind(view, drawing))
 			frames.append(frame)
 			if stage == "lane":
 				_tally(built)
@@ -489,6 +492,12 @@ class Watch extends RefCounted:
 	static func _stage_line(s: Dictionary) -> String:
 		return "%5.2f s in %4d frames: median %5.1f, 95%% %6.1f, 99%% %6.1f, worst %6.1f ms; over 17/34/50 ms: %d/%d/%d; late %.0f ms in all" % [
 				s.ms / 1000.0, s.frames, s.median, s.p95, s.p99, s.worst, s.over_1, s.over_2, s.over_3, s.late]
+
+	## Asked on the drawing's own thread: from the game's, each question
+	## waits for the frame being drawn, and the trip timed is a slower one.
+	static func _ask_drawing(port: RID, into: Array) -> void:
+		into[0] = RenderingServer.viewport_get_measured_render_time_cpu(port)
+		into[1] = RenderingServer.viewport_get_measured_render_time_gpu(port)
 
 	## Render pipelines compiled so far, of every kind.
 	static func _pipelines() -> int:

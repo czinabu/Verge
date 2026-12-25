@@ -76,6 +76,12 @@ and at once otherwise, and gives back what it returns (null if `art` went).
 - A job given to the engine's workers any other way has to be waited for when
   the game closes (`Look.finish_jobs`): one still running a script then hangs
   the game or brings it down.
+- What comes out the same every visit is worked out once and kept by the
+  numbers that went in (`MeshArrays.Kept`, `MeshArrays.alike`): the city's
+  shapes and air lanes, what the shops' goods are simplified to
+  (`Look._simplified`: 3.3 s of a worker again on every trip back, and the lane
+  waited a second for it). Keep numbers, never a mesh or a picture: those hold
+  the graphics card's memory for a place you are not in.
 - There are ready-made ones: `KitMesh.merged` and `raised` (scenery from kit
   pieces), `Look.merge_spread` (`merge_pieces` for a place going up),
   `Look.noise_picture` and `noise_block`, `Look.letters`, `Look.gear_ready`
@@ -92,6 +98,10 @@ Each of these was one, with what it cost in a headless run in the cloud.
   what it is drawing first. `MeshArrays.of` keeps what was made or loaded,
   works boxes, cylinders, spheres, rings and wedges out itself, and reads
   nothing twice. A trip to the Concourse did it 4,500 times; now never.
+- **Anything else asked of the renderer** waits the same way: a field of
+  copies' bounds, a copied mesh or shader material, a tween on an instance's
+  shader setting. `view-budget.md` ("Waiting on the renderer") has the list.
+  Headless there is nothing to wait for, so none of it shows there.
 - **A file nobody holds.** The engine forgets a file when the last thing made
   of it goes, and reads it from disk again at the next `load`. What
   `Look._instance` makes holds its file (meta `file`); do the same with
@@ -131,6 +141,8 @@ this.** `MaterialKinds` (`core/visual/material_kinds.gd`) keeps them:
 - A place nobody has been to has its kinds made ahead of the trip, one every
   `kind_gap_ms` (`Look.make_kinds`), from its `art_kinds.json`
   (`WorldDef.art_kinds`).
+- What a model wears in its own file is often painted over at once, so its
+  kinds are kept as the file is first opened (`Look._instance`).
 - A shader written in a script comes from `Look.MaterialKinds.written(code)`,
   never a `Shader.new()` each time: each of those is a kind of its own. The
   watch, the visor and the phone alone made 14 again with every new life.

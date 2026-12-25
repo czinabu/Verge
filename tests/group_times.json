@@ -381,5 +381,16 @@
 	"crowd_rest": 0.1,
 	"jetpack_technique": 3.6,
 	"launch_items_lore": 0.0,
-	"worn_share": 2.7
+	"worn_share": 2.7,
+	"art_lists": 0.2,
+	"body_share": 0.5,
+	"build_ahead": 1.0,
+	"material_kinds": 0.1,
+	"mesh_arrays": 0.1,
+	"off_frame_art": 4.4,
+	"place_left": 3.9,
+	"place_spread": 30.3,
+	"trip_ahead": 42.0,
+	"worn_ahead": 5.2,
+	"portal_ring": 8.1
 }

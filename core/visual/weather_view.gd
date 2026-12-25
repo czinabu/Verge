@@ -274,19 +274,9 @@ func _build_drift() -> GPUParticles3D:
 	mat.damping_max = 1.0
 	mat.scale_min = 2.0
 	mat.scale_max = 5.0
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.4))
-	grow.add_point(Vector2(1.0, 1.6))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
+	mat.scale_curve = Look.life_curve([Vector2(0.0, 0.4), Vector2(1.0, 1.6)])
 	var tint: Color = _kit.get("billow", Color(1, 1, 1, 0.3))
-	fade.set_color(0, Color(tint.r, tint.g, tint.b, tint.a * 1.6))
-	fade.set_color(1, Color(tint.r, tint.g, tint.b, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.color_ramp = Look.life_ramp([0.0, 1.0], [Color(tint, tint.a * 1.6), Color(tint, 0.0)])
 	particles.process_material = mat
 	var quad := QuadMesh.new()
 	var draw := StandardMaterial3D.new()
@@ -296,19 +286,27 @@ func _build_drift() -> GPUParticles3D:
 	draw.vertex_color_use_as_albedo = true
 	draw.proximity_fade_enabled = true
 	draw.proximity_fade_distance = 1.5
-	var soft := GradientTexture2D.new()
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1, 1, 1, 1))
-	ramp.set_color(1, Color(1, 1, 1, 0))
-	soft.gradient = ramp
-	draw.albedo_texture = soft
+	draw.albedo_texture = _soft_puff()
 	quad.material = draw
 	particles.draw_pass_1 = quad
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return particles
+
+
+## The soft round picture the plumes and billows are drawn with, made once.
+static var _soft: GradientTexture2D
+
+static func _soft_puff() -> GradientTexture2D:
+	if _soft == null:
+		_soft = GradientTexture2D.new()
+		_soft.fill = GradientTexture2D.FILL_RADIAL
+		_soft.fill_from = Vector2(0.5, 0.5)
+		_soft.fill_to = Vector2(1.0, 0.5)
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(1, 1, 1, 1))
+		ramp.set_color(1, Color(1, 1, 1, 0))
+		_soft.gradient = ramp
+	return _soft
 
 
 func _ground_under(at: Vector3) -> float:
@@ -509,15 +507,7 @@ func _build_billows() -> GPUParticles3D:
 	draw.vertex_color_use_as_albedo = true
 	draw.proximity_fade_enabled = true
 	draw.proximity_fade_distance = 2.0
-	var soft := GradientTexture2D.new()
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1, 1, 1, 1))
-	ramp.set_color(1, Color(1, 1, 1, 0))
-	soft.gradient = ramp
-	draw.albedo_texture = soft
+	draw.albedo_texture = _soft_puff()
 	quad.material = draw
 	particles.draw_pass_1 = quad
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

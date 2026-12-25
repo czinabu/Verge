@@ -166,7 +166,8 @@ on the renderer" in `view-budget.md`):
   `ShaderMaterial.duplicate()` or `RenderingServer` getters while playing.
   Mesh arrays come from `MeshArrays.of`, and a mesh built in code hands its
   arrays over with `MeshArrays.keep`. A shader material is copied with
-  `Look.copy_shader_material`.
+  `Look.copy_shader_material`. `view-budget.md` lists the calls that wait
+  and the ones that never do.
 - A frame bench run on the reference PC with the render thread must log no
   "causing RenderingServer synchronizations" warning while measuring.
 

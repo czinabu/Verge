@@ -3431,13 +3431,9 @@ func _dress_lights(art: Node3D) -> void:
 		_lights.smoulder(art, at)
 		# A thin dark wisp off it. The field's great plumes are fire-lit cards
 		# 13 m wide: this near the trail they hung a red sheet over the view.
-		var wisp := _smoke(at, 0.5)
+		var wisp := _smoke(at, 0.5, WISP_SMOKE)
 		wisp.amount = 16
 		(wisp.draw_pass_1 as QuadMesh).size = Vector2(4.5, 4.5)
-		var ramp := ((wisp.process_material as ParticleProcessMaterial).color_ramp as GradientTexture1D).gradient
-		ramp.set_color(0, Color(0.12, 0.08, 0.07, 0.0))
-		ramp.set_color(1, Color(0.15, 0.1, 0.08, 0.5))
-		ramp.set_color(2, Color(0.11, 0.08, 0.07, 0.35))
 		art.add_child(wisp)
 	_lights.hang(art, BURIED.looks(ASH, null)["iron"])
 
@@ -3469,20 +3465,9 @@ func _smoke_bank(at: Vector3, radius: float) -> GPUParticles3D:
 	mat.initial_velocity_max = 0.9
 	mat.scale_min = 0.8
 	mat.scale_max = 1.2
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.5))
-	grow.add_point(Vector2(1.0, 1.0))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
-	fade.set_color(0, Color(0.16, 0.15, 0.14, 0.0))
-	fade.add_point(0.12, Color(0.16, 0.15, 0.14, 0.92))
-	fade.add_point(0.75, Color(0.2, 0.19, 0.18, 0.85))
-	fade.set_color(fade.get_point_count() - 1, Color(0.22, 0.21, 0.2, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.scale_curve = Look.life_curve([Vector2(0.0, 0.5), Vector2(1.0, 1.0)])
+	mat.color_ramp = Look.life_ramp([0.0, 0.12, 0.75, 1.0], [Color(0.16, 0.15, 0.14, 0.0),
+			Color(0.16, 0.15, 0.14, 0.92), Color(0.2, 0.19, 0.18, 0.85), Color(0.22, 0.21, 0.2, 0.0)])
 	var quad := QuadMesh.new()
 	quad.size = Vector2(radius * 1.3, radius * 1.3)
 	var draw := StandardMaterial3D.new()
@@ -3500,9 +3485,20 @@ func _smoke_bank(at: Vector3, radius: float) -> GPUParticles3D:
 	return bank
 
 
+## A fire's smoke over its life, in sRGB (`Look.smoke_card`): fire-lit at the
+## root, then a dark brown that stands against the haze and still reads
+## against the black sky. A wreck that only smoulders gives off a thin dark
+## wisp with no fire in it.
+const SMOKE_WHENS: PackedFloat32Array = [0.0, 0.06, 0.4, 1.0]
+const FIRE_SMOKE: PackedColorArray = [Color(0.9, 0.35, 0.1, 0.0), Color(0.45, 0.2, 0.1, 0.6),
+		Color(0.2, 0.12, 0.09, 0.5), Color(0.12, 0.08, 0.07, 0.0)]
+const WISP_SMOKE: PackedColorArray = [Color(0.12, 0.08, 0.07, 0.0), Color(0.15, 0.1, 0.08, 0.5),
+		Color(0.11, 0.08, 0.07, 0.35), Color(0.12, 0.08, 0.07, 0.0)]
+
+
 ## Fire smoke drifting downwind. The air rising off a burning wreck leans
 ## with it: change its drift and `FIRE_AIR_LEAN` and `FIRE_AIR_BEND` follow.
-func _smoke(at: Vector3, width: float) -> GPUParticles3D:
+func _smoke(at: Vector3, width: float, colours := FIRE_SMOKE) -> GPUParticles3D:
 	var smoke := GPUParticles3D.new()
 	smoke.amount = 36
 	smoke.lifetime = 14.0
@@ -3515,22 +3511,8 @@ func _smoke(at: Vector3, width: float) -> GPUParticles3D:
 	mat.gravity = Vector3(0.5, 0.15, 0.2)
 	mat.initial_velocity_min = 2.5
 	mat.initial_velocity_max = 4.0
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.25))
-	grow.add_point(Vector2(1.0, 1.0))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
-	fade.set_color(0, Color(0.9, 0.35, 0.1, 0.0))
-	# sRGB (`Look.smoke_card`): fire-lit at the root, then a dark brown
-	# that stands against the haze and still reads against the black sky.
-	fade.add_point(0.06, Color(0.45, 0.2, 0.1, 0.6))
-	fade.add_point(0.4, Color(0.2, 0.12, 0.09, 0.5))
-	fade.set_color(fade.get_point_count() - 1, Color(0.12, 0.08, 0.07, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.scale_curve = Look.life_curve([Vector2(0.0, 0.25), Vector2(1.0, 1.0)])
+	mat.color_ramp = Look.life_ramp(SMOKE_WHENS, colours)
 	var quad := QuadMesh.new()
 	quad.size = Vector2(13, 13)
 	# Its ramp is read as the colours written, and a card fades in from 3 m

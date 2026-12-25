@@ -29,6 +29,10 @@ extends SceneTree
 ##
 ## `--native` also counts the engine calls a script makes (RenderingServer,
 ## get_node, ...) as rows of their own, the editor's "Native calls" box.
+## Two faults of the engine's (4.7) show with it: a script's own `free()`
+## can bring the game down, and a call several scripts make in one frame is
+## counted under the first one's name, so read the call and its time, not
+## whose it is.
 ## The profiler adds a little to every script call, so its times run a
 ## little above the bench's own; compare rows with each other, not with
 ## the bench's frame times.

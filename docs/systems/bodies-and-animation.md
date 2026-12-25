@@ -1575,7 +1575,8 @@ third person bend the same.
   run by `PoseBaker` (`core/visual/pose_baker.gd`, shared with Ashfront's
   scenery army): a stand-in made the way a client makes the same bot
   (`Raid.spawn_bot`: the world's `equip_bot` with the bot's seed, or its
-  raider kit, a warlord made one) is posed off in a world of its own, and
+  raider kit, a warlord made one) is posed off in a world of its own (kept
+  for the next bake, since a new `SubViewport` waits on the renderer), and
   each pose merged into one mesh coloured per vertex and simplified to
   `FarBodies.triangles` on a worker thread. The main thread only catches
   a pose (`PoseBaker.snapshot`: each skinned part's bind transforms,

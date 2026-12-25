@@ -13,6 +13,7 @@ static func run(t: Node) -> void:
 	Look.enabled = true
 	await _bakes_a_tree(t)
 	await _bakes_a_gun_on_show(t)
+	await _simplifies_once(t)
 	Look.enabled = was_on
 	await t.frames(2)
 
@@ -113,11 +114,47 @@ static func _bakes_a_gun_on_show(t: Node) -> void:
 	await t.frames(1)
 
 
-static func _on_show(t: Node, id: String, still: bool) -> Node3D:
+## A shop shows the same goods every visit: what a gun is simplified to, its
+## far copy and its steps close by, is kept, not worked out again.
+static func _simplifies_once(t: Node) -> void:
+	var sold: Array[Node3D] = [_on_show(t, "rifle_carbine", true, 13.0)]
+	await t.frames(6)
+	var kept: int = Look._simplified._things.size()
+	sold.append(_on_show(t, "rifle_carbine", true, 13.0))
+	await t.frames(6)
+	var far: Array = sold.map(func(display: Node3D) -> Mesh: return (display.get_node("Model/StillFar") as MeshInstance3D).mesh)
+	t.check(Look._simplified._things.size() == kept and MeshArrays.of(far[0], 0) == MeshArrays.of(far[1], 0),
+			"gun on show: the same gun is simplified once, however often it is put out")
+	var arrays := MeshArrays.of(far[0], 0)
+	var red := PackedColorArray()
+	red.resize((arrays[Mesh.ARRAY_COLOR] as PackedColorArray).size())
+	red.fill(Color.RED)
+	var painted := arrays.duplicate()
+	painted[Mesh.ARRAY_COLOR] = red
+	t.check(MeshArrays.alike(arrays) == MeshArrays.alike(arrays.duplicate(true)) and MeshArrays.alike(arrays) != MeshArrays.alike(painted),
+			"gun on show: a copy counts as the same shape, one in another paint does not")
+	# Its steps come out the same from what is kept as worked out.
+	var piece := sold[0].get_node("Model/Still0") as MeshInstance3D
+	var plan := [[MeshArrays.of(piece.mesh, 0), null, 0]]
+	var steps: Array = [Look._steps(plan), Look._steps(plan)]
+	Look._simplified._things.erase(MeshArrays.alike(plan[0][0]))
+	steps.append(Look._steps(plan))
+	var levels: Array = steps.map(func(made: ImporterMesh) -> Array: return range(made.get_surface_lod_count(0)).map(
+			func(l: int) -> Array: return [made.get_surface_lod_size(0, l), made.get_surface_lod_indices(0, l)]))
+	t.check(not levels[0].is_empty() and levels[0] == levels[2] and levels[1] == levels[2],
+			"gun on show: its steps are the same kept as worked out (%d of them)" % levels[0].size())
+	for display in sold:
+		display.queue_free()
+	await t.frames(1)
+
+
+static func _on_show(t: Node, id: String, still: bool, near := 0.0) -> Node3D:
 	var display := Node3D.new()
 	display.set_meta("display_item", id)
 	if still:
 		display.set_meta("still", 45.0)
+	if near > 0.0:
+		display.set_meta("still_near", near)
 	var model := Node3D.new()
 	model.name = "Model"
 	model.add_child(Node3D.new())

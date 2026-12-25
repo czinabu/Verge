@@ -216,9 +216,10 @@ date in the same PR.
   Anything over 2,000 triangles is drawn in full only within `STILL_NEAR`
   (13 m), with the usual level-of-detail steps, and past it as one light
   copy in one draw (`Look._far_still`): never add goods without
-  `still_near`. Under the lane dummies are dressed one after another, their
-  heavy half off the frame (`Look._dress_forms`), and never hold up an
-  arrival. Keep the way from the door to the counter, round the cases
+  `still_near`. Under the lane they are dressed side by side, the heavy half
+  off the frame (`Look._dress_display`), and the lane waits for them; what
+  they are simplified to is kept, so only a first visit pays for it. Keep
+  the way from the door to the counter, round the cases
   and behind the counter clear (`tests/shop_kit_tests.gd`). Check by eye with
   `visual_check.tscn -- <dir> --market-only [--shop <id>] [--people]`. The near towers (`tower`, `_build_towers`,
   `TOWER_LOOKS`: steel `fins`, lit `bands` or a `diagrid`) keep their three

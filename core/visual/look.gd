@@ -786,6 +786,7 @@ func _exit_tree() -> void:
 	(load("res://core/visual/gear_shapes.gd") as Script).call("release")
 	Human.HeadShape.release()
 	MaterialKinds.let_go()
+	PoseBaker.let_go()
 	for job: Learning in _learning.values():
 		if job.task >= 0:
 			WorkerThreadPool.wait_for_task_completion(job.task)
@@ -2999,20 +3000,9 @@ func _war_column() -> Node3D:
 	mat.turbulence_noise_scale = 3.0
 	mat.turbulence_influence_min = 0.02
 	mat.turbulence_influence_max = 0.08
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.35))
-	grow.add_point(Vector2(1.0, 1.0))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
-	fade.set_color(0, Color(0.55, 0.22, 0.08, 0.0))
-	fade.add_point(0.12, Color(0.42, 0.18, 0.08, 0.22))
-	fade.add_point(0.5, Color(0.2, 0.12, 0.09, 0.16))
-	fade.set_color(fade.get_point_count() - 1, Color(0.07, 0.04, 0.03, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.scale_curve = life_curve([Vector2(0.0, 0.35), Vector2(1.0, 1.0)])
+	mat.color_ramp = life_ramp([0.0, 0.12, 0.5, 1.0], [Color(0.55, 0.22, 0.08, 0.0),
+			Color(0.42, 0.18, 0.08, 0.22), Color(0.2, 0.12, 0.09, 0.16), Color(0.07, 0.04, 0.03, 0.0)])
 	var quad := QuadMesh.new()
 	quad.size = Vector2(column_card, column_card)
 	var draw := ShaderMaterial.new()
@@ -3372,6 +3362,39 @@ func smoke_puff() -> GradientTexture2D:
 	return _puff
 
 
+## The pictures Godot reads a particle's size and colour over its life from,
+## one for each set of points however many effects ask for it. Making one
+## copies it to the card there and then, and a card with a single queue has
+## to finish what it is drawing first: every plume over Ashfront did that
+## twice. They are shared, so give an effect another one, never change one.
+var _life_pictures := {}
+
+
+## A particle's size over its life, through `points` (when, how big).
+func life_curve(points: PackedVector2Array) -> CurveTexture:
+	if not _life_pictures.has(points):
+		var curve := Curve.new()
+		for point in points:
+			curve.add_point(point)
+		var picture := CurveTexture.new()
+		picture.curve = curve
+		_life_pictures[points] = picture
+	return _life_pictures[points]
+
+
+## A particle's colour over its life: `colours` at the moments in `whens`.
+func life_ramp(whens: PackedFloat32Array, colours: PackedColorArray) -> GradientTexture1D:
+	var key := [whens, colours]
+	if not _life_pictures.has(key):
+		var ramp := Gradient.new()
+		ramp.offsets = whens
+		ramp.colors = colours
+		var picture := GradientTexture1D.new()
+		picture.gradient = ramp
+		_life_pictures[key] = picture
+	return _life_pictures[key]
+
+
 ## The material for a smoke card a particle system draws: unshaded, soft,
 ## and its colour ramp read as sRGB, the colours written. Read as linear
 ## (the default) a dark smoke ramp drew pale grey-peach over the haze
@@ -3414,20 +3437,9 @@ func rising_air(tall: float, wide: float, color: Color) -> GPUParticles3D:
 	mat.initial_velocity_min = 3.4
 	mat.initial_velocity_max = 4.4
 	mat.gravity = Vector3.ZERO
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.35))
-	grow.add_point(Vector2(1.0, 1.0))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
-	fade.set_color(0, Color(color, 0.0))
-	fade.add_point(0.15, color)
-	fade.add_point(0.6, Color(color, color.a * 0.6))
-	fade.set_color(fade.get_point_count() - 1, Color(color, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.scale_curve = life_curve([Vector2(0.0, 0.35), Vector2(1.0, 1.0)])
+	mat.color_ramp = life_ramp([0.0, 0.15, 0.6, 1.0], [Color(color, 0.0), color,
+			Color(color, color.a * 0.6), Color(color, 0.0)])
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * (3.0 + wide * 1.3)
 	quad.material = smoke_card(4.0, 14.0)
@@ -4475,6 +4487,10 @@ const LAMP_BEAM := 0.16
 var _lamp_glow := 1.0
 
 
+## The model files opened so far, whose kinds of material are kept.
+var _files_opened := {}
+
+## A model from its file, as it is in there.
 func _instance(path: String) -> Node3D:
 	var scene := load(path) as PackedScene
 	if scene == null:
@@ -4486,6 +4502,11 @@ func _instance(path: String) -> Node3D:
 		# memory, clips and materials included, not read from disk again
 		# (9 ms a person, over 100 with every clip).
 		made.set_meta("file", scene)
+		if not _files_opened.has(path):
+			# What a model wears in its file is often painted over at once, so
+			# nobody would find its kind of material when the model goes.
+			_files_opened[path] = true
+			MaterialKinds.keep(made, {})
 	return made
 
 
@@ -7989,9 +8010,14 @@ func _far_still(model: Node3D, near: float, reach: float, detail := FAR_STILL_DE
 			painted.append(mat)
 	var most := int(clampf(box.get_longest_axis_size() * detail, FAR_STILL_LIMITS.x, FAR_STILL_LIMITS.y * detail / FAR_STILL_DETAIL))
 	var made: Variant = await off_thread(model, func() -> Array:
-		for i in parts.size():
-			parts[i][3] = baker._colours(painted[i], parts[i][0])
-		return [_light_arrays(PoseBaker.build(parts), most), plans.map(_steps)], spread)
+		var key := [most, _painted_alike(baker, parts, painted)]
+		var light: Variant = _simplified.known(key)
+		if light == null:
+			for i in parts.size():
+				parts[i][3] = baker._colours(painted[i], parts[i][0])
+			light = _light_arrays(PoseBaker.build(parts), most)
+			_simplified.keep(key, light)
+		return [light, plans.map(_steps)], spread)
 	baker.free()
 	if made == null:
 		return
@@ -8020,6 +8046,26 @@ func _far_still(model: Node3D, near: float, reach: float, detail := FAR_STILL_DE
 	far.custom_aabb = box
 
 
+## What goods on show were simplified to (`_far_still`, `_steps`), by what
+## went in: a place shows the same ones every visit, and simplifying the
+## Concourse's again held the lane for a second. Their far copies are kept
+## and which triangles each step leaves, some 10 MB: no mesh and no picture.
+static var _simplified := MeshArrays.Kept.new()
+
+
+## The same for `parts` (`PoseBaker.build`) of the same shapes, placed alike
+## and `painted` alike, going by the colours of a few points of each. Runs on
+## any thread.
+static func _painted_alike(baker: PoseBaker, parts: Array, painted: Array[Material]) -> Array:
+	var out := []
+	for i in parts.size():
+		var arrays: Array = parts[i][0]
+		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var some := PackedInt32Array(range(0, count, maxi(1, count / 32)))
+		out.append([MeshArrays.alike(arrays), parts[i][2], hash(baker._colours(painted[i], MeshArrays.picked(arrays, some)))])
+	return out
+
+
 ## What `_steps` needs of a baked piece's mesh, a surface at a time: its
 ## arrays, material and format. Empty for one too light to need steps.
 static func _step_plan(mesh: ArrayMesh) -> Array:
@@ -8046,10 +8092,20 @@ static func _step_plan(mesh: ArrayMesh) -> Array:
 static func _steps(plan: Array) -> ImporterMesh:
 	if plan.is_empty():
 		return null
+	var keys := plan.map(func(surface: Array) -> Array: return MeshArrays.alike(surface[0]))
+	var known := keys.map(func(key: Array) -> Variant: return _simplified.known(key))
+	var fresh := known.has(null)
 	var importer := ImporterMesh.new()
-	for surface: Array in plan:
-		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, surface[0], [], {}, surface[1], "", surface[2])
-	importer.generate_lods(60.0, 25.0, [])
+	for s in plan.size():
+		var surface: Array = plan[s]
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, surface[0], [], {} if fresh else known[s], surface[1], "", surface[2])
+	if fresh:
+		importer.generate_lods(60.0, 25.0, [])
+		for s in plan.size():
+			var steps := {}
+			for l in importer.get_surface_lod_count(s):
+				steps[importer.get_surface_lod_size(s, l)] = importer.get_surface_lod_indices(s, l)
+			_simplified.keep(keys[s], steps)
 	return importer
 
 

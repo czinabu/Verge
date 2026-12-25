@@ -339,6 +339,34 @@ static func corners_of(arrays: Array) -> PackedVector3Array:
 	return tool.commit_to_arrays()[Mesh.ARRAY_VERTEX]
 
 
+## The points of a surface that `which` names, in that order, with everything
+## said of each (no triangles). Any thread.
+static func picked(arrays: Array, which: PackedInt32Array) -> Array:
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	for kind in Mesh.ARRAY_INDEX:
+		var values: Variant = arrays[kind]
+		if values == null or values.is_empty():
+			continue
+		# So many values a point: four bytes of paint, one place.
+		var each: int = values.size() / count
+		var kept: Variant = values.slice(0, 0)
+		kept.resize(which.size() * each)
+		for i in which.size():
+			for k in each:
+				kept[i * each + k] = values[which[i] * each + k]
+		out[kind] = kept
+	return out
+
+
+## The same for two surfaces that hold the same numbers, whichever meshes
+## they are of: a key to keep what was worked out from them by. Any thread.
+static func alike(arrays: Array) -> Array:
+	return [(arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), hash(arrays[Mesh.ARRAY_VERTEX]),
+			hash(arrays[Mesh.ARRAY_INDEX]), hash(arrays)]
+
+
 static func _keep(mesh: Mesh, s: int, arrays: Array) -> void:
 	var id := mesh.get_instance_id()
 	_cache["%d:%d" % [id, s]] = [weakref(mesh), arrays]
@@ -412,28 +440,34 @@ class Kept:
 	var _busy := Mutex.new()
 
 	func has(key: Variant) -> bool:
-		return _found(key) != null
+		return known(key) != null
 
 	## What `make` gives for `key`, worked out if this is the first ask.
 	func of(key: Variant, make: Callable) -> Variant:
-		var thing: Variant = _found(key)
+		var thing: Variant = known(key)
 		if thing != null:
 			return thing
 		_busy.lock()
-		thing = _found(key)
+		thing = known(key)
 		if thing == null:
 			thing = make.call()
-			_lock.lock()
-			_things[key] = thing
-			_lock.unlock()
+			keep(key, thing)
 		_busy.unlock()
 		return thing
 
-	func _found(key: Variant) -> Variant:
+	## What is kept for `key`, or null. With `keep`, for work that several
+	## threads do side by side, each on its own thing: `of` would have them
+	## wait for each other.
+	func known(key: Variant) -> Variant:
 		_lock.lock()
 		var thing: Variant = _things.get(key)
 		_lock.unlock()
 		return thing
+
+	func keep(key: Variant, thing: Variant) -> void:
+		_lock.lock()
+		_things[key] = thing
+		_lock.unlock()
 
 
 ## The built-in shapes' arrays, as the engine makes them (`PrimitiveMesh`):

@@ -15,7 +15,8 @@ static func run(t: Node) -> void:
 	t.add_child(main)
 	await t.frames(20)
 	var base: HomeBase = main.base
-	var world: WorldDef = Worlds.raid_worlds()[0]
+	# The quickest of the launch worlds to raise.
+	var world: WorldDef = Worlds.get_world("frostline")
 	var spot: Transform3D = base.war_portal_spot()
 	var was: bool = Look.enabled
 
@@ -54,6 +55,11 @@ static func run(t: Node) -> void:
 			"then the lane to %s takes over as you reach the surface (%d frames)" % [world.id, waited])
 	await t._wait_until(func() -> bool: return main.raid != null, 240)
 	t.check(main.raid != null and main.raid.world == world, "and you are off to it")
+	# Art goes off only once you stand there: a world half built would go on
+	# without the props it asks for.
+	await t._wait_until(func() -> bool:
+		return not Look.is_dressing() and not main._cover.visible and main._veil == null, 3600)
+	t.check(not main._cover.visible, "where the lane lets you out once it is dressed")
 	Look.enabled = was
 
 	# A sign-out that ends through its ring plays the way in; any other does not.
@@ -79,8 +85,6 @@ static func run(t: Node) -> void:
 	eye.make_current()
 	main.raid.player.free()
 	t.check(main._ring_to(Portal.PLAZA) == out, "the ring is still found once your body has been taken")
-	# The world's decoration is worked out on other threads: never freed under them.
-	await t._wait_until(func() -> bool: return not Look.is_dressing(), 1800)
 	main.queue_free()
 	await t.frames(2)
 	Profile.reset()

@@ -6243,17 +6243,7 @@ static func _breath_puffs() -> CPUParticles3D:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.vertex_color_use_as_albedo = true
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1, 1, 1, 1))
-	ramp.set_color(1, Color(1, 1, 1, 0))
-	var dot := GradientTexture2D.new()
-	dot.gradient = ramp
-	dot.fill = GradientTexture2D.FILL_RADIAL
-	dot.fill_from = Vector2(0.5, 0.5)
-	dot.fill_to = Vector2(0.5, 0.0)
-	dot.width = 32
-	dot.height = 32
-	mat.albedo_texture = dot
+	mat.albedo_texture = Look._soft_dot()
 	quad.material = mat
 	puffs.mesh = quad
 	puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

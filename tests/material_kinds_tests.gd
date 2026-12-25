@@ -12,6 +12,7 @@ static func run(t: Node) -> void:
 	Kinds._kept = {}
 	_check_kind(t)
 	_check_kept(t)
+	_check_opened(t)
 	_check_written(t)
 	await _check_ahead(t)
 	await _check_lists(t)
@@ -100,6 +101,23 @@ static func _check_kept(t: Node) -> void:
 			and Kinds._kept.size() == kinds.size() + 2, "a shader of our own by its file, particles as they are, and one written in a script not at all")
 	t.check(Kinds.under(place, seen).is_empty(), "nothing is looked at twice")
 	place.free()
+
+
+## What a model wears in its file may be painted over before anyone sees it.
+static func _check_opened(t: Node) -> void:
+	Kinds._kept = {}
+	var were := Look._files_opened
+	Look._files_opened = {}
+	var path := Look.OWN_GUNS + "Verge_Carbine.glb"
+	var model := Look._instance(path)
+	var kinds := Kinds.under(model).map(func(material: BaseMaterial3D) -> int: return Kinds.of(material).hash())
+	model.free()
+	t.check(not kinds.is_empty() and kinds.all(func(kind: int) -> bool: return Kinds._kept.has(kind)),
+			"the kinds in a model's file are kept as it is first opened (%d)" % Kinds._kept.size())
+	Kinds._kept = {}
+	Look._instance(path).free()
+	t.check(Kinds._kept.is_empty(), "and looked for that once")
+	Look._files_opened = were
 
 
 ## Shaders written in a script: one each for good, however many draw with it.

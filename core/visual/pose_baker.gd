@@ -1,5 +1,5 @@
 class_name PoseBaker
-extends SubViewport
+extends Node
 ## Far copies of a body, baked (view only): a stand-in actor dressed by
 ## `dress` is posed off in a world of its own (eight frames of its run
 ## cycle, standing, aiming, kneeling and fallen), and each pose is merged
@@ -45,6 +45,9 @@ static var _queue: Array = []
 ## Bakes running now, at most `AT_ONCE`.
 static var _running: Array = []
 const AT_ONCE := 3
+## The worlds stand-ins are posed in, waiting for the next bake: a new
+## `SubViewport` waits for the frame being drawn.
+static var _rooms: Array[SubViewport] = []
 
 signal finished(result: Dictionary)
 
@@ -60,6 +63,7 @@ var marks := false
 ## material has no sheen to show for it (`Look._far_still`).
 var metal_dark := 0.0
 var key := ""
+var _room: SubViewport
 var _actor: Actor
 var _skin: Node
 var _player: AnimationPlayer
@@ -146,25 +150,15 @@ static func _next() -> void:
 
 func _ready() -> void:
 	name = "PoseBaker"
-	own_world_3d = true
-	render_target_update_mode = SubViewport.UPDATE_DISABLED
-	size = Vector2i(2, 2)
 	_meshes.resize(POSES)
-	var ground := StaticBody3D.new()
-	ground.collision_layer = Actor.LAYER_WORLD
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(600, 2, 600)
-	shape.shape = box
-	ground.add_child(shape)
-	add_child(ground)
-	# Far off, so nothing it sounds (a footstep, its fall) is heard.
-	ground.position = Vector3(0, -1, -3000)
+	_room = _new_room() if _rooms.is_empty() else _rooms.pop_back()
+	_room.own_world_3d = true
+	add_child(_room)
 	_actor = Actor.new()
 	_actor.name = "Extra"
 	if dress.is_valid():
 		dress.call(_actor, false)
-	add_child(_actor)
+	_room.add_child(_actor)
 	_actor.remove_from_group("actors")
 	_actor.collision_layer = 0
 	_actor.collision_mask = Actor.LAYER_WORLD
@@ -172,6 +166,32 @@ func _ready() -> void:
 	if dress.is_valid():
 		dress.call(_actor, true)
 	_run()
+
+
+## A world with nothing in it but ground to stand on, never drawn.
+static func _new_room() -> SubViewport:
+	var room := SubViewport.new()
+	room.name = "Room"
+	room.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	room.size = Vector2i(2, 2)
+	var ground := StaticBody3D.new()
+	ground.collision_layer = Actor.LAYER_WORLD
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(600, 2, 600)
+	shape.shape = box
+	ground.add_child(shape)
+	room.add_child(ground)
+	# Far off, so nothing a stand-in sounds (a footstep, its fall) is heard.
+	ground.position = Vector3(0, -1, -3000)
+	return room
+
+
+## Lets go of the worlds kept for the next bake, at quit.
+static func let_go() -> void:
+	for room in _rooms:
+		room.free()
+	_rooms.clear()
 
 
 func _exit_tree() -> void:
@@ -184,6 +204,13 @@ func _finish(result: Dictionary) -> void:
 	baked[key] = result
 	_running.erase(self)
 	finished.emit(result)
+	# The room is kept for the next bake, empty and with no world for the
+	# physics to step meanwhile.
+	remove_child(_room)
+	_room.remove_child(_actor)
+	_room.own_world_3d = false
+	_rooms.append(_room)
+	_actor.queue_free()
 	queue_free()
 	PoseBaker._next.call_deferred()
 

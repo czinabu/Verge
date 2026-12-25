@@ -166,7 +166,9 @@ date in the same PR.
   toward the sun; the glow comes from the embers and sparks alone (Caleb's
   playtest: grey specks washed the scene out). Smoke cards (plumes, flak puffs,
   the war column) use `Look.smoke_puff`, a fine eased puff, never the small
-  dot magnified. A particle smoke card is `Look.smoke_card`: its colour
+  dot magnified. Every plume grows and fades by the same pictures
+  (`Look.life_curve`, `Look.life_ramp`): give one another ramp, never change
+  the one it shares. A particle smoke card is `Look.smoke_card`: its colour
   ramp is read as sRGB, the colours written (read as linear, the default,
   dark smoke drew pale grey-peach on Forward+ while the compatibility
   renderer hid it), and it fades in a few metres from the lens; the war

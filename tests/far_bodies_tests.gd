@@ -48,6 +48,10 @@ static func run(t: Node) -> void:
 	t.check(result.has("meshes") and (result.meshes as Array).size() == PoseBaker.POSES
 			and (result.meshes as Array).all(func(m: Variant) -> bool: return m is Mesh),
 			"its look is baked into every pose (%d frames)" % waited)
+	await t.frames(2)
+	var room: SubViewport = PoseBaker._rooms.back() if not PoseBaker._rooms.is_empty() else null
+	t.check(room != null and not room.is_inside_tree() and not room.own_world_3d and room.find_children("*", "Actor", true, false).is_empty(),
+			"the world its stand-in was posed in is kept for the next, empty (making one waits for the drawing)")
 	# Bodies alike but for their clothes and skin share a bake: the vertices
 	# say which are suit and which bare skin, and each copy carries its own.
 	var colours: PackedColorArray = (result.meshes[0] as Mesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
