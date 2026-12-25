@@ -5646,7 +5646,9 @@ func _melee_model(weapon: Weapon) -> Node3D:
 	model.transform = Transform3D(turn, Vector3.ZERO) * model.transform
 	holder.position.y = -pick[3]
 	var key := "%s@%.2f" % [pick[1], pick[2]]
-	_fit_hands(holder, key, is_two_handed(weapon))
+	# A long haft swung with both hands is held up it where the table says, so
+	# there is room for the off hand under the weapon hand (a hammer).
+	_fit_hands(holder, key, is_two_handed(weapon), pick[3] if is_two_handed(weapon) and pick[3] > HAND_WIDTH * 2.0 else -1.0)
 	slim_handle(holder, key, path)
 	# The weapon hand closes round this handle with a grip fitted to it
 	# (`grip_clip`, `WeaponArm.use_grip`).

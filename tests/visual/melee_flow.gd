@@ -5,8 +5,9 @@ extends RefCounted
 ## foot that slides under one shows.
 ##
 ##   godot --fixed-fps 60 --path . res://tests/visual_check.tscn -- <dir> --melee-flow-only \
-##       [tag=before] [held=fists,blade_scrap] [only=combo,combo_jog] [views=side,front,first,third] [body=f] [size=480]
-##   (the last is how high a picture is; `--resolution 1280x720` for the player's own views)
+##       [tag=before] [held=fists,blade_scrap] [only=combo,combo_jog] [views=side,front,first,third] [body=f] [size=480] [beat=14]
+##   (size is how high a picture is; `--resolution 1280x720` for the player's own views;
+##   beat the ticks from press to press in a string, more for a slow weapon: 42 for the hammer)
 ##
 ## Saves `<dir>/<tag>/<held>_<row>_<view>/NNN.jpg`. The camera travels with the
 ## body, never with its turn. `tests/anim_bench.gd` puts numbers on the same.
@@ -43,16 +44,16 @@ const ROWS := [
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
-	var opts := {"tag": "now", "held": "fists,blade_scrap", "only": "", "views": "side,front", "body": "", "size": "480"}
+	var opts := {"tag": "now", "held": "fists,blade_scrap", "only": "", "views": "side,front", "body": "", "size": "480", "beat": "14"}
 	for arg in args:
 		var key := arg.get_slice("=", 0)
 		if opts.has(key) and "=" in arg:
 			opts[key] = arg.get_slice("=", 1)
 	for held: String in opts["held"].split(",", false):
-		await _film(v, held, opts["only"].split(",", false), opts["views"].split(",", false), out_dir.path_join(opts["tag"]), opts["body"], int(opts["size"]))
+		await _film(v, held, opts["only"].split(",", false), opts["views"].split(",", false), out_dir.path_join(opts["tag"]), opts["body"], int(opts["size"]), int(opts["beat"]))
 
 
-static func _film(v: Node, held: String, only: PackedStringArray, views: PackedStringArray, dir: String, build: String, size: int) -> void:
+static func _film(v: Node, held: String, only: PackedStringArray, views: PackedStringArray, dir: String, build: String, size: int, beat: int) -> void:
 	var raid := Raid.new()
 	v.add_child(raid)
 	raid.start(Worlds.get_world("range"), 42, [] if held == "fists" else [held])
@@ -97,10 +98,13 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 			await v._settle(50 if row[1] != Vector2.ZERO else 5)
 			cam.current = true
 			RenderingServer.render_loop_enabled = true
-			for i in int(row[6]):
-				if i in (row[2] as Array):
+			# The rows are written for a string pressed every 14 ticks.
+			var string: bool = not (row[2] as Array).is_empty() and int(row[5]) < 0
+			var presses: Array = (row[2] as Array).map(func(at: int) -> int: return at * beat / 14 if string else at)
+			var from := int(row[3]) * beat / 14 if string and int(row[3]) > 0 else int(row[3])
+			for i in int(row[6]) + ((beat - 14) * 3 if string else 0):
+				if i in presses:
 					p.cmd.primary_pressed = true
-				var from := int(row[3])
 				var holding := from >= 0 and i >= from and i < from + int(row[4])
 				if holding and i == from:
 					p.cmd.primary_pressed = true

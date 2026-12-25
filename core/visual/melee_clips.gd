@@ -42,7 +42,7 @@ const FightSteps := preload("res://core/visual/fight_steps.gd")
 ## and the hook as a combo's three blows, a haymaker for the heavy, the back
 ## hand's hook and a blow to the body for a string's two endings, one high
 ## guard for every side.
-const SETS := {
+static var SETS := {
 	"sword": {
 		"swings": {
 			MeleeWeapon.Dir.RIGHT: "Verge_Sword_Light_R",
@@ -94,79 +94,50 @@ const SETS := {
 		# one is set down, the rest as the lead foot is.
 		"back_foot": ["Verge_Fists_Cross", "Verge_Fists_Haymaker", "Verge_Fists_Opener"],
 	},
-	"katana": {
-		"swings": {
-			MeleeWeapon.Dir.RIGHT: "Verge_Katana_Light_R",
-			MeleeWeapon.Dir.LEFT: "Verge_Katana_Light_L",
-			MeleeWeapon.Dir.OVERHEAD: "Verge_Katana_Overhead",
-			"heavy": "Verge_Katana_Heavy",
-			"opener": "Verge_Katana_Opener",
-			"finish": "Verge_Katana_Finish",
-		},
-		"guards": {
-			MeleeWeapon.Dir.RIGHT: "Verge_Katana_Guard_R",
-			MeleeWeapon.Dir.LEFT: "Verge_Katana_Guard_L",
-			MeleeWeapon.Dir.OVERHEAD: "Verge_Katana_Guard_Up",
-			# On the move with no blow to meet, by the way it goes (`_guard_shown`).
-			"back": "Verge_Katana_Guard_Back",
-			"in": "Verge_Katana_Guard_In",
-		},
-		# A blow stopped, and one turned aside, by the side it was met on.
-		"blocks": {
-			MeleeWeapon.Dir.RIGHT: "Verge_Katana_Block_R",
-			MeleeWeapon.Dir.LEFT: "Verge_Katana_Block_L",
-			MeleeWeapon.Dir.OVERHEAD: "Verge_Katana_Block_Up",
-		},
-		"parries": {
-			MeleeWeapon.Dir.RIGHT: "Verge_Katana_Parry_R",
-			MeleeWeapon.Dir.LEFT: "Verge_Katana_Parry_L",
-			MeleeWeapon.Dir.OVERHEAD: "Verge_Katana_Parry_Up",
-		},
-		"backhands": [],
-		"thrusts": ["Verge_Katana_Heavy"],
-		"ready": "Verge_Katana_Ready",
-		"ready_for": 1.6,
-		# Drawn and standing, or with a foe near, it is held in its stance;
-		# only going somewhere is it carried.
-		"stands": true,
-		"steps": true,
-	},
-	"spear": {
-		"swings": {
-			MeleeWeapon.Dir.RIGHT: "Verge_Spear_Light_R",
-			MeleeWeapon.Dir.LEFT: "Verge_Spear_Light_L",
-			MeleeWeapon.Dir.OVERHEAD: "Verge_Spear_Overhead",
-			"heavy": "Verge_Spear_Heavy",
-			"opener": "Verge_Spear_Opener",
-			"finish": "Verge_Spear_Finish",
-		},
-		"guards": {
-			MeleeWeapon.Dir.RIGHT: "Verge_Spear_Guard_R",
-			MeleeWeapon.Dir.LEFT: "Verge_Spear_Guard_L",
-			MeleeWeapon.Dir.OVERHEAD: "Verge_Spear_Guard_Up",
-			"back": "Verge_Spear_Guard_Back",
-			"in": "Verge_Spear_Guard_In",
-		},
-		"blocks": {
-			MeleeWeapon.Dir.RIGHT: "Verge_Spear_Block_R",
-			MeleeWeapon.Dir.LEFT: "Verge_Spear_Block_L",
-			MeleeWeapon.Dir.OVERHEAD: "Verge_Spear_Block_Up",
-		},
-		"parries": {
-			MeleeWeapon.Dir.RIGHT: "Verge_Spear_Parry_R",
-			MeleeWeapon.Dir.LEFT: "Verge_Spear_Parry_L",
-			MeleeWeapon.Dir.OVERHEAD: "Verge_Spear_Parry_Up",
-		},
-		"backhands": [],
-		"thrusts": ["Verge_Spear_Light_R", "Verge_Spear_Light_L", "Verge_Spear_Heavy", "Verge_Spear_Finish"],
-		"ready": "Verge_Spear_Ready",
-		"ready_for": 1.6,
-		"stands": true,
-		"steps": true,
-	},
+	"katana": _whole_set("Katana", ["Heavy"]),
+	"spear": _whole_set("Spear", ["Light_R", "Light_L", "Heavy", "Finish"]),
+	"hammer": _whole_set("Hammer"),
 }
 ## The set of each weapon with a technique of its own (`ActionPose.technique`).
-const WEAPON_SETS := {"slash": "sword", "cut": "katana", "thrust2": "spear"}
+const WEAPON_SETS := {"slash": "sword", "cut": "katana", "thrust2": "spear", "chop2": "hammer"}
+
+
+
+## A set made whole for one weapon (`tools/blender/clips/<name>.py`), its
+## clips named alike: a cut from each side, the heavy and a string's two
+## endings; a guard for each side a blow comes to and two for going back and
+## in with none to meet (`_guard_shown`); a blow stopped and one turned aside
+## on each side. Drawn and standing, or with a foe near, the weapon is held in
+## its stance ("stands"); only going somewhere is it carried. `thrusts` are
+## the blows that go in point first.
+static func _whole_set(name: String, thrusts: Array = []) -> Dictionary:
+	var by_side := func(kind: String) -> Dictionary:
+		return {
+			MeleeWeapon.Dir.RIGHT: "Verge_%s_%sR" % [name, kind],
+			MeleeWeapon.Dir.LEFT: "Verge_%s_%sL" % [name, kind],
+			MeleeWeapon.Dir.OVERHEAD: "Verge_%s_%sUp" % [name, kind],
+		}
+	var swings: Dictionary = by_side.call("Light_")
+	swings[MeleeWeapon.Dir.OVERHEAD] = "Verge_%s_Overhead" % name
+	var guards: Dictionary = by_side.call("Guard_")
+	for own: String in ["Heavy", "Opener", "Finish"]:
+		swings[own.to_lower()] = "Verge_%s_%s" % [name, own]
+	for way: String in ["Back", "In"]:
+		guards[way.to_lower()] = "Verge_%s_Guard_%s" % [name, way]
+	return {
+		"swings": swings,
+		"guards": guards,
+		"blocks": by_side.call("Block_"),
+		"parries": by_side.call("Parry_"),
+		"backhands": [],
+		"thrusts": thrusts.map(func(blow: String) -> String: return "Verge_%s_%s" % [name, blow]),
+		"ready": "Verge_%s_Ready" % name,
+		"ready_for": 1.6,
+		"stands": true,
+		"steps": true,
+	}
+
+
 ## The abilities the body shows itself (`ActionPose`), whatever set is held.
 const NOT_KEYED := ["pound", "vault"]
 ## The swing style the fists' set is (`MeleeWeapon.swing_style`).

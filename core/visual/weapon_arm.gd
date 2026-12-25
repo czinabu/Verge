@@ -319,6 +319,12 @@ var clip_slide := 0.0
 var off_pull_most := 0.25
 var _both_turns: Array = [null, null]
 var _both_spin := 0.0
+## How the hand node sits in the weapon wrist's own frame, kept from when the
+## off hand reached for the handle (`_hold_both`). Read off the fingers again
+## once they had closed into the grip fitted to the handle (`use_grip`), it
+## came out 5 degrees round and took the handle out of the off fist: 2 cm at
+## a hammer's foot, 4 in a wide guard.
+var _both_hold: Variant = null
 ## Set by the skin while drawing or putting a weapon away: a point in the
 ## actor's frame the weapon hand reaches for, and how far it gives in to it.
 var override_point := Vector3.ZERO
@@ -1901,6 +1907,7 @@ func _clip_both(melee: MeleeWeapon) -> bool:
 ## them after, which moved the handle out of the off fist).
 func _hold_both(melee: MeleeWeapon) -> void:
 	_both_turns = [null, null]
+	_both_hold = null
 	if not _clip_both(melee):
 		_both_spin = 0.0
 		return
@@ -1910,6 +1917,14 @@ func _hold_both(melee: MeleeWeapon) -> void:
 	_turn_wrist(_off_wrist, _clip_turns[1], weight)
 	for which in 2:
 		_both_turns[which] = skeleton.get_bone_global_pose([_wrist, _off_wrist][which]).basis.orthonormalized()
+	var hold: Variant = _clip_hold(melee)
+	if hold != null:
+		_both_hold = _wrist_turn().inverse() * (hold as Basis)
+
+
+## Which way the weapon wrist is turned, in the world.
+func _wrist_turn() -> Basis:
+	return skeleton.global_basis.orthonormalized() * skeleton.get_bone_global_pose(_wrist).basis.orthonormalized()
 
 
 func _turn_wrist(bone: int, to: Basis, weight: float) -> void:
@@ -2609,6 +2624,8 @@ func _clip_frame() -> Array:
 ## (`ActionPose.cut_edge`) toward the knuckles, so the edge the clip rolled
 ## onto the cut leads it. Null without the finger bones.
 func _clip_hold(melee: MeleeWeapon) -> Variant:
+	if _both_hold != null and _clip_both(melee):
+		return (_wrist_turn() * (_both_hold as Basis)).orthonormalized()
 	var frame: Array = _clip_frame()
 	if frame.is_empty():
 		return null
