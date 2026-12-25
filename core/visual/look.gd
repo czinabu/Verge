@@ -1295,16 +1295,24 @@ func is_dressing() -> bool:
 ## `art` went meanwhile (the map was freed), and the loop must stop.
 func breathe(art: Node) -> bool:
 	_report_slow("a build step", _since_breath)
-	var placed := art.is_inside_tree()
+	var placed := _placed(art)
 	if spread_dressing:
 		await _turn()
 	_since_breath = Time.get_ticks_usec()
 	return _still_there(art, placed)
 
 
+## Whether `node` is somewhere, so that out of the tree means gone
+## (`_still_there`): it is in the tree now, or it was as its building began
+## (`building`, `dressing`). A step told that its place went ends, and the
+## next one, asking only then, must be told so too.
+func _placed(node: Node) -> bool:
+	return node.is_inside_tree() or _dressing.has(node.get_instance_id())
+
+
 ## Whether `node` is still there after a wait. A place being left comes out
 ## of the tree whole and is freed a piece at a time (`Main._take_down`), so
-## one that was in the tree (`placed`) and no longer is has gone too.
+## one that had its place (`_placed`) and is no longer in the tree is gone.
 static func _still_there(node: Variant, placed: bool) -> bool:
 	return is_instance_valid(node) and (not placed or (node as Node).is_inside_tree())
 
@@ -1321,7 +1329,7 @@ static func _still_there(node: Variant, placed: bool) -> bool:
 func off_thread(art: Node, job: Callable, spread := spread_dressing, first := false) -> Variant:
 	if not spread:
 		return job.call()
-	var placed := art.is_inside_tree()
+	var placed := _placed(art)
 	var out := []
 	var work := LongJobs.start(func() -> void: out.append(job.call()), first)
 	_jobs.append(work)
@@ -7887,7 +7895,7 @@ var _forming := 0
 ## surfaces under `model` (`GearShapes.Unfinished`); then for its turn. False
 ## if it went meanwhile.
 func _worn_ready(model: Variant) -> bool:
-	var placed := (model as Node).is_inside_tree()
+	var placed := _placed(model)
 	_off_frame += 1
 	while is_instance_valid(model) and not GearShapes.ready(model):
 		await get_tree().process_frame
@@ -7904,7 +7912,7 @@ func _worn_ready(model: Variant) -> bool:
 func gear_ready(node: Variant, recipes: Array, spread := spread_dressing) -> bool:
 	if not spread:
 		return true
-	var placed := (node as Node).is_inside_tree()
+	var placed := _placed(node)
 	_off_frame += 1
 	while is_instance_valid(node):
 		var there := true
@@ -7920,7 +7928,7 @@ func gear_ready(node: Variant, recipes: Array, spread := spread_dressing) -> boo
 
 ## Waits its turn (`_turn`) if `spread`; false if `node` went meanwhile.
 func rest(node: Variant, spread: bool) -> bool:
-	var placed := (node as Node).is_inside_tree()
+	var placed := _placed(node)
 	if spread:
 		await _turn()
 	return _still_there(node, placed)
