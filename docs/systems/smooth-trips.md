@@ -63,7 +63,8 @@ and at once otherwise, and gives back what it returns (null if `art` went).
 
 - Numbers only: mesh arrays, noise, a kit's fit, letters. Never the scene
   tree, never the renderer, never a `load()` (one on a worker can wait for
-  the main thread, which may be waiting for it).
+  the main thread, which may be waiting for it): what a job reads from a file
+  is loaded before it is given out (`GearShapes._load_finishes`).
 - Never `self` of a node, nor a method or lambda of one: the place may be
   freed while the job runs. Copy what it needs into locals, pass a static
   function its arguments with `bind`, and ask `Terrain.height_reader()` for the
@@ -72,6 +73,9 @@ and at once otherwise, and gives back what it returns (null if `art` went).
   one goes over a surface at a time (`KitMesh.raised`).
 - Collision cannot be made there: the physics server works on the main thread
   whoever asks.
+- A job given to the engine's workers any other way has to be waited for when
+  the game closes (`Look.finish_jobs`): one still running a script then hangs
+  the game or brings it down.
 - There are ready-made ones: `KitMesh.merged` and `raised` (scenery from kit
   pieces), `Look.merge_spread` (`merge_pieces` for a place going up),
   `Look.noise_picture` and `noise_block`, `Look.letters`, `Look.gear_ready`
@@ -113,6 +117,28 @@ Each of these was one, with what it cost in a headless run in the cloud.
   and attachments go (`_learn_gun`, as its file comes in), a new kit is fitted
   to the body (`WornFit.work_out`; the gear hangs unfitted for a few frames).
 
+## Shaders
+
+Godot makes a shader for each kind of material in use (which options are on,
+never the colours, numbers or pictures), draws all of that kind with it, and
+throws it away with the last of them. Making one holds the drawing up for 6
+to 26 ms, even from its store on disk, where one there already takes under
+0.1. A trip met 20 to 50 of them, on every visit. **No headless run shows
+this.** `MaterialKinds` (`core/visual/material_kinds.gd`) keeps them:
+
+- A place that goes leaves one bare material of each kind behind
+  (`Main._free_left_over`), so the next visit finds them all made.
+- A place nobody has been to has its kinds made ahead of the trip, one every
+  `kind_gap_ms` (`Look.make_kinds`), from its `art_kinds.json`
+  (`WorldDef.art_kinds`).
+- A shader written in a script comes from `Look.MaterialKinds.written(code)`,
+  never a `Shader.new()` each time: each of those is a kind of its own. The
+  watch, the visor and the phone alone made 14 again with every new life.
+
+To count them, make a trip with the real renderer (below) and `--verbose`,
+which prints a "Shader cache miss" for each while the run has no store of its
+own.
+
 ## Files ahead
 
 A world's `art_files.json` beside its `world.gd` lists the files it is dressed
@@ -126,7 +152,10 @@ godot --headless --verbose --path . res://tests/visual_check.tscn -- <dir> --tri
 ```
 
 A file missing from the list is only slower (it loads as it is needed); one in
-the list that is gone is skipped.
+the list that is gone is skipped. The same run writes the world's kinds of
+material (`art_kinds.json`, above). One run sees one roll of what raiders and
+the like bring: gear added to a `raider_kit` goes in the list by hand, model
+and `_Wear.png` (`-- --groups art_lists` says what is missing).
 
 ## Your own server stays up
 
@@ -154,3 +183,9 @@ res://tests/visual_check.tscn` profiles one leg (`--profile-leg <n>`). Headless
 frames never take under 7 ms, one run of the same code can be twice as late as
 the next, and nothing about the graphics card shows: compare several runs on a
 quiet machine. Never run two at once: they share a port.
+
+With a renderer (a window, or a virtual screen and software drawing) drop
+`--headless` and add `--render-thread separate`, or the drawing is counted as
+the game's own. Software drawing takes minutes a trip and its times mean
+nothing, but it shows what goes wrong only there: files, shaders and read-backs
+a headless run never asks for.

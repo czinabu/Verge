@@ -5181,7 +5181,7 @@ func weapon_files(id: String) -> Array[String]:
 		var pick := _melee_pick(blade)
 		blade.free()
 		if pick[1] != "":
-			out.append(melee_path(pick[1]))
+			out.append_array([melee_path(pick[1]), melee_path(pick[1]).get_basename() + "_Wear.png"])
 	elif ItemDB.has_tag(id, "firearm") and not ItemDB.has_tag(id, "power"):
 		var file: String = _gun_entry(id)[1]
 		var own := OWN_GUNS + file

@@ -36,5 +36,6 @@
 	{"transparency":1},
 	{"cull_mode":2,"roughness_texture_channel":1,"normal_enabled":true},
 	{"cull_mode":2,"emission_enabled":true},
-	{"transparency":4,"cull_mode":2}
+	{"transparency":4,"cull_mode":2},
+	{"vertex_color_use_as_albedo":true,"vertex_color_is_srgb":true}
 ]

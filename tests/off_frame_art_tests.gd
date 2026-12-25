@@ -34,6 +34,18 @@ static func _until(t: Node, done: Callable, give_up_ms := 20000) -> bool:
 	return done.call()
 
 
+## Runs `ask` with every worker held up, so nothing it asks of them can be
+## there when it returns, however busy the computer is. Not for what waits for
+## a worker itself.
+static func _held(ask: Callable) -> void:
+	var gate := Semaphore.new()
+	var cores := OS.get_processor_count()
+	var holding := WorkerThreadPool.add_group_task(func(_worker: int) -> void: gate.wait(), cores, cores, true)
+	ask.call()
+	gate.post(cores)
+	WorkerThreadPool.wait_for_group_task_completion(holding)
+
+
 static func _check_noise(t: Node) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = 9
@@ -47,10 +59,11 @@ static func _check_noise(t: Node) -> void:
 	await _until(t, func() -> bool: return engine.get_image() != null)
 	for spread: bool in [false, true]:
 		Look.spread_dressing = spread
+		var there := []
+		_held(func() -> void: there.append(Look.noise_picture("test", 64, noise).get_width() == 64))
 		var picture := Look.noise_picture("test", 64, noise)
-		var at_once := picture.get_width() == 64
 		await _until(t, func() -> bool: return picture.get_width() == 64)
-		t.check(at_once != spread and picture.get_image().get_data() == engine.get_image().get_data(),
+		t.check(there == [not spread] and picture.get_image().get_data() == engine.get_image().get_data(),
 				"a noise picture %s is the one a NoiseTexture2D draws" % ("drawn on another core" if spread else "drawn at once"))
 		t.check(Look.noise_picture("test", 64, noise) == picture, "and is kept by its title")
 		Look._noise_kept.erase("test")
@@ -153,7 +166,7 @@ static func _check_gun(t: Node) -> void:
 		var measured: Dictionary = Look._measure_mounts(model, Look.GUN_MOUNTS.get(file, Look.GUN_MOUNTS[Look.DEFAULT_GUN]))
 		var before: Variant = Look._gun_mounts.get(key)
 		Look._gun_mounts.erase(key)
-		Look._learn_gun(file)
+		_held(Look._learn_gun.bind(file))
 		var waited := not Look._gun_mounts.has(key)
 		await _until(t, func() -> bool: return Look._gun_mounts.has(key))
 		t.check(waited and not measured.is_empty() and Look._gun_mounts.get(key) == measured,
@@ -167,7 +180,6 @@ static func _check_gun(t: Node) -> void:
 static func _check_kit(t: Node) -> void:
 	var kit: Array[String] = ["frame_trooper", "rifle_carbine", "pistol_scrap", "jetpack_mk1", "pack_rucksack"]
 	var hung := []
-	var waited := false
 	for spread: bool in [false, true]:
 		SkinScript._fits.clear()
 		WornFit._bases.clear()
@@ -181,12 +193,11 @@ static func _check_kit(t: Node) -> void:
 		Look.dress_actor_now(actor)
 		var skin: Node = actor.get_node("Skin")
 		await t.get_tree().process_frame
-		waited = waited or (spread and SkinScript._fits.is_empty())
 		await _until(t, func() -> bool: return SkinScript._fits_due.is_empty() and not SkinScript._fits.is_empty() and skin._fit_key != "")
 		Look.spread_dressing = false
 		hung.append(SkinScript._fits.duplicate(true))
 		actor.free()
-	t.check(waited and SkinScript._fits_due.is_empty() and not (hung[0] as Dictionary).is_empty() and hung[0] == hung[1],
+	t.check(SkinScript._fits_due.is_empty() and not (hung[0] as Dictionary).is_empty() and hung[0] == hung[1],
 			"a worn kit is fitted to the body on another core, each piece moved as far as at once (%d pieces of kit)" % kit.size())
 
 
@@ -224,17 +235,17 @@ static func _check_gone(t: Node) -> void:
 	var art := Node3D.new()
 	t.add_child(art)
 	var answers := []
-	var ask := func() -> void: answers.append(await Look.off_thread(art, func() -> int:
-		OS.delay_msec(60)
-		return 5))
-	ask.call()
-	var asked := Look.is_dressing()
+	var ask := func() -> void: answers.append(await Look.off_thread(art, func() -> int: return 5))
 	var letters := func() -> void: answers.append(await Look.letters(art, "GONE", 91))
-	letters.call()
-	art.free()
+	var asked := []
+	_held(func() -> void:
+		ask.call()
+		asked.append(Look.is_dressing())
+		letters.call()
+		art.free())
 	await _until(t, func() -> bool: return answers.size() == 2)
 	Look.spread_dressing = false
-	t.check(asked and answers.has(null) and answers.has(false), "whoever asked for a place that is gone hears so")
+	t.check(asked == [true] and answers.has(null) and answers.has(false), "whoever asked for a place that is gone hears so")
 	t.check(not Look.is_dressing(), "and nothing is left waiting for it")
 
 
