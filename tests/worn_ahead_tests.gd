@@ -66,6 +66,7 @@ static func run(t: Node) -> void:
 	t.check(GearShapes._coming.is_empty(), "and what the worker made of it is let go")
 	GearShapes._built.erase("test:slow")
 	await _check_finishes(t)
+	await _check_put_on(t)
 
 
 ## With a display the finishes wear pictures (`GearShapes.drawn`), which no
@@ -96,6 +97,89 @@ static func _check_finishes(t: Node) -> void:
 	GearShapes._finishes_in = was[1]
 	GearShapes._finish_tex = was[2]
 	GearShapes._mats = was[3]
+
+
+## A body in play (`Look.in_play`) puts on armor nobody has worn yet: it keeps
+## what it had on until every piece is built, and stands as if it had all been
+## done at once.
+static func _check_put_on(t: Node) -> void:
+	var was := [Look.enabled, Look.in_play]
+	Look.enabled = true
+	var recipes := SkinScript.frame_recipes("frame_bulwark", "", "rm")
+	var worn: Array[Dictionary] = []
+	for in_play: bool in [false, true]:
+		var actor := Actor.new()
+		t.add_child(actor)
+		actor.set_physics_process(false)
+		actor.frame_id = "frame_trooper"
+		Look.in_play = false
+		Look.set_appearance(actor, {"build": "rm"})
+		Look.dress_actor_now(actor)
+		var skin: Node = actor.get_node("Skin")
+		await t.frames(3)
+		await _until(t, func() -> bool: return skin._lay_jobs.is_empty())
+		for recipe: Array in recipes:
+			GearShapes._built.erase(recipe[0])
+		SkinScript.WeaponArm._worn_learned.clear()
+		Look.in_play = in_play
+		actor.frame_id = "frame_bulwark"
+		skin._update_frame()
+		if in_play:
+			t.check(skin._frame_id.begins_with("frame_trooper") and skin.awaits_gear() and Look.is_building(skin),
+					"new armor is ordered, the old one stays on and the lane waits for it")
+			t.check(not skin.can_go_far(), "meanwhile no far copy is drawn in its place")
+			var bare := 0
+			var give_up := Time.get_ticks_msec() + 30000
+			while skin.awaits_gear() and Time.get_ticks_msec() < give_up:
+				bare += int(skin._frame_parts.is_empty() or not is_instance_valid(skin._frame_parts[0]))
+				await t.get_tree().process_frame
+			t.check(bare == 0 and skin._frame_id.begins_with("frame_bulwark") and not Look.is_building(skin),
+					"and it goes on once every piece is built, with the body never bare")
+		else:
+			t.check(skin._frame_id.begins_with("frame_bulwark") and not skin.awaits_gear(), "out of play new armor is on at once")
+		await _until(t, func() -> bool: return skin._lay_jobs.is_empty() and not Look.is_dressing())
+		await t.frames(3)
+		worn.append({
+			"pieces": skin._frame_parts.map(func(part: BoneAttachment3D) -> Array: return [part.bone_name, _meshes(part).size()]),
+			"laid": skin._frame_laid.map(func(laid: MeshInstance3D) -> Array: return MeshArrays.of(laid.mesh, 0)),
+			"outline": skin.arm._trunk.duplicate(),
+		})
+		actor.free()
+	for what: String in worn[0]:
+		t.check(not worn[0][what].is_empty() and worn[0][what] == worn[1][what],
+				"its %s either way (%d)" % [{"pieces": "same pieces hang", "laid": "plates lie on the body the same",
+				"outline": "arm keeps clear of the same outline"}[what], worn[0][what].size()])
+	# Taken off again before it is there.
+	Look.in_play = true
+	for recipe: Array in recipes:
+		GearShapes._built.erase(recipe[0])
+	var quick := Actor.new()
+	t.add_child(quick)
+	quick.set_physics_process(false)
+	Look.set_appearance(quick, {"build": "rm"})
+	Look.dress_actor_now(quick)
+	var skin: Node = quick.get_node("Skin")
+	quick.frame_id = "frame_bulwark"
+	skin._update_frame()
+	var ordered: bool = skin.awaits_gear()
+	quick.frame_id = ""
+	skin._update_frame()
+	t.check(ordered and not skin.awaits_gear() and skin._frame_parts.is_empty(), "armor taken off again before it came is waited for no more")
+	quick.frame_id = "frame_bulwark"
+	skin._update_frame()
+	quick.free()
+	t.check(not Look.is_dressing(), "nor is it once the body is gone")
+	GearShapes.release()
+	Look.enabled = was[0]
+	Look.in_play = was[1]
+
+
+## In real time: with `--fixed-fps` a frame passes in none.
+static func _until(t: Node, done: Callable) -> bool:
+	var give_up := Time.get_ticks_msec() + 30000
+	while not done.call() and Time.get_ticks_msec() < give_up:
+		await t.get_tree().process_frame
+	return done.call()
 
 
 static func _meshes(root: Node) -> Array:
