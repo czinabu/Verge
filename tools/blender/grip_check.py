@@ -156,8 +156,9 @@ def _sink(points: list, axis: Vector, at: Vector, prof: dict, bin_m: float = 0.0
 	return worst
 
 
-def _skin_by_bone(arm, hand: str) -> dict:
-	"""Bone name -> world points of the posed skin weighted mostly to it."""
+def _skin_by_bone(arm, hand: str, bones: tuple = FINGERS) -> dict:
+	"""Bone name -> world points of the posed skin weighted mostly to it, of
+	the bones whose names start with one of `bones`."""
 	deps = bpy.context.evaluated_depsgraph_get()
 	out: dict = {}
 	for o in arm.children:
@@ -171,7 +172,7 @@ def _skin_by_bone(arm, hand: str) -> dict:
 				continue
 			g = max(v_src.groups, key=lambda x: x.weight)
 			name = groups.get(g.group, "")
-			if name.endswith("." + hand) and name.startswith(FINGERS):
+			if name.endswith("." + hand) and name.startswith(bones):
 				out.setdefault(name, []).append(ev.matrix_world @ v.co)
 		ev.to_mesh_clear()
 	return out
@@ -413,13 +414,15 @@ def _turn_toward(b, closed_q, open_q, t: float) -> None:
 	b.rotation_quaternion = q
 
 
-def wrap_grip(arm, holder, hand: str, closed_pose: dict) -> dict:
+def wrap_grip(arm, holder, hand: str, closed_pose: dict, clear_palm: bool = False) -> dict:
 	"""Seats the handle in the palm and wraps the fingers round it.
 
 	The handle keeps its direction (along the knuckles, out of the thumb
 	side) and is moved to rest against the palm: its middle the handle's
 	radius plus the palm's depth in from the middle knuckle, toward where the
-	closed fist's fingers ring. Then each finger, joint by joint from the
+	closed fist's fingers ring. `clear_palm` then moves it out until the palm's
+	own skin rests on it all along (one leaning across the palm sank into the
+	heel of the hand). Then each finger, joint by joint from the
 	palm, turns (along the way the fist closes it, from straight) until the
 	rest of the finger would come within `FINGER_HALF` of the handle's
 	surface; the thumb likewise. Returns the shares and the move."""
@@ -460,6 +463,14 @@ def wrap_grip(arm, holder, hand: str, closed_pose: dict) -> dict:
 	centre = knuckle + toward * (r + PALM_DEPTH)
 	# Keep the fist where it was along the handle; move it across.
 	move = (centre - at) - axis * (centre - at).dot(axis)
+	if clear_palm:
+		whole = radius_profile(held, axis, at)
+		palm = _skin_by_bone(arm, hand, ("Wrist",)).get("Wrist." + hand, [])
+		for _ in range(12):
+			sunk = _sink(palm, axis, at + move, whole)
+			if sunk < 0.001:
+				break
+			move += toward * sunk * 0.7
 	world = holder.matrix_world.copy()
 	world.translation += move
 	holder.matrix_world = world

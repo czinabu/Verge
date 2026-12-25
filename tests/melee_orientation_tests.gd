@@ -98,6 +98,7 @@ static func _check_weapon(t: Node, id: String) -> void:
 			var tech := ""
 			var shown := -1
 			var key := ""
+			var thrust := false
 			for f in 90:
 				await t.frames(1)
 				p.cmd.primary_pressed = false
@@ -108,6 +109,7 @@ static func _check_weapon(t: Node, id: String) -> void:
 						break
 					continue
 				tech = pose.technique(blade)
+				thrust = p.get_node("Skin").arm.clip_thrust
 				shown = blade.attack_dir
 				key = str(pose.technique_key(blade, shown))
 				if blade.ending != "" and kind == "heavy" and (key != "heavy" or tech == "slash"):
@@ -119,7 +121,8 @@ static func _check_weapon(t: Node, id: String) -> void:
 			var label := "%s %s from %s (%s)" % [id, kind, MeleeWeapon.Dir.keys()[shown] if shown >= 0 else "?", tech]
 			t.check(points.size() >= 2, "%s: the swing is played" % label)
 			# A thrust drives the point straight out: no face leads it.
-			if points.size() < 2 or tech in ["stab", "thrust2"] or key == "heavy":
+			# (A knife held reversed stabs from the left and from above.)
+			if points.size() < 2 or thrust or tech in ["stab", "thrust2"] or key == "heavy":
 				await t.frames(40)
 				continue
 			# Through the hit, frame to frame, the tip moves the way its

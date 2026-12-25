@@ -8,10 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-25: The jog reworked: taller, a full arm swing, shoulders that turn.
-- 2026-12-25: Fix enemies left invisible, and still shooting, after you die and respawn.
-- 2026-12-24: Swords against guns: a melee kill gives stamina back, and a sprinting heavy turns bullets aside (#790).
-- 2026-12-24: Melee rework, piece 4: footwork on the move, and strafing swings the way you go (#789).
+- 2026-12-25: Melee rework, piece 3: the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword.
 - 2026-12-24: Worn surfaces on armor plates.
 - 2026-12-24: Ground and surface detail.
 
@@ -42,6 +39,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-25: #792 the jog reworked: taller, a full arm swing, shoulders that turn; #791 no more unseen enemies shooting after a respawn; #790 swords against guns: a melee kill gives stamina back, a sprinting heavy turns bullets aside; #789 melee footwork on the move (melee rework, piece 4) (Claude).
 - 2026-12-25: #788 the ground dodge (Alt): a leap into a roll that follows your speed and direction, and a step back; #787 jumps and landings (movement rebuild, piece 7, the last) (Claude).
 - 2026-12-24: #786 one-handed sword and hookblade swings that flow, #783 bare hands that flow (melee rework, pieces 2 and 1) (Claude).
 - 2026-12-24: #778 saved looks, locked rows and try-ons in the Mirror app (sharing a look not built); #775 phone polish: portraits, one button a person, clearer home screen (Claude).
@@ -61,7 +59,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Melee rework, after the one-handed blades: the two-handers; hit reactions that follow the blow.
+1. Melee rework, after every weapon has its own set: the one-handed sword (saber) and the bare hands brought up to the katana's body turn; hit reactions that follow the blow.
 2. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
 3. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
 4. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.

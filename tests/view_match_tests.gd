@@ -428,7 +428,10 @@ static func _check_katana_cuts(t: Node) -> void:
 	# Bone poses are only final inside the skeleton's update.
 	var skel: Skeleton3D = arm.skeleton
 	var gap := [INF]
+	# A clip cuts with the whole body: the blade stands as its fist holds it.
+	var held := []
 	var read := func() -> void:
+		held.assign(arm._clip_frame() if arm.clip_weight > 0.99 else [])
 		if arm._off_hold_point != null and arm._off_spot != Vector3.INF:
 			var fist: Vector3 = skel.global_transform * (skel.get_bone_global_pose(arm._off_wrist) * (arm._off_hold_point as Vector3))
 			gap[0] = fist.distance_to(arm._off_spot)
@@ -438,6 +441,8 @@ static func _check_katana_cuts(t: Node) -> void:
 	t.check(gap[0] < Look.HAND_WIDTH * 1.25, "the off fist is on the handle mid-cut (%.3f m off)" % gap[0])
 	var aim := p.global_basis.orthonormalized() * Basis(Vector3.RIGHT, p.cmd.pitch)
 	var wanted: Vector3 = (aim * (pose.technique_blade(blade) as Basis) * Vector3.UP).normalized()
+	if not held.is_empty():
+		wanted = held[0]
 	var shown := (blade.visual.global_basis.orthonormalized() * Vector3.UP).normalized()
 	t.check(shown.angle_to(wanted) < 0.4, "the blade is shown the way the cut has it (%.2f rad off)" % shown.angle_to(wanted))
 	# Done: at rest it is back in the ready hold, both hands on.

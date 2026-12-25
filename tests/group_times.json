@@ -121,6 +121,7 @@
 	"fight_steps": 18.3,
 	"fist_flow": 13.6,
 	"sword_flow": 38.0,
+	"weapon_flow": 45.0,
 	"fitted_grip": 3.4,
 	"flight_body": 4.8,
 	"flight_immersion": 11.5,
