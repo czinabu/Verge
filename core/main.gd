@@ -187,6 +187,8 @@ var _server_pid := -1
 ## mode). Its snapshots go back into that save only, so a dev server never
 ## writes into the real profile, nor a real server into the dev one.
 var _hosted_save := ""
+## The profile as that server was last handed it (`_hand_over_profile`).
+var _handed := ""
 var _join_attempts := 0
 ## A trip to a server of your own: when it is given up on (msec ticks, 0 for
 ## no limit), how many more times the server may be started again, and the
@@ -664,6 +666,8 @@ func _plunge(at: Vector3, size: float, to: WorldDef, go: Callable, surface: Mesh
 		go.call()
 		return
 	_veil = veil
+	if raid == null and to == Worlds.social_world():
+		_reach_out()
 	# You going through, in your own ears: it swells as the lane fills the
 	# view and falls away into the lane's rush.
 	Sfx.play("portal_through", null, PortalSound.THROUGH_DB)
@@ -1242,6 +1246,24 @@ func _on_base_door(through := false) -> void:
 func _outside_name() -> String:
 	var plaza := Worlds.social_world()
 	return plaza.display_name if plaza != null else "the server"
+
+
+## On the way out through your own base's door (`_plunge`): connects to where
+## `head_out` will join, so that the half second a connection takes passes
+## while you are carried through. `_try_join` takes it over (`_take_ahead`).
+func _reach_out() -> void:
+	if raid != null or net != null or base == null or base.read_only or hub.in_lobby():
+		return
+	var social := Worlds.social_world().id
+	var door := Profile.door_server()
+	if door != "":
+		var at := _address_in(door)
+		if at[0] != "":
+			_connect_ahead(at[0], at[1], social)
+	elif _server_pid > 0 and _server_for == "" and not port_free(_server_port) and OS.is_process_running(_server_pid):
+		_meet_own_server()
+		_hand_over_profile()
+		_connect_ahead("127.0.0.1", _server_port, social)
 
 
 ## Out of your own base by its door, with no screen in the way: to the server
@@ -3653,7 +3675,13 @@ func _start_local_server(world_id: String, join := true) -> void:
 ## Joins the server of your own started for this game, handing it your
 ## profile as it is now.
 func _join_local_server() -> void:
-	_hand_over_profile()
+	# Already on its way there with the profile (`_reach_out`), unless
+	# something changed at home since. Handing over the same one again would
+	# leave it lying there for a later sign-in to take on, old by then.
+	if not is_instance_valid(_ahead) or not _ahead.is_live() or _ahead_port != _server_port or _handoff() != _handed:
+		_drop_ahead()
+		_meet_own_server()
+		_hand_over_profile()
 	# Still starting (up to `server_boot` seconds): the line says so.
 	var booting := Time.get_ticks_msec() - _server_started < int(server_boot * 1000.0)
 	hub.set_online_status("Starting a server..." if booting else "Heading out...")
@@ -3668,10 +3696,24 @@ func _join_local_server() -> void:
 func _hand_over_profile() -> void:
 	# The save this server's snapshots may go back into (see `_keep_profile_in_step`).
 	_hosted_save = Profile.save_path
+	_handed = _handoff()
 	var handoff := FileAccess.open(HOST_PROFILE, FileAccess.WRITE)
 	if handoff != null:
-		handoff.store_string(JSON.stringify(Profile.host_handoff(_host_pass)))
+		handoff.store_string(_handed)
 		handoff.close()
+
+
+func _handoff() -> String:
+	return JSON.stringify(Profile.host_handoff(_host_pass))
+
+
+## A server of your own keeps its certificate in a folder here: known from
+## there (`ServerTrust.meet_own`), so the first trip to each of its places
+## need not spend a connection on asking for it.
+func _meet_own_server() -> void:
+	var accounts := _arg(host_args, "--accounts", DEV_ACCOUNTS if DevMode.active() else "user://accounts")
+	ServerTrust.meet_own(accounts.path_join("server_identity"), _ports_needed(_server_for).map(
+			func(offset: int) -> int: return _server_port + offset))
 
 
 ## The ports a server of your own listens on from `port`: the plaza, every
@@ -3715,17 +3757,21 @@ func join_online(address: String, remember := true) -> void:
 		return
 	_door_fallback = _door_fallback and not remember
 	_remember_address = address.strip_edges() if remember else ""
-	var host := address.strip_edges()
-	var port := NetSession.DEFAULT_PORT
-	if ":" in host:
-		port = int(host.get_slice(":", 1))
-		host = host.get_slice(":", 0)
-	if host == "":
+	var at := _address_in(address)
+	if at[0] == "":
 		hub.set_online_status("Type the server's address first.")
 		return
-	hub.set_online_status("Connecting to %s..." % _server_name(host))
+	hub.set_online_status("Connecting to %s..." % _server_name(at[0]))
 	_join_deadline = 0
-	_begin_join(host, port, 1)
+	_begin_join(at[0], at[1], 1)
+
+
+## [host, port] of an `address` typed as "host" or "host:port".
+static func _address_in(address: String) -> Array:
+	var host := address.strip_edges()
+	if ":" in host:
+		return [host.get_slice(":", 0), int(host.get_slice(":", 1))]
+	return [host, NetSession.DEFAULT_PORT]
 
 
 ## What to call the server at `address` to the player: an official one has no
