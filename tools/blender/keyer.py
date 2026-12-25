@@ -25,6 +25,7 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
+import haft  # noqa: E402
 import vb  # noqa: E402
 
 ## Trunk bones in order from the ground up, the share of a turn each takes,
@@ -358,9 +359,10 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	cut = _cut_plane(spec)
 	elbow_turn = None
 	chest_rest = rest_world["Chest"].to_3x3().normalized()
-	if "loose_fist" in spec or "arm" in keys:
+	if "loose_fist" in spec or "arm" in keys or "haft" in keys:
 		_close_off_hand(arm, spec.get("loose_fist", 0.75))
 	aims = []
+	held_at = []
 	# "by_head" (channel -> [(frame, (along, up), ease), ...]): the shares of
 	# the way the head has gone from the clip's first pose, along the ground
 	# and up or down, that a fist goes with it, its elbow too: one held by the
@@ -552,6 +554,11 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			aims.append(_pose_arm(arm, keys["arm"], frame, goals["R"], poles["R"], grip_in_wrist["R"], chest_rest, spec.get("cut")))
 			_keep_wrist(arm, goals["L"], "L")
 			bpy.context.view_layer.update()
+		elif "haft" in keys:
+			held_at.append(_hold_haft(arm, keys, frame, chest_rest, arm_scale))
+			if "slide" not in keys:
+				_keep_wrist(arm, goals["L"], "L")
+				bpy.context.view_layer.update()
 		else:
 			# A held blade's elbow swings to where the wrist bends least; a
 			# spec whose elbow poles already say where both elbows go (the
@@ -585,6 +592,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 					b.keyframe_insert("location", frame=frame)
 	if aims:
 		_turn_hands(arm, aims, goals["R"], grip_in_wrist["R"], spec["marks"].get("hit", 0))
+	if held_at:
+		_hold_hafts(arm, spec, held_at, goals, poles, grip_in_wrist)
 	_bake(arm, spec)
 	if "upper_from" in spec:
 		_upper_from(arm, spec, fist.keys())
@@ -799,6 +808,114 @@ def _pose_arm(arm, k: list, frame: float, goal, pole, grip_in_wrist: Matrix, che
 	if cut is not None and cut[0] <= frame <= cut[1]:
 		way = _arm_tip(arm, k, frame + 0.5, chest, shoulder) - _arm_tip(arm, k, frame - 0.5, chest, shoulder)
 	return {"fore": fore, "blade": blade, "wrist": wrist_at, "way": way}
+
+
+def _hold_haft(arm, keys: dict, frame: float, chest_rest: Matrix, scale: float) -> dict:
+	"""What the "haft" keys say on `frame`, on the trunk as it is posed now:
+	(frame, the weapon fist's place from the middle of the shoulders, the way
+	the weapon runs out of it, ease), both in the chest's frame, metres on
+	the man's arms; "slide" (how far up the weapon the off hand is) and
+	"elbows_R" / "elbows_L" (which way an elbow hangs) beside them."""
+	chest = vb.bone_world(arm, "Chest").to_3x3().normalized() @ chest_rest.inverted()
+	k = keys["haft"]
+	shoulders = {s: vb.bone_world(arm, "UpperArm." + s).translation for s in ("R", "L")}
+	middle = (shoulders["R"] + shoulders["L"]) * 0.5
+	out = {"chest": vb.bone_world(arm, "Chest"), "hold": middle + chest @ to_blender(sample_point([(kk[0], kk[1], kk[3]) for kk in k], frame)) * scale,
+			"blade": (chest @ to_blender(_sample_way([(kk[0], kk[2], kk[3]) for kk in k], frame))).normalized()}
+	for s in shoulders:
+		hint = sample_point(keys["elbows_" + s], frame) if "elbows_" + s in keys else Vector(haft.ELBOWS[s])
+		out["S" + s] = shoulders[s]
+		out["E" + s] = (chest @ to_blender(hint)).normalized()
+	if "slide" in keys:
+		out["slide"] = sample_point(keys["slide"], frame).x
+	return out
+
+
+def _sample_way(keys: list, frame: float) -> Vector:
+	"""A direction along keys of (frame, way, ease): on the curve through them
+	on the unit sphere, so a weapon swings round at an even pace even where two
+	keys are far apart."""
+	if len(keys) == 1:
+		return Vector(keys[0][1]).normalized()
+	i, t = _segment(keys, frame)
+	ways = [Vector(k[1]).normalized() for k in keys]
+	b, c = ways[i], ways[i + 1]
+	a = ways[i - 1] if i > 0 else b
+	d = ways[i + 2] if i + 2 < len(ways) else c
+
+	def slerp(p: Vector, q: Vector, share: float) -> Vector:
+		return p.slerp(q, share) if 1e-4 < p.angle(q) < 3.1 else p.lerp(q, share).normalized()
+
+	def log(at: Vector, to: Vector) -> Vector:
+		angle = at.angle(to)
+		flat = to - at * to.dot(at)
+		return flat.normalized() * angle if flat.length > 1e-6 else Vector()
+
+	def exp(at: Vector, by: Vector) -> Vector:
+		return (at * math.cos(by.length) + by.normalized() * math.sin(by.length)) if by.length > 1e-6 else at.copy()
+
+	# Squad: the curve's handles from the ways either side of each key.
+	in_b = exp(b, (log(b, a) + log(b, c)) * -0.25)
+	in_c = exp(c, (log(c, b) + log(c, d)) * -0.25)
+	return slerp(slerp(b, c, t), slerp(in_b, in_c, t), 2.0 * t * (1.0 - t)).normalized()
+
+
+def _trunk(arm) -> haft.Trunk:
+	"""The outline of `arm`'s body that its arms keep out of."""
+	to_chest = (arm.matrix_world @ arm.data.bones["Chest"].matrix_local).inverted()
+	points = []
+	for o in arm.children:
+		if o.type != "MESH" or not o.name.startswith(("PartBody", "PartLegs")):
+			continue
+		names = {g.index: g.name for g in o.vertex_groups}
+		onto = to_chest @ o.matrix_world
+		for v in o.data.vertices:
+			if sum(g.weight for g in v.groups if names[g.group] in ("Chest", "Torso", "Abdomen", "Hips", "Neck")) > 0.5:
+				points.append(tuple(onto @ v.co))
+	rest = lambda b: np.array(tuple(to_chest @ (arm.matrix_world @ arm.data.bones[b].head_local)))
+	return haft.Trunk(np.array(points), [[rest(b + s) for b in ("UpperArm", "LowerArm", "Wrist")] for s in (".R", ".L")])
+
+
+def _hold_hafts(arm, spec: dict, held_at: list, goals: dict, poles: dict, grip_in_wrist: dict) -> None:
+	"""Puts the hands on what they hold on every frame (`haft.solve`)."""
+	of = lambda name: np.array([tuple(h[name]) for h in held_at])
+	hold, blade = of("hold"), of("blade")
+	n = len(held_at)
+	lengths = {s: (arm.pose.bones["UpperArm." + s].length, arm.pose.bones["LowerArm." + s].length) for s in ("R", "L")}
+	two = "slide" in held_at[0]
+	slide = np.array([h["slide"] for h in held_at]) if two else None
+	# A fist is a hand's length past its wrist.
+	hands = [(of("SR"), np.zeros(n), sum(lengths["R"]) * haft.REACH + 0.045)]
+	if two:
+		hands.append((of("SL"), slide, sum(lengths["L"]) * haft.REACH + 0.045))
+	trunk = _trunk(arm)
+	chest = np.array([np.array(h["chest"].inverted()) for h in held_at])
+	off = haft.held_off(hold, blade, [along for _, along, _ in hands], trunk, chest)
+	move = off + haft._smooth(haft.reachable(hold + off, blade, hands), 2)
+	hold = hold + move
+	way = None
+	if "cut" in spec:
+		way = haft.edge_ways(hold, blade, spec.get("tip", 0.8), spec["cut"], spec["marks"])
+	found = {"R": haft.solve("R", of("SR"), hold, blade, of("ER"), *lengths["R"], np.array(grip_in_wrist["R"]), way, spec.get("edge", 1.0),
+			trunk=trunk, chest=chest)}
+	if two:
+		found["L"] = haft.solve("L", of("SL"), hold + blade * slide[:, None], blade, of("EL"), *lengths["L"], np.array(grip_in_wrist["L"]),
+				trunk=trunk, chest=chest)
+	spec["report"] = {"moved": round(float(np.linalg.norm(move, axis=1).max()), 3), "moved_at": int(np.linalg.norm(move, axis=1).argmax()),
+			"off_body": [round(float(v), 2) for v in np.linalg.norm(off, axis=1)[::4]],
+			"price": round(found["R"]["price"]), **{s: f["report"] for s, f in found.items()}}
+	for s, f in found.items():
+		for i in range(n):
+			m = Matrix(f["turn"][i].tolist()).to_4x4()
+			m.translation = Vector(f["wrist"][i])
+			goals[s].matrix_world = _tail_goal(arm, "Wrist." + s, m)
+			middle = (Vector(held_at[i]["S" + s]) + m.translation) * 0.5
+			elbow = Vector(f["elbow"][i])
+			bow = elbow - middle
+			poles[s].location = elbow + (bow.normalized() if bow.length > 1e-4 else Vector((0, 0, -1))) * 0.4
+			for o in (goals[s], poles[s]):
+				o.keyframe_insert("location", frame=i)
+				o.keyframe_insert("rotation_euler", frame=i)
 
 
 ## How hard the forearm's turn and the edge's roll are held to change evenly
@@ -1192,7 +1309,13 @@ def reach_track(arm, action) -> list:
 	return out
 
 
-def export(arm, actions: list, path: str, marks: dict, reach=None) -> None:
+def slide_track(spec: dict) -> list:
+	"""How far up the weapon the off hand holds it, frame by frame (metres from
+	the weapon hand): the game puts the hand there on the weapon it draws."""
+	return [round(sample_point(spec["keys"]["slide"], f).x, 4) for f in range(0, spec["frames"] + 1)]
+
+
+def export(arm, actions: list, path: str, marks: dict, reach=None, slide=None) -> None:
 	"""Writes the armature with only `actions` (no meshes) to a glTF binary
 	at `path`, and the clips' timing marks to `<path>.marks.json` (frames at
 	`vb.FPS`), since glTF keeps no markers."""
@@ -1219,5 +1342,7 @@ def export(arm, actions: list, path: str, marks: dict, reach=None) -> None:
 		data = {"fps": vb.FPS, "clips": marks}
 		if reach:
 			data["reach"] = reach
+		if slide:
+			data["slide"] = slide
 		json.dump(data, f, indent="\t", sort_keys=True)
 		f.write("\n")

@@ -6,6 +6,7 @@ extends RefCounted
 ##
 ##   godot --fixed-fps 60 --path . res://tests/visual_check.tscn -- <dir> --melee-flow-only \
 ##       [tag=before] [held=fists,blade_scrap] [only=combo,combo_jog] [views=side,front,first,third] [body=f] [size=480]
+##   (the last is how high a picture is; `--resolution 1280x720` for the player's own views)
 ##
 ## Saves `<dir>/<tag>/<held>_<row>_<view>/NNN.jpg`. The camera travels with the
 ## body, never with its turn. `tests/anim_bench.gd` puts numbers on the same.
@@ -14,7 +15,8 @@ const FootPlant := preload("res://tests/visual/foot_plant.gd")
 
 ## [row, the stick held, ticks the light is pressed on, tick the button is
 ## held from (-1 never), how long for, tick the guard comes up (-1 never),
-## frames filmed, tick a blow is parried on (none if left out)]
+## frames filmed, tick a blow is parried on (none if left out), or "blocked" on,
+## the side it comes to (`MeleeWeapon.guard_dir`)]
 const ROWS := [
 	["combo", Vector2.ZERO, [0, 14, 28], -1, 0, -1, 80],
 	["combo_jog", Vector2(0, 1), [0, 14, 28], -1, 0, -1, 80],
@@ -27,6 +29,16 @@ const ROWS := [
 	["finish", Vector2.ZERO, [0, 14], 28, 30, -1, 110],
 	["guard", Vector2.ZERO, [0], -1, 0, 16, 60],
 	["parry", Vector2.ZERO, [], -1, 0, 4, 50, 10],
+	["parry_right", Vector2.ZERO, [], -1, 0, 4, 50, 14, "parried", MeleeWeapon.Dir.RIGHT],
+	["parry_left", Vector2.ZERO, [], -1, 0, 4, 50, 14, "parried", MeleeWeapon.Dir.LEFT],
+	["block", Vector2.ZERO, [], -1, 0, 4, 50, 14, "blocked", MeleeWeapon.Dir.OVERHEAD],
+	["block_right", Vector2.ZERO, [], -1, 0, 4, 50, 14, "blocked", MeleeWeapon.Dir.RIGHT],
+	["block_left", Vector2.ZERO, [], -1, 0, 4, 50, 14, "blocked", MeleeWeapon.Dir.LEFT],
+	["guard_right", Vector2(1, 0), [], -1, 0, 4, 60],
+	["guard_left", Vector2(-1, 0), [], -1, 0, 4, 60],
+	["guard_back", Vector2(0, -1), [], -1, 0, 4, 60],
+	["guard_in", Vector2(0, 1), [], -1, 0, 4, 60],
+	["riposte", Vector2.ZERO, [26], -1, 0, 4, 70, 14, "parried", MeleeWeapon.Dir.OVERHEAD],
 ]
 
 
@@ -92,11 +104,16 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 				var holding := from >= 0 and i >= from and i < from + int(row[4])
 				if holding and i == from:
 					p.cmd.primary_pressed = true
+					# (A finish is earned by lights that connect, and nobody is here.)
+					var blade := p.get_active_weapon() as MeleeWeapon
+					blade.string_hits = blade.combo_step
 				p.cmd.primary = holding
-				p.cmd.secondary = int(row[5]) >= 0 and i >= int(row[5])
+				p.cmd.secondary = int(row[5]) >= 0 and i >= int(row[5]) and (row[0] != "riposte" or i < 24)
 				if row.size() > 7 and i == int(row[7]):
 					# (As the attacker's body tells it in play, `ActorSkin`.)
-					p.get_node("Skin").clips.parried()
+					if row.size() > 9:
+						(p.get_active_weapon() as MeleeWeapon).guard_dir = row[9]
+					p.get_node("Skin").clips.call(row[8] if row.size() > 8 else "parried")
 				await v.get_tree().process_frame
 				p.cmd.clear_one_shots()
 				var body := p.global_position + Vector3(0, 0.95, 0)
@@ -114,9 +131,11 @@ static func _film(v: Node, held: String, only: PackedStringArray, views: PackedS
 						cam.look_at_from_position(body + Vector3(1.5, 0.3, -3.3), body)
 				await RenderingServer.frame_post_draw
 				var shot := v.get_viewport().get_texture().get_image()
-				var side := mini(shot.get_height(), shot.get_width())
-				shot = shot.get_region(Rect2i((shot.get_width() - side) / 2, 0, side, side))
-				shot.resize(size, size)
+				# The player's own camera keeps the window's shape, or a blade
+				# out to the side would look lost.
+				var side := shot.get_width() if view in ["first", "third"] else mini(shot.get_height(), shot.get_width())
+				shot = shot.get_region(Rect2i((shot.get_width() - side) / 2, 0, side, shot.get_height()))
+				shot.resize(roundi(size * float(side) / shot.get_height()), size)
 				shot.save_jpg(into.path_join("%03d.jpg" % i), 0.9)
 	RenderingServer.render_loop_enabled = true
 	raid.queue_free()

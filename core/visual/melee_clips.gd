@@ -94,10 +94,47 @@ const SETS := {
 		# one is set down, the rest as the lead foot is.
 		"back_foot": ["Verge_Fists_Cross", "Verge_Fists_Haymaker", "Verge_Fists_Opener"],
 	},
+	"katana": {
+		"swings": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Katana_Light_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Katana_Light_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Katana_Overhead",
+			"heavy": "Verge_Katana_Heavy",
+			"opener": "Verge_Katana_Opener",
+			"finish": "Verge_Katana_Finish",
+		},
+		"guards": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Katana_Guard_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Katana_Guard_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Katana_Guard_Up",
+			# On the move with no blow to meet, by the way it goes (`_guard_shown`).
+			"back": "Verge_Katana_Guard_Back",
+			"in": "Verge_Katana_Guard_In",
+		},
+		# A blow stopped, and one turned aside, by the side it was met on.
+		"blocks": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Katana_Block_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Katana_Block_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Katana_Block_Up",
+		},
+		"parries": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Katana_Parry_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Katana_Parry_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Katana_Parry_Up",
+		},
+		"backhands": [],
+		"thrusts": ["Verge_Katana_Heavy"],
+		"ready": "Verge_Katana_Ready",
+		"ready_for": 1.6,
+		# Drawn and standing, or with a foe near, it is held in its stance;
+		# only going somewhere is it carried.
+		"stands": true,
+		"steps": true,
+	},
 }
-## The techniques the sword set is keyed for (`ActionPose.technique`), and
-## the swing style the fists' set is (`MeleeWeapon.swing_style`).
-const TECHNIQUES: Array[String] = ["slash"]
+## The set of each weapon with a technique of its own (`ActionPose.technique`).
+const WEAPON_SETS := {"slash": "sword", "cut": "katana"}
+## The swing style the fists' set is (`MeleeWeapon.swing_style`).
 const BOX := "box"
 ## Bones the hooks leave alone: the root (where the body stands), and the
 ## neck and head, which look where their owner aims (`Locomotion._look_pose`).
@@ -110,6 +147,10 @@ var give_rate := 7.0
 ## The most clip frames a second the recovery plays: a short recovery is
 ## blended into what comes next rather than rushed through.
 var recover_rate := 66.0
+## How long the body goes another way before a held guard changes to that
+## way's, and how long the change takes, seconds.
+var guard_change_after := 0.08
+var guard_change_time := 0.20
 ## The most frames a second of it runs once the weapon is free again: nothing
 ## waits for it any more, so the arm comes home at the pace it was keyed.
 var home_rate := 36.0
@@ -190,6 +231,12 @@ var _marks := {}
 ## off ones, the hips and the two shoulders, in the skeleton's space; the
 ## first 15 only in a set not exported since the shoulders were added).
 var _reach := {}
+## Clip name -> each frame's place of the off hand along a weapon in both
+## (`keyer.slide_track`), and the one last shown, with what is left of the
+## last clip's (`_left`).
+var _slides := {}
+var _slide_shown := 0.0
+var _slide_left := 0.0
 ## The places last aimed at, [] while standing, and what carried them then:
 ## the hips' height and the middle of the shoulders, as posed. (Between two
 ## poses the skeleton has the gait's own back, without the lean or the clip:
@@ -223,6 +270,11 @@ var _entry_clip := ""
 ## The clip of the last blow wound up.
 var _struck := ""
 var _guard_clock := 0.0
+## The guard held, and how long the body has asked for another by the way it
+## moves (`_guard_shown`).
+var _guard_clip := ""
+var _guard_asked := 0.0
+var _guard_step := 0.0
 ## How long the stance between blows has been stood in (its loop's clock).
 var _ready_clock := 0.0
 ## How long ago the last blow or guard was shown.
@@ -239,7 +291,9 @@ var _near_foe := false
 var _recover_clip := ""
 var _recover_from := 0.0
 var _recover_at := 0.0
-var _parry_left := 0.0
+## The parry's or the block's clip playing, and how much of it is left.
+var _met_clip := ""
+var _met_left := 0.0
 
 
 ## One foot of a set that "steps" (`_step_feet`).
@@ -264,6 +318,7 @@ func setup(build: String, look: Node) -> bool:
 		_anims.merge(found["anims"])
 		_marks.merge(found["marks"])
 		_reach.merge(found.get("reach", {}))
+		_slides.merge(found.get("slide", {}))
 		_fps = found["fps"]
 	if _anims.is_empty():
 		return false
@@ -335,28 +390,43 @@ func covers(melee: MeleeWeapon) -> bool:
 ## style the sword's (a weapon with a style the techniques have no table
 ## for falls back to "slash" there, so it is never taken for a sword).
 func set_for(melee: MeleeWeapon) -> String:
-	if _anims.is_empty() or melee == null or melee.is_two_handed():
+	if _anims.is_empty() or melee == null:
 		return ""
 	var name := ""
 	if melee.swing_style == BOX:
 		name = "fists"
-	elif melee.visual != null and melee.swing_style in TECHNIQUES and ActionPose.of(actor).technique(melee) in TECHNIQUES:
-		name = "sword"
-	return name if name != "" and _anims.has(SETS[name]["parry"]) else ""
+	elif melee.visual != null:
+		var technique := ActionPose.of(actor).technique(melee)
+		if technique != "slash" or melee.swing_style == technique:
+			name = WEAPON_SETS.get(technique, "")
+	return name if name != "" and _anims.has(SETS[name]["guards"][MeleeWeapon.Dir.RIGHT]) else ""
 
 
 ## A blade this body holds turned a blow aside: the parry's beat plays.
 func parried() -> void:
 	var melee := actor.get_active_weapon() as MeleeWeapon if actor != null else null
-	var parry: String = SETS[set_for(melee)]["parry"] if set_for(melee) != "" else ""
-	if _anims.has(parry):
-		_parry_left = _anims[parry].length
+	_met(melee, "parries", "parry")
+
+
+## A blade this body holds stopped a blow without turning it aside.
+func blocked() -> void:
+	_met(actor.get_active_weapon() as MeleeWeapon if actor != null else null, "blocks", "")
+
+
+func _met(melee: MeleeWeapon, by_side: String, any_side: String) -> void:
+	var name := set_for(melee)
+	if name == "":
+		return
+	var found: String = (SETS[name].get(by_side, {}) as Dictionary).get(melee.guard_dir, SETS[name].get(any_side, ""))
+	if _anims.has(found):
+		_met_clip = found
+		_met_left = _anims[found].length
 
 
 ## Picks the clip and frame for this pose and eases the weights, `delta`
 ## after the last pose.
 func step(delta: float) -> void:
-	_parry_left = maxf(_parry_left - delta, 0.0)
+	_met_left = maxf(_met_left - delta, 0.0)
 	_step_delta += delta
 	var melee := actor.get_active_weapon() as MeleeWeapon if actor != null else null
 	var want := wanted(melee, delta)
@@ -369,6 +439,8 @@ func step(delta: float) -> void:
 			_leave(want[0], want[1])
 			_blend = 0.0
 			_blend_len = settle_time if _set != "" and want[0] == SETS[_set].get("ready", "") else blend_time
+			if want[0] == _guard_clip and clip in SETS.get(_set, {}).get("guards", {}).values():
+				_blend_len = guard_change_time
 			if want[0] == clip and SETS.get(_set, {}).has("ready_for"):
 				_blend_len = again_time
 		clip = want[0]
@@ -391,6 +463,9 @@ func step(delta: float) -> void:
 		arm.clip_weight = weight
 		arm.clip_edge = -1.0 if _set != "" and clip in SETS[_set]["backhands"] else 1.0
 		arm.clip_thrust = _set != "" and clip in SETS[_set].get("thrusts", [])
+		if _slides.has(clip):
+			_slide_shown = _slide_of(clip, frame) + _slide_left * (1.0 - smoothstep(0.0, 1.0, _blend))
+			arm.clip_slide = _slide_shown
 	if locomotion != null:
 		locomotion.set("clip_legs", legs)
 
@@ -441,11 +516,18 @@ func _leave(to: String, at: float) -> void:
 			_left[bone][1] = (_shown[bone][1] as Quaternion) * anim.rotation_track_interpolate(entry[1], time).inverse()
 		else:
 			_left[bone][0] = (_shown[bone][0] as Vector3) - anim.position_track_interpolate(entry[1], time)
+	_slide_left = _slide_shown - _slide_of(to, at) if _slides.has(to) and _slides.has(clip) else 0.0
 	_places_left = []
 	var places := _places_of(to, at)
 	if places.size() == _places_shown.size():
 		for i in places.size():
 			_places_left.append((_places_shown[i] as Vector3) - (places[i] as Vector3))
+
+
+func _slide_of(clip_name: String, on: float) -> float:
+	var track: Array = _slides[clip_name]
+	var at := clampf(on, 0.0, float(track.size() - 1))
+	return lerpf(track[int(floor(at))], track[mini(int(floor(at)) + 1, track.size() - 1)], at - floor(at))
 
 
 ## True while a blow alone moves a body whose set steps under it: letting the
@@ -459,6 +541,7 @@ func _carried_by_blow(melee: MeleeWeapon) -> bool:
 ## when the clips do not show it (the arm and the old poses do).
 func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	_set = set_for(melee)
+	_guard_step = delta
 	_since_blow += delta
 	_relaxing = false
 	if _set == "" or actor.is_dead \
@@ -471,7 +554,10 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	var clips: Dictionary = SETS[_set]
 	var swings: Dictionary = clips["swings"]
 	var ends := ActionPose.shown_ending(melee)
-	var key: Variant = swings.get(ends if swings.has(ends) else pose.technique_key(melee, melee.attack_dir), "")
+	var side: Variant = melee.attack_dir
+	if side == MeleeWeapon.Dir.OVERHEAD and not melee._slamming and ActionPose.is_heavy(melee):
+		side = "heavy"
+	var key: Variant = swings.get(ends if swings.has(ends) else side, "")
 	var arc := melee.swing_arc()
 	if melee.is_winding_up():
 		_struck = str(key)
@@ -497,13 +583,17 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 			_windup_clip = key
 		return [key, lerpf(_windup_from, float(m["lead"]), melee.windup_coil())]
 	_windup_clip = ""
-	var parry: String = clips["parry"]
-	if _parry_left > 0.0 and _anims.has(parry):
-		return [parry, (_anims[parry].length - _parry_left) * _fps]
+	if _met_left > 0.0 and _anims.has(_met_clip):
+		return [_met_clip, (_anims[_met_clip].length - _met_left) * _fps]
 	if melee.is_guard_shown():
 		_since_blow = 0.0
-		var guard: String = (clips["guards"] as Dictionary).get(melee.guard_dir, "")
+		var guard := _guard_shown(melee, clips["guards"])
 		if _marks.has(guard):
+			# From one held guard straight into the next, never by way of the
+			# stance they are both raised from.
+			if guard != _guard_clip and _guard_clock > 0.0:
+				_guard_clock = float(_marks[guard].get("up", 0)) / _fps
+			_guard_clip = guard
 			_guard_clock += delta
 			return [guard, minf(_guard_clock * _fps, float(_marks[guard].get("up", 0)))]
 	_guard_clock = 0.0
@@ -549,7 +639,8 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 			return [clip, minf(end, frame + pace * delta)]
 		_recover_clip = ""
 	var ready: String = clips.get("ready", "")
-	if _since_blow > float(clips.get("ready_for", INF)) and is_finite(float(clips.get("ready_for", INF))):
+	var stood: bool = clips.get("stands", false) and (_near_foe or actor.cmd.move.length() < 0.1)
+	if _since_blow > float(clips.get("ready_for", INF)) and is_finite(float(clips.get("ready_for", INF))) and not stood:
 		_relaxing = true
 		return []
 	if ready != "" and _anims.has(ready) and not actor.cmd.sprint and not actor.crouched \
@@ -557,6 +648,31 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 		_ready_clock = _ready_clock + delta if clip == ready else 0.0
 		return [ready, fposmod(_ready_clock * _fps, maxf(float(_marks[ready].get("loop", 1)), 1.0))]
 	return []
+
+
+## The guard to hold. A set with more than one a side holds one by the way the
+## body goes until a blow comes to be met (`MeleeWeapon.guard_dir`): the side it
+## circles to, "back" giving ground, "in" closing. Kept a moment, so a tap of a
+## key never throws the blade about.
+func _guard_shown(melee: MeleeWeapon, guards: Dictionary) -> String:
+	var met: String = guards.get(melee.guard_dir, "")
+	if not guards.has("back") or melee.guard_dir != MeleeWeapon.Dir.OVERHEAD or _met_left > 0.0:
+		return met
+	var move := actor.cmd.move
+	var want: String = met
+	if move.length() > 0.1:
+		if absf(move.x) >= absf(move.y) * 0.9:
+			want = guards[MeleeWeapon.Dir.RIGHT if move.x > 0.0 else MeleeWeapon.Dir.LEFT]
+		else:
+			want = guards["back" if move.y > 0.0 else "in"]
+	if _guard_clip == "" or _guard_clock <= 0.0 or want == _guard_clip:
+		_guard_asked = 0.0
+		return want
+	_guard_asked += _guard_step
+	if _guard_asked < guard_change_after:
+		return _guard_clip
+	_guard_asked = 0.0
+	return want
 
 
 ## Where a blow's clip is come into: the frame of its windup whose weapon arm
