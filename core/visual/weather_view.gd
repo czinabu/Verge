@@ -79,22 +79,48 @@ var _has_centre := false
 
 func _ready() -> void:
 	name = "WeatherView"
+	set_process(false)
 	_kit = Look.weather_kit(raid.world.weather_kind if raid != null and raid.world != null else "")
+	# A piece a frame while the world is raised under the lane
+	# (`Look.breathe`), all at once otherwise.
+	for step: Callable in [_add_wall, _add_streaks, _add_billows, _add_drifts, _add_wind]:
+		if not await Look.breathe(self):
+			return
+		await step.call()
+	if is_inside_tree():
+		set_process(true)
+
+
+func _add_wall() -> void:
 	_wall = _build_wall()
 	add_child(_wall)
 	_air = Node3D.new()
 	_air.name = "Air"
 	add_child(_air)
+
+
+func _add_streaks() -> void:
 	_streaks = _build_streaks()
-	_billows = _build_billows()
 	_air.add_child(_streaks)
+
+
+func _add_billows() -> void:
+	_billows = _build_billows()
 	_air.add_child(_billows)
+
+
+func _add_drifts() -> void:
 	if bool(_kit.get("drift", false)) and raid != null and raid.map != null and raid.map.has_method("weather_ridges"):
 		_ridges = raid.map.call("weather_ridges")
 		for i in DRIFTS:
+			if not await Look.breathe(self):
+				return
 			var plume := _build_drift()
 			_drifts.append(plume)
 			add_child(plume)
+
+
+func _add_wind() -> void:
 	var stream := Sfx.get_stream(str(_kit.get("sound", "wind")))
 	if stream != null:
 		_wind = AudioStreamPlayer.new()
@@ -297,14 +323,12 @@ func _build_wall() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Wall"
 	var height: float = _kit.get("wall_height", 90.0)
-	var noise := NoiseTexture2D.new()
-	noise.seamless = true
 	var fast := FastNoiseLite.new()
 	# Broad and soft: a storm's billows are tens of metres across.
 	fast.frequency = 0.008
 	fast.fractal_octaves = 4
 	fast.seed = 7
-	noise.noise = fast
+	var noise := Look.noise_picture("storm", 512, fast)
 	var tint: Color = _kit.get("wall_tint", Color(0.2, 0.1, 0.08))
 	var lit: Color = _kit.get("wall_lit", Color(0.5, 0.3, 0.2))
 	for layer in WALL_LAYERS:

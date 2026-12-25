@@ -5624,14 +5624,17 @@ func _fit_worn() -> void:
 	if _rig_holders.is_empty() and _pack_part == null and stowed.is_empty() and clip == null:
 		return
 	if not _fits.has(key):
-		# A new kit is worked out once for every body that wears it, at
-		# most one a frame, so a crowd arriving at once never stalls one.
+		# A new kit is worked out once for every body that wears it, on
+		# another thread, and hangs unfitted the few frames that takes. At
+		# most one is asked for a frame, so a crowd arriving at once never
+		# stalls one.
 		var frame := Engine.get_process_frames()
-		if _fit_frame == frame:
+		if _fit_frame != frame and not _fits_due.has(key):
+			_fit_frame = frame
+			_work_out_fit(look, key, _ask_fit(stowed, clip))
+		if not _fits.has(key):
 			_fit_key = ""
 			return
-		_fit_frame = frame
-		_fits[key] = _work_out_fit(stowed, clip)
 	var fit: Dictionary = _fits[key]
 	var rig_holder := _rig_holder()
 	if rig_holder:
@@ -5657,100 +5660,69 @@ func _fit_worn() -> void:
 		_set_fit(clip, fit["clip"])
 
 
-## Worked-out fits, by kit and build: {"rig", "pack", "clip" (actor frame
-## moves), "stowed" (one move per weapon in order), "straps" (each strap's
-## points and which way is out, actor frame), "widen" (for each boot
-## thruster, how far the leg reaches toward each side of its shell at each
-## height, and how far it may go toward the other leg, for
-## `RigModel.fit_shell`)}.
 ## How far from the middle between the feet a boot's shell stops, metres.
 var boot_parting := 0.003
+## Worked-out fits (`WornFit.work_out`), by kit and build.
 static var _fits := {}
+## Those being worked out (`_work_out_fit`).
+static var _fits_due := {}
 static var _fit_frame := -1
 var _fit_key := ""
 ## `_fit_key`'s inputs mixed as integers, checked first.
 var _fit_quick := 0
 
 
-func _work_out_fit(stowed: Array, clip: Node3D) -> Dictionary:
+## Reads what `_fit_worn` works out from off this body, for `WornFit.work_out`:
+## what is worn, where each piece hangs and how far it stands off.
+func _ask_fit(stowed: Array, clip: Node3D) -> WornFit.Kit:
+	var kit := WornFit.Kit.new()
+	kit.build = body_build()
 	# The frame's shape, with or without its own mag row (a chest rig in its place).
-	var frame := _frame_id.get_slice("|", 0) + ("|nomags" if _frame_id.ends_with("|nomags") else "")
-	var shape := WornFit.new(body_build(), frame, _body_scale, _fit_shift(), _armor_points)
-	var out := {"rig": Vector3.ZERO, "pack": Vector3.ZERO, "clip": Vector3.ZERO, "stowed": [], "straps": [], "widen": []}
-	# The storage rig's belt, chest and thigh pieces are built over the frame:
-	# what is fitted after goes over them. The chest rig (with no frame, its
-	# straps run down the back) and the lumbar pack before a rig's harness;
-	# the belt and thigh pieces after it, so belt pouches behind the hips
-	# never push a harness (and the straps laid down the chest) back.
-	var low_pieces: Array[Node3D] = []
+	kit.frame = _frame_id.get_slice("|", 0) + ("|nomags" if _frame_id.ends_with("|nomags") else "")
+	kit.scale = _body_scale
+	kit.shift = _fit_shift()
+	if not WornFit.knows(kit.build, kit.frame):
+		kit.armor = _read_armor()
 	for part in _pack_extra:
-		if not is_instance_valid(part):
-			continue
-		if part.get_meta("pack_piece", "") == "chest":
-			shape.add_points(_hung_points(part, [], true))
-		else:
-			low_pieces.append(part)
+		if is_instance_valid(part):
+			(kit.chest if part.get_meta("pack_piece", "") == "chest" else kit.low).append_array(_read_hung(part, [], true))
 	if _pack_part != null and is_instance_valid(_pack_part):
-		# The lumbar pack, snug on the frame's belt and back plate, under a
-		# flight rig's harness (Caleb's "Tiered" pick): the rig goes over it,
-		# never the pack out behind the rig (playtest: it hung a hand's width
-		# off the back). Over its faces: it curves round the body.
-		var points := _hung_points(_pack_part, [], true)
-		out["pack"] = Vector3(0.0, 0.0, shape.back_gap(points, worn_clear))
-		shape.add_points(_moved(points, out["pack"]))
+		kit.pack = _read_hung(_pack_part, [], true)
 	var rig_holder := _rig_holder()
-	var rig_move := Vector3.ZERO
 	if rig_holder:
-		var straps := _strap_paths(shape)
-		out["straps"] = straps
-		for strap: Array in straps:
-			shape.add_points(strap[0])
-		var points := _hung_points(rig_holder, ["Straps", "FitStraps", "JetpackShadow"], true)
-		rig_move = Vector3(0.0, 0.0, shape.back_gap(points, worn_clear + rig_clear))
-		out["rig"] = rig_move
-		shape.add_points(_moved(points, rig_move))
-	# A boot thruster's shell is laid on the leg and anything on it, each
-	# flat side as far out as the leg reaches there, and stops short of the
-	# middle between the feet, so the two never meet.
-	var widen := []
+		kit.has_rig = true
+		kit.rig = _read_hung(rig_holder, ["Straps", "FitStraps", "JetpackShadow"], true)
+		kit.rig_at = _hangs_at(rig_holder).origin
+		kit.docked = _frame_id.get_slice("|", 0) != ""
 	for held in _rig_holders:
 		if is_instance_valid(held) and held != rig_holder:
-			var holder := _held_part(held)
-			var at: Vector3 = ((holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)).origin
-			var rings := []
-			for up in RigModel.SHELL_UP:
-				rings.append(shape.reach_round(at, at.y + up - 0.012, at.y + up + 0.01, RigModel.FACETS, 0.11))
-			widen.append([rings, absf(at.x) - boot_parting])
-	out["widen"] = widen
-	for part in low_pieces:
-		shape.add_points(_hung_points(part, [], true))
-	# What is clamped to the rig's rails goes with it.
-	var moves := {}
-	for i in stowed.size():
-		if (stowed[i][1] as Node).get_meta("fit") == "rail":
-			moves[i] = rig_move
-			shape.add_points(_moved(_hung_points(stowed[i][1]), rig_move))
-	for kind: String in ["back", "right", "left"]:
-		for i in stowed.size():
-			if (stowed[i][1] as Node).get_meta("fit") != kind:
-				continue
-			var points := _hung_points(stowed[i][1], [], true)
-			var move := Vector3(0.0, 0.0, shape.back_gap(points, worn_clear, 1)) if kind == "back" \
-					else Vector3((1.0 if kind == "right" else -1.0) * shape.side_gap(points, 1.0 if kind == "right" else -1.0, hip_clear, 1), 0.0, 0.0)
-			moves[i] = move
-			shape.add_points(_moved(points, move))
-	for i in stowed.size():
-		(out["stowed"] as Array).append(moves.get(i, Vector3.ZERO))
+			kit.boots.append(_hangs_at(held).origin)
+	for entry: Array in stowed:
+		var kind: String = (entry[1] as Node).get_meta("fit")
+		# What is clamped to the rig's rails is only added over it: its boxes do.
+		kit.stowed.append([kind, _read_hung(entry[1], [], kind != "rail")])
 	if clip:
-		# The helmet as it hangs on its clip, off the left hip.
-		var holder := _held_part(clip)
-		var at: Transform3D = (holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)
-		# Over its faces: round, the box round it would hold it well off.
-		var points := PackedVector3Array()
-		for p in WornFit.cloud(_helmet_model):
-			points.append(at * p)
-		out["clip"] = Vector3(-shape.side_gap(points, -1.0, hip_clear, 1), 0.0, 0.0)
-	return out
+		kit.clip = [WornFit.read(_helmet_model, _hangs_at(clip), [], true)]
+	kit.worn_clear = worn_clear
+	kit.rig_clear = rig_clear
+	kit.hip_clear = hip_clear
+	kit.strap_clear = strap_clear
+	kit.strap_over_x = strap_over_x
+	kit.strap_dock_drop = strap_dock_drop
+	kit.boot_parting = boot_parting
+	return kit
+
+
+## Works out `kit`'s fit off the frame and keeps it as `key` for every body
+## that wears it. Belongs to no body (`owner` runs it): the one that asked
+## may be gone before it is done.
+static func _work_out_fit(owner: Node, key: String, kit: WornFit.Kit) -> void:
+	_fits_due[key] = true
+	var fit: Variant = await owner.off_thread(owner, WornFit.work_out.bind(kit),
+			owner.spread_dressing or DisplayServer.get_name() != "headless")
+	_fits_due.erase(key)
+	if fit != null:
+		_fits[key] = fit
 
 
 ## Where this body stands against its measurements (`body_fit.gd`,
@@ -5762,13 +5734,18 @@ func _fit_shift() -> Vector3:
 	return _rest_at(hips) - BodyFit.bone(body_build(), "Hips") * _body_scale
 
 
-## The worn frame's points over its faces, actor frame.
-func _armor_points() -> PackedVector3Array:
-	var points := PackedVector3Array()
+## The worn frame's plates, read for a fit.
+func _read_armor() -> Array[WornFit.Hung]:
+	var out: Array[WornFit.Hung] = []
 	for part in _frame_parts:
 		if is_instance_valid(part):
-			points.append_array(_hung_points(part, [], true))
-	return points
+			out.append_array(_read_hung(part, [], true))
+	return out
+
+
+## The worn frame's points over its faces, actor frame.
+func _armor_points() -> PackedVector3Array:
+	return WornFit.points_of(_read_armor())
 
 
 ## The rig's part on the back, or null.
@@ -5781,29 +5758,21 @@ func _rig_holder() -> Node3D:
 	return null
 
 
-## Points over what `hung` holds (see `_hang`) as it hangs at rest with no
-## fit, actor frame: over its faces when `faces` (`WornFit.cloud`), else over the boxes round
-## its meshes (`WornFit.boxes`).
-func _hung_points(hung: Node3D, skip: Array = [], faces := false) -> PackedVector3Array:
+## Where `hung` (see `_hang`) hangs at rest with no fit, actor frame.
+func _hangs_at(hung: Node3D) -> Transform3D:
 	var holder := _held_part(hung)
-	var at: Transform3D = (holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)
-	var out := PackedVector3Array()
-	for child in holder.get_children():
+	return (holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)
+
+
+## What `hung` holds as it hangs at rest with no fit, read for
+## `WornFit.work_out`: over its faces when `faces`, else over the boxes round
+## its meshes.
+func _read_hung(hung: Node3D, skip: Array = [], faces := false) -> Array[WornFit.Hung]:
+	var at := _hangs_at(hung)
+	var out: Array[WornFit.Hung] = []
+	for child in _held_part(hung).get_children():
 		if child is Node3D:
-			var xf := at * (child as Node3D).transform
-			if faces:
-				for p in WornFit.cloud(child, skip):
-					out.append(xf * p)
-			else:
-				out.append_array(WornFit.boxes(child, xf, skip, true))
-	return out
-
-
-static func _moved(points: PackedVector3Array, by: Vector3) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	out.resize(points.size())
-	for i in points.size():
-		out[i] = points[i] + by
+			out.append(WornFit.read(child, at * (child as Node3D).transform, skip, faces))
 	return out
 
 
@@ -5845,87 +5814,6 @@ var strap_dock_drop := 0.07
 var strap_shoulder_share := 0.5
 ## How much of a strap's lower chest end rides the bone below the chest.
 var strap_low_share := 0.4
-
-
-## A back rig's two shoulder straps over the body as worn: from under the
-## harness plate up the back, over the top of the shoulder and down the
-## chest, laid on whatever is there by casting in from outside. Each is
-## [points, out] in the actor's frame.
-func _strap_paths(shape: WornFit) -> Array:
-	var build := body_build()
-	var holder := _held_part(_rig_holder())
-	var origin: Vector3 = ((holder.get_meta("bone_at") as Transform3D) * (holder.get_meta("rest") as Transform3D)).origin
-	var axis := BodyFit.axis_z() * _body_scale + _fit_shift().z
-	var top := BodyFit.bone(build, "Neck").y * _body_scale + _fit_shift().y - 0.06
-	var back_low := origin.y + RigModel.HARNESS_TOP - 0.06
-	var front_low := top - 0.24
-	# Over armor the rig docks to the carrier's back plate: the straps run
-	# up the back and clip on under its collar. Over the shoulder they stood
-	# up off the collar's rim beside the jaw (Caleb's find).
-	var docked := _frame_id.get_slice("|", 0) != ""
-	var back_top := maxf(top - strap_dock_drop, back_low + 0.08) if docked else top
-	var shoulder_x := absf(BodyFit.bone(build, "UpperArm.L").x) * _body_scale
-	var over_x := clampf(shoulder_x * 0.56, 0.085, strap_over_x)
-	var paths := []
-	for side: float in [-1.0, 1.0]:
-		var x := side * RigModel.STRAP_X
-		var over := side * over_x
-		var points := PackedVector3Array()
-		var outs := PackedVector3Array()
-		# Up the back from under the harness plate, spreading out to cross
-		# the shoulder.
-		var half := RigModel.STRAP_WIDTH * 0.5
-		var y := back_low
-		while y < back_top:
-			var at_x := x if docked else lerpf(x, over, clampf((y - back_low) / maxf(top - back_low, 0.01), 0.0, 1.0))
-			points.append(Vector3(at_x, y, shape.surface_z(at_x - half, at_x + half, y, 1.0, strap_clear, axis)))
-			outs.append(Vector3.BACK)
-			y += 0.02
-		if docked:
-			paths.append([points, outs, false])
-			continue
-		x = over
-		# Over the shoulder, back to front.
-		var reach := PackedFloat32Array()
-		var dirs := PackedVector3Array()
-		for i in 29:
-			var phi := lerpf(0.0, PI, i / 28.0)
-			dirs.append(Vector3(0.0, sin(phi), cos(phi)))
-			reach.append(_strap_cast(shape, Vector3(x, top, axis), dirs[i]))
-		# A ray that slips through a gap in a thin collar would pull the
-		# strap in through it, and one that meets a fold sends it out: the
-		# dips are filled from their neighbours a few times over, so the
-		# strap lies in one smooth curve over the top, never a sawtooth that
-		# shows its edges (Caleb's find), and never sinks in.
-		for pass_i in 4:
-			var filled := reach.duplicate()
-			for i in range(1, reach.size() - 1):
-				filled[i] = maxf(reach[i], (reach[i - 1] + reach[i] * 2.0 + reach[i + 1]) * 0.25)
-			reach = filled
-		for i in reach.size():
-			var r := reach[i]
-			points.append(Vector3(x, top, axis) + dirs[i] * r)
-			outs.append(dirs[i])
-		# Straight down the chest to the buckle.
-		y = top - 0.02
-		while y > front_low:
-			var at_x := over
-			points.append(Vector3(at_x, y, shape.surface_z(at_x - half, at_x + half, y, -1.0, strap_clear, axis)))
-			outs.append(Vector3.FORWARD)
-			y -= 0.02
-		paths.append([points, outs, true])
-	return paths
-
-
-## How far along the ray from `from` along `dir` a strap crosses it: as far
-## out as its widest reach across, so neither edge sinks in where the
-## surface under it curves.
-func _strap_cast(shape: WornFit, from: Vector3, dir: Vector3) -> float:
-	var best := -INF
-	for k in 3:
-		var off := Vector3.RIGHT * RigModel.STRAP_WIDTH * (k / 2.0 - 0.5)
-		best = maxf(best, (shape.cast_in(from + off, dir, 0.4, strap_clear) - from - off).dot(dir))
-	return best
 
 
 ## Lays the fitted straps on the body, in place of the rig's own. They are

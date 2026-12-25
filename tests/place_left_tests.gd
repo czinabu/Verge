@@ -83,6 +83,8 @@ static func _check_taken_down(t: Node) -> void:
 	Look.dress_least_ms = 0.0
 	main.clear_ms = 0.01
 	Look.spread_dressing = true
+	# From the next frame on: this one's slice was set as it began.
+	await t.get_tree().process_frame
 	main._take_down(place, 3)
 	t.check(is_instance_valid(place) and place.is_inside_tree(), "a place being left stands until what is running now is done")
 	await t.get_tree().process_frame

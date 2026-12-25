@@ -475,12 +475,7 @@ class GroundSmoke:
 		smoke.material.edge_fade = 0.2
 		var noise := FastNoiseLite.new()
 		noise.frequency = 0.025
-		var tex := NoiseTexture3D.new()
-		tex.noise = noise
-		tex.width = 64
-		tex.height = 32
-		tex.depth = 64
-		tex.seamless = true
+		var tex := Look.noise_block("ground smoke", Vector3i(64, 32, 64), noise)
 		smoke.material.density_texture = tex
 		smoke.volume = FogVolume.new()
 		smoke.volume.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX

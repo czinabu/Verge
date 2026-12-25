@@ -87,7 +87,8 @@ func merge() -> void:
 
 ## `merge` on another thread while decoration is spread over frames
 ## (`Look.off_thread`), so `build` has only the mesh to make. Awaited before
-## `build` or `node`; false if `art` went meanwhile. Add nothing until then.
+## `build` or `node` (`raised` does it itself); false if `art` went
+## meanwhile. Add nothing until then.
 func merged(art: Node) -> bool:
 	return await all_merged(art, [self])
 
@@ -160,30 +161,58 @@ func _merge_in(key: String, arrays: Array, at: Variant) -> void:
 ## each with `materials[key]`. Clears what was added.
 func build(materials: Dictionary, order: Array = []) -> ArrayMesh:
 	merge()
-	var keys: Array = order.filter(func(k: Variant) -> bool: return _surfaces.has(k))
-	for key: String in _surfaces:
-		if not keys.has(key):
-			keys.append(key)
 	var mesh := ArrayMesh.new()
-	for key: String in keys:
-		var parts: Array = _surfaces[key]
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = parts[0]
-		arrays[Mesh.ARRAY_NORMAL] = parts[1]
-		arrays[Mesh.ARRAY_TEX_UV] = parts[2]
-		arrays[Mesh.ARRAY_INDEX] = parts[3]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, materials.get(key))
+	for key: String in _keys(order):
+		_add_surface(mesh, key, materials)
 	_surfaces.clear()
 	return mesh
 
 
+func _keys(order: Array) -> Array:
+	var keys: Array = order.filter(func(k: Variant) -> bool: return _surfaces.has(k))
+	for key: String in _surfaces:
+		if not keys.has(key):
+			keys.append(key)
+	return keys
+
+
+func _add_surface(mesh: ArrayMesh, key: String, materials: Dictionary) -> void:
+	var parts: Array = _surfaces[key]
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = parts[0]
+	arrays[Mesh.ARRAY_NORMAL] = parts[1]
+	arrays[Mesh.ARRAY_TEX_UV] = parts[2]
+	arrays[Mesh.ARRAY_INDEX] = parts[3]
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(mesh.get_surface_count() - 1, materials.get(key))
+
+
 ## `build` wrapped in a node that casts no shadow unless `shadow`.
 func node(title: String, materials: Dictionary, order: Array = [], shadow := false) -> MeshInstance3D:
+	return _shown(title, build(materials, order), shadow)
+
+
+## `node` with nothing long in one frame while decoration is spread: merged
+## on another thread (`merged`), then a surface a turn (Ashfront's wrecks,
+## half a million corners, took 33 ms to hand over at once). Awaited; null
+## if `art` went meanwhile. Add nothing until then.
+func raised(art: Node, title: String, materials: Dictionary, order: Array = [], shadow := false) -> MeshInstance3D:
+	if not await merged(art):
+		return null
+	var mesh := ArrayMesh.new()
+	for key: String in _keys(order):
+		if not await Look.breathe(art):
+			return null
+		_add_surface(mesh, key, materials)
+	_surfaces.clear()
+	return _shown(title, mesh, shadow)
+
+
+static func _shown(title: String, mesh: Mesh, shadow: bool) -> MeshInstance3D:
 	var shown := MeshInstance3D.new()
 	shown.name = title
-	shown.mesh = build(materials, order)
+	shown.mesh = mesh
 	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return shown
 

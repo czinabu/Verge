@@ -207,9 +207,8 @@ func build(near: Array = [], art: Node = null) -> void:
 		_ring(ring, ring in FULL_RINGS)
 	for spec: Array in LANDMARKS:
 		_landmark(spec)
-	if not await _go_on(art):
+	if not await _go_on(art) or not await _undercity(art) or not await _go_on(art):
 		return
-	_undercity()
 	_skyways()
 	# The monorail round the deck; its trains fly with the traffic.
 	for i in 18:
@@ -521,10 +520,12 @@ func _landmark(spec: Array) -> void:
 
 ## The low city down in the canyon, round under the rail: what you see when
 ## you look over it.
-func _undercity() -> void:
+func _undercity(art: Node) -> bool:
 	var made := 0
 	var tries: int = UNDERCITY[2] * 5
 	while made < UNDERCITY[2] and tries > 0:
+		if tries % 16 == 0 and not await _go_on(art):
+			return false
 		tries -= 1
 		var bearing := rng.randf() * 360.0
 		var r := rng.randf_range(UNDERCITY[0], UNDERCITY[1])
@@ -545,6 +546,8 @@ func _undercity() -> void:
 	var y := -2.0
 	var r := rim + 2.0
 	for k in 6:
+		if not await _go_on(art):
+			return false
 		var tall := 55.0
 		for i in 24:
 			var bearing := 360.0 * (i + 0.5) / 24.0
@@ -555,6 +558,7 @@ func _undercity() -> void:
 				_light(Vector3(seg, 0.8, 0.4), _at(r + 0.2, bearing) + Vector3(0, y - 4.0, 0), turn, CYAN)
 		y -= tall
 		r *= 0.86
+	return true
 
 
 ## Skyways: long bridges between towers that stand near each other, at a

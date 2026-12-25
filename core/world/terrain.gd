@@ -101,20 +101,24 @@ func build(material: Material, collision: PackedFloat32Array = PackedFloat32Arra
 	build_drawn(material, drawn)
 
 
-## `build`'s collision alone, for a map that takes a frame for each part. The
-## physics engine's own part of it (25 ms for Ashfront's ground) falls due
-## when both this and the terrain are in the tree.
-func build_solid(collision: PackedFloat32Array = PackedFloat32Array()) -> void:
+## `build`'s collision alone, for a map that takes a frame for each part.
+## The physics engine does its own part of it (25 ms for Ashfront's ground)
+## when both this and the terrain are in the tree, and keeps that with the
+## shape: a map that keeps the shape this returns can hand it over as
+## `field` when it builds the same ground again, and the wait is gone.
+func build_solid(collision: PackedFloat32Array = PackedFloat32Array(), field: HeightMapShape3D = null) -> HeightMapShape3D:
 	collision_layer = Actor.LAYER_WORLD
 	collision_mask = 0
-	var field := HeightMapShape3D.new()
 	var width := int(extent()) + 1
-	field.map_width = width
-	field.map_depth = width
-	field.map_data = collision if collision.size() == width * width else collision_data()
+	if field == null or field.map_width != width:
+		field = HeightMapShape3D.new()
+		field.map_width = width
+		field.map_depth = width
+		field.map_data = collision if collision.size() == width * width else collision_data()
 	var col := CollisionShape3D.new()
 	col.shape = field
 	add_child(col)
+	return field
 
 
 ## `build`'s mesh alone.

@@ -100,8 +100,8 @@ static func run(t: Node) -> void:
 
 	# The Concourse arriving over the network (a client's copy, built from
 	# the server's word): under the lane it is built a step a frame, the
-	# lane held up until it stands, the deck to stand on there at once
-	# (Caleb's 1.6 s frame, the whole place built inside one message).
+	# lane held up until it stands (Caleb's 1.6 s frame, the whole place
+	# built inside one message).
 	var whole := Raid.new()
 	t.add_child(whole)
 	whole.start_client(Worlds.social_world())
@@ -116,8 +116,8 @@ static func run(t: Node) -> void:
 	t.add_child(stepped)
 	stepped.start_client(Worlds.social_world())
 	var ground := stepped.map.get_node_or_null("Geometry")
-	t.check(Look.is_building(stepped.map) and Look.is_dressing() and ground != null and ground.get_child_count() > 0,
-			"under the lane it is built a step a frame, counted as the place being dressed, the deck there at once")
+	t.check(Look.is_building(stepped.map) and Look.is_dressing() and ground != null and not stepped.is_physics_processing(),
+			"under the lane it is built a step a frame, counted as the place being dressed, and the raid waits for it")
 	# In real time: with `--fixed-fps` a frame passes in none, and the shapes
 	# worked out on other threads take as long as they take.
 	var frames := 0

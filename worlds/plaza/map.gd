@@ -380,23 +380,21 @@ var _pieces := {}
 func _ready() -> void:
 	_art_rng.seed = LAYOUT_SEED
 	_tower_glass = SKYSCRAPER.model_glass(4.0, TOWER_SIZE / 8.0)
-	_build_environment()
 	nav_region = NavigationRegion3D.new()
 	nav_region.name = "Geometry"
 	add_child(nav_region)
-	_build_ground()
-	# A client arriving under the lane between worlds builds the rest a
+	# A client arriving under the lane between worlds builds the place a
 	# little a frame (`_pause`), the lane held up until it stands
 	# (`Look.building`): built in one go it was the one long frame of the
-	# trip (Caleb's 1.6 s). The deck to stand on is there from the start.
+	# trip (Caleb's 1.6 s).
 	_spread = Look.spread_dressing and get_parent() is Raid \
 			and (get_parent() as Raid).mode == Raid.Mode.CLIENT
 	if _spread:
 		Look.building(self)
 		if not await _pause():
 			return
-	for step: Callable in [_build_spire, _build_arrival, _build_towers, _build_gates, _build_market_row,
-			_build_transit, _build_civic_square, _build_residences, _build_arena_gate, _build_rc_yard,
+	for step: Callable in [_build_environment, _build_ground, _build_spire, _build_arrival, _build_towers, _build_gates,
+			_build_market_row, _build_transit, _build_civic_square, _build_residences, _build_arena_gate, _build_rc_yard,
 			_build_gardens, _build_boulevards, _build_talkers]:
 		await step.call()
 		if not await _pause():

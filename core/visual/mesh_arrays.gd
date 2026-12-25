@@ -309,23 +309,34 @@ static func has(mesh: Mesh, s: int) -> bool:
 ## `Mesh.get_faces` gives them but never read back.
 static func corners(mesh: Mesh) -> PackedVector3Array:
 	var out := PackedVector3Array()
-	for s in mesh.get_surface_count():
-		if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
-			continue
-		var arrays := of(mesh, s)
-		var index: Variant = arrays[Mesh.ARRAY_INDEX]
-		if index == null or (index as PackedInt32Array).is_empty():
-			out.append_array(arrays[Mesh.ARRAY_VERTEX])
-			continue
-		var only := []
-		only.resize(Mesh.ARRAY_MAX)
-		only[Mesh.ARRAY_VERTEX] = arrays[Mesh.ARRAY_VERTEX]
-		only[Mesh.ARRAY_INDEX] = index
-		var tool := SurfaceTool.new()
-		tool.create_from_arrays(only)
-		tool.deindex()
-		out.append_array(tool.commit_to_arrays()[Mesh.ARRAY_VERTEX])
+	for arrays: Array in triangles(mesh):
+		out.append_array(corners_of(arrays))
 	return out
+
+
+## The arrays of each of `mesh`'s surfaces that is made of triangles, for
+## `corners_of` on another thread.
+static func triangles(mesh: Mesh) -> Array:
+	var out := []
+	for s in mesh.get_surface_count():
+		if not mesh is ArrayMesh or (mesh as ArrayMesh).surface_get_primitive_type(s) == Mesh.PRIMITIVE_TRIANGLES:
+			out.append(of(mesh, s))
+	return out
+
+
+## `corners` of one surface, from its arrays. Any thread.
+static func corners_of(arrays: Array) -> PackedVector3Array:
+	var index: Variant = arrays[Mesh.ARRAY_INDEX]
+	if index == null or (index as PackedInt32Array).is_empty():
+		return arrays[Mesh.ARRAY_VERTEX]
+	var only := []
+	only.resize(Mesh.ARRAY_MAX)
+	only[Mesh.ARRAY_VERTEX] = arrays[Mesh.ARRAY_VERTEX]
+	only[Mesh.ARRAY_INDEX] = index
+	var tool := SurfaceTool.new()
+	tool.create_from_arrays(only)
+	tool.deindex()
+	return tool.commit_to_arrays()[Mesh.ARRAY_VERTEX]
 
 
 static func _keep(mesh: Mesh, s: int, arrays: Array) -> void:

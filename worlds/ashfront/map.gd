@@ -964,13 +964,17 @@ func _build_ground() -> void:
 		_share_ground()
 	var collision: PackedFloat32Array = _ground_shared["collision"]
 	var tiles: Array = _ground_shared["tiles"]
+	var solid: HeightMapShape3D = _ground_shared.get("solid")
 	terrain.heights = _ground_shared["heights"]
 	_ground_lock.unlock()
 	nav_region.add_child(terrain)
 	terrain.build_drawn(Planet.ground_material(planet), tiles)
 	if not await _pause():
 		return
-	terrain.build_solid(collision)
+	solid = terrain.build_solid(collision, solid)
+	_ground_lock.lock()
+	_ground_shared["solid"] = solid
+	_ground_lock.unlock()
 	if not await _pause():
 		return
 	# The rim is too steep to climb, and these stop anyone flying over it.
@@ -1502,8 +1506,7 @@ func _air_clear(foot: Vector3) -> bool:
 
 
 func _build_field() -> void:
-	_build_battles()
-	if not await _build_routes():
+	if not await _build_battles() or not await _build_routes():
 		return
 	# Patrols start on their own army's half of the field.
 	for i in FIELD_PATROLS:
@@ -2174,9 +2177,12 @@ func _wreck_engines(base: Vector3, yaw: float, size: Vector3, big: float) -> Arr
 
 
 ## Wrecks where the story put them. Each spot is nudged clear of anything
-## already placed, and reserved so nothing lands on it later.
-func _build_battles() -> void:
+## already placed, and reserved so nothing lands on it later. False if the
+## map went meanwhile.
+func _build_battles() -> bool:
 	for at: Vector2 in TITAN_SPOTS:
+		if not await _pause():
+			return false
 		var spot := _clear_spot(at, 26.0)
 		_add_wreck(spot, 3, _facing(-spot) + _rng.randf_range(-0.3, 0.3), 1.0)
 	for battle: Dictionary in BATTLES:
@@ -2187,6 +2193,8 @@ func _build_battles() -> void:
 		var heading := _facing(to - from)
 		var side := (to - from).normalized().orthogonal()
 		for i in count:
+			if not await _pause():
+				return false
 			var t := (i + 0.5) / count
 			var stagger := float(battle["spread"]) * (1.0 if i % 2 == 0 else -1.0) * _rng.randf_range(0.4, 1.0)
 			var big: float = battle["big"] * _rng.randf_range(0.85, 1.15)
@@ -2194,6 +2202,7 @@ func _build_battles() -> void:
 			# Most kept their heading; a few slewed round as they were hit.
 			var slew := _rng.randf_range(-0.25, 0.25) + (1.2 * signf(stagger) if i % 4 == 3 else 0.0)
 			_add_wreck(spot, kinds[i % kinds.size()], heading + slew, big)
+	return true
 
 
 ## Cover hops on the ways in: along each drop point's spoke toward the core,
@@ -3261,9 +3270,10 @@ func _dress_outposts(art: Node3D) -> void:
 					way.rotated(rng.randf_range(-1.4, 1.4)), rng.randf_range(2.5, 5.0), height, rng)
 		for k in 5:
 			BURIED.casings(kit, at + way * rng.randf_range(4.0, 40.0) + ortho * rng.randf_range(-5.0, 5.0), 7, height, rng)
-		if not await kit.merged(art):
+		var clad := await kit.raised(art, "Outpost" + title.to_pascal_case(), looks, [], true)
+		if clad == null:
 			return
-		art.add_child(kit.node("Outpost" + title.to_pascal_case(), looks, [], true))
+		art.add_child(clad)
 		for body: StaticBody3D in _yard_boxes + _yard_walls:
 			if Vector2(body.position.x, body.position.z).distance_to(at) < radius + 4.0:
 				(body.get_child(1) as MeshInstance3D).visible = false
@@ -3355,9 +3365,9 @@ func _dress_patches(art: Node3D) -> void:
 		var side: float = hall["side"]
 		var size := Vector3(hall["depth"], hall["height"], float(hall["from"]) - float(hall["to"]))
 		BURIED.patch_hall(kit, Vector3(side * (WORKS_STREET + size.x * 0.5), _works_level(), (float(hall["from"]) + float(hall["to"])) * 0.5), size, side, rng)
-	if not await kit.merged(art):
-		return
-	art.add_child(kit.node("WorksPatches", BURIED.looks(ASH, Look.trim("orange"))))
+	var patches := await kit.raised(art, "WorksPatches", BURIED.looks(ASH, Look.trim("orange")))
+	if patches != null:
+		art.add_child(patches)
 
 
 ## One face of a gate sign: printed on the board, readable from its front only.
@@ -3571,9 +3581,10 @@ func _clad_forge(art: Node3D, base: Vector3) -> bool:
 	var forge_looks := KitMesh.trims(Color(0.66, 0.58, 0.52))
 	forge_looks["dark"] = Look.surface("metal", {"tint": Color(0.46, 0.42, 0.39), "grime": 1.0, "scale": 0.08})
 	forge_looks["glow"] = Look.trim("orange")
-	if not await kit.merged(art):
+	var clad := await kit.raised(art, "ForgeClad", forge_looks, ["t1", "t2", "t3", "dark", "glow"])
+	if clad == null:
 		return false
-	art.add_child(kit.node("ForgeClad", forge_looks, ["t1", "t2", "t3", "dark", "glow"]))
+	art.add_child(clad)
 	art.add_child(_slab(Vector3(plinth.x + 0.64, 0.7, plinth.x + 0.64), base + Vector3(0, plinth.y - 1.6, 0), Look.trim("hazard")))
 	for k in 4:
 		if not await Look.breathe(art):
@@ -3799,6 +3810,8 @@ func _dress_wrecks(art: Node3D) -> void:
 			return
 		KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, KIT_DRESS.FLAT_PANELS.slice(3), RUSTED if part[2] else {})
 	if not approach_tanks.is_empty():
+		if not await Look.breathe(art):
+			return
 		var field := Look.prop_field("Wreck_Tank.glb", 8.8, 1.0, approach_tanks)
 		_burn(field)
 		art.add_child(field)
@@ -3807,9 +3820,10 @@ func _dress_wrecks(art: Node3D) -> void:
 		looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
 		looks["dark"] = Look.surface("metal", {"tint": Color(0.3, 0.28, 0.27), "grime": 1.0, "scale": 0.1})
 		looks["glow"] = Look.trim("orange")
-		if not await kit.merged(art):
+		var clad := await kit.raised(art, "WreckClad", looks)
+		if clad == null:
 			return
-		art.add_child(kit.node("WreckClad", looks))
+		art.add_child(clad)
 	var furrows: Array[PackedVector2Array] = []
 	for wreck in _wrecks:
 		if not await Look.breathe(art):
@@ -3897,9 +3911,9 @@ func _dress_walls(art: Node3D) -> void:
 	var looks := KitMesh.trims(Color(0.72, 0.66, 0.6))
 	looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
 	looks["beacon"] = Look.trim("beacon")
-	if not await kit.merged(art):
-		return
-	art.add_child(kit.node("WallClad", looks))
+	var clad := await kit.raised(art, "WallClad", looks)
+	if clad != null:
+		art.add_child(clad)
 
 
 ## A `_box`'s size, from its collision box: its plain box may already be
@@ -3931,9 +3945,9 @@ func _dress_clutter(art: Node3D) -> void:
 	looks.merge(KitMesh.trims(Color(0.7, 0.64, 0.58)))
 	looks["glow"] = Look.trim("orange")
 	looks["dark"] = Look.surface("metal", {"tint": Color(0.3, 0.28, 0.27), "grime": 1.0, "scale": 0.1})
-	if not await kit.merged(art):
-		return
-	art.add_child(kit.node("ClutterClad", looks, [], true))
+	var clad := await kit.raised(art, "ClutterClad", looks, [], true)
+	if clad != null:
+		art.add_child(clad)
 
 
 ## Each barricade piece drawn over its plain box: a jersey barrier's sloped
@@ -4537,9 +4551,9 @@ func _dress_horizon(art: Node3D) -> void:
 		var flat: Vector2 = flats[_art_rng.randi() % flats.size()]
 		var spot := out * (flat.x + flat.y) * 0.5 + Vector2(-out.y, out.x) * _art_rng.randf_range(lateral.x + 30.0, lateral.y - 30.0)
 		art.add_child(_plume(Vector3(spot.x, scenery_height(spot.x, spot.y), spot.y), 6.0))
-	if not await sky.merged(art):
-		return
-	art.add_child(sky.node("Skyline", {"hulk": hulk, "city": city}, ["hulk", "city"]))
+	var skyline := await sky.raised(art, "Skyline", {"hulk": hulk, "city": city}, ["hulk", "city"])
+	if skyline != null:
+		art.add_child(skyline)
 
 
 ## A tall smoke plume for the skyline: the fire smoke, scaled up to be read

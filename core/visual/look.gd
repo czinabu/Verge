@@ -22,6 +22,7 @@ const GUN_SHADER := preload("res://assets/shaders/gun_surface.gdshader")
 const MELEE_SHADER := preload("res://assets/shaders/melee.gdshader")
 const ActorSkin := preload("res://core/visual/actor_skin.gd")
 const Human := preload("res://core/visual/human.gd")
+const WornFit := preload("res://core/visual/worn_fit.gd")
 const SuitShape := preload("res://core/visual/suit_shape.gd")
 const CHARACTER_SHADER := preload("res://assets/shaders/character.gdshader")
 const EDGE_INK_SHADER := preload("res://assets/shaders/edge_ink.gdshader")
@@ -699,7 +700,9 @@ var skyline_foot_distance := 700.0
 var skyline_foot_max := 0.92
 
 var _materials := {}
-var _noise: NoiseTexture2D
+var _noise: Texture2D
+## Every picture and block of noise made so far, by title (`noise_picture`).
+var _noise_kept := {}
 var _gear_materials := {}
 ## Mesh surface and placement -> how far up the model it runs (`_surface_span`).
 var _spans := {}
@@ -830,6 +833,8 @@ var _maps_due := {}
 ## The builds of the people in the places asked for, to be learned
 ## (`learn_build`) once the files are in.
 var _builds_due: Array[String] = []
+## The gun models that came in, to be measured (`_learn_gun`).
+var _guns_due: Array[String] = []
 ## The files loading at once. No more than the engine runs side by side in
 ## its slow lane (three threads in ten): one asked for in the frame that
 ## needs it is waited for, and so are all those ahead of it.
@@ -948,6 +953,10 @@ func _fetch() -> void:
 		if learn_build(_builds_due[0]):
 			_builds_due.pop_front()
 		await get_tree().process_frame
+	# And the guns: where hands and attachments go on each.
+	while not _fetching and not _guns_due.is_empty():
+		_learn_gun(_guns_due.pop_front())
+		await get_tree().process_frame
 
 
 ## Whether a file is in, its meshes read back too if they will be wanted. The
@@ -982,6 +991,31 @@ func _hold(job: ComingFile) -> void:
 	for place: String in job.places:
 		if job.file != null and _files_held.has(place):
 			(_files_held[place] as Array).append(job.file)
+	if job.path.ends_with(".glb") and (job.path.begins_with(OWN_GUNS) or job.path.begins_with(WEAPONS)) \
+			and job.path.get_file() not in _guns_due:
+		_guns_due.append(job.path.get_file())
+
+
+## Measures the gun whose model is `file` on another thread (`_mounts_of`),
+## before anyone carries it: 25 ms of the frame the first of them is dressed
+## in, otherwise.
+func _learn_gun(file: String) -> void:
+	var gun := Gun.new()
+	if file != DEFAULT_GUN:
+		for id: String in ItemDB.all_ids():
+			if ItemDB.has_tag(id, "firearm") and not ItemDB.has_tag(id, "power") and _gun_entry(id)[1] == file:
+				gun.item_id = id
+				break
+	var model := weapon_model(gun) if gun.item_id != "" or file == DEFAULT_GUN else null
+	gun.free()
+	if model == null:
+		return
+	var key := _mounts_key(model)
+	if not _gun_mounts.has(key):
+		var mounts: Variant = await off_thread(self, _mounts_of.bind(_read_gun(model), GUN_MOUNTS.get(file, GUN_MOUNTS[DEFAULT_GUN])), true)
+		if mounts != null and not _gun_mounts.has(key):
+			_gun_mounts[key] = mounts
+	model.free()
 
 
 ## The meshes a model's file holds.
@@ -2363,18 +2397,54 @@ func _set_textures(mat: ShaderMaterial, prefix: String, tex: String) -> void:
 		mat.set_shader_parameter("rough_tex", load(dir + "Roughness.jpg"))
 
 
-func _noise_texture() -> NoiseTexture2D:
+func _noise_texture() -> Texture2D:
 	if _noise == null:
 		var noise := FastNoiseLite.new()
 		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		noise.frequency = 0.012
 		noise.fractal_octaves = 4
-		_noise = NoiseTexture2D.new()
-		_noise.width = 512
-		_noise.height = 512
-		_noise.seamless = true
-		_noise.noise = noise
+		_noise = noise_picture("wear", 512, noise)
 	return _noise
+
+
+## A picture of `noise` that tiles, `across` pixels a side, for shaders to
+## read, kept for good by its `title` (so a title always comes with the same
+## noise). In place of a `NoiseTexture2D`, which works its first picture out
+## on the game's own thread whatever its settings say: a storm's was 74 ms of
+## one frame in every trip to its world. This one is worked out on another
+## thread while decoration is spread under the lane (`off_thread`), blank
+## until it is done.
+func noise_picture(title: String, across: int, noise: FastNoiseLite) -> ImageTexture:
+	if _noise_kept.has(title):
+		return _noise_kept[title]
+	var picture := ImageTexture.new()
+	_noise_kept[title] = picture
+	var job := func() -> Image:
+		var image := noise.get_seamless_image(across, across)
+		image.generate_mipmaps()
+		return image
+	_draw_noise(job, picture.set_image)
+	return picture
+
+
+## The same as a block of `size` pixels, for fog: in place of a
+## `NoiseTexture3D`.
+func noise_block(title: String, size: Vector3i, noise: FastNoiseLite) -> ImageTexture3D:
+	if _noise_kept.has(title):
+		return _noise_kept[title]
+	var block := ImageTexture3D.new()
+	_noise_kept[title] = block
+	var job := func() -> Array[Image]: return noise.get_seamless_image_3d(size.x, size.y, size.z)
+	var show := func(slices: Array[Image]) -> void:
+		block.create(slices[0].get_format(), size.x, size.y, size.z, false, slices)
+	_draw_noise(job, show)
+	return block
+
+
+func _draw_noise(job: Callable, show: Callable) -> void:
+	var drawn: Variant = await off_thread(self, job)
+	if drawn != null:
+		show.call(drawn)
 
 
 # --- Atmosphere ---------------------------------------------------------------
@@ -5175,6 +5245,12 @@ func _sight_dot(visual: Node3D, shown: bool, at: Vector3) -> void:
 	visual.add_child(dot)
 
 
+## What a gun model's mounts are kept by (`_gun_mounts`): one model is used at
+## more than one size (two pistols), so it is measured once per size.
+static func _mounts_key(model: Node3D) -> String:
+	return "%s@%.3f" % [model.get_meta("gun_file"), float(model.get_meta("gun_length", GUN_LENGTH))]
+
+
 ## Moves a gun's attachments (the "Attachments" child of `visual`, see
 ## `Gun.build_attachment`) from the greybox mounts onto its real model (the
 ## "Model" child that `weapon_model` built). Safe to call more than once.
@@ -5184,9 +5260,7 @@ func mount_attachments(visual: Node3D) -> void:
 	if model == null or not model.has_meta("gun_file"):
 		return
 	var file: String = model.get_meta("gun_file")
-	# One model is used at more than one size (two pistols), so it is
-	# measured once per size.
-	var key := "%s@%.3f" % [file, float(model.get_meta("gun_length", GUN_LENGTH))]
+	var key := _mounts_key(model)
 	if not _gun_mounts.has(key):
 		_gun_mounts[key] = _measure_mounts(model, GUN_MOUNTS.get(file, GUN_MOUNTS[DEFAULT_GUN]))
 	var mounts: Dictionary = _gun_mounts[key]
@@ -5455,19 +5529,47 @@ func _marker(visual: Node3D, marker_name: String) -> Marker3D:
 
 ## Finds the attachment mounts on a gun model, in the space of its parent.
 func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
-	var points := PackedVector3Array()
-	for node in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh_node := node as MeshInstance3D
-		if mesh_node.mesh == null or mesh_node.get_parent().name == "Kit":
-			continue
-		var xform := mesh_node.transform
-		var up := mesh_node.get_parent()
+	return _mounts_of(_read_gun(model), along)
+
+
+## The named markers on one of our own guns (`_read_markers`).
+const GUN_MARKERS: Array[String] = ["Grip", "Trigger", "Optic", "Muzzle", "Underbarrel", "Mag", "MagWell", "ForeGrip", "Sight"]
+
+
+## What a gun model is measured by (`_mounts_of`), read off it on the game's
+## own thread: "meshes" ([each surface's arrays, where the mesh is]), "file"
+## (its file's space) and "markers" (`GUN_MARKERS`), all in the space of its
+## parent.
+static func _read_gun(model: Node3D) -> Dictionary:
+	var to_visual := func(node: Node3D) -> Transform3D:
+		var xform := node.transform
+		var up := node.get_parent()
 		while up != null and up != model.get_parent():
 			if up is Node3D:
 				xform = (up as Node3D).transform * xform
 			up = up.get_parent()
-		for v in MeshArrays.corners(mesh_node.mesh):
-			points.append(xform * v)
+		return xform
+	var meshes := []
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null or mesh_node.get_parent().name == "Kit":
+			continue
+		meshes.append([MeshArrays.triangles(mesh_node.mesh), to_visual.call(mesh_node)])
+	var markers := {}
+	for title in GUN_MARKERS:
+		var marker := model.find_child(title, true, false) as Node3D
+		if marker != null:
+			markers[title] = to_visual.call(marker)
+	var file := model.get_child(0) as Node3D if model.get_child_count() > 0 else null
+	return {"meshes": meshes, "markers": markers, "file": model.transform * file.transform if file != null else model.transform}
+
+
+## `_measure_mounts` from what `_read_gun` read. Numbers only: any thread.
+static func _mounts_of(read: Dictionary, along: Dictionary) -> Dictionary:
+	var points := PackedVector3Array()
+	for entry: Array in read["meshes"]:
+		for arrays: Array in entry[0]:
+			points.append_array((entry[1] as Transform3D) * MeshArrays.corners_of(arrays))
 	if points.is_empty():
 		return {}
 	var low := points[0]
@@ -5502,8 +5604,7 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 	if along.has("scope"):
 		# Read through the model's own placing (`_fit`), the file's space
 		# to the gun's visual.
-		var glb := model.get_child(0) as Node3D
-		var to_visual := model.transform * glb.transform
+		var to_visual: Transform3D = read["file"]
 		var scope: Array = along["scope"]
 		out["scope"] = to_visual * (scope[0] as Vector3)
 		out["scope_radius"] = float(scope[1]) * to_visual.basis.get_scale().x
@@ -5544,7 +5645,7 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		out["hold_up"] = Vector3(0.0, 1.0, float(hold[5])).normalized()
 		out["trigger"] = at.call(float(hold[1]), float(hold[2]))
 		out["fore"] = at.call(float(hold[3]), float(hold[4]))
-	_read_markers(model, out)
+	_read_markers(read["markers"], out)
 	return out
 
 
@@ -5568,48 +5669,36 @@ func _fold_own_parts(model: Node3D, fitted: Node3D) -> void:
 ## The fist closes on the "Grip" marker, the off hand's fist sits
 ## `FORE_CUP` under the "ForeGrip" palm, the eye looks along "Sight", and
 ## the attachments go on "Optic", "Muzzle", "Underbarrel" and "Mag".
-func _read_markers(model: Node3D, out: Dictionary) -> void:
-	var grip := model.find_child("Grip", true, false) as Node3D
-	if grip == null:
+static func _read_markers(markers: Dictionary, out: Dictionary) -> void:
+	if not markers.has("Grip"):
 		return
-	var to_visual := func(node: Node3D) -> Transform3D:
-		var xform := node.transform
-		var up := node.get_parent()
-		while up != null and up != model.get_parent():
-			if up is Node3D:
-				xform = (up as Node3D).transform * xform
-			up = up.get_parent()
-		return xform
-	var spot := func(name: String) -> Variant:
-		var node := model.find_child(name, true, false) as Node3D
-		return null if node == null else (to_visual.call(node) as Transform3D)
-	var g: Transform3D = to_visual.call(grip)
+	var g: Transform3D = markers["Grip"]
 	out["hold"] = g.origin
 	out["hold_up"] = g.basis.y.normalized()
 	out["marked"] = true
 	for pair: Array in [["Trigger", "trigger"], ["Optic", "optic"], ["Muzzle", "muzzle"], ["Underbarrel", "grip"],
 			["Mag", "magazine"]]:
-		var at: Variant = spot.call(pair[0])
+		var at: Variant = markers.get(pair[0])
 		if at != null:
 			out[pair[1]] = (at as Transform3D).origin
 	# A gun of ours with no "Mag" marker takes no box magazine (the pump
 	# shotgun feeds from its tube): a fitted one still counts, unseen.
-	if spot.call("Mag") == null:
+	if not markers.has("Mag"):
 		out.erase("magazine")
 		out["no_magazine"] = true
 	# A magazine hangs the way the gun's own goes in, raked like it (a
 	# grip magazine down the grip).
-	var well: Variant = spot.call("MagWell")
+	var well: Variant = markers.get("MagWell")
 	if well != null and out.has("magazine"):
 		out["magazine_up"] = (well as Transform3D).basis.y.normalized()
-	var fore: Variant = spot.call("ForeGrip")
+	var fore: Variant = markers.get("ForeGrip")
 	if fore != null:
 		var f: Transform3D = fore
 		out["fore"] = f.origin - f.basis.y.normalized() * FORE_CUP * f.basis.get_scale().y
-	var optic: Variant = spot.call("Optic")
+	var optic: Variant = markers.get("Optic")
 	if optic != null:
 		out["rail"] = (optic as Transform3D).origin.y
-	var sight: Variant = spot.call("Sight")
+	var sight: Variant = markers.get("Sight")
 	if sight != null:
 		out["sight"] = (sight as Transform3D).origin
 		out["irons"] = false
@@ -5629,7 +5718,7 @@ const FORE_REACH := 0.26
 const FORE_CUP := 0.015
 
 
-func _measure_hold(points: PackedVector3Array, low: Vector3, high: Vector3, out: Dictionary) -> void:
+static func _measure_hold(points: PackedVector3Array, low: Vector3, high: Vector3, out: Dictionary) -> void:
 	var size_cell := maxf((high.z - low.z) / 160.0, 0.0015)
 	var nz := int((high.z - low.z) / size_cell) + 2
 	var ny := int((high.y - low.y) / size_cell) + 2
@@ -5715,7 +5804,7 @@ func _measure_hold(points: PackedVector3Array, low: Vector3, high: Vector3, out:
 ## the solid behind the guard runs on back (a stock's wrist, as on a pump
 ## gun), the hand closes just behind the guard and the grip leans back
 ## along the wrist's underside.
-func _trace_grip(solid: PackedByteArray, guard: Dictionary, nz: int, ny: int, cells: Callable) -> Dictionary:
+static func _trace_grip(solid: PackedByteArray, guard: Dictionary, nz: int, ny: int, cells: Callable) -> Dictionary:
 	var mids := PackedVector2Array()
 	var unders := PackedVector2Array()
 	var widest: int = cells.call(0.055)
@@ -5770,7 +5859,7 @@ func _trace_grip(solid: PackedByteArray, guard: Dictionary, nz: int, ny: int, ce
 
 ## Fills the connected empty cells from `todo` with `id` and returns the
 ## region's extent in cells.
-func _flood(solid: PackedByteArray, mark: PackedInt32Array, todo: Array, nz: int, ny: int, id: int) -> Dictionary:
+static func _flood(solid: PackedByteArray, mark: PackedInt32Array, todo: Array, nz: int, ny: int, id: int) -> Dictionary:
 	var region := {"front": nz, "back": -1, "top": -1, "bottom": ny, "cells": 0}
 	while not todo.is_empty():
 		var at: int = todo.pop_back()
@@ -6335,6 +6424,8 @@ func learn_build(build: String) -> bool:
 	if not WorkerThreadPool.is_task_completed(job.task):
 		return false
 	know_build(build)
+	# And the body worn gear is fitted over, which nobody waits for here.
+	off_thread(self, WornFit.body.bind(build), true)
 	return true
 
 
