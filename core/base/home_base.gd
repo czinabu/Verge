@@ -1342,8 +1342,8 @@ func _physics_process(delta: float) -> void:
 	if on_range:
 		for weapon in player.weapons:
 			var gun := weapon as Gun
-			if gun and gun.reserve_ammo < gun.mag_size * 4:
-				gun.reserve_ammo = gun.mag_size * 4
+			if gun and gun.reserve_ammo < gun.full_reserve():
+				gun.reserve_ammo = gun.full_reserve()
 
 
 ## A shot from the player's gun: scored if it was fired on the range.

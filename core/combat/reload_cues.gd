@@ -52,7 +52,7 @@ const CYLINDER_SHUTS := [0.03, 0.08]
 ## not named reloads like a rifle.
 const KINDS := {"rifle": "rifle", "smg": "smg", "pistol": "pistol", "marksman": "marksman",
 		"shotgun": "shotgun", "hand_cannon": "revolver", "launcher": "heavy", "mortar": "heavy",
-		"rail": "heavy", "pulse": "heavy"}
+		"rail": "heavy", "pulse": "heavy", "cell": "cell"}
 
 
 static func kind_of(fx: String) -> String:

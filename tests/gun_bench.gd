@@ -90,6 +90,8 @@ static func time_to_kill(gun: Gun, armor: float, dist: float, headshots: bool) -
 		for i in gun.pellets:
 			var info := DamageInfo.make(gun.damage * gun.range_mult(dist), null, gun.damage_kind)
 			info.armor_pierce = gun.armor_pierce
+			info.armor_mult = gun.armor_mult
+			info.flesh_mult = gun.flesh_mult
 			if headshots:
 				info.amount *= gun.headshot_mult
 			health.apply_damage(info)

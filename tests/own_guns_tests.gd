@@ -9,7 +9,7 @@ extends RefCounted
 
 const MARKERS := ["Grip", "Trigger", "Sight", "Muzzle"]
 ## The long guns: a sidearm takes no attachments.
-const GUNS := ["rifle_carbine", "rifle_scrap", "smg_stinger", "dmr_longshot", "shotgun_breacher"]
+const GUNS := ["rifle_carbine", "rifle_scrap", "smg_stinger", "dmr_longshot", "shotgun_breacher", "rifle_cell"]
 
 ## The aimed view with a lens scope (`PlayerController.ads_fov`), degrees.
 const ADS_FOV := 55.0
@@ -92,9 +92,9 @@ static func _check_gun(t: Node, gun_id: String) -> void:
 			visual.add_child(model)
 			Look.mount_attachments(visual)
 			var part := visual.get_node_or_null("Attachments/" + Loadout.attachment_slot(id)) as Node3D
-			if gun_id == "shotgun_breacher" and Loadout.attachment_slot(id) == "magazine":
-				# Fed from its tube: a box magazine counts but is not shown.
-				t.check(part != null and not part.visible, "%s: fitted but unseen on a tube-fed gun" % what)
+			if gun_id in ["shotgun_breacher", "rifle_cell"] and Loadout.attachment_slot(id) == "magazine":
+				# Fed from its tube or its cage: a box magazine counts but is not shown.
+				t.check(part != null and not part.visible, "%s: fitted but unseen on a gun with no magazine well" % what)
 				visual.free()
 				gun.free()
 				continue

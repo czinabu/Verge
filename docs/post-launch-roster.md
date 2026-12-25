@@ -1,6 +1,10 @@
 # Post-launch weapons, vehicles, abilities and artifacts (candidates)
 
-A written list for later updates, not a build order. Nothing here is built, and
+Two new guns were taken out of this list's "later" and are built before launch
+(Caleb, 2026-12-25): the Cell Rifle, a Rare rifle that strips armor (built,
+DESIGN.md "Gun roles"), and a flak launcher for fliers (its own work).
+
+A written list for later updates, not a build order. Nothing below is built, and
 none of it settles an open decision: Caleb picks what ships. Every entry is
 data (an `ItemDB` item with tags and stats), so none needs a new class, except
 where a row says "needs a mechanic". Ships are in a separate doc and left out.
@@ -13,7 +17,7 @@ and the gun table in DESIGN.md "Gun roles". Re-measure with `gun_bench` and
 
 | Type | Common | Uncommon | Rare | Epic | Relic |
 | --- | --- | --- | --- | --- | --- |
-| Rifle / AR | Scrap Rifle | Ashfront Carbine | none | none | none |
+| Rifle / AR | Scrap Rifle | Ashfront Carbine | Cell Rifle | none | none |
 | SMG | none | Stinger | none | none | none |
 | Marksman / sniper | none | none | Longshot DMR | none | none |
 | Shotgun | none | none | Breacher | none | none |
@@ -30,7 +34,7 @@ Findings:
    Lattice Shard. Top tier gear is the obvious hole.
 2. **Epic firearms are all power weapons**, which are loot-only racks. There is
    no Epic you can buy or craft, and no Epic melee.
-3. **Rare is thin for rifles and SMGs**, and Common has no second primary.
+3. **Rare has no SMG and one rifle**, and Common has no second primary.
 4. **No sniper** (the DMR is a marksman rifle) and no semi-auto/burst rifle.
 5. **Melee stops at Rare.** No Rare one-hander, no Epic or Relic anything.
 6. **Vehicles have nothing Common**, nothing for water or ice, no light

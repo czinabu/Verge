@@ -22,13 +22,16 @@ var min_health := 0.0
 func apply_damage(info: DamageInfo) -> float:
 	if is_dead or info.amount <= 0.0:
 		return 0.0
-	var absorbed := minf(armor, info.amount * armor_absorb * (1.0 - clampf(info.armor_pierce, 0.0, 1.0)))
+	# A round that strips plates (`DamageInfo.armor_mult`) wears out more armor
+	# for each point soaked, so what is left soaks fewer points of it.
+	var wear := maxf(info.armor_mult, 0.01)
+	var absorbed := minf(armor / wear, info.amount * armor_absorb * (1.0 - clampf(info.armor_pierce, 0.0, 1.0)))
 	var had_armor := armor > 0.0
-	armor -= absorbed
+	armor -= absorbed * wear
 	armor = maxf(0.0, armor - info.amount * info.armor_break)
 	info.armored = absorbed > 0.0
 	info.armor_broke = had_armor and armor <= 0.0
-	var lost := minf(health - minf(min_health, health), info.amount - absorbed)
+	var lost := minf(health - minf(min_health, health), (info.amount - absorbed) * info.flesh_mult)
 	health -= lost
 	damaged.emit(info)
 	if health <= 0.0:

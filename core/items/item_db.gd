@@ -72,6 +72,12 @@ func _ready() -> void:
 			"reserve_ammo": 36, "spread_deg": 4.5, "recoil_kick_deg": 2.4, "reload_time": 2.4,
 			"max_range": 40.0, "falloff_start": 8.0, "falloff_end": 22.0, "falloff_min": 0.35, "stagger_time": 0.3},
 			"Eight pellets a shot. Devastating in reach of a blade.")
+	register("rifle_cell", "Cell Rifle", Rarity.RARE, 900, ["weapon", "firearm", "energy", "rifle"],
+			{"recoil_pattern": "climb_left", "shot_sound": "shot_cell", "fx": "cell", "tracer_color": Color(0.35, 1.0, 0.62),
+			"damage": 24.0, "armor_mult": 2.0, "flesh_mult": 0.85, "headshot_mult": 1.4, "fire_interval": 0.11,
+			"mag_size": 28, "ammo_in_mag": 28, "reserve_ammo": 4, "reload_time": 1.9, "spread_deg": 0.9,
+			"recoil_kick_deg": 0.45, "falloff_start": 40.0, "falloff_end": 85.0, "falloff_min": 0.7},
+			"Fires bolts that strip armor and do less to the body under it. Its battery refills slowly by itself; an energy cell fills it at once.")
 
 	# Their crafted tiers (DESIGN.md section 10, "Weapon Mk cap"): the same
 	# gun handling a little better, from the same blueprint and upgrade data.
