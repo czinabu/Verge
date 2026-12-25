@@ -1039,6 +1039,11 @@ func spend_stamina(amount: float) -> bool:
 	return true
 
 
+## Gives stamina back (a melee kill, `MeleeWeapon.kill_stamina`), up to full.
+func gain_stamina(amount: float) -> void:
+	stamina = minf(stamina + amount, max_stamina)
+
+
 ## Someone else's stamina as the server last said (0 to 1), below zero until
 ## it has. Their own `stamina` here is only this machine's guess from their
 ## presses, which hears of no guarded blow; it goes on deciding which of

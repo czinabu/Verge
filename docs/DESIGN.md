@@ -2921,6 +2921,16 @@ blades is won is the next section.
 - **Dash-strike.** A heavy started while sprinting closes up to about 9 m on
   the foe in front within the heavy's windup, for extra stamina. It keeps the
   full visible windup, so it can still be parried.
+- **The rush turns bullets (Caleb's yes, 24 Dec).** From the moment a
+  sprinting heavy starts until it strikes, the weapon ahead of the body
+  turns small-arms rounds from the front aside, each for the stamina a
+  timed deflect costs, so several guns at once wear it out. Never marksman
+  rounds or power weapons, and never from the side or behind. Players and
+  rival raiders only: an army's own blades still get shot down.
+- **A kill gives stamina back (Caleb's yes, 24 Dec).** Killing with a
+  carried melee weapon returns 60 stamina (`kill_stamina`; the amount is
+  measured, not yet played), about a dash-strike and two cuts, so a sword
+  can go on through a crowd. Bare hands get none.
 - **Back strike.** Moving back with a foe right behind you, a light is a
   reverse stab behind you for extra damage.
 - **Timed bullet deflect.** A guard raised just in time (about 0.3 s) deflects
@@ -3008,6 +3018,22 @@ the same cover. Three core soldiers are a squad fight for anyone.
 | Core soldiers, 10 / 20 / 35 m | 0 / 0 / 0% | 3 / 0 / 0% | 0 / 0 / 0% | 0 / 0 / 0% |
 | Outer heavies, 10 / 20 / 35 m | 20 / 17 / 3% | 17 / 23 / 7% | | |
 | Core runners, 10 / 20 / 35 m | 20 / 17 / 17% | 27 / 13 / 13% | | |
+
+**A person's charge at three (`--melee blade_scrap --group 3 --rush`, 60
+fights, seed 3, from 12 m).** The reference above breathes between combos,
+so it never runs out of stamina and hardly shows what a kill gives back
+(its rows moved within the noise). `--rush` plays a scripted charge
+instead: a dash-strike, then cuts as fast as stamina allows, no guard.
+
+| Against 3 | Before | Kill gives 35 | Kill gives 60 (built) | Kill gives 100 |
+| --- | --- | --- | --- | --- |
+| Outer soldiers | 0% | 12% | 42% | 68% |
+| Core soldiers | 0% | 10% | 22% | 43% |
+| Outer heavies | 0% | 0% | 0% | 0% |
+| Core runners | 2% | 7% | 7% | 10% |
+
+Every column after the first has the rush turning rounds too. Blades still
+have to be guarded and parried: a charge alone loses to them.
 
 **Measured (melee bench, `duel_bench.tscn -- --melee blade_scrap`, 40
 fights, seed 11).** The reference fights with the scrap blade only: a

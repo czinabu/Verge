@@ -408,6 +408,8 @@ func equip_bot(bot: Actor, rng: RandomNumberGenerator) -> void:
 		gun.fire_interval = row["interval"]
 		gun.reserve_ammo = 600
 		gun.headshot_mult = 1.0
+		if kind == "marksman":
+			gun.rounds_as = "dmr_longshot"
 		bot.equip_weapon(gun)
 
 
