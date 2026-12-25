@@ -76,8 +76,11 @@ static func _sweep_world(t: Node, main: Node, world_id: String) -> void:
 		return
 	# Godot joins its walking map together on other threads, and says so if
 	# something in it is odd (the Dune Sea's has an edge three pieces share).
-	# That is the map's, and no screen's: let it be said first.
+	# That is the map's, and no screen's: let it be said first, the world
+	# held still so nobody has shot at you by then.
+	t.get_tree().paused = true
 	await _until(t, NavTiles.landed.bind(raid.get_world_3d().navigation_map))
+	t.get_tree().paused = false
 	var errors := ErrorSpamTests.watch()
 	for view in 2:
 		await t.frames(30)
