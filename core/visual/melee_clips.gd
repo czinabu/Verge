@@ -98,9 +98,11 @@ static var SETS := {
 	"spear": _whole_set("Spear", ["Light_R", "Light_L", "Heavy", "Finish"]),
 	"hammer": _whole_set("Hammer"),
 	"axe": _whole_set("Axe", [], ["Hook"]),
+	"knife": _whole_set("Knife", ["Light_L", "Overhead", "Heavy", "Finish"]),
 }
 ## The set of each weapon with a technique of its own (`ActionPose.technique`).
-const WEAPON_SETS := {"slash": "sword", "cut": "katana", "thrust2": "spear", "chop2": "hammer", "chop": "axe"}
+const WEAPON_SETS := {"slash": "sword", "cut": "katana", "thrust2": "spear", "chop2": "hammer", "chop": "axe",
+		"knife": "knife"}
 
 ## A set made whole for one weapon (`tools/blender/clips/<name>.py`), its
 ## clips named alike: a cut from each side, the heavy and a string's two

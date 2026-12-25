@@ -158,16 +158,15 @@ var roll_rate := 20.0
 var cut_roll_rate := 60.0
 ## The same for any other weapon, all through.
 var swing_roll_rate := 24.0
-## How long a knife held reversed (`ActionPose.ready_reversed`) takes to turn
-## over in the fingers as a blow starts, and back after it (seconds). Turned
-## over at once, the wrist threw itself round after the blade in a frame.
+## How long the wrist takes to come round between a weapon held upright and
+## one held reversed (`ActionPose.ready_reversed`, a knife), in seconds. Round
+## at once, it threw itself after the blade in a frame.
 var turn_over_time := 0.12
-## Whether it is held reversed now, how far it has turned over in the fist
-## (1 reversed), how far the wrist has followed the last change, and the way
-## the fist's grip pointed then and points now (the actor's frame).
+## Whether the weapon is held reversed now, how far the wrist has followed the
+## last change, and the way the fist's grip pointed then and points now (the
+## actor's frame).
 var _reversed := false
 var _turns_over := false
-var _turned_over := 0.0
 var _followed := 1.0
 var _fist_from := Vector3.ZERO
 var _fist_way := Vector3.ZERO
@@ -1073,10 +1072,7 @@ func step(delta: float) -> void:
 		_reversed = reversed
 		_followed = 0.0
 		_fist_from = _fist_way
-	# Done before the quickest knife's cut starts.
-	var over := maxf(turn_over_time if reversed or melee == null else minf(turn_over_time, melee.light_windup * 0.6), 0.001)
-	_followed = move_toward(_followed, 1.0, delta / over)
-	_turned_over = move_toward(_turned_over, 1.0 if reversed else 0.0, delta / over)
+	_followed = move_toward(_followed, 1.0, delta / maxf(turn_over_time, 0.001))
 	_weight = shared.reach_weight if holding else move_toward(_weight, 0.0, delta * 9.0)
 	_grip_weight = move_toward(_grip_weight, 1.0 if holding else 0.0, delta * 8.0)
 	# A katana's two hands are its hilt grip below, not the carry.
@@ -2597,9 +2593,9 @@ func _droop_clip(weight: float) -> void:
 	_rotate_bone(_wrist, Basis.IDENTITY.slerp(turn, weight))
 
 
-## The clips' fist (`CLIP_GRIP_TILT`) in the world: [the handle's line out
-## of the thumb side, the way the knuckles face, the middle of the fist],
-## or [] without the finger bones.
+## The clips' fist (`CLIP_GRIP_TILT`) in the world: [the handle's line, out
+## of the thumb's side or, held reversed, the little finger's, the way the
+## knuckles face, the middle of the fist], or [] without the finger bones.
 func _clip_frame() -> Array:
 	if _clip_fist.is_empty() or _wrist < 0:
 		return []
@@ -2616,7 +2612,7 @@ func _clip_frame() -> Array:
 	var face := up.cross(side).normalized()
 	if not up.is_finite() or not face.is_finite() or up.length() < 0.5 or face.length() < 0.5:
 		return []
-	return [up, face, ((index + pinky) * 0.5).lerp(middle, 0.6)]
+	return [-up if _reversed else up, face, ((index + pinky) * 0.5).lerp(middle, 0.6)]
 
 
 ## How the hand node turns to hold `melee` the way the clips' fist does
@@ -2717,11 +2713,8 @@ func hold_weapon() -> void:
 		# actually turn: the hand carries it, it never turns past the hand.
 		var fist := (skeleton.global_basis.orthonormalized() * skeleton.get_bone_global_pose(_wrist).basis.orthonormalized()
 				* _grip_axis).normalized()
-		if _turned_over > 0.0:
-			# Over in the fingers about the hand's own side, never the wrist.
-			var palm := skeleton.global_basis.orthonormalized() * skeleton.get_bone_global_pose(_wrist).basis.orthonormalized()
-			var side := palm * _grip_axis.cross(Vector3.UP if absf(_grip_axis.y) < 0.9 else Vector3.RIGHT)
-			fist = Basis(side.normalized(), PI * smoothstep(0.0, 1.0, _turned_over)) * fist
+		if _reversed:
+			fist = -fist
 		var blade := (turned.orthonormalized() * melee.visual.transform.basis.orthonormalized() * Vector3.UP).normalized()
 		var settle := Quaternion(blade, fist)
 		turned = _face_strike(melee, aimed, Basis(Quaternion.IDENTITY.slerp(settle, _grip_weight)) * turned.orthonormalized())
