@@ -71,8 +71,9 @@ var _light := false
 var _detail_from := 0.0
 
 
-## A design as one mesh. `light`: the version for far off.
-func build(design: Dictionary, light := false) -> ArrayMesh:
+## A design as one surface's arrays, worked out on any thread, as is every
+## piece here. `light`: the version for far off.
+func build(design: Dictionary, light := false) -> Array:
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_neon = design.neon
 	_shape = design.plan
@@ -92,20 +93,20 @@ func build(design: Dictionary, light := false) -> ArrayMesh:
 		else:
 			_crown(half, to)
 		y = to
-	return _st.commit()
+	return _st.commit_to_arrays()
 
 
 ## The stone surround a skyway comes in through, two storeys high, its
 ## middle on the tower's face.
-func door() -> ArrayMesh:
+func door() -> Array:
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_door()
-	return _st.commit()
+	return _st.commit_to_arrays()
 
 
 ## A skyway `length` long down Z, middle at the origin: a glazed tube over a
 ## truss, lamps under its floor.
-func bridge(length: float) -> ArrayMesh:
+func bridge(length: float) -> Array:
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half := length * 0.5
 	for side: float in [-1.0, 1.0]:
@@ -131,12 +132,12 @@ func bridge(length: float) -> ArrayMesh:
 		_box(Vector3(0, -3.4, z), Vector3(4.4, 0.3, 0.3), METAL)
 		if k < bays:
 			_box(Vector3(0, -0.65, z + step * 0.5), Vector3(0.9, 0.12, 0.9), WARM, LIGHT)
-	return _st.commit()
+	return _st.commit_to_arrays()
 
 
 ## The monorail: a beam on a ring of `radius`, its top at `height`, on
 ## pylons from `foot`, a line of light along its outer edge.
-func rail(radius: float, height: float, foot: float) -> ArrayMesh:
+func rail(radius: float, height: float, foot: float) -> Array:
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count := 72
 	for i in count:
@@ -160,7 +161,7 @@ func rail(radius: float, height: float, foot: float) -> ArrayMesh:
 			_box(at + Vector3(0, (foot + height - 4.7) * 0.5, 0), Vector3(3.2, height - 4.7 - foot, 3.2), STONE)
 			_box(at + Vector3(0, height - 6.6, 0), Vector3(5.4, 2.6, 5.4), STONE)
 			_box(at + Vector3(0, height - 8.1, 0), Vector3(4.2, 0.3, 4.2), WARM, LIGHT)
-	return _st.commit()
+	return _st.commit_to_arrays()
 
 
 ## One stretch of the rail's top or underside, from angle `a` to `b`.

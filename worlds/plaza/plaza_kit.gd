@@ -21,8 +21,13 @@ const WATER := Color(0.45, 0.72, 0.85, 0.3)
 ## Where a tree or a plant panel hands over to its light version, metres.
 const NEAR := 42.0
 
+const KINDS: Array[String] = ["lamp", "tree_a", "tree_a_far", "tree_b", "tree_b_far", "bench", "bed", "fountain", "trough", "vines",
+		"plants", "plants_far"]
+
 ## Built once and shared by every copy, and by the next visit.
 static var _meshes := {}
+static var _shapes := {}
+static var _shapes_lock := Mutex.new()
 static var _mat: ShaderMaterial
 
 
@@ -136,7 +141,21 @@ class Shape:
 ## The piece called `kind`, built the first time it is asked for.
 static func piece(kind: String) -> ArrayMesh:
 	if not _meshes.has(kind):
-		var made: ArrayMesh
+		_meshes[kind] = _shape(kind).mesh()
+	return _meshes[kind]
+
+
+## Works every piece out ahead of the first visit (`WorldDef.prepare_map`), on
+## any thread: some 80 ms of leaves and turned stone.
+static func prepare() -> void:
+	for kind in KINDS:
+		_shape(kind)
+
+
+static func _shape(kind: String) -> Shape:
+	_shapes_lock.lock()
+	if not _shapes.has(kind):
+		var made: Shape
 		match kind:
 			"lamp": made = _lamp()
 			"tree_a": made = _tree(3, true)
@@ -150,8 +169,10 @@ static func piece(kind: String) -> ArrayMesh:
 			"vines": made = _vines()
 			"plants": made = _plants(true)
 			"plants_far": made = _plants(false)
-		_meshes[kind] = made
-	return _meshes[kind]
+		_shapes[kind] = made
+	var shape: Shape = _shapes[kind]
+	_shapes_lock.unlock()
+	return shape
 
 
 ## Stands copies of `kind` under `art`. A kind with a light version
@@ -183,7 +204,7 @@ static func _node(mesh: Mesh, at: Transform3D) -> MeshInstance3D:
 
 
 ## A slim fluted bronze post carrying three stacked discs of frosted glass.
-static func _lamp() -> ArrayMesh:
+static func _lamp() -> Shape:
 	var s := Shape.new()
 	s.lathe([[0.0, 0.0], [0.21, 0.0], [0.21, 0.1], [0.17, 0.14], [0.15, 0.42], [0.11, 0.5]], 16, BRONZE)
 	s.lathe([[0.095, 0.5], [0.07, 4.0]], 32, BRONZE, 0.0, Vector3.ZERO, 8)
@@ -193,13 +214,13 @@ static func _lamp() -> ArrayMesh:
 		var r: float = disc[1]
 		s.lathe([[0.05, y], [r * 0.9, y + 0.02], [r, y + 0.06], [r * 0.9, y + 0.1], [0.05, y + 0.13]], 24, FROST, 0.75)
 		s.lathe([[r - 0.01, y + 0.045], [r + 0.015, y + 0.06], [r - 0.01, y + 0.075]], 24, BRONZE)
-	return s.mesh()
+	return s
 
 
 ## A round stone planter and a tree out of it: a leaning trunk, limbs, and
 ## wide flat layers of leaves with small warm lights hung among them, all
 ## of the leaf over head height.
-static func _tree(shape_seed: int, near: bool) -> ArrayMesh:
+static func _tree(shape_seed: int, near: bool) -> Shape:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = shape_seed
 	var s := Shape.new()
@@ -253,12 +274,12 @@ static func _tree(shape_seed: int, near: bool) -> ArrayMesh:
 			var up := rng.randf_range(-0.95, 0.25)
 			var out := r * sqrt(1.0 - up * up) * 1.07
 			s.bulb(c + Vector3(sin(a) * out, up * tall * 1.07, cos(a) * out), 0.038 if near else 0.08)
-	return s.mesh()
+	return s
 
 
 ## A bench: two stone ends, a timber seat and back (`map.gd _bench` makes
 ## the same shape solid).
-static func _bench() -> ArrayMesh:
+static func _bench() -> Shape:
 	var s := Shape.new()
 	for x: float in [-1.2, 1.2]:
 		s.box(Vector3(0.2, 0.42, 0.78), Vector3(x, 0.21, -0.05), STONE)
@@ -269,13 +290,13 @@ static func _bench() -> ArrayMesh:
 	for k in 3:
 		s.box(Vector3(3.0, 0.11, 0.05), Vector3(0, 0.66 + 0.15 * k, -0.44), TIMBER.darkened(0.08 * ((k + 1) % 3)))
 	s.box(Vector3(2.2, 0.02, 0.03), Vector3(0, 0.425, 0.3), FROST, 0.5)
-	return s.mesh()
+	return s
 
 
 ## Loose grasses and ferns filling a round-ended bed 3.8 m by 0.85, its soil
 ## at half a metre: a planter bench's (`plaza_dress.gd seats`), and the
 ## trough's by the fountain.
-static func _bed() -> ArrayMesh:
+static func _bed() -> Shape:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
 	var s := Shape.new()
@@ -304,12 +325,12 @@ static func _bed() -> ArrayMesh:
 		var a := rng.randf() * TAU
 		s.leaf(foot, lean, Vector3(cos(a), 0, sin(a)), Vector3(lean.x, 0.8, lean.z).normalized(),
 				rng.randf_range(0.35, 0.75), 0.035, LEAF.lerp(Color(0.62, 0.56, 0.32, 0.0), rng.randf_range(0.1, 0.8)), 0.02)
-	return s.mesh()
+	return s
 
 
 ## The fountain: a stone basin with a bronze lip, and two bowls on a fluted
 ## stem over it (`map.gd _build_fountain` makes the same shape solid).
-static func _fountain() -> ArrayMesh:
+static func _fountain() -> Shape:
 	var s := Shape.new()
 	s.lathe([[4.98, 0.0], [4.98, 0.1], [4.8, 0.16], [4.76, 0.42], [4.88, 0.47]], 64, STONE)
 	s.lathe([[4.88, 0.47], [4.9, 0.5], [4.9, 0.55], [4.3, 0.55], [4.3, 0.5]], 64, BRONZE)
@@ -325,21 +346,21 @@ static func _fountain() -> ArrayMesh:
 	s.lathe([[0.66, 2.8], [0.7, 2.82], [0.68, 2.86], [0.62, 2.84]], 28, BRONZE)
 	s.lathe([[0.63, 2.83], [0.0, 2.84]], 28, WATER, 0.12)
 	s.lathe([[0.09, 2.8], [0.07, 3.2], [0.12, 3.26], [0.0, 3.4]], 12, BRONZE)
-	return s.mesh()
+	return s
 
 
 ## The long stone planter east of the fountain: 1.6 m by 9.
-static func _trough() -> ArrayMesh:
+static func _trough() -> Shape:
 	var s := Shape.new()
 	s.box(Vector3(1.6, 0.66, 9.0), Vector3(0, 0.33, 0), STONE)
 	s.box(Vector3(1.64, 0.04, 9.04), Vector3(0, 0.08, 0), BRONZE)
 	s.box(Vector3(1.66, 0.06, 9.06), Vector3(0, 0.68, 0), BRONZE)
 	s.box(Vector3(1.4, 0.02, 8.8), Vector3(0, 0.71, 0), SOIL)
-	return s.mesh()
+	return s
 
 
 ## Four metres of vines hanging from an edge at y = 0, out along +Z.
-static func _vines() -> ArrayMesh:
+static func _vines() -> Shape:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 29
 	var s := Shape.new()
@@ -355,12 +376,12 @@ static func _vines() -> ArrayMesh:
 			s.leaf(at, dir, dir.cross(Vector3.BACK).normalized(), Vector3(left * 0.3, 0.35, 0.9).normalized(),
 					rng.randf_range(0.24, 0.36) * (1.15 - 0.5 * t), rng.randf_range(0.15, 0.22),
 					LEAF.lightened(rng.randf_range(0.0, 0.12)).darkened(0.2 * t), 0.004 + 0.02 * t)
-	return s.mesh()
+	return s
 
 
 ## A panel of climbing plants a metre wide and 12.8 m tall, standing on
 ## y = 0 and facing +Z, lit from its foot like the stone beside it.
-static func _plants(near: bool) -> ArrayMesh:
+static func _plants(near: bool) -> Shape:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
 	var s := Shape.new()
@@ -376,4 +397,4 @@ static func _plants(near: bool) -> ArrayMesh:
 		s.leaf(Vector3(x * 0.94, y + 0.1, rng.randf_range(0.04, 0.13)), dir, dir.cross(tilt).normalized(), tilt,
 				rng.randf_range(0.24, 0.38) * size, rng.randf_range(0.17, 0.25) * size, tone, 0.004,
 				0.09 * exp(-y / 1.7))
-	return s.mesh()
+	return s

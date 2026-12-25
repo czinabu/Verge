@@ -51,6 +51,7 @@ const MAX_STRIPS := 16
 
 ## Built once and kept for the next visit.
 static var _fits := {}
+static var _fits_lock := Mutex.new()
 static var _materials := {}
 static var _glass: StandardMaterial3D
 
@@ -303,7 +304,11 @@ static func has(id: String) -> bool:
 	return id in FITTED
 
 
+## A shop's fit-out, worked out the first time it is asked for: up to 100 ms
+## each, so ahead of the visit and on another thread where it can be
+## (`map.gd` `prepare_shared`, `_build_market_row`). Any thread may ask.
 static func fit(id: String, accent: Color) -> Fit:
+	_fits_lock.lock()
 	if not _fits.has(id):
 		var f := Fit.new()
 		if id == "armory":
@@ -311,7 +316,18 @@ static func fit(id: String, accent: Color) -> Fit:
 		else:
 			(load(SHOPS % id) as GDScript).build(f, accent)
 		_fits[id] = f
-	return _fits[id]
+	var found: Fit = _fits[id]
+	_fits_lock.unlock()
+	return found
+
+
+## Whether `fit` would answer at once: not while another thread is at it.
+static func ready(id: String) -> bool:
+	if not _fits_lock.try_lock():
+		return false
+	var found := _fits.has(id)
+	_fits_lock.unlock()
+	return found
 
 
 ## The room's one material, its lights set for this shop.

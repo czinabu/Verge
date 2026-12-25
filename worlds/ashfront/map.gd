@@ -2723,13 +2723,10 @@ func _dress_works(art: Node3D) -> void:
 		var lamps := maxi(int((from - to) / 14.0), 1)
 		for k in lamps:
 			under.append(Vector3(side * (WORKS_STREET - WORKS_WALK * 0.5), deck - 0.45, lerpf(to, from, (k + 0.5) / lamps)))
-	var fixtures := SurfaceTool.new()
-	fixtures.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var plate := BoxMesh.new()
-	plate.size = Vector3(0.9, 0.12, 0.35)
+	# All the fixtures one mesh, one draw.
+	var fixtures := []
 	for at: Vector3 in under:
-		# All the fixtures one mesh, one draw.
-		fixtures.append_from(plate, 0, Transform3D(Basis(), at))
+		fixtures.append([Vector3(0.9, 0.12, 0.35), Transform3D(Basis(), at)])
 		var light := Look.lamp(Color(1.0, 0.64, 0.36), 4.0, 11.0)
 		light.distance_fade_enabled = true
 		light.distance_fade_begin = Look.BUILDING_LIGHT_FADE
@@ -2738,7 +2735,7 @@ func _dress_works(art: Node3D) -> void:
 		art.add_child(light)
 		_lights.street_lamp(at + Vector3(0, -0.06, 0), at.y - level)
 	var lamps_drawn := MeshInstance3D.new()
-	lamps_drawn.mesh = fixtures.commit()
+	lamps_drawn.mesh = MeshArrays.mesh_of(MeshArrays.blocks(fixtures))
 	lamps_drawn.material_override = fixture
 	lamps_drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	art.add_child(lamps_drawn)

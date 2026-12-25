@@ -12,6 +12,9 @@ extends RefCounted
 ## The built-in shapes (boxes, cylinders, spheres, rings, wedges) are never read:
 ## the engine keeps no copy of those either, so they are worked out here
 ## (`Shapes`), and a mesh built in code hands its arrays over (`keep`).
+## `SurfaceTool.append_from` and `create_from` read back whatever they are
+## given, one of those shapes too: put shapes together with `joined` or
+## `blocks` instead.
 ##
 ## A mesh whose surfaces change (`Resource.changed`, which `ArrayMesh`
 ## sends when a surface is added) is dropped and read afresh. It sends the
@@ -117,6 +120,152 @@ static func built(drafts: Array) -> ArrayMesh:
 		mesh.surface_set_name(s, draft.name)
 	for s in drafts.size():
 		keep(mesh, s, drafts[s].arrays)
+	return mesh
+
+
+## One surface's arrays from `parts`, each [a surface's arrays, where it
+## sits]: corners moved, normals by the inverse transpose (so a stretched
+## cylinder stays lit as it was) and tangents turned with the piece. Every
+## part must carry the same arrays. Runs on any thread.
+static func joined(parts: Array) -> Array:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var first: Array = parts[0][0]
+	var has_normal: bool = first[Mesh.ARRAY_NORMAL] != null
+	var has_tangent: bool = first[Mesh.ARRAY_TANGENT] != null
+	var has_uv: bool = first[Mesh.ARRAY_TEX_UV] != null
+	var has_uv2: bool = first[Mesh.ARRAY_TEX_UV2] != null
+	var has_color: bool = first[Mesh.ARRAY_COLOR] != null
+	# Worn gear's own channels (`GearShapes.surface`) go along as they are.
+	var worn: bool = first[Mesh.ARRAY_CUSTOM0] != null
+	var rests := PackedFloat32Array()
+	var abouts := PackedByteArray()
+	var creases := PackedFloat32Array()
+	for part: Array in parts:
+		var arrays: Array = part[0]
+		if worn:
+			rests.append_array(arrays[Mesh.ARRAY_CUSTOM0])
+			abouts.append_array(arrays[Mesh.ARRAY_CUSTOM1])
+			creases.append_array(arrays[Mesh.ARRAY_CUSTOM2])
+		var xform: Transform3D = part[1]
+		var turn := xform.basis.inverse().transposed()
+		var base := verts.size()
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		verts.append_array(xform * points)
+		if has_normal:
+			var turned := Transform3D(turn, Vector3.ZERO) * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+			# Only a stretched piece's come out longer or shorter.
+			if not turn.is_equal_approx(turn.orthonormalized()):
+				for i in turned.size():
+					turned[i] = turned[i].normalized()
+			normals.append_array(turned)
+		if has_tangent:
+			tangents.append_array(_turned(arrays[Mesh.ARRAY_TANGENT], xform.basis))
+		if has_uv:
+			uvs.append_array(arrays[Mesh.ARRAY_TEX_UV])
+		if has_uv2:
+			uv2s.append_array(arrays[Mesh.ARRAY_TEX_UV2])
+		if has_color:
+			colors.append_array(arrays[Mesh.ARRAY_COLOR])
+		var own: Variant = arrays[Mesh.ARRAY_INDEX]
+		if own == null:
+			for i in points.size():
+				indices.append(base + i)
+		elif base == 0:
+			indices.append_array(own)
+		else:
+			for i: int in own:
+				indices.append(base + i)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_INDEX] = indices
+	if has_normal:
+		out[Mesh.ARRAY_NORMAL] = normals
+	if has_tangent:
+		out[Mesh.ARRAY_TANGENT] = tangents
+	if has_uv:
+		out[Mesh.ARRAY_TEX_UV] = uvs
+	if has_uv2:
+		out[Mesh.ARRAY_TEX_UV2] = uv2s
+	if has_color:
+		out[Mesh.ARRAY_COLOR] = colors
+	if worn:
+		out[Mesh.ARRAY_CUSTOM0] = rests
+		out[Mesh.ARRAY_CUSTOM1] = abouts
+		out[Mesh.ARRAY_CUSTOM2] = creases
+	return out
+
+
+## Many plain blocks as one surface's arrays, each [its size, where it sits]
+## and, for a round one, how many sides it has: what a map draws of its
+## boxes as one mesh. `SurfaceTool.append_from` sends each box to the
+## graphics card and waits to read it back, thousands of them on the way
+## into the Concourse. Runs on any thread.
+static func blocks(parts: Array) -> Array:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var uvs := PackedVector2Array()
+	var index := PackedInt32Array()
+	# Sides -> that shape, a metre across and tall (0 a box).
+	var shapes := {}
+	# The last block's normals and tangents, for the next that stands as it does.
+	var turn := Basis.IDENTITY
+	var turned := []
+	for part: Array in parts:
+		var sides: int = part[2] if part.size() > 2 else 0
+		if not shapes.has(sides):
+			var made := Shapes.Shape.new()
+			if sides > 0:
+				made.cylinder(0.5, 0.5, 1.0, sides, 1)
+			else:
+				made.box(Vector3.ONE, Vector3i.ONE)
+			shapes[sides] = made
+		var shape: Shapes.Shape = shapes[sides]
+		var place: Transform3D = part[1]
+		if turned.is_empty() or turned[2] != sides or turn != place.basis:
+			turn = place.basis
+			turned = [Transform3D(turn, Vector3.ZERO) * shape.normals, _turned(shape.tangents, turn), sides]
+		var base := verts.size()
+		verts.append_array(place.scaled_local(part[0]) * shape.verts)
+		normals.append_array(turned[0])
+		tangents.append_array(turned[1])
+		uvs.append_array(shape.uvs)
+		for i in shape.index:
+			index.append(base + i)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_TANGENT] = tangents
+	out[Mesh.ARRAY_TEX_UV] = uvs
+	out[Mesh.ARRAY_INDEX] = index
+	return out
+
+
+static func _turned(tangents: PackedFloat32Array, turn: Basis) -> PackedFloat32Array:
+	if turn.is_equal_approx(Basis.IDENTITY):
+		return tangents
+	var out := tangents.duplicate()
+	for i in range(0, out.size(), 4):
+		var along := (turn * Vector3(out[i], out[i + 1], out[i + 2])).normalized()
+		out[i] = along.x
+		out[i + 1] = along.y
+		out[i + 2] = along.z
+	return out
+
+
+## The mesh of one surface's `arrays` in `material`.
+static func mesh_of(arrays: Array, material: Material = null, flags := 0) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+	mesh.surface_set_material(0, material)
 	return mesh
 
 

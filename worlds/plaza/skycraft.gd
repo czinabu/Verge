@@ -59,7 +59,7 @@ func _init(which := VAN) -> void:
 	_craft = CRAFT[which]
 
 
-func build(light := false) -> ArrayMesh:
+func build(light := false) -> Array:
 	_light = light
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_shell()
@@ -76,10 +76,10 @@ func build(light := false) -> ArrayMesh:
 			_hauler()
 		_:
 			_train()
-	return _st.commit()
+	return _st.commit_to_arrays()
 
 
-func glow() -> ArrayMesh:
+func glow() -> Array:
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side: float in [1.0, -1.0]:
 		var flip := Vector3(side, 1, 1)
@@ -90,7 +90,7 @@ func glow() -> ArrayMesh:
 		if not (_craft.pods as Array).is_empty():
 			var pod: Array = _craft.pods[-1]
 			_halo((pod[0] - Vector3(0, 0, pod[2] * 0.5)) * flip, Vector3(0, 0, -1), pod[1] * 2.5, 2)
-	return _st.commit()
+	return _st.commit_to_arrays()
 
 
 ## The one-box body: its sides under the glass, the band of side windows,

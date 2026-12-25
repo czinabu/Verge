@@ -32,6 +32,10 @@ func create_map() -> Node3D:
 	return MapScript.new()
 
 
+func prepare_map() -> void:
+	MapScript.prepare_shared()
+
+
 ## Arriving with an empty loadout still gives you something to stand in.
 func starter_loadout() -> Array[String]:
 	var worlds := Worlds.raid_worlds()

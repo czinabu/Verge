@@ -2,13 +2,15 @@ extends RefCounted
 ## What `MeshArrays` hands out without asking the renderer: the built-in
 ## shapes it works out itself, held against the engine's own, and the arrays
 ## of meshes built in code, kept through a new material but not through new
-## surfaces.
+## surfaces; and shapes put together as one surface, held against the
+## engine's own way of doing it.
 
 
 static func run(t: Node) -> void:
 	_check_shapes(t)
 	_check_kept(t)
 	_check_corners(t)
+	await _check_together(t)
 
 
 static func _shape(shape: PrimitiveMesh, settings: Dictionary) -> PrimitiveMesh:
@@ -96,3 +98,45 @@ static func _check_kept(t: Node) -> void:
 static func _check_corners(t: Node) -> void:
 	var box := _shape(BoxMesh.new(), {"size": Vector3(1.0, 2.0, 3.0)})
 	t.check(MeshArrays.corners(box) == box.get_faces(), "the corners of a mesh's triangles come as the engine gives them")
+
+
+## `joined` and `blocks` against `SurfaceTool.append_from`, which reads each
+## shape back; `blocks` on another thread too.
+static func _check_together(t: Node) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var parts := []
+	var pieces := []
+	var by_engine := SurfaceTool.new()
+	by_engine.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 40:
+		var size := Vector3(rng.randf_range(0.05, 60.0), rng.randf_range(0.05, 400.0), rng.randf_range(0.05, 60.0))
+		var place := Transform3D(Basis.from_euler(Vector3(rng.randf() - 0.5, rng.randf() * TAU, 0.0)) if i % 3 else Basis.IDENTITY,
+				Vector3(rng.randf(), rng.randf(), rng.randf()) * 500.0)
+		var shape: PrimitiveMesh
+		if i % 5 == 4:
+			size.z = size.x
+			shape = _shape(CylinderMesh.new(), {"top_radius": size.x * 0.5, "bottom_radius": size.x * 0.5, "height": size.y,
+					"radial_segments": 6 + i % 2 * 18, "rings": 1})
+			parts.append([size, place, 6 + i % 2 * 18])
+		else:
+			shape = _shape(BoxMesh.new(), {"size": size})
+			parts.append([size, place])
+		pieces.append([MeshArrays.of(shape, 0), place])
+		by_engine.append_from(shape, 0, place)
+	var engine := by_engine.commit_to_arrays()
+	var reads := MeshArrays.reads
+	var made := {"joined": MeshArrays.joined(pieces), "blocks": MeshArrays.blocks(parts)}
+	var task := WorkerThreadPool.add_task(func() -> void: made["blocks, on another thread"] = MeshArrays.blocks(parts))
+	while not WorkerThreadPool.is_task_completed(task):
+		await t.get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	for way: String in made:
+		var ours: Array = made[way]
+		var off := [_apart(ours[Mesh.ARRAY_VERTEX], engine[Mesh.ARRAY_VERTEX]), _apart(ours[Mesh.ARRAY_NORMAL], engine[Mesh.ARRAY_NORMAL]),
+				_apart(ours[Mesh.ARRAY_TEX_UV], engine[Mesh.ARRAY_TEX_UV]), _apart(ours[Mesh.ARRAY_TANGENT], engine[Mesh.ARRAY_TANGENT])]
+		t.check(ours[Mesh.ARRAY_INDEX] == engine[Mesh.ARRAY_INDEX] and off.max() < 0.001 and MeshArrays.reads == reads,
+				"many shapes make one surface as the engine makes it, none read back (`%s`, at most %.5f off)" % [way, off.max()])
+	var block := MeshArrays.mesh_of(made["blocks"], StandardMaterial3D.new())
+	t.check(block.get_surface_count() == 1 and block.surface_get_material(0) is StandardMaterial3D
+			and block.surface_get_array_len(0) == (engine[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), "and that makes one mesh, in its material")

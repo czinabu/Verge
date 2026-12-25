@@ -118,8 +118,11 @@ static func run(t: Node) -> void:
 	var ground := stepped.map.get_node_or_null("Geometry")
 	t.check(Look.is_building(stepped.map) and Look.is_dressing() and ground != null and ground.get_child_count() > 0,
 			"under the lane it is built a step a frame, counted as the place being dressed, the deck there at once")
+	# In real time: with `--fixed-fps` a frame passes in none, and the shapes
+	# worked out on other threads take as long as they take.
 	var frames := 0
-	while Look.is_building(stepped.map) and frames < 600:
+	var give_up := Time.get_ticks_msec() + 20000
+	while Look.is_building(stepped.map) and Time.get_ticks_msec() < give_up:
 		await t.frames(1)
 		frames += 1
 	var portals := stepped.map.find_children("*", "", true, false).filter(func(n: Node) -> bool:

@@ -359,52 +359,69 @@ func _near_tower(design: int, at: Vector3, top: float, yaw: float) -> void:
 			Transform3D(Basis(Vector3.UP, atan2(best.x, best.z)), at + best * (reach + 1.6) + Vector3(0, y, 0))])
 
 
-## Builds each design once, a frame of its own each (about 20 ms), and stands
-## every near tower: towers of one design share its mesh, so the renderer
-## draws them together, and swap to its light version far off.
+## Builds each design once and stands every near tower: towers of one design
+## share its mesh, so the renderer draws them together, and swap to its
+## light version far off. The shapes are half a second of work, all of it
+## off the frame; the frames only make the meshes and stand them.
 func _raise_near(art: Node) -> void:
 	var materials := {false: SKYSCRAPER.material(), true: SKYSCRAPER.material(true)}
-	for design in SKYSCRAPER.DESIGNS.size():
-		var look: Dictionary = SKYSCRAPER.DESIGNS[design]
-		for light: bool in [false, true]:
-			var wearers := _near.filter(func(spec: Array) -> bool: return spec[0] == design and (light or _comes_near(spec)))
-			if wearers.is_empty():
-				continue
-			if not await _go_on(art):
-				return
-			var mesh: ArrayMesh = SKYSCRAPER.new().build(look, light)
-			for i in _near.size():
-				var spec: Array = _near[i]
-				if not spec in wearers:
-					continue
-				var node := _stand(mesh, materials[look.neon], spec[1])
-				node.set_instance_shader_parameter("accent", spec[2])
-				node.set_instance_shader_parameter("seed", float(i * 13))
-				# The renderer measures to the middle of the bounds, far below.
-				var middle := (spec[1] as Transform3D) * mesh.get_aabb().get_center()
-				var swap := Vector2(LIGHT_FROM, middle.y).length()
-				if light and not _comes_near(spec):
-					continue
-				if light:
-					node.visibility_range_begin = swap
-				else:
-					node.visibility_range_end = swap
-	if not await _go_on(art):
-		return
-	var tube: ArrayMesh = SKYSCRAPER.new().bridge(TIE_SPAN)
-	for place in _bridges:
-		_stand(tube, materials[false], place)
-	var door: ArrayMesh = SKYSCRAPER.new().door()
-	for place in _doors:
-		_stand(door, materials[false], place)
-	for spec: Array in _tubes:
-		if not await _go_on(art):
-			return
-		_stand(SKYSCRAPER.new().bridge(spec[0]), materials[false], spec[1])
 	# The monorail round the deck; its trains fly with the traffic.
 	for i in 18:
 		_solids.append([_at(RAIL_RADIUS, i * 20.0), 2.7, RAIL_HEIGHT])
-	_stand(SKYSCRAPER.new().rail(RAIL_RADIUS, RAIL_HEIGHT, FLOOR_Y), materials[false], Transform3D.IDENTITY)
+	# The designs worn: [design, whether the light version, its towers].
+	var worn: Array[Array] = []
+	for design in SKYSCRAPER.DESIGNS.size():
+		for light: bool in [false, true]:
+			var wearers := _near.filter(func(spec: Array) -> bool: return spec[0] == design and (light or _comes_near(spec)))
+			if not wearers.is_empty():
+				worn.append([design, light, wearers])
+	var tubes := _tubes
+	var shapes: Variant = await _worked_out(art, func() -> Array:
+		var out := worn.map(func(one: Array) -> Array: return SKYSCRAPER.new().build(SKYSCRAPER.DESIGNS[one[0]], one[1]))
+		out.append(SKYSCRAPER.new().bridge(TIE_SPAN))
+		out.append(SKYSCRAPER.new().door())
+		out.append(SKYSCRAPER.new().rail(RAIL_RADIUS, RAIL_HEIGHT, FLOOR_Y))
+		for spec: Array in tubes:
+			out.append(SKYSCRAPER.new().bridge(spec[0]))
+		return out)
+	if shapes == null:
+		return
+	for at in worn.size():
+		if not await _go_on(art):
+			return
+		var mesh := MeshArrays.mesh_of(shapes[at])
+		var light: bool = worn[at][1]
+		var look: Dictionary = SKYSCRAPER.DESIGNS[worn[at][0]]
+		for i in _near.size():
+			var spec: Array = _near[i]
+			if not spec in (worn[at][2] as Array):
+				continue
+			var node := _stand(mesh, materials[look.neon], spec[1])
+			node.set_instance_shader_parameter("accent", spec[2])
+			node.set_instance_shader_parameter("seed", float(i * 13))
+			# The renderer measures to the middle of the bounds, far below.
+			var middle := (spec[1] as Transform3D) * mesh.get_aabb().get_center()
+			var swap := Vector2(LIGHT_FROM, middle.y).length()
+			if light and not _comes_near(spec):
+				continue
+			if light:
+				node.visibility_range_begin = swap
+			else:
+				node.visibility_range_end = swap
+	if not await _go_on(art):
+		return
+	var next := worn.size()
+	var tube := MeshArrays.mesh_of(shapes[next])
+	for place in _bridges:
+		_stand(tube, materials[false], place)
+	var door := MeshArrays.mesh_of(shapes[next + 1])
+	for place in _doors:
+		_stand(door, materials[false], place)
+	_stand(MeshArrays.mesh_of(shapes[next + 2]), materials[false], Transform3D.IDENTITY)
+	for i in _tubes.size():
+		if not await _go_on(art):
+			return
+		_stand(MeshArrays.mesh_of(shapes[next + 3 + i]), materials[false], _tubes[i][1])
 	_near.clear()
 	_tubes.clear()
 
@@ -612,41 +629,16 @@ func _flush(art: Node = null) -> void:
 	_signs.clear()
 
 
-## One mesh of `parts`; with `art` it breathes every few dozen parts, so a
-## city's worth of boxes never lands in one frame.
+## One mesh of `parts`: [size, transform] a box, and how many sides after them
+## a round or many-sided tower.
 func _mesh(parts: Array, material: Material, art: Node = null) -> void:
 	if parts.is_empty():
 		return
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var box := BoxMesh.new()
-	var rounds := {}
-	var count := 0
-	for part: Array in parts:
-		count += 1
-		if count % 48 == 0 and not await _go_on(art):
-			return
-		if part.size() > 2:
-			# A round or many-sided tower: [size, transform, sides].
-			var sides: int = part[2]
-			if not rounds.has(sides):
-				var cyl := CylinderMesh.new()
-				cyl.radial_segments = sides
-				cyl.rings = 1
-				cyl.top_radius = 0.5
-				cyl.bottom_radius = 0.5
-				cyl.height = 1.0
-				rounds[sides] = cyl
-			var size: Vector3 = part[0]
-			var place: Transform3D = part[1]
-			tool.append_from(rounds[sides], 0, place * Transform3D(Basis.from_scale(size), Vector3.ZERO))
-			continue
-		box.size = part[0]
-		tool.append_from(box, 0, part[1])
-	var mesh := tool.commit()
-	mesh.surface_set_material(0, material)
+	var arrays: Variant = await _worked_out(art, MeshArrays.blocks.bind(parts))
+	if arrays == null:
+		return
 	var node := MeshInstance3D.new()
-	node.mesh = mesh
+	node.mesh = MeshArrays.mesh_of(arrays, material)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(node)
@@ -654,18 +646,24 @@ func _mesh(parts: Array, material: Material, art: Node = null) -> void:
 
 ## The air traffic: the cars on their roads, and the monorail's trains.
 func _traffic(art: Node) -> void:
-	# The roads take the most working out: half a second in all.
+	# The roads take the most working out: half a second in all. With them,
+	# each craft's shapes: in full, light, and the glow of its lamps.
 	var solids := _solids
 	var spans := _spans
 	var inside := rim + 24.0
-	var found: Variant = await _worked_out(art, func() -> Array[PackedVector3Array]:
-		var out: Array[PackedVector3Array] = []
+	var found: Variant = await _worked_out(art, func() -> Array:
+		var ways: Array[PackedVector3Array] = []
 		for lane: Array in LANES:
-			out.append(SKY_LANES.find(lane[0], lane[1], inside, solids, spans))
-		return out)
+			ways.append(SKY_LANES.find(lane[0], lane[1], inside, solids, spans))
+		var craft := {}
+		for kind: int in CRAFT_LIGHT_FROM:
+			var maker: SKYCAR = SKYCRAFT.new(kind) if kind > 0 else SKYCAR.new()
+			craft[kind] = [maker.build(), maker.build(true), maker.glow()]
+		return [ways, craft])
 	if found == null:
 		return
-	roads = found
+	roads = found[0]
+	var shapes: Dictionary = found[1]
 	# The craft by kind. The roads that come by the deck carry the full mesh
 	# and the light one, the shader showing one of them by how far off the
 	# craft is; the rest only ever show the light one.
@@ -675,12 +673,15 @@ func _traffic(art: Node) -> void:
 		near[kind] = []
 		all[kind] = []
 	for row in LANES.size():
+		var by := {}
+		for kind: int in CRAFT_LIGHT_FROM:
+			by[kind] = _comes_by(roads[row], CRAFT_LIGHT_FROM[kind])
 		var flown := SKY_LANES.cars(row, SKY_LANES.length(roads[row]), LANES[row][2], LANES[row][3], rng)
 		cars.append(flown)
 		for one: Array in flown:
 			one.append(PAINTS[rng.randi_range(0, PAINTS.size() - 1)])
 			(all[one[2]] as Array).append(one)
-			if _comes_by(roads[row], CRAFT_LIGHT_FROM[one[2]]):
+			if by[one[2]]:
 				(near[one[2]] as Array).append(one)
 	if not await _go_on(art):
 		return
@@ -690,15 +691,11 @@ func _traffic(art: Node) -> void:
 		if not await _go_on(art):
 			return
 		var title: String = CRAFT_NAMES[kind]
-		_fly(title, _maker(kind).build(), near[kind], kind, map, SKYCAR_SHADER, true)
-		_fly(title + "Far", _maker(kind).build(true), all[kind], kind, map, SKYCAR_SHADER)
+		var made: Array = shapes[kind]
+		_fly(title, MeshArrays.mesh_of(made[0]), near[kind], kind, map, SKYCAR_SHADER, true)
+		_fly(title + "Far", MeshArrays.mesh_of(made[1]), all[kind], kind, map, SKYCAR_SHADER)
 		if kind != SKYCRAFT.TRAIN:
-			_fly(title + "Glow", _maker(kind).glow(), all[kind], kind, map, SKYCAR_GLOW)
-
-
-## Whoever builds craft of this kind (0 the car, else `skycraft.gd`'s).
-func _maker(kind: int) -> SKYCAR:
-	return SKYCRAFT.new(kind) if kind > 0 else SKYCAR.new()
+			_fly(title + "Glow", MeshArrays.mesh_of(made[2]), all[kind], kind, map, SKYCAR_GLOW)
 
 
 ## Plain numbers worked out off the frame while the lane covers it.

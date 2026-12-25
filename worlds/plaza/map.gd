@@ -422,6 +422,15 @@ func _ready() -> void:
 	_dress_view()
 
 
+## Works out what every copy of this map shares, on another thread ahead of
+## the visit (`WorldDef.prepare_map`): the shops' fit-outs and the pieces the
+## decoration stands about, some 400 ms of it.
+static func prepare_shared() -> void:
+	for id: String in SHOP_KIT.FITTED:
+		SHOP_KIT.fit(id, TRADES[id][1])
+	PLAZA_KIT.prepare()
+
+
 func _build_environment() -> void:
 	# A clear night with broken cloud (Caleb's pick, 24 December 2026): dark
 	# enough that the neon, the windows and the hub's lamps carry it, with
@@ -1135,6 +1144,12 @@ func _build_market_row() -> void:
 		var at := Vector3(side * STREET_HALF, 0, float(slot[1]))
 		# West side faces east (+X), east side faces west.
 		var yaw := PI / 2.0 if side < 0.0 else -PI / 2.0
+		# A fit-out not worked out ahead (`prepare_shared`) is off the frame.
+		var id: String = listed[i].get("id", "")
+		if _spread and SHOP_KIT.has(id) and not SHOP_KIT.ready(id):
+			var accent: Color = TRADES[id][1]
+			if await Look.off_thread(self, func() -> RefCounted: return SHOP_KIT.fit(id, accent)) == null:
+				return
 		_build_shop(listed[i], at, yaw, i)
 		if not await _pause():
 			return
@@ -1296,6 +1311,8 @@ func _place_fit(id: String, f: Transform3D) -> void:
 ## of its glass, and its two lamps.
 func _dress_fits(art: Node3D) -> void:
 	for entry: Array in _fits:
+		if not await Look.breathe(art):
+			return
 		var fit: SHOP_KIT.Fit = entry[2]
 		for layer: Array in [[fit.mesh(), SHOP_KIT.material(entry[0], fit)], [fit.glass_mesh(), SHOP_KIT.glass()]]:
 			if layer[0] == null:
@@ -2323,8 +2340,7 @@ func _dress_view() -> void:
 	if not Look.enabled:
 		return
 	var art := Look.dressing(self)
-	_dress(art)
-	if not await Look.breathe(art):
+	if not await _dress(art) or not await Look.breathe(art):
 		return
 	await _build_city_below(art)
 	if is_instance_valid(art):
@@ -2344,13 +2360,17 @@ func _build_city_below(art: Node3D) -> void:
 	await city.build(near, art)
 
 
-func _dress(art: Node3D) -> void:
+## The lamps, the kit's pieces, the buildings' models and the shops' rooms, a
+## step a frame (`Look.breathe`). False if `art` went meanwhile.
+func _dress(art: Node3D) -> bool:
 	# Few real lights: the glow strips carry the look, lamps only where people
 	# stand to read something or go in somewhere (`plaza_lights.gd`).
 	var lights := PLAZA_LIGHTS.new()
 	art.add_child(PLAZA_DRESS.spire_light(SPIRE_SHAFT))
 	PLAZA_DRESS.seats(art, _seats)
 	for kind: String in _pieces:
+		if not await Look.breathe(art):
+			return false
 		PLAZA_KIT.place(art, kind, _pieces[kind], kind in ["tree_a", "tree_b", "plants"])
 		if kind in ["tree_a", "tree_b"]:
 			for spot: Transform3D in _pieces[kind]:
@@ -2365,9 +2385,12 @@ func _dress(art: Node3D) -> void:
 	for gate in _gates:
 		lights.gate(art, gate["at"], Look.gate_color((gate["world"] as WorldDef).planet_type()))
 	lights.hang(art)
-	_dress_gates(art)
-	_dress_buildings(art)
-	_dress_fits(art)
+	for step: Callable in [_dress_gates, _dress_buildings, _dress_fits]:
+		if not await Look.breathe(art):
+			return false
+		await step.call(art)
+	if not await Look.breathe(art):
+		return false
 	# Each shop lit warm inside, a touch of its colour.
 	for light: Array in _shop_lights:
 		var lamp := Look.lamp(Color(1.0, 0.7, 0.42).lerp(light[1], 0.08), 12.0, 12.0)
@@ -2392,6 +2415,7 @@ func _dress(art: Node3D) -> void:
 	]
 	PLAZA_DRESS.dress(art, _planters, _stages, {"from": ROW_FROM + 6.0, "to": ROW_TO - 4.0, "half": STREET_HALF, "height": 6.8}, ways)
 	art.add_child(PLAZA_DRESS.spire_halos(SPIRE_HALOS, SPIRE_CREST, _start_rings()))
+	return true
 
 
 ## A district building (the clan hall, the quarters, the apartment blocks,
@@ -2905,29 +2929,19 @@ func _seal_solids() -> void:
 	_solid_body = null
 
 
-## Built a little a frame (`_spread`), each mesh goes in on a frame with room
-## for it (`_pause`): all of them in one frame, each uploaded to the
-## graphics card, were a 770 ms frame under the lane on Caleb's PC. False if
-## the map went meanwhile.
+## The boxes noted down so far, drawn as one mesh a material. Built a little a
+## frame (`_spread`), their corners are worked out off the frame and each
+## mesh goes in on a frame with room for it (`_pause`): all of them in one
+## frame, each box sent to the graphics card and read back, were a 770 ms
+## frame under the lane on Caleb's PC. False if the map went meanwhile.
 func _flush_seams() -> bool:
 	if _solid_body != null and _solid_body.get_parent() == null:
 		nav_region.add_child(_solid_body)
-	# Taken as they stand: anything built while this runs is built as it
-	# would be after it (`_flushed`).
-	var seams := _seams
-	var parts := _parts
-	var solid_parts := _solid_parts
-	var shadow_parts := _shadow_parts
-	_seams = {}
-	_parts = {}
-	_solid_parts = {}
-	_shadow_parts = []
-	_flushed = true
-	for color: Color in seams:
-		_batch_sized(seams[color], _glow(color))
-		if not await _pause():
-			return false
-	for key: Array in parts:
+	# [its boxes, its material] for each mesh.
+	var meshes: Array[Array] = []
+	for color: Color in _seams:
+		meshes.append([_seams[color], _glow(color)])
+	for key: Array in _parts:
 		var mat: Material
 		if key[1]:
 			mat = _glow(key[0])
@@ -2935,39 +2949,34 @@ func _flush_seams() -> bool:
 			var plain := StandardMaterial3D.new()
 			plain.albedo_color = key[0]
 			mat = plain
-		_batch_sized(parts[key], mat)
+		meshes.append([_parts[key], mat])
+	for mat: Material in _solid_parts:
+		meshes.append([_solid_parts[mat], mat])
+	var shadows := not _shadow_parts.is_empty()
+	if shadows:
+		meshes.append([_shadow_parts, WALL])
+	# Taken as they stand: anything built while this runs is built as it
+	# would be after it (`_flushed`).
+	_seams = {}
+	_parts = {}
+	_solid_parts = {}
+	_shadow_parts = []
+	_flushed = true
+	var made: Variant = await Look.off_thread(self, func() -> Array:
+		return meshes.map(func(mesh: Array) -> Array: return MeshArrays.blocks(mesh[0])), _spread)
+	if made == null:
+		return false
+	for i in meshes.size():
+		var node := MeshInstance3D.new()
+		node.mesh = MeshArrays.mesh_of(made[i], meshes[i][1])
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if shadows and i == meshes.size() - 1:
+			node.name = "BuildingShadows"
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		add_child(node)
 		if not await _pause():
 			return false
-	for mat: Material in solid_parts:
-		_batch_sized(solid_parts[mat], mat)
-		if not await _pause():
-			return false
-	var shadow := _batch_sized(shadow_parts, WALL)
-	if shadow != null:
-		shadow.name = "BuildingShadows"
-		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	return true
-
-
-## Boxes of many sizes as one mesh, no collision: [[size, transform], ...].
-## Null when there are none.
-func _batch_sized(parts: Array, material: Material) -> MeshInstance3D:
-	if parts.is_empty():
-		return null
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# One box resized for every part, not a new one each time.
-	var box := BoxMesh.new()
-	for part: Array in parts:
-		box.size = part[0]
-		tool.append_from(box, 0, part[1])
-	var mesh := tool.commit()
-	mesh.surface_set_material(0, material)
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	return node
 
 
 ## Tinted glass for canopies: see-through, with a sheen.
@@ -3065,16 +3074,8 @@ func _solid_shape(shape: Shape3D, at: Vector3) -> StaticBody3D:
 func _batch(size: Vector3, places: Array[Transform3D], material: Material, collide: bool) -> void:
 	if places.is_empty():
 		return
-	var box := BoxMesh.new()
-	box.size = size
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for place in places:
-		tool.append_from(box, 0, place)
-	var mesh := tool.commit()
-	mesh.surface_set_material(0, material)
 	var node := MeshInstance3D.new()
-	node.mesh = mesh
+	node.mesh = MeshArrays.mesh_of(MeshArrays.blocks(places.map(func(place: Transform3D) -> Array: return [size, place])), material)
 	if not collide:
 		add_child(node)
 		return

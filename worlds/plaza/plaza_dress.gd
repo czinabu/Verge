@@ -95,7 +95,7 @@ static func seats(art: Node3D, places: Array[Transform3D]) -> void:
 		drum.top_radius = layer[2]
 		drum.bottom_radius = layer[2]
 		drum.height = layer[1] - layer[0]
-		var arrays := drum.get_mesh_arrays()
+		var arrays := MeshArrays.copy_of(drum, 0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		for i in verts.size():
 			verts[i].x += 1.5 if verts[i].x > 0.001 else -1.5

@@ -108,8 +108,7 @@ func hang(art: Node3D) -> void:
 func beams_mesh() -> ArrayMesh:
 	if beams.is_empty():
 		return null
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cones := []
 	for beam: Array in beams:
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.16
@@ -119,8 +118,8 @@ func beams_mesh() -> ArrayMesh:
 		cone.rings = 1
 		cone.cap_top = false
 		cone.cap_bottom = false
-		st.append_from(cone, 0, Transform3D(Basis.IDENTITY, (beam[0] as Vector3) + Vector3.DOWN * float(beam[1]) * 0.5))
-	return st.commit()
+		cones.append([MeshArrays.of(cone, 0), Transform3D(Basis.IDENTITY, (beam[0] as Vector3) + Vector3.DOWN * float(beam[1]) * 0.5)])
+	return MeshArrays.mesh_of(MeshArrays.joined(cones))
 
 
 static func _omni(art: Node3D, at: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:

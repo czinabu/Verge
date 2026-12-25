@@ -228,7 +228,7 @@ var _ahead_port := -1
 var _ahead_unused := 0.0
 var _ahead_check := 0.0
 var _ahead_retry := {}   # "host:port" -> msec before which it is not tried again
-var _prepared := {}      # world id -> true once its ground was worked out ahead
+var _prepared := {}      # world id -> true once its map was prepared ahead (`_load_ahead`)
 ## How near a plaza doorway (in metres) the game connects ahead to where it
 ## leads, how long an unused connection is kept once you walk away, and how
 ## long a server that would not take one is left alone.
@@ -1462,12 +1462,19 @@ func _show_travel(text: String, to: WorldDef = null) -> void:
 	hub.show_travel()
 
 
-## Has the files a place is dressed from loaded on other threads before you
-## are there (`Look.load_ahead`): the Concourse's as soon as you are home, a
-## world's as you near a gate to it or open a portal there. The Concourse's
-## are kept, since every trip leads back to it.
+## Has what a place is built from ready before you are there, on other
+## threads: what every copy of its map shares worked out
+## (`WorldDef.prepare_map`) and the files it is dressed from loaded
+## (`Look.load_ahead`). The Concourse's as soon as you are home, a world's as
+## you near a gate to it or open a portal there. The Concourse's files are
+## kept, since every trip leads back to it.
 func _load_ahead(world: WorldDef) -> void:
-	if world != null and Look.enabled:
+	if world == null:
+		return
+	if not _prepared.has(world.id):
+		_prepared[world.id] = true
+		WorkerThreadPool.add_task(world.prepare_map, false, "Preparing %s" % world.id)
+	if Look.enabled:
 		Look.load_ahead(world.id, world.art_files(), world.safe_zone)
 
 
@@ -3914,14 +3921,10 @@ func _tick_ahead(delta: float) -> void:
 		_connect_ahead(want[0], want[1], want[2])
 
 
-## Connects and signs in to `host`:`port` without going there, and has the
-## ground of `world_id` worked out meanwhile.
+## Connects and signs in to `host`:`port` without going there, and has
+## `world_id` made ready meanwhile (`_load_ahead`).
 func _connect_ahead(host: String, port: int, world_id := "") -> void:
-	var world := Worlds.get_world(world_id)
-	if world != null and not _prepared.has(world_id):
-		_prepared[world_id] = true
-		WorkerThreadPool.add_task(world.prepare_map, false, "Preparing %s" % world_id)
-	_load_ahead(world)
+	_load_ahead(Worlds.get_world(world_id))
 	var key := "%s:%d" % [host, port]
 	if Time.get_ticks_msec() < int(_ahead_retry.get(key, 0)):
 		return
