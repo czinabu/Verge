@@ -314,6 +314,9 @@ var _clip_lead := 0.0
 ## they were turned to hold it (skeleton space, `_hold_both`), and how far it
 ## is rolled in the two fists so its face leads the cut.
 var clip_slide := 0.0
+## How far (m) a two-hander's clip may bring both hands in for the off arm
+## to reach its place on the handle (`_off_arm_short`).
+var off_pull_most := 0.25
 var _both_turns: Array = [null, null]
 var _both_spin := 0.0
 ## Set by the skin while drawing or putting a weapon away: a point in the
@@ -2436,6 +2439,7 @@ func clip_reach(weight: float, places: Array = [], places_weight := 0.0) -> void
 	# Worn, the clip's guard sinks as the techniques' does.
 	var sunk := to_world.affine_inverse().basis * (actor.global_basis.orthonormalized()
 			* Basis(Vector3.RIGHT, actor.cmd.pitch) * _pose().sag_offset())
+	var drawn_in := _off_arm_short(melee, places, places_weight)
 	for which in 2:
 		var bones: Array = arms[which]
 		if bones.has(-1):
@@ -2448,6 +2452,8 @@ func clip_reach(weight: float, places: Array = [], places_weight := 0.0) -> void
 		if places.size() == 4 and places_weight > 0.0:
 			wrist.origin = wrist.origin.lerp(places[which * 2], places_weight)
 			elbow = elbow.lerp(places[which * 2 + 1], places_weight)
+		wrist.origin += drawn_in
+		elbow += drawn_in * 0.5
 		# (A blade's empty hand is only a balance: the bare hands sink both.)
 		if which == 0 or box:
 			wrist.origin += sunk
@@ -2464,12 +2470,34 @@ func clip_reach(weight: float, places: Array = [], places_weight := 0.0) -> void
 			# with a weapon's hand, the guard sat on the chest.)
 			var at := to_world * wrist.origin
 			if not box:
-				at = actor.global_transform * _clear_of_face(actor.global_transform.affine_inverse() * at, aim)
+				at = actor.global_transform * _clear_of_face(actor.global_transform.affine_inverse() * at, aim, _clip_both(melee))
 			_target.global_position = _target.global_position.lerp(at, weight)
 			_pole.global_position = _pole.global_position.lerp(to_world * pole, weight)
 			reach_ik.influence = lerpf(reach_ik.influence, 1.0, weight)
 		else:
 			_clip_off = [to_world * wrist.origin, to_world * pole]
+
+
+## How far (skeleton space) both hands of a two-hander's clip come in so the
+## off arm still reaches its place on the handle. A clip's own frames always
+## let it, but halfway from one clip to the next the weapon arm can swing the
+## handle out wider than the other arm is long, and the off hand came away.
+func _off_arm_short(melee: MeleeWeapon, places: Array, places_weight: float) -> Vector3:
+	if melee == null or not melee.is_two_handed() or clip_weight <= 0.0 or _ring_point == null \
+			or _off_hold_point == null or _off_upper < 0 or _off_forearm < 0 or _off_wrist < 0:
+		return Vector3.ZERO
+	var main := skeleton.get_bone_global_pose(_wrist)
+	var off := skeleton.get_bone_global_pose(_off_wrist)
+	var elbow := skeleton.get_bone_global_pose(_off_forearm).origin
+	var shoulder := skeleton.get_bone_global_pose(_off_upper).origin
+	var length := (shoulder.distance_to(elbow) + elbow.distance_to(off.origin)) * ads_reach
+	if places.size() == 4 and places_weight > 0.0:
+		main.origin = main.origin.lerp(places[0], places_weight)
+	var blade := (main.basis.orthonormalized() * _grip_axis).normalized() * (-1.0 if _reversed else 1.0)
+	var spot := main * (_ring_point as Vector3) + blade * clip_slide / maxf(skeleton.global_basis.get_scale().y, 0.001)
+	var way := spot - off.basis * (_off_hold_point as Vector3) - shoulder
+	var over := way.length() - length
+	return -way.normalized() * minf(over, off_pull_most) if over > 0.0 else Vector3.ZERO
 
 
 ## The off arm's share of `clip_reach`, once the weapon is placed (which
@@ -3241,7 +3269,8 @@ func _keep_clear_now(which: int) -> void:
 	var ride := Vector3.ZERO
 	var bulk := Vector3.ZERO
 	# This frame's placing of the weapon put the off hand on its handle.
-	var on_handle := which == 1 and ((_off_spot != Vector3.INF and maxf(_off_weight, _hilt) > 0.05) \
+	var in_both := actor != null and _clip_both(actor.get_active_weapon() as MeleeWeapon)
+	var on_handle := which == 1 and ((_off_spot != Vector3.INF and (in_both or maxf(_off_weight, _hilt) > 0.05)) \
 			or (gun and gun_off_on_handle and _support > 0.5 and _watch < 0.5 and _helm < 0.5))
 	var unit := _unit()
 	if on:
@@ -3413,7 +3442,7 @@ func _keep_clear_now(which: int) -> void:
 		if taken > held and not on_handle and not sighted:
 			ik.influence = taken
 			at = hand + bulk if free_off else hand
-		if on_handle and not gun and _off_weight > 0.5:
+		if on_handle and not gun and (in_both or _off_weight > 0.5):
 			target.global_position = skeleton.global_transform * _hand_on_haft(at, shoulder, upper_len_now(upper, fore, wrist))
 			return
 		if gun and on_handle:
@@ -3458,7 +3487,7 @@ func _keep_clear_now(which: int) -> void:
 		target.global_position = from * to_hand
 	elif gun:
 		target.global_position = from * _short_of_straight(to_skeleton * target.global_position, shoulder, _clear_reach / 0.97)
-	elif _off_weight > 0.5:
+	elif in_both or _off_weight > 0.5:
 		# As with nothing in the way (above): left out here, the hand jumped
 		# and the elbow with it each time the clear came in or let go.
 		target.global_position = from * _hand_on_haft(to_skeleton * target.global_position, shoulder, _clear_reach / 0.97)
@@ -3485,7 +3514,9 @@ func _short_of_straight(at: Vector3, shoulder: Vector3, length: float, share := 
 ## so the elbow keeps its bend as the haft whips round (`_haft_ease`).
 func _hand_on_haft(at: Vector3, shoulder: Vector3, length: float) -> Vector3:
 	var held := _short_of_straight(at, shoulder, length)
-	return held.lerp(_soft_reach(at, shoulder, length, 1), _haft_ease)
+	# (A clip that holds it in both keys both arms, and brings the hands in
+	# itself where one is short, `_off_arm_short`: eased in, the fist left it.)
+	return held.lerp(_soft_reach(at, shoulder, length, 1), _haft_ease * (1.0 - smoothstep(0.0, 1.0, clip_weight)))
 
 
 ## `_keep_clear` with nothing to keep clear of: the free off hand rides the
@@ -3493,10 +3524,14 @@ func _hand_on_haft(at: Vector3, shoulder: Vector3, length: float) -> Vector3:
 func _bent_only(which: int, ik: SkeletonModifier3D, target: Node3D, upper: int, fore: int, wrist: int) -> void:
 	var to_skeleton := skeleton.global_transform.affine_inverse()
 	var at := to_skeleton * target.global_position
-	var free_off := which == 1 and not (_off_spot != Vector3.INF and maxf(_off_weight, _hilt) > 0.05)
+	var in_both := which == 1 and actor != null and _clip_both(actor.get_active_weapon() as MeleeWeapon)
+	var free_off := which == 1 and not (_off_spot != Vector3.INF and (in_both or maxf(_off_weight, _hilt) > 0.05))
 	if free_off:
 		at = _ride_off(at, ik.influence)
 	var shoulder := skeleton.get_bone_global_pose(upper).origin
+	if in_both and not free_off:
+		target.global_position = skeleton.global_transform * _hand_on_haft(at, shoulder, upper_len_now(upper, fore, wrist))
+		return
 	target.global_position = skeleton.global_transform * _soft_reach(at, shoulder, upper_len_now(upper, fore, wrist), which)
 
 
@@ -3514,8 +3549,11 @@ func upper_len_now(upper: int, fore: int, wrist: int) -> float:
 ## front of the chest and never fills the eyes' view; the same pose in every
 ## view. `at` is in the actor's frame, `aim` the view's pitch; the zone is
 ## the eyes' own, turned with the pitch, and eased at every edge so a hand
-## moving through it never jumps.
-func _clear_of_face(at: Vector3, aim: Basis) -> Vector3:
+## moving through it never jumps. With `both` hands on a two-hander's clip
+## the zone ends at the eyes and lets a cut through: taken down from over the
+## forehead, an overhead's windup sat in front of the mouth, and the cut
+## began at the chest.
+func _clear_of_face(at: Vector3, aim: Basis, both := false) -> Vector3:
 	var eye := Vector3(0.0, actor.eye_height, 0.0)
 	var q := aim.inverse() * (at - eye)
 	var below := -face_clear_below
@@ -3526,6 +3564,8 @@ func _clear_of_face(at: Vector3, aim: Basis) -> Vector3:
 	var ahead := smoothstep(-face_clear_ahead - 0.15, -face_clear_ahead, q.z) * (1.0 - smoothstep(-0.05, 0.1, q.z))
 	var under_top := 1.0 - smoothstep(face_clear_above - 0.1, face_clear_above + 0.1, q.y)
 	var share := across * ahead * under_top
+	if both:
+		share = across * ahead * (1.0 - smoothstep(-0.12, 0.02, q.y)) * (1.0 - _cutting)
 	if share <= 0.0:
 		return at
 	q.y -= (q.y - below) * share

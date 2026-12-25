@@ -15,8 +15,8 @@ import math
 import numpy as np
 
 ## The rolls and elbow swings tried, degrees.
-ROLLS = np.radians(np.arange(0, 360, 6))
-SWINGS = np.radians(np.array([-90, -75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75, 90]))
+ROLLS = np.radians(np.arange(0, 360, 7.5))
+SWINGS = np.radians(np.arange(-180, 180, 15))
 ## How far a hand may be bent off its forearm before it costs a lot, and how
 ## far a forearm may be turned from thumb up, degrees.
 BEND = 42.0
@@ -25,7 +25,16 @@ TWIST = 78.0
 EDGE = 2.0
 ## What changing the roll or the elbow from frame to frame costs.
 ROLL_EVEN = 0.045
-SWING_EVEN = 0.05
+SWING_EVEN = 0.02
+## What turning a forearm costs, counted the way it has to turn: round past
+## half way is no short cut, so it always goes back the way it came.
+TWIST_EVEN = 0.04
+## How far (degrees) an upper arm may be turned about its own length from the
+## T-pose before it costs: the game stops it at 100 (`JointLimits`), and swings
+## the elbow somewhere else, a new place every frame.
+WRUNG = 72.0
+## What an elbow swung 45 degrees off the way it hangs costs.
+WINGED = 2.0
 ## The most of an arm's length a hand on a handle is from its shoulder.
 REACH = 0.965
 ## Which way the elbows hang (the chest's frame: x right, y up, z back).
@@ -111,21 +120,47 @@ def _about(v, axis, angle):
 	return v * c + np.cross(axis, v) * s + axis * np.sum(axis * v, axis=-1, keepdims=True) * (1.0 - c)
 
 
-def _path(cost: np.ndarray, step: np.ndarray, even: float) -> np.ndarray:
-	"""The cheapest way through `cost` (frames, choices), a change between
-	choices costing `even` times its square, `step` the change in degrees."""
-	change = even * step ** 2
-	best = cost[0].copy()
-	came = np.zeros(cost.shape, dtype=int)
-	for i in range(1, len(cost)):
-		total = best[:, None] + change
-		came[i] = np.argmin(total, axis=0)
-		best = total[came[i], np.arange(cost.shape[1])] + cost[i]
-	out = np.zeros(len(cost), dtype=int)
-	out[-1] = int(np.argmin(best))
-	for i in range(len(cost) - 1, 0, -1):
-		out[i - 1] = came[i][out[i]]
-	return out
+def _wrung(upper: np.ndarray, fore: np.ndarray, length: np.ndarray, fold: np.ndarray) -> np.ndarray:
+	"""How far (degrees) an upper arm lying along `upper` is turned about its
+	own length for its elbow to fold toward `fore`, from the T-pose, where it
+	lay along `length` and folded toward `fold` (as `JointLimits` reads it)."""
+	between = np.cross(length, upper)
+	fold = fold + np.cross(between, fold) + np.cross(between, np.cross(between, fold)) \
+			/ np.maximum(1.0 + np.sum(length * upper, axis=-1, keepdims=True), 1e-6)
+	bends = _unit(fore - upper * np.sum(fore * upper, axis=-1, keepdims=True))
+	fold = _unit(fold - upper * np.sum(fold * upper, axis=-1, keepdims=True))
+	return np.degrees(np.arctan2(np.sum(np.cross(fold, bends) * upper, axis=-1), np.sum(fold * bends, axis=-1)))
+
+
+def _off(angle: np.ndarray) -> np.ndarray:
+	"""How far round `angle` is the short way, radians."""
+	return (angle + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def _path_both(cost: np.ndarray, twist: np.ndarray, spun: np.ndarray) -> tuple:
+	"""The cheapest way through the frames over every roll of the fist and
+	swing of the elbow together (cost: frame, roll, swing), a change between
+	frames costing its square. The elbow's is how far it really goes: which
+	way it hangs turns right round itself as a hand passes up by the face
+	(`spun`, how far since the frame before). A forearm turned past half way
+	round (`twist`, degrees, over from 180 to -180) has gone the way no arm
+	can: found apart, the two could wring it right round, and between the two
+	frames where it came out the other side the hand spun."""
+	n, count = len(cost), cost[0].size
+	turn = np.degrees(_off(ROLLS[:, None] - ROLLS[None, :])) ** 2 * ROLL_EVEN
+	cost, twist = cost.reshape(n, count), twist.reshape(n, count)
+	total, back = cost[0].copy(), np.zeros((n, count), dtype=int)
+	for i in range(1, n):
+		swing = np.degrees(_off(SWINGS[:, None] + spun[i] - SWINGS[None, :])) ** 2 * SWING_EVEN
+		step = (turn[:, None, :, None] + swing[None, :, None, :]).reshape(count, count)
+		way = total[None, :] + step + TWIST_EVEN * (twist[i][:, None] - twist[i - 1][None, :]) ** 2
+		back[i] = np.argmin(way, axis=1)
+		total = way[np.arange(count), back[i]] + cost[i]
+	at = np.zeros(n, dtype=int)
+	at[-1] = int(np.argmin(total))
+	for i in range(n - 1, 0, -1):
+		at[i - 1] = back[i][at[i]]
+	return at // len(SWINGS), at % len(SWINGS)
 
 
 def _smooth(a: np.ndarray, rounds: int = 3) -> np.ndarray:
@@ -175,14 +210,15 @@ def held_off(hold: np.ndarray, blade: np.ndarray, alongs: list, trunk: Trunk, ch
 
 
 def solve(side: str, shoulder: np.ndarray, fist: np.ndarray, blade: np.ndarray, hint: np.ndarray, upper: float, fore: float,
-		grip: np.ndarray, way=None, sign: float = 1.0, trunk=None, chest=None) -> dict:
+		grip: np.ndarray, way=None, sign: float = 1.0, trunk=None, chest=None, at_rest=None) -> dict:
 	"""One arm over a clip. `shoulder`, `fist` and `hint` (which way its elbow
 	hangs) are places and ways a frame, `grip` the fist's frame in the wrist's
 	(4x4: x across, y the knuckles' way, z along the handle), `way` how the
 	edge should face a frame with how much that counts (n, 4), or None, and
 	`sign` whether it is the knuckles (1) or the back of the fist (-1) that
 	lead. `trunk` is what the arm keeps out of, on `chest` (its frame's
-	inverse for every frame, n, 4, 4). Returns the wrists' turns and places, the elbows' and what it cost."""
+	inverse for every frame, n, 4, 4). `at_rest` is which way the upper arm
+	would lie and fold at rest a frame (`_wrung`). Returns the wrists' turns and places, the elbows' and what it cost."""
 	n = len(fist)
 	across = frames_along(blade, np.array([0.3, -1.0, 0.2]))
 	turn_in = grip[:3, :3].T
@@ -202,10 +238,19 @@ def solve(side: str, shoulder: np.ndarray, fist: np.ndarray, blade: np.ndarray, 
 	reach = np.minimum(far, (upper + fore) * 0.995)
 	along = (upper ** 2 - fore ** 2 + reach ** 2) / (2.0 * np.maximum(reach, 1e-6))
 	out = np.sqrt(np.maximum(upper ** 2 - along ** 2, 0.0))
-	hang = hint[:, None, :] - line * np.sum(hint[:, None, :] * line, axis=-1, keepdims=True)
-	hang = _unit(hang)
+	# Which way the elbow hangs about the line to the fist, and how far that
+	# has turned about it since the frame before.
+	middle = _unit(fist - shoulder)
+	down = _unit(hint - middle * np.sum(hint * middle, axis=-1, keepdims=True))
+	spun = np.zeros(n)
+	for i in range(1, n):
+		last = down[i - 1] - middle[i] * down[i - 1].dot(middle[i])
+		spun[i] = math.atan2(np.cross(last, down[i]).dot(middle[i]), last.dot(down[i]))
+	hang = _unit(down[:, None, :] - line * np.sum(down[:, None, :] * line, axis=-1, keepdims=True))
+	# Straight up past the face (or right down it) it hangs any way at all.
+	sure = np.linalg.norm(np.cross(np.broadcast_to(_unit(hint)[:, None, :], line.shape), line), axis=-1)
 	rest_along = math.degrees(math.asin(max(-1.0, min(1.0, hand_in[2]))))
-	costs, elbows = [], []
+	costs, twists = [], []
 
 	def into_chest(p):
 		return np.einsum("nij,n...j->n...i", chest[:, :3, :3], p) + chest[:, :3, 3].reshape((n,) + (1,) * (p.ndim - 2) + (3,))
@@ -220,7 +265,8 @@ def solve(side: str, shoulder: np.ndarray, fist: np.ndarray, blade: np.ndarray, 
 		# The thumb (up the handle) from the way the elbow folds.
 		fold = _unit(-bow + fore_way * np.sum(bow * fore_way, axis=-1, keepdims=True))
 		thumb = _unit(z - fore_way * np.sum(z * fore_way, axis=-1, keepdims=True))
-		twist = np.degrees(np.arccos(np.clip(np.sum(fold * thumb, axis=-1), -1.0, 1.0)))
+		signed = np.degrees(np.arctan2(np.sum(np.cross(fold, thumb) * fore_way, axis=-1), np.sum(fold * thumb, axis=-1)))
+		twist = np.abs(signed)
 		bent = np.clip(out / upper * 1.6, 0.25, 1.0)
 		# A wrist gives most toward the little finger, which is what lays a
 		# weapon out along the forearm, and least toward the thumb.
@@ -228,7 +274,12 @@ def solve(side: str, shoulder: np.ndarray, fist: np.ndarray, blade: np.ndarray, 
 		most = np.where(out_along > 0.0, BEND, 0.7 * BEND)
 		cost = (bend / np.where(out_along > 0.0, 45.0, 30.0)) ** 2 + 4.0 * (np.maximum(bend - most, 0.0) / 10.0) ** 2
 		cost = cost + bent * 3.0 * (np.maximum(twist - TWIST, 0.0) / 20.0) ** 2
-		cost = cost + (np.degrees(swing) / 45.0) ** 2 * 0.5 * np.clip(out / upper * 2.0, 0.3, 1.0)
+		winged = np.degrees(np.arccos(np.clip(np.sum(bow * _unit(hint[:, None, :] - line * np.sum(hint[:, None, :] * line, axis=-1, keepdims=True)),
+				axis=-1), -1.0, 1.0)))
+		cost = cost + sure * ((winged / 45.0) ** 2 * WINGED + (np.maximum(winged - 80.0, 0.0) / 20.0) ** 2) * np.clip(out / upper * 2.0, 0.3, 1.0)
+		if at_rest is not None:
+			wrung = np.abs(_wrung(_unit(elbow - shoulder[:, None, :]), fore_way, at_rest[0][:, None, :], at_rest[1][:, None, :]))
+			cost = cost + 4.0 * (np.maximum(wrung - WRUNG, 0.0) / 10.0) ** 2
 		cost = cost + 60.0 * np.maximum(far / (upper + fore) - 0.985, 0.0) * 10.0
 		if trunk is not None:
 			deep = trunk.depth(shoulder_in, into_chest(elbow), wrist_in_chest)
@@ -238,21 +289,18 @@ def solve(side: str, shoulder: np.ndarray, fist: np.ndarray, blade: np.ndarray, 
 			# edge comes first, the few frames it is on its way.)
 			cost = cost + press ** 2 / (1.0 + press / 3.0) * (1.0 if way is None else 1.0 - 0.75 * way[:, None, 3])
 		costs.append(cost)
-		elbows.append(elbow)
+		twists.append(signed)
 	costs = np.stack(costs, axis=-1)
-	least = np.min(costs, axis=-1)
 	if way is not None:
 		lead = np.sum(y * sign * way[:, None, :3], axis=-1)
 		off = np.degrees(np.arccos(np.clip(lead, -1.0, 1.0)))
-		least = least + way[:, None, 3] * EDGE * (np.maximum(off - 10.0, 0.0) / 20.0) ** 2
-	step = np.degrees(np.abs((ROLLS[:, None] - ROLLS[None, :] + math.pi) % (2.0 * math.pi) - math.pi))
-	rolls = _path(least, step, ROLL_EVEN)
-	at = np.arange(n)
-	swings = _path(costs[at, rolls], np.abs(np.degrees(SWINGS[:, None] - SWINGS[None, :])), SWING_EVEN)
-	price = float(np.sum(least[at, rolls]))
+		costs = costs + (way[:, None, 3] * EDGE * (np.maximum(off - 10.0, 0.0) / 20.0) ** 2)[..., None]
+	rolls, swings = _path_both(costs, np.stack(twists, axis=-1), spun)
+	price = float(np.sum(costs[np.arange(n), rolls, swings]))
 	# Between the choices tried: both evened out over neighbouring frames.
 	roll = _smooth(np.unwrap(ROLLS[rolls]))
-	swing = _smooth(SWINGS[swings])
+	gone = np.cumsum(spun)
+	swing = _smooth(np.unwrap(SWINGS[swings] + gone)) - gone
 	y = _about(across, blade, roll)
 	turned = np.stack([np.cross(y, blade), y, blade], axis=-1)
 	wrist = fist + turned @ wrist_in
@@ -262,12 +310,14 @@ def solve(side: str, shoulder: np.ndarray, fist: np.ndarray, blade: np.ndarray, 
 	reach = np.minimum(far, (upper + fore) * 0.995)
 	along = (upper ** 2 - fore ** 2 + reach ** 2) / (2.0 * reach)
 	out = np.sqrt(np.maximum(upper ** 2 - along ** 2, 0.0))
-	hang = _unit(hint - line * np.sum(hint * line, axis=-1, keepdims=True))
+	hang = _unit(down - line * np.sum(down * line, axis=-1, keepdims=True))
 	elbow = shoulder + line * along[:, None] + _about(hang, line, swing) * out[:, None]
 	hand = turned @ hand_in
 	bend = np.degrees(np.arccos(np.clip(np.sum(_unit(wrist - elbow) * hand, axis=-1), -1.0, 1.0)))
 	report = {"wrist_bend": round(float(bend.max()), 0), "at": int(bend.argmax()), "straightest": round(float((far / (upper + fore)).max()), 3),
 			"folded": round(float((far / (upper + fore)).min()), 2)}
+	if at_rest is not None:
+		report["wrung"] = round(float(np.abs(_wrung(_unit(elbow - shoulder), _unit(wrist - elbow), *at_rest)).max()))
 	if trunk is not None:
 		deep = trunk.depth(into_chest(shoulder), into_chest(elbow), into_chest(wrist))
 		report["in_trunk_cm"] = {int(i): round(float(deep[i]) * 100.0, 1) for i in np.nonzero(deep > 0.02)[0]}

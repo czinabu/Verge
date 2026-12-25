@@ -593,8 +593,10 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	if aims:
 		_turn_hands(arm, aims, goals["R"], grip_in_wrist["R"], spec["marks"].get("hit", 0))
 	if held_at:
-		_hold_hafts(arm, spec, held_at, goals, poles, grip_in_wrist)
+		held = _hold_hafts(arm, spec, held_at, goals, poles, grip_in_wrist)
 	_bake(arm, spec)
+	if held_at:
+		_lay_arms(arm, spec, held)
 	if "upper_from" in spec:
 		_upper_from(arm, spec, fist.keys())
 	for o in list(goals.values()) + list(poles.values()) + list(feet.values()):
@@ -826,9 +828,19 @@ def _hold_haft(arm, keys: dict, frame: float, chest_rest: Matrix, scale: float) 
 		hint = sample_point(keys["elbows_" + s], frame) if "elbows_" + s in keys else Vector(haft.ELBOWS[s])
 		out["S" + s] = shoulders[s]
 		out["E" + s] = (chest @ to_blender(hint)).normalized()
+		out["T" + s], out["F" + s] = _arm_at_rest(arm, s)
 	if "slide" in keys:
 		out["slide"] = sample_point(keys["slide"], frame).x
 	return out
+
+
+def _arm_at_rest(arm, s: str) -> tuple:
+	"""Which way the upper arm on side `s` would lie, and its elbow fold, in
+	the T-pose on the collarbone as it is posed now: what the game reads the
+	arm's turn about its own length from (`JointLimits`)."""
+	rest = lambda b: (arm.matrix_world @ arm.data.bones[b + s].matrix_local).to_3x3().normalized()
+	moved = vb.bone_world(arm, "Shoulder." + s).to_3x3().normalized() @ rest("Shoulder.").inverted()
+	return (moved @ rest("UpperArm.").col[1]).normalized(), (moved @ to_blender(Vector((0, 0, -1)))).normalized()
 
 
 def _sample_way(keys: list, frame: float) -> Vector:
@@ -876,8 +888,9 @@ def _trunk(arm) -> haft.Trunk:
 	return haft.Trunk(np.array(points), [[rest(b + s) for b in ("UpperArm", "LowerArm", "Wrist")] for s in (".R", ".L")])
 
 
-def _hold_hafts(arm, spec: dict, held_at: list, goals: dict, poles: dict, grip_in_wrist: dict) -> None:
-	"""Puts the hands on what they hold on every frame (`haft.solve`)."""
+def _hold_hafts(arm, spec: dict, held_at: list, goals: dict, poles: dict, grip_in_wrist: dict) -> dict:
+	"""Puts the hands on what they hold on every frame (`haft.solve`), and
+	returns what was found for each arm."""
 	of = lambda name: np.array([tuple(h[name]) for h in held_at])
 	hold, blade = of("hold"), of("blade")
 	n = len(held_at)
@@ -897,10 +910,10 @@ def _hold_hafts(arm, spec: dict, held_at: list, goals: dict, poles: dict, grip_i
 	if "cut" in spec:
 		way = haft.edge_ways(hold, blade, spec.get("tip", 0.8), spec["cut"], spec["marks"])
 	found = {"R": haft.solve("R", of("SR"), hold, blade, of("ER"), *lengths["R"], np.array(grip_in_wrist["R"]), way, spec.get("edge", 1.0),
-			trunk=trunk, chest=chest)}
+			trunk=trunk, chest=chest, at_rest=(of("TR"), of("FR")))}
 	if two:
 		found["L"] = haft.solve("L", of("SL"), hold + blade * slide[:, None], blade, of("EL"), *lengths["L"], np.array(grip_in_wrist["L"]),
-				trunk=trunk, chest=chest)
+				trunk=trunk, chest=chest, at_rest=(of("TL"), of("FL")))
 	spec["report"] = {"moved": round(float(np.linalg.norm(move, axis=1).max()), 3), "moved_at": int(np.linalg.norm(move, axis=1).argmax()),
 			"off_body": [round(float(v), 2) for v in np.linalg.norm(off, axis=1)[::4]],
 			"price": round(found["R"]["price"]), **{s: f["report"] for s, f in found.items()}}
@@ -916,6 +929,59 @@ def _hold_hafts(arm, spec: dict, held_at: list, goals: dict, poles: dict, grip_i
 			for o in (goals[s], poles[s]):
 				o.keyframe_insert("location", frame=i)
 				o.keyframe_insert("rotation_euler", frame=i)
+	return found
+
+
+## How much of a hand's turn about its forearm the forearm itself takes.
+FOREARM_SHARE = 0.5
+
+
+def _lay_arms(arm, spec: dict, held: dict) -> None:
+	"""Lays the baked arms over again from the shoulders, elbows and wrists
+	`haft.solve` found: the elbow a plain hinge, the forearm taking an even
+	share of the hand's turn. The IK shares that turn out by itself, and once
+	it passes half way round it turned the forearm the other way in a single
+	frame with the wrist against it, so halfway between the two the game
+	showed the hand and the blade spun off somewhere else. The IK's own first
+	frame (the stance) says how the bones are rolled."""
+	scene = bpy.context.scene
+	inside = arm.matrix_world.inverted()
+	rest = {b.name: b.matrix_local for b in arm.data.bones}
+
+	def hinge(way: Vector, bow: Vector) -> Matrix:
+		out = (bow - way * bow.dot(way)).normalized()
+		return Matrix((way.cross(out), way, out)).transposed()
+
+	for s, found in held.items():
+		names = [b + s for b in ("UpperArm.", "LowerArm.", "Wrist.")]
+		bones = [arm.pose.bones[n] for n in names]
+		above = bones[0].parent
+		rolls, first, last = [], 0.0, None
+		for i in range(spec["frames"] + 1):
+			scene.frame_set(i)
+			shoulder = bones[0].matrix.translation.copy()
+			elbow = inside @ Vector(found["elbow"][i])
+			wrist = (inside.to_3x3() @ Matrix(found["turn"][i].tolist())).normalized()
+			at = inside @ Vector(found["wrist"][i])
+			upper, fore = (elbow - shoulder).normalized(), (at - elbow).normalized()
+			bow = upper - fore
+			planes = [hinge(upper, bow), hinge(fore, bow)]
+			# How far the hand is turned about the forearm from the elbow's
+			# plane, carried on past half way round.
+			across = planes[1].inverted() @ wrist
+			turn = math.atan2(across[0][2] - across[2][0], across[0][0] + across[2][2])
+			last = turn if last is None else last + math.remainder(turn - last, math.tau)
+			if i == 0:
+				first = last
+				rolls = [planes[k].inverted() @ bones[k].matrix.to_3x3().normalized() for k in range(2)]
+			turns = [planes[0] @ rolls[0], planes[1] @ Matrix.Rotation((last - first) * FOREARM_SHARE, 3, "Y") @ rolls[1], wrist]
+			parent, parent_rest = above.matrix, rest[above.name]
+			for bone, name, turned in zip(bones, names, turns):
+				stood = parent @ parent_rest.inverted() @ rest[name]
+				bone.rotation_quaternion = (stood.to_3x3().normalized().inverted() @ turned).to_quaternion()
+				bone.keyframe_insert("rotation_quaternion", frame=i)
+				parent = Matrix.Translation(stood.translation) @ turned.to_4x4()
+				parent_rest = rest[name]
 
 
 ## How hard the forearm's turn and the edge's roll are held to change evenly
