@@ -248,7 +248,7 @@ func start_solo(p_kit: Array = [], p_mastery: Dictionary = {}) -> void:
 
 func _setup(p_world: WorldDef, p_seed: int) -> void:
 	apply_to_profile = false
-	super(p_world, p_seed)
+	await super(p_world, p_seed)
 	p_world.set("arena", self)
 	var gates: Array[Vector3] = [ArenaVenue.entry_point(0), ArenaVenue.entry_point(1)]
 	for node in _map_nodes("arena_gate"):

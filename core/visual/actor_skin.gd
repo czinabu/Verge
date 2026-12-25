@@ -5566,13 +5566,13 @@ static func _lay_run(waiting: Array) -> void:
 		(each[0] as Dictionary)["ran"] = true
 
 
-## A skin leaving the tree waits for its worker, so no task outlives it (an
-## unclaimed task at quit crashed the engine's shutdown).
+## A skin leaving the tree lets go of what it had asked for. Waiting for the
+## armor being laid on it held up the frame a place is left in by 200 ms.
 func _exit_tree() -> void:
 	for slot: String in _on_order.keys():
 		_drop_order(slot)
 	if _lay_task != null:
-		LongJobs.finish(_lay_task)
+		LongJobs.drop(_lay_task)
 		_lay_task = null
 
 

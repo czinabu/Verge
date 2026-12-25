@@ -387,8 +387,7 @@ func _ready() -> void:
 	# little a frame (`_pause`), the lane held up until it stands
 	# (`Look.building`): built in one go it was the one long frame of the
 	# trip (Caleb's 1.6 s).
-	_spread = Look.spread_dressing and get_parent() is Raid \
-			and (get_parent() as Raid).mode == Raid.Mode.CLIENT
+	_spread = Look.spread_dressing and get_parent() is Raid and (get_parent() as Raid).going_up
 	if _spread:
 		Look.building(self)
 		if not await _pause():

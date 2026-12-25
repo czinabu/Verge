@@ -36,6 +36,34 @@ static var _cut := {}
 static var _maps := {}
 
 
+## Works out where bots can walk on what stands under `region`, into `mesh`,
+## and gives it to `region` (a map's `bake_navigation`). At once, unless the
+## world is going up over many frames (`Raid.going_up`): then only the ground
+## is read here and the rest is another thread's, the cutting into tiles
+## (`split`) with it, or it held the picture for a second and more. Await it;
+## false if the world went meanwhile, and nothing is to be kept of it.
+static func bake(region: NavigationRegion3D, mesh: NavigationMesh) -> bool:
+	var raid := Raid.of(region)
+	if raid == null or not raid.going_up:
+		region.navigation_mesh = mesh
+		region.bake_navigation_mesh(false)
+		return true
+	if not await Look.breathe(region):
+		return false
+	var ground := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(mesh, ground, region)
+	var tiles: Variant = await Look.off_thread(region, func() -> Dictionary:
+		NavigationServer3D.bake_from_source_geometry_data(mesh, ground)
+		return _cut_up(mesh) if enabled and mesh.get_polygon_count() >= min_polygons else {},
+			Look.spread_dressing, true)
+	if tiles == null:
+		return false
+	if not (tiles as Dictionary).is_empty():
+		_cut[mesh.get_instance_id()] = [tile_size, tiles]
+	region.navigation_mesh = mesh
+	return true
+
+
 ## Cuts every big baked mesh under `root` into tiles (`split`).
 static func split_all(root: Node) -> void:
 	if not enabled or root == null:
@@ -165,14 +193,20 @@ static func _entries(map: RID) -> Array:
 	return out
 
 
-## The baked mesh cut into tiles, each polygon going to the tile its middle
-## is over, with its own copy of the vertices it uses (so tiles meet on
-## exactly the same border points).
+## The baked mesh cut into tiles (`_cut_up`), once for every raid that uses it.
 static func _tiles_of(mesh: NavigationMesh) -> Dictionary:
 	var key_id := mesh.get_instance_id()
 	var cached: Variant = _cut.get(key_id)
 	if cached != null and is_equal_approx(float(cached[0]), tile_size):
 		return cached[1]
+	var tiles := _cut_up(mesh)
+	_cut[key_id] = [tile_size, tiles]
+	return tiles
+
+
+## Each polygon goes to the tile its middle is over, with its own copy of the
+## vertices it uses (so tiles meet on exactly the same border points).
+static func _cut_up(mesh: NavigationMesh) -> Dictionary:
 	var vertices := mesh.vertices
 	var groups := {}
 	for i in mesh.get_polygon_count():
@@ -207,5 +241,4 @@ static func _tiles_of(mesh: NavigationMesh) -> Dictionary:
 		for mapped: PackedInt32Array in polygons:
 			tile.add_polygon(mapped)
 		tiles[key] = tile
-	_cut[key_id] = [tile_size, tiles]
 	return tiles

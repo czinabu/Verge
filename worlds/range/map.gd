@@ -106,8 +106,7 @@ func bake_navigation() -> void:
 	navmesh.agent_height = 1.75
 	navmesh.agent_max_climb = 0.5
 	navmesh.agent_max_slope = 42.0
-	nav_region.navigation_mesh = navmesh
-	nav_region.bake_navigation_mesh(false)
+	await NavTiles.bake(nav_region, navmesh)
 
 
 ## The stage: where the camera rig looks, on the floor.

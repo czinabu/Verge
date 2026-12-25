@@ -148,6 +148,8 @@ var base: HomeBase
 ## `base` once it stands. Whether its gear changed meanwhile (`_refresh_base`).
 var _raising: HomeBase
 var _raising_stale := false
+## The same for a solo world (`start_raid`): it is `raid` once it stands.
+var _raising_world: Raid
 var base_hud: CanvasLayer
 ## The view at the gunsmith bench while the player works it, else null.
 var bench_view: Node3D
@@ -985,7 +987,7 @@ func visit_base(owner_name: String, stash: Array, loadout: Dictionary, upgrades:
 func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades: Array = [], plan := {}) -> void:
 	if base != null or raid != null:
 		return
-	if _raising != null:
+	if _raising != null or _raising_world != null:
 		leave_base()
 	var fresh := HomeBase.new()
 	fresh.name = "HomeBase"
@@ -1214,8 +1216,11 @@ func _attach_base_view() -> void:
 
 
 ## Closes the base, whatever comes next, one still going up under the lane
-## (`_open_base`) included.
+## (`_open_base`) included, and so is a solo world doing that (`start_raid`).
 func leave_base() -> void:
+	if _raising_world != null:
+		_take_down(_raising_world, RAID_PIECES)
+		_raising_world = null
 	if _raising != null:
 		_take_down(_raising, BASE_PIECES)
 		_raising = null
@@ -1725,17 +1730,24 @@ func leave_arena() -> void:
 
 func start_raid(world_id: String, drop := "") -> void:
 	var world := Worlds.get_world(world_id)
-	if world == null or raid != null or net != null or _tour_refuses(world):
+	if world == null or raid != null or _raising_world != null or net != null or _tour_refuses(world):
 		return
-	# Through a squad portal: out of the base and into the world.
+	# Through a squad portal: out of the base and into the world. Under the
+	# lane it goes up over many frames, the lane staying over it, and is
+	# `raid` only once it stands (as a base is, `_open_base`).
 	leave_base()
+	_raising_world = world.new_raid()
+	_raising_world.name = "Raid"
+	add_child(_raising_world)
+	await _raising_world.raise(world, raid_seed)
+	raid = _raising_world
+	_raising_world = null
 	hub.close()
-	raid = world.new_raid()
-	raid.name = "Raid"
-	add_child(raid)
 	# DEV MODE
 	Profile.apply_dev_mode()
 	raid.dev_cheats = DevMode.raid_cheats()
+	# Your kit leaves the stash only now: quitting while the world went up
+	# would have lost it.
 	var kit := Profile.checkout_loadout(world)
 	raid.start(world, raid_seed, kit, Profile.mastery.active_picks(),
 			LOCAL_OWNER, Profile.renown, drop, Profile.insured_in(kit))

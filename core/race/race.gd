@@ -418,7 +418,7 @@ class StashLeagueBank:
 # --- Setting up ---------------------------------------------------------------
 
 func _setup(p_world: WorldDef, p_seed: int) -> void:
-	super(p_world, p_seed)
+	await super(p_world, p_seed)
 	if map != null and map.has_method("race_tracks"):
 		circuits.assign(map.call("race_tracks"))
 	elif map != null and map.has_method("race_track"):

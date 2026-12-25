@@ -62,6 +62,14 @@ static func is_done(job: Job) -> bool:
 	return done
 
 
+## Lets go of a `job` nobody wants any more: never begun if no thread has got
+## to it, and otherwise its thread ends it with nobody waiting.
+static func drop(job: Job) -> void:
+	_lock.lock()
+	_waiting.erase(job)
+	_lock.unlock()
+
+
 ## Sees `job` through: done here if no thread has got to it, or waited for.
 static func finish(job: Job) -> void:
 	_lock.lock()

@@ -165,16 +165,16 @@ func prepare_shared() -> void:
 func bake_navigation() -> void:
 	if not _shared.has("navmesh"):
 		var navmesh := _new_navmesh()
-		nav_region.navigation_mesh = navmesh
-		nav_region.bake_navigation_mesh(false)
+		if not await NavTiles.bake(nav_region, navmesh):
+			return
 		_shared["navmesh"] = navmesh
 	nav_region.navigation_mesh = _shared["navmesh"]
 	for i in _rootways.size():
 		var key := "rootway%d" % i
 		if not _shared.has(key):
 			var navmesh := _new_navmesh()
-			_rootways[i].navigation_mesh = navmesh
-			_rootways[i].bake_navigation_mesh(false)
+			if not await NavTiles.bake(_rootways[i], navmesh):
+				return
 			_shared[key] = navmesh
 		_rootways[i].navigation_mesh = _shared[key]
 

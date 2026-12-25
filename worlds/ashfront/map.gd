@@ -506,8 +506,7 @@ func _ready() -> void:
 	# lane holds and `Raid._setup` waits for it: built in one go it was the
 	# trip's one long frame (1.8 s on Caleb's PC). Every step runs in the
 	# same order, so the layout's random numbers come out the same.
-	_spread = Look.spread_dressing and get_parent() is Raid \
-			and (get_parent() as Raid).mode == Raid.Mode.CLIENT
+	_spread = Look.spread_dressing and get_parent() is Raid and (get_parent() as Raid).going_up
 	if _spread:
 		Look.building(self)
 	for step: Callable in [_build_environment, _build_ground, _build_sites, _build_spawns, _build_works, _build_field, _build_field_kit,
@@ -677,8 +676,8 @@ func bake_navigation() -> void:
 		navmesh.agent_height = 1.75
 		navmesh.agent_max_climb = 0.5
 		navmesh.agent_max_slope = 42.0
-		nav_region.navigation_mesh = navmesh
-		nav_region.bake_navigation_mesh(false)
+		if not await NavTiles.bake(nav_region, navmesh):
+			return
 		_shared["navmesh"] = navmesh
 	nav_region.navigation_mesh = _shared["navmesh"]
 

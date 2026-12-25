@@ -15,6 +15,8 @@ extends Node
 ## stands in its rest pose instead, so the meshes and everything that draws
 ## them still work in tests and headless benches.
 
+const LongJobs := preload("res://core/visual/long_jobs.gd")
+
 ## The poses: `RUN_FRAMES` frames of the run cycle, then standing, aiming,
 ## kneeling and fallen.
 const RUN_FRAMES := 8
@@ -81,8 +83,8 @@ var _colour_cache := {}
 ## running side by side take turns, one merge a frame.
 static var _merged_frame := -1
 var _wraps: Array[Vector3] = []
-## Poses caught (their simplifying may still be running) and the threads
-## simplifying them: pose to [task id, result].
+## Poses caught (their simplifying may still be running) and the jobs
+## simplifying them: pose to [job, result].
 var _taken := {}
 var _tasks := {}
 var _last_phase := -1.0
@@ -198,7 +200,11 @@ static func let_go() -> void:
 ## the tree, taken apart a little at a time (`Main._take_down`), and going on
 ## there it would keep a body with no poses for the rest of the session.
 func _exit_tree() -> void:
-	_collect(true)
+	# Nobody waits for the poses still being worked out: seeing them through
+	# here held the frame a world is left in for up to 200 ms.
+	for task: Array in _tasks.values():
+		LongJobs.drop(task[0])
+	_tasks.clear()
 	_running.erase(self)
 	queue_free()
 	PoseBaker._next.call_deferred()
@@ -288,16 +294,15 @@ func _ready_count(upto: int) -> int:
 
 
 func _process(_delta: float) -> void:
-	_collect(false)
+	_collect()
 
 
-## The poses simplified since last asked (all of them, waiting, if `wait`).
-func _collect(wait: bool) -> void:
+## The poses simplified since last asked.
+func _collect() -> void:
 	for pose: int in _tasks.keys():
 		var task: Array = _tasks[pose]
-		if not wait and not WorkerThreadPool.is_task_completed(task[0]):
+		if not LongJobs.is_done(task[0]):
 			continue
-		WorkerThreadPool.wait_for_task_completion(task[0])
 		_tasks.erase(pose)
 		var out: Array = task[1]
 		if not out.is_empty():
@@ -344,10 +349,14 @@ func _grab() -> void:
 		# transforms are read here, the rest takes tens of milliseconds.
 		_taken[pose] = true
 		var out := []
-		var most := triangles
-		_tasks[pose] = [WorkerThreadPool.add_task(func() -> void:
-			var merged := build(parts)
-			out.append(simplified(merged, most) if (merged[Mesh.ARRAY_INDEX] as PackedInt32Array).size() >= 3 else [])), out]
+		_tasks[pose] = [LongJobs.start(_simplify.bind(parts, triangles, out)), out]
+
+
+## A caught pose worked into a far copy's mesh, into `out`. Static, so the job
+## holds nothing of a baker that goes before it ends.
+static func _simplify(parts: Array, most: int, out: Array) -> void:
+	var merged := build(parts)
+	out.append(simplified(merged, most) if (merged[Mesh.ARRAY_INDEX] as PackedInt32Array).size() >= 3 else [])
 
 
 ## Every visible mesh on `body`, posed, as one mesh coloured per vertex, in
