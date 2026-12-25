@@ -903,11 +903,29 @@ static func prepare(key: String, make: Callable) -> bool:
 		_busy = _busy.filter(func(task: int) -> bool: return not WorkerThreadPool.is_task_completed(task))
 		if _busy.size() >= at_once:
 			return false
+		if drawn and detail and not _finishes_in:
+			_load_finishes()
 		job = Coming.new()
 		job.task = WorkerThreadPool.add_task(func() -> void: job.root = make.call(), true, "worn piece")
 		_coming[key] = job
 		_busy.append(job.task)
 	return WorkerThreadPool.is_task_completed(job.task)
+
+
+## The finishes worn gear is made in, and whether their maps are in memory.
+const WORN_FINISHES: Array[String] = ["plate", "fabric", "webbing", "rubber"]
+static var _finishes_in := false
+
+
+## Loads those maps on the game's own thread before a worker builds anything
+## of them. A worker would load them holding the materials, and whoever asks
+## for one of those meanwhile would wait for the disk with it.
+static func _load_finishes() -> void:
+	_finishes_in = true
+	_mats_lock.lock()
+	for finish in WORN_FINISHES:
+		_finish_ready(finish)
+	_mats_lock.unlock()
 
 
 ## The piece a worker has built for `key`, or null. One still being built is

@@ -65,6 +65,37 @@ static func run(t: Node) -> void:
 	GearShapes.release()
 	t.check(GearShapes._coming.is_empty(), "and what the worker made of it is let go")
 	GearShapes._built.erase("test:slow")
+	await _check_finishes(t)
+
+
+## With a display the finishes wear pictures (`GearShapes.drawn`), which no
+## worker may load: it would hold the materials meanwhile.
+static func _check_finishes(t: Node) -> void:
+	var was := [GearShapes.drawn, GearShapes._finishes_in, GearShapes._finish_tex, GearShapes._mats]
+	GearShapes.drawn = true
+	GearShapes._finishes_in = false
+	GearShapes._finish_tex = {}
+	GearShapes._mats = {}
+	var maps := []
+	var make := func() -> Node3D:
+		maps.append(GearShapes._finish_tex.size())
+		var root := Node3D.new()
+		for finish in GearShapes.WORN_FINISHES:
+			GearShapes.box(root, finish, Vector3.ONE * 0.1, GearShapes.mat(Color.GRAY, 0.8, 0.0, finish), Vector3.ZERO)
+		return GearShapes.merge(root)
+	GearShapes.prepare("test:finished", make)
+	var there: int = GearShapes._finish_tex.size()
+	var give_up := Time.get_ticks_msec() + 20000
+	while not GearShapes.prepare("test:finished", make) and Time.get_ticks_msec() < give_up:
+		await t.frames(1)
+	var fabric := GearShapes.mat(Color.GRAY, 0.8, 0.0, "fabric")
+	t.check(there >= 12 and maps == [there] and fabric.albedo_texture != null,
+			"the pictures its finishes wear are in before a worker builds with them (%d)" % there)
+	GearShapes.release()
+	GearShapes.drawn = was[0]
+	GearShapes._finishes_in = was[1]
+	GearShapes._finish_tex = was[2]
+	GearShapes._mats = was[3]
 
 
 static func _meshes(root: Node) -> Array:
