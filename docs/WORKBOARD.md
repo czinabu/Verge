@@ -8,7 +8,6 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-25: Weapon sights: a reflex you can see through, wider 4x and 8x pictures, an aiming mark on the Rail Lance and Helion.
 - 2026-12-25: Gun attachments made fair trade-offs, and spray spread that lasts until the trigger rests.
 - 2026-12-25: The phone drawn from a thigh pocket and held in the palm.
 - 2026-12-25: More to practise in the base's flight hall: four more drills, a ring run, landings and air targets.
