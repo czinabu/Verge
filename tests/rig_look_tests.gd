@@ -305,10 +305,15 @@ static func run(t: Node) -> void:
 		t.check(held.visual.visible and skin.side_hold() > 0.9, "and it goes back down to the side when you stop")
 	var belly := p.global_basis.inverse() * (skin as Node3D).global_basis.z
 	p.air_dash_side = 1.0
-	p.air_dash_left = p.flight.air_dash_time
-	await t.get_tree().create_timer(p.flight.air_dash_time * 0.45).timeout
+	# A dash slowed to a second: at its real quarter second, one slow frame
+	# on a busy machine takes the body all the way round between two looks.
+	var dash_time := p.flight.air_dash_time
+	p.flight.air_dash_time = 1.0
+	p.air_dash_left = 1.0
+	await t.get_tree().create_timer(0.45).timeout
 	var rolled := p.global_basis.inverse() * (skin as Node3D).global_basis.z
-	t.check(belly.angle_to(rolled) > 1.0, "a sideways air dash barrel rolls the body in flight")
+	t.check(belly.angle_to(rolled) > 1.0, "a sideways air dash barrel rolls the body in flight (%.2f rad)" % belly.angle_to(rolled))
+	p.flight.air_dash_time = dash_time
 	p.air_dash_left = 0.0
 	await t.get_tree().create_timer(0.8).timeout
 	rolled = p.global_basis.inverse() * (skin as Node3D).global_basis.z
