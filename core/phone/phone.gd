@@ -3979,12 +3979,10 @@ class HoloScreen extends Node3D:
 		_card.mesh = quad
 		_card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var mat := ShaderMaterial.new()
-		var shader := Shader.new()
 		# Drawn over the world: a wall or the ground beside you never hides
 		# the phone you are reading (it stands right of the body, which it
 		# seldom overlaps).
-		shader.code = Hud.Wrist.HOLO_SHADER.replace("DEPTH", "depth_test_disabled")
-		mat.shader = shader
+		mat.shader = Look.MaterialKinds.written(Hud.Wrist.HOLO_SHADER.replace("DEPTH", "depth_test_disabled"))
 		mat.set_shader_parameter("card", texture)
 		mat.set_shader_parameter("tint", TINT)
 		mat.set_shader_parameter("backing", backing)
@@ -3999,9 +3997,7 @@ class HoloScreen extends Node3D:
 		_beam.mesh = ImmediateMesh.new()
 		_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var beam_mat := ShaderMaterial.new()
-		var beam_shader := Shader.new()
-		beam_shader.code = Hud.Wrist.BEAM_SHADER
-		beam_mat.shader = beam_shader
+		beam_mat.shader = Look.MaterialKinds.written(Hud.Wrist.BEAM_SHADER)
 		_beam.material_override = beam_mat
 		_beam.top_level = true
 		_beam.visible = false
@@ -4377,10 +4373,8 @@ void fragment() {
 		return label
 
 	func _shader(code: String, priority: int) -> ShaderMaterial:
-		var shader := Shader.new()
-		shader.code = code
 		var mat := ShaderMaterial.new()
-		mat.shader = shader
+		mat.shader = Look.MaterialKinds.written(code)
 		mat.render_priority = priority
 		return mat
 

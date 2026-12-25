@@ -323,10 +323,8 @@ func leave_clear(part: Rect2) -> void:
 			material = null
 		return
 	if _clear == null:
-		var shader := Shader.new()
-		shader.code = CLEAR_SHADER
 		_clear = ShaderMaterial.new()
-		_clear.shader = shader
+		_clear.shader = Look.MaterialKinds.written(CLEAR_SHADER)
 	material = _clear
 	_clear.set_shader_parameter("clear", Vector4(part.position.x, part.position.y, part.end.x, part.end.y))
 
@@ -358,10 +356,8 @@ func _ready() -> void:
 	_thermal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_thermal.show_behind_parent = true
 	_thermal.visible = false
-	var shader := Shader.new()
-	shader.code = THERMAL_SHADER
 	var material := ShaderMaterial.new()
-	material.shader = shader
+	material.shader = Look.MaterialKinds.written(THERMAL_SHADER)
 	_thermal.material = material
 	add_child(_thermal)
 	for part in LAYERS:

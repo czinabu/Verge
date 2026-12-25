@@ -1512,8 +1512,9 @@ func _show_travel(text: String, to: WorldDef = null) -> void:
 
 ## Has what a place is built from ready before you are there, on other
 ## threads: what every copy of its map shares worked out
-## (`WorldDef.prepare_map`) and the files it is dressed from loaded
-## (`Look.load_ahead`). The Concourse's as soon as you are home, a world's as
+## (`WorldDef.prepare_map`), the files it is dressed from loaded
+## (`Look.load_ahead`) and the shaders of its materials made
+## (`Look.make_kinds`). The Concourse's as soon as you are home, a world's as
 ## you near a gate to it or open a portal there. The Concourse's files are
 ## kept, since every trip leads back to it.
 func _load_ahead(world: WorldDef) -> void:
@@ -1522,6 +1523,7 @@ func _load_ahead(world: WorldDef) -> void:
 	if not _prepared.has(world.id):
 		_prepared[world.id] = true
 		Look.prepare_ahead(world.id, world.prepare_map)
+		Look.make_kinds(world.art_kinds())
 	if Look.enabled:
 		Look.load_ahead(world.id, world.art_files(), world.safe_zone)
 
@@ -2438,16 +2440,20 @@ func _shed(node: Node, deep: int) -> void:
 
 func _clear_left_over() -> void:
 	_clearing = true
+	# Materials looked at already: the pieces share most of theirs.
+	var seen := {}
 	while not _left_over.is_empty():
 		if not await Look.breathe(self):
 			return
 		var until := Time.get_ticks_usec() + int(clear_ms * 1000.0)
 		while not _left_over.is_empty() and Time.get_ticks_usec() < until:
-			_free_left_over()
+			_free_left_over(seen)
 	_clearing = false
 
 
-func _free_left_over() -> void:
+## Frees the next piece, or has it come apart in turn. With `seen` the
+## shaders it was drawn with stay, for the next place that has the same.
+func _free_left_over(seen: Variant = null) -> void:
 	var last: Array = _left_over.pop_back()
 	# Some go with another piece whose script looks after them.
 	if not is_instance_valid(last[0]):
@@ -2457,6 +2463,8 @@ func _free_left_over() -> void:
 		_left_over.append([piece, 0])
 		_shed(piece, last[1])
 	else:
+		if seen != null:
+			Look.MaterialKinds.keep(piece, seen)
 		piece.free()
 
 

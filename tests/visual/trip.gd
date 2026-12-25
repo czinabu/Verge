@@ -34,8 +34,11 @@ extends RefCounted
 ## With the engine's `--verbose` it counts the files each trip loaded on the
 ## game's own thread: next to none, once they are loaded ahead
 ## (`Look.load_ahead`; `--no-files` turns that off). `--write-files` instead
-## adds them to the list each world visited keeps (`WorldDef.art_files`):
+## adds them to the list each world visited keeps (`WorldDef.art_files`), and
+## the kinds of material it is drawn in to its other one (`art_kinds`):
 ##   godot --headless --verbose --path . res://tests/visual_check.tscn -- <dir> --trip-only --look --write-files --route plaza,<world>
+## Without `--headless` it finds a few more of both, for the pictures laid
+## over worn gear and guns, which nothing asks for undrawn.
 ## `--dev-kit` fills the stash and the base as dev mode does, the fullest
 ## base there is. `--slow <ms>` names build steps over that (`Look.slow_ms`).
 ## Run by `tools/profile/profile.gd --scene res://tests/visual_check.tscn`,
@@ -129,7 +132,9 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 			print("%s: %d files loaded on the game's own thread" % [label, files.size()])
 			result["loaded"] = files
 			if "--write-files" in args and to != "home":
-				_write_files(Worlds.social_world() if to == "plaza" else Worlds.get_world(to), files, read)
+				var place := Worlds.social_world() if to == "plaza" else Worlds.get_world(to)
+				_write_files(place, files, read)
+				_write_kinds(place, main.raid)
 		if n + 1 == profiled and EngineDebugger.is_active():
 			EngineDebugger.send_message("ares_bench:done", [])
 		out[label] = result
@@ -161,6 +166,27 @@ static func _write_files(world: WorldDef, files: PackedStringArray, read: Dictio
 	file.store_string(JSON.stringify(list, "\t", false) + "\n")
 	file.close()
 	print("%s: %d files" % [at, list.size()])
+
+
+## Writes a world's `art_kinds.json` (`WorldDef.art_kinds`), a kind a line:
+## those it had already, then the others `place` is drawn in.
+static func _write_kinds(world: WorldDef, place: Node) -> void:
+	const Kinds := Look.MaterialKinds
+	var kinds := world.art_kinds().duplicate()
+	for material in Kinds.under(place):
+		if material is BaseMaterial3D:
+			kinds.append(Kinds.of(material))
+	var lines := PackedStringArray()
+	for kind: Dictionary in kinds:
+		# As it is on a material: a file has its numbers as fractions.
+		var line := JSON.stringify(Kinds.of(Kinds.bare(kind)), "", false)
+		if line not in lines:
+			lines.append(line)
+	var at := (world.get_script() as Script).resource_path.get_base_dir().path_join("art_kinds.json")
+	var file := FileAccess.open(at, FileAccess.WRITE)
+	file.store_string("[\n\t%s\n]\n" % ",\n\t".join(lines))
+	file.close()
+	print("%s: %d kinds of material" % [at, lines.size()])
 
 
 ## The world a route visits from the plaza (the one its server must run), ""
@@ -361,14 +387,18 @@ class Watch extends RefCounted:
 					phase = "building"
 				else:
 					phase = "joining" if main.net != null else "between"
-			# What the frame went to: render pipelines compiled for materials
-			# drawn the first time (Vulkan only; 0 on the compatibility renderer).
-			var compiled := _pipelines()
-			frames.append({"split": marks.split(first, last_stamp, now), "t": t_ms, "ms": ms, "stage": stage, "phase": phase,
-					"pipelines": compiled - pipelines,
-					"render_cpu": RenderingServer.viewport_get_measured_render_time_cpu(view),
-					"render_gpu": RenderingServer.viewport_get_measured_render_time_gpu(view)})
-			pipelines = compiled
+			var frame := {"split": marks.split(first, last_stamp, now), "t": t_ms, "ms": ms, "stage": stage, "phase": phase}
+			# What a long one went to: render pipelines compiled for materials
+			# drawn the first time (Vulkan only; 0 on the compatibility
+			# renderer) since the last long one. Only then, since each question
+			# waits for the renderer to catch up.
+			if ms > LONG_MS:
+				var compiled := _pipelines()
+				frame["pipelines"] = compiled - pipelines
+				frame["render_cpu"] = RenderingServer.viewport_get_measured_render_time_cpu(view)
+				frame["render_gpu"] = RenderingServer.viewport_get_measured_render_time_gpu(view)
+				pipelines = compiled
+			frames.append(frame)
 			if stage == "lane":
 				_tally(built)
 			var up: bool = main._cover != null and main._cover.visible and main._cover.color.a > 0.5
@@ -410,7 +440,7 @@ class Watch extends RefCounted:
 			print("  built   %5.0f ms in %3d steps, the longest %3.0f ms: %s" % [step.ms, step.steps, step.worst, step.who])
 		long.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.ms > b.ms)
 		for f: Dictionary in long.slice(0, 12):
-			print("  long frame %.1f ms at %.0f ms (%s): %d render pipelines compiled, drawing %.1f ms on the processor and %.1f ms on the graphics card; the frame before: %s" % [
+			print("  long frame %.1f ms at %.0f ms (%s): %d render pipelines compiled since the last, drawing %.1f ms on the processor and %.1f ms on the graphics card; the frame before: %s" % [
 					f.ms, f.t, f.phase, f.pipelines, f.render_cpu, f.render_gpu, f.split])
 		if long.size() > 12:
 			print("  (%d more frames over %.0f ms in trip.json)" % [long.size() - 12, LONG_MS])

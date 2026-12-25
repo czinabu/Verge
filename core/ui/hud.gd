@@ -2576,9 +2576,7 @@ void fragment() {
 		_beam.mesh = ImmediateMesh.new()
 		_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var beam_mat := ShaderMaterial.new()
-		var beam_shader := Shader.new()
-		beam_shader.code = BEAM_SHADER
-		beam_mat.shader = beam_shader
+		beam_mat.shader = Look.MaterialKinds.written(BEAM_SHADER)
 		beam_mat.set_shader_parameter("color", GLOW_COLOR)
 		beam_mat.render_priority = 8
 		_beam.material_override = beam_mat
@@ -2706,10 +2704,8 @@ void fragment() {
 		arc.mesh = plane
 		arc.position = Vector3(0, 0.0152, 0)
 		arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var shader := Shader.new()
-		shader.code = ARC_SHADER
 		var arc_mat := ShaderMaterial.new()
-		arc_mat.shader = shader
+		arc_mat.shader = Look.MaterialKinds.written(ARC_SHADER)
 		arc.material_override = arc_mat
 		arc.visible = false
 		watch.add_child(arc)
@@ -2972,9 +2968,7 @@ void fragment() {
 	## (`over`) or depth tested, as the card's own (`_holo_material`).
 	func _layer_material(code: String, over: bool, priority: int) -> ShaderMaterial:
 		var mat := ShaderMaterial.new()
-		var shader := Shader.new()
-		shader.code = code.replace("DEPTH", "depth_test_disabled" if over else "depth_draw_never")
-		mat.shader = shader
+		mat.shader = Look.MaterialKinds.written(code.replace("DEPTH", "depth_test_disabled" if over else "depth_draw_never"))
 		mat.render_priority = priority
 		return mat
 
@@ -2998,9 +2992,7 @@ void fragment() {
 	## depth tested (from behind, where the body stands in front of it).
 	func _holo_material(over: bool) -> ShaderMaterial:
 		var mat := ShaderMaterial.new()
-		var shader := Shader.new()
-		shader.code = HOLO_SHADER.replace("DEPTH", "depth_test_disabled" if over else "depth_draw_never")
-		mat.shader = shader
+		mat.shader = Look.MaterialKinds.written(HOLO_SHADER.replace("DEPTH", "depth_test_disabled" if over else "depth_draw_never"))
 		mat.set_shader_parameter("card", viewport.get_texture())
 		mat.set_shader_parameter("tint", CARD_TINT)
 		# Faint scan lines: they must never dim a line of the card's text.
@@ -4092,10 +4084,8 @@ void fragment() {
 		## round `middle`, in `box` and its edge just under it.
 		func show_part(box: Rect2, shot: Dictionary, middle: Vector2, half: float) -> void:
 			if _shader == null:
-				var code := Shader.new()
-				code.code = SHADER
 				_shader = ShaderMaterial.new()
-				_shader.shader = code
+				_shader.shader = Look.MaterialKinds.written(SHADER)
 				material = _shader
 			visible = true
 			position = box.position

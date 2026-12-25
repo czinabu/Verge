@@ -211,8 +211,7 @@ func _build() -> void:
 ## faint cool tint, a soft darkening into the corners and a sheen at glancing
 ## angles.
 static func _glass_shader() -> Shader:
-	var shader := Shader.new()
-	shader.code = """shader_type spatial;
+	return Look.MaterialKinds.written("""shader_type spatial;
 render_mode unshaded, cull_back;
 uniform sampler2D reflection : source_color, filter_linear;
 uniform float live = 1.0;
@@ -226,8 +225,7 @@ void fragment() {
 	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	ALBEDO = col + vec3(0.06, 0.07, 0.08) * glance;
 }
-"""
-	return shader
+""")
 
 
 ## A soft dark patch on the floor under the mirror, so it sits on the ground.

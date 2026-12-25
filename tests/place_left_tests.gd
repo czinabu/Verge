@@ -76,6 +76,17 @@ static func _check_taken_down(t: Node) -> void:
 				var thing := Node.new()
 				room.add_child(thing)
 				parts.append(thing)
+	# Drawn in a kind of material nothing else has.
+	var drawn := MeshInstance3D.new()
+	var paint := StandardMaterial3D.new()
+	paint.grow = true
+	paint.clearcoat_enabled = true
+	drawn.material_override = paint
+	parts[1].add_child(drawn)
+	parts.append(drawn)
+	var kind: int = Look.MaterialKinds.of(paint).hash()
+	paint = null
+	Look.MaterialKinds._kept.erase(kind)
 	main.add_child(place)
 	# As little a frame as there is: a step each.
 	var slices := [Look.dress_slice_ms, Look.dress_least_ms]
@@ -95,6 +106,8 @@ static func _check_taken_down(t: Node) -> void:
 	while main._clearing and Time.get_ticks_msec() < give_up:
 		await t.get_tree().process_frame
 	t.check(not main._clearing and not parts.any(func(part: Variant) -> bool: return is_instance_valid(part)), "and freed over the frames that follow")
+	t.check(Look.MaterialKinds._kept.has(kind), "the shader it was drawn with is kept for the next that wants it")
+	Look.MaterialKinds._kept.erase(kind)
 	# Another one, left as the game closes.
 	var other := Node.new()
 	var room := Node.new()

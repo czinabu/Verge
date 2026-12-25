@@ -13,6 +13,7 @@ extends Node
 ##   - an atmosphere described by a dictionary, see `atmosphere`
 
 const GearShapes := preload("res://core/visual/gear_shapes.gd")
+const MaterialKinds := preload("res://core/visual/material_kinds.gd")
 const SURFACE_SHADER := preload("res://assets/shaders/surface.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
 const CITY_SKY_SHADER := preload("res://assets/shaders/city_sky.gdshader")
@@ -784,6 +785,7 @@ func _exit_tree() -> void:
 	(load("res://core/visual/armor_model.gd") as Script).call("release")
 	(load("res://core/visual/gear_shapes.gd") as Script).call("release")
 	Human.HeadShape.release()
+	MaterialKinds.let_go()
 	for job: Learning in _learning.values():
 		if job.task >= 0:
 			WorkerThreadPool.wait_for_task_completion(job.task)
@@ -909,6 +911,35 @@ func is_loading(place := "") -> bool:
 		return _fetching
 	return _files_due.any(func(entry: Array) -> bool: return entry[1] == place) \
 			or _files_coming.values().any(func(job: ComingFile) -> bool: return place in job.places)
+
+
+## Kinds of material still to be made ahead (`make_kinds`), and how long (ms)
+## one waits after another while you are somewhere to be seen: each takes the
+## renderer most of a frame. Under the lane there is one a frame.
+var _kinds_due: Array = []
+var _making_kinds := false
+var kind_gap_ms := 120
+
+
+## Makes the shaders of a place never visited yet ahead of the trip, one kind
+## of material (`WorldDef.art_kinds`) at a time: a body or a building with
+## five new ones is a frame that waits for all five. Those of a place left
+## are kept (`MaterialKinds.keep`), so this is asked once for each.
+func make_kinds(kinds: Array) -> void:
+	if not enabled:
+		return
+	_kinds_due = kinds.duplicate() + _kinds_due
+	if _making_kinds:
+		return
+	_making_kinds = true
+	while not _kinds_due.is_empty():
+		if not MaterialKinds.make(_kinds_due.pop_front()):
+			continue
+		if spread_dressing:
+			await get_tree().process_frame
+		else:
+			await get_tree().create_timer(kind_gap_ms / 1000.0).timeout
+	_making_kinds = false
 
 
 ## Works `place`'s map out ahead on another thread (`WorldDef.prepare_map`).

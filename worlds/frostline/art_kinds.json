@@ -1,0 +1,23 @@
+[
+	{},
+	{"emission_enabled":true,"emission_operator":1},
+	{"transparency":1,"shading_mode":0,"vertex_color_use_as_albedo":true,"billboard_mode":3,"distance_fade_mode":1},
+	{"uv1_triplanar":true,"uv1_world_triplanar":true},
+	{"emission_enabled":true},
+	{"shading_mode":0,"disable_fog":true},
+	{"transparency":1,"blend_mode":1,"cull_mode":2,"shading_mode":0},
+	{"transparency":1,"cull_mode":2,"shading_mode":0},
+	{"cull_mode":2},
+	{"transparency":1,"shading_mode":0,"vertex_color_use_as_albedo":true,"billboard_mode":3},
+	{"transparency":1,"shading_mode":0,"vertex_color_use_as_albedo":true,"vertex_color_is_srgb":true,"billboard_mode":3,"distance_fade_mode":1},
+	{"cull_mode":2,"emission_enabled":true},
+	{"transparency":1,"cull_mode":2,"vertex_color_use_as_albedo":true},
+	{"transparency":1,"cull_mode":2,"shading_mode":0,"vertex_color_use_as_albedo":true,"distance_fade_mode":1},
+	{"transparency":1,"shading_mode":0,"vertex_color_use_as_albedo":true,"billboard_mode":3,"proximity_fade_enabled":true},
+	{"cull_mode":2,"shading_mode":0},
+	{"transparency":1,"no_depth_test":true,"shading_mode":0,"vertex_color_use_as_albedo":true},
+	{"cull_mode":2,"normal_enabled":true},
+	{"cull_mode":2,"vertex_color_use_as_albedo":true,"normal_enabled":true},
+	{"cull_mode":2,"vertex_color_use_as_albedo":true,"roughness_texture_channel":1,"normal_enabled":true},
+	{"shading_mode":0,"emission_enabled":true}
+]

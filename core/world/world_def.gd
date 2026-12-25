@@ -750,13 +750,23 @@ func prepare_map() -> void:
 ## The files this world is dressed from, first needed first, each with
 ## whether its meshes are read back: the `art_files.json` beside its
 ## `world.gd`, written by the trip bench (`--write-files`,
-## docs/systems/online.md). The game loads them ahead of a trip
+## docs/systems/smooth-trips.md). The game loads them ahead of a trip
 ## (`Look.load_ahead`). Empty for a world with no list: its files then load
 ## as it is dressed.
 func art_files() -> Dictionary:
 	var path := (get_script() as Script).resource_path.get_base_dir().path_join("art_files.json")
 	var list := load(path) as JSON if ResourceLoader.exists(path) else null
 	return list.data if list != null and list.data is Dictionary else {}
+
+
+## The kinds of Godot's own material this world is drawn in
+## (`MaterialKinds.of`): the `art_kinds.json` beside its `world.gd`, written
+## by the trip bench too. The game makes their shaders ahead of the first trip
+## (`Look.make_kinds`). Empty for a world with no list.
+func art_kinds() -> Array:
+	var path := (get_script() as Script).resource_path.get_base_dir().path_join("art_kinds.json")
+	var list := load(path) as JSON if ResourceLoader.exists(path) else null
+	return list.data if list != null and list.data is Array else []
 
 
 ## The node that runs this world: a plain `Raid` for every world. A venue with
