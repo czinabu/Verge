@@ -2636,14 +2636,14 @@ aim that wanders 1.5 degrees (time to down, carbine in brackets):
 
 | Target | 25 m | 45 m | 70 m |
 | --- | --- | --- | --- |
-| Jetpack | 4.4 s (6.0) | 7.8 s (11.5, 88% downed) | 11.2 s, 94% (14.7, 25%) |
-| Thruster boots | 3.2 s (4.3) | 7.2 s (13.7, 94%) | 8.8 s, 94% (14.3, 38%) |
-| Glide wings | 5.8 s (4.5) | 7.2 s (10.9) | 13.0 s, 94% (16.5, 31%) |
-| On foot | 6% in 20 s (4.3) | never (11.2) | never (16.1, 38%) |
+| Jetpack | 4.6 s (5.8) | 7.7 s (13.2, 81% downed) | 11.2 s, 94% (18.8, 6%) |
+| Thruster boots | 3.2 s (6.1) | 6.7 s (12.5, 81%) | 8.8 s, 94% (15.9, 31%) |
+| Glide wings | 5.7 s (5.3) | 7.1 s (11.6) | 13.6 s, 94% (18.0, 19%) |
+| On foot | 6% in 20 s (3.7) | never (10.7) | never (13.8, 19%) |
 
-A much steadier hand (0.8 degrees) still does better with the carbine at 45 m
-(5.2 s against 7.9 s): the launcher forgives a poor aim, it does not beat a
-good one. The numbers are Claude's proposal, for Caleb to play.
+A much steadier hand (0.8 degrees) does as well with the carbine at 45 m (7.5 s
+against 7.9 s): the launcher forgives a poor aim, it does not beat a good one.
+The numbers are Claude's proposal, for Caleb to play.
 
 The Cell Rifle (Caleb's pick, one of two guns added before launch; the flak
 launcher is the other) trades places with the carbine as armor goes up. Its
