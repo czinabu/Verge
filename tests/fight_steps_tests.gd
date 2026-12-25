@@ -2,8 +2,9 @@ extends RefCounted
 ## Fighting footwork on the move (`core/visual/fight_steps.gd`,
 ## docs/systems/melee.md "Fighting footwork"): with a blow thrown or a foe in
 ## front, a body with its fists or a one-handed blade up shuffles in its
-## stance whichever way it goes. Its feet stay where they stand, never cross
-## and take turns, no knee is thrown round, a turn of the stick is followed
+## stance whichever way it goes. Its feet stay where they stand, take turns and
+## do not pass each other while the blows come (between them, circling, they
+## do: `duel_strafe_tests.gd`), no knee is thrown round, a turn of the stick is followed
 ## without a snap, and out of the fight, or sprinting, it runs as before.
 
 const Sword := preload("res://tests/sword_flow_tests.gd")
@@ -76,6 +77,7 @@ static func _go(t: Node, p: Actor, clips: Node, move: Vector2, ticks: int, taps:
 		row["shuffles"] = clips.shuffles()
 		row["down"] = [clips._walk.running and not clips._walk.up[0], clips._walk.running and not clips._walk.up[1]]
 		row["leading"] = clips._walk.leading
+		row["passing"] = clips._walk.passing
 		row["at"] = p.global_position
 		rows.append(row)
 	p.cmd.primary = false
@@ -103,14 +105,14 @@ static func _judge(t: Node, rows: Array[Dictionary], from: int, who: String, mov
 		var other := "R" if lead == "L" else "L"
 		# (Turned round mid step, the new leading foot first has to come by.)
 		settled = (settled and rows[i]["leading"] == rows[i - 1]["leading"]) or rows[i]["down"][rows[i]["leading"]]
-		if settled:
+		if settled and rows[i]["passing"] < 0.05:
 			crossed = maxf(crossed, ((rows[i]["Toe." + other] - rows[i]["Toe." + lead]) as Vector3).dot(way))
 		under = minf(under, minf(rows[i]["Toe.L"].y, rows[i]["Toe.R"].y))
 		high = maxf(high, rows[i]["Head"].y)
 		low = minf(low, rows[i]["Head"].y)
 	t.check(slide < 0.03, "%s: a foot on the ground stays where it stands (%.3f m in a tick at most)" % [who, slide])
 	t.check(steps[0] >= 2 and steps[1] >= 2 and absi(steps[0] - steps[1]) <= 2, "%s: the feet take turns (%d and %d steps)" % [who, steps[0], steps[1]])
-	t.check(crossed < 0.1, "%s: and never pass each other (%.2f m at most)" % [who, crossed])
+	t.check(crossed < 0.1, "%s: and never pass each other under a blow (%.2f m at most)" % [who, crossed])
 	t.check(_snap(rows) <= usual, "%s: neither foot jumps, coming out of the run included (%.2f m in a tick at most, %.2f allowed)" % [who, _snap(rows), usual])
 	t.check(under > -0.03, "%s: no toe goes through the ground (%.2f m)" % [who, under])
 	t.check(Sword._knees(rows) < 0.8, "%s: no knee is thrown round its leg (%.2f rad in a tick at most)" % [who, Sword._knees(rows)])
