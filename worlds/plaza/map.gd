@@ -3118,8 +3118,11 @@ func _add_portal(destination: String, label: String, at: Vector3, radius: float)
 	return portal
 
 
-## Lettering on a wall. `width` wraps long text.
+## Lettering on a wall. `width` wraps long text. Under the lane it goes up
+## once its letters are drawn (`Look.letters`), so nobody awaits it.
 func _sign(text: String, at: Vector3, yaw: float, size: float, color: Color, width := 0.0) -> void:
+	if not await Look.letters(self, text, int(size * 100.0)):
+		return
 	var label := Label3D.new()
 	label.text = text
 	label.pixel_size = 0.01
@@ -3132,11 +3135,14 @@ func _sign(text: String, at: Vector3, yaw: float, size: float, color: Color, wid
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.width = width * 100.0
 	add_child(label)
+	Look.dress_label_now(label)
 
 
 ## A sign whose text starts at `at` and runs to the right (as you face it),
 ## its top line at `at`, wrapped at `width` metres (0 for one line).
 func _sign_left(text: String, at: Vector3, yaw: float, size: float, color: Color, width: float) -> void:
+	if not await Look.letters(self, text, int(size * 100.0)):
+		return
 	var label := Label3D.new()
 	label.text = text
 	label.pixel_size = 0.01
@@ -3155,6 +3161,7 @@ func _sign_left(text: String, at: Vector3, yaw: float, size: float, color: Color
 	label.position = at
 	label.rotation.y = yaw
 	add_child(label)
+	Look.dress_label_now(label)
 
 
 ## A plain box with no collision under `parent` (a terminal's casing).

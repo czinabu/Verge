@@ -1122,6 +1122,24 @@ func _dress_label(label: Label3D) -> void:
 		_holo_labels.append(label.get_instance_id())
 
 
+## Dresses a label that is all set (its text, size and colour) in the step
+## that made it, so its words are drawn once, in the look they keep. Left to
+## the end of the frame they are drawn plain first, letters and all.
+func dress_label_now(label: Label3D) -> void:
+	if enabled:
+		_dress_label(label)
+
+
+## Awaited before a sign goes up: has the letters of `text` drawn at
+## `font_size` off the frame while decoration is spread. A big letter takes a
+## millisecond the first time, its outline another, and the Concourse's signs
+## held a frame for 15. False if `art` went meanwhile.
+func letters(art: Node, text: String, font_size: int) -> bool:
+	if not enabled or not spread_dressing or HoloText.font() == null:
+		return true
+	return await off_thread(art, HoloText.draw_letters.bind(HoloText.font().get_rids(), text, font_size)) != null
+
+
 ## A plate follows its words when they change (a countdown, a board of
 ## times): `holo_refits_per_frame` labels are looked at a frame, in turn, so
 ## the cost stays flat however many labels a place has.
