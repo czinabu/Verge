@@ -531,7 +531,7 @@ zone), each a "beacon" marker with a name and a 6 m radius, a heat lamp and
 a ring of light on the snow round it, and warm like a vent. With
 `WorldDef.sign_out_at_beacons` a sign-out (L, the watch, or the portal
 home, which opens one) is refused away from a beacon. At one it takes
-`beacon_sign_out_time` (20 s) and counts only while you stand in the ring:
+`beacon_sign_out_time` (10 s) and counts only while you stand in the ring:
 step out and it waits, step back and it carries on, so it is never lost to
 a short dash for cover. Every other player powering the same beacon adds
 `beacon_join_bonus` (half again) to the pace, up to `beacon_join_cap`
