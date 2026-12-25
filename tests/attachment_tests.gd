@@ -97,7 +97,8 @@ static func _fitting(t: Node) -> void:
 			"a scope zooms in when aiming")
 	t.check(gun.ads_spread_mult < bare.ads_spread_mult and gun.spread_deg > bare.spread_deg,
 			"a scope steadies aimed shots and loosens hip fire")
-	t.check(gun.quiet and not bare.quiet and gun.damage < bare.damage, "a suppressor quiets the gun for some damage")
+	t.check(gun.quiet and not bare.quiet and gun.max_range < bare.max_range and gun.damage == bare.damage,
+			"a suppressor quiets the gun for some reach, never damage")
 	t.check(gun.recoil_kick_deg < bare.recoil_kick_deg, "a vertical grip cuts the kick")
 	t.check(gun.attachment_in("optic") == "optic_scope" and gun.attachment_in("magazine") == "mag_extended",
 			"the gun knows what is in each slot")
