@@ -731,6 +731,8 @@ func equip_bot(bot: Actor, rng: RandomNumberGenerator) -> void:
 			# A long scope on top, so it reads as a marksman at a distance.
 			# Shown only: not fitted, so its stats leave the tuning alone.
 			rifle.attachments.append("optic_longscope")
+			# Marksman rounds: no blade turns them aside.
+			rifle.rounds_as = "dmr_longshot"
 			bot.equip_weapon(rifle)
 		"runner":
 			# First in and first down: a quick knife, little health.

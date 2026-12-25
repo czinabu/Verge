@@ -1042,6 +1042,13 @@ func _build_static() -> void:
 	_merge_static(before)
 	for child in get_children():
 		if not before.has(child):
+			SurfaceDetail.mark(child)
+	# What the hub's and the range's metal reflects, a gun in hand included.
+	SurfaceDetail.reflect_room(self, Transform3D(Basis.IDENTITY, Vector3(0, room_size.y * 0.5, 0)), room_size + ROOM_REFLECT)
+	SurfaceDetail.reflect_room(self, Transform3D(Basis.IDENTITY, Vector3(0, range_size.y * 0.5, -range_from() - range_size.z * 0.5)),
+			range_size + ROOM_REFLECT, 1.0, Vector3(0, 0, range_size.z * 0.5 - 6.0))
+	for child in get_children():
+		if not before.has(child):
 			_static_nodes.append(child)
 	if wall_mirror != null:
 		wall_mirror.position = mirror_at()
@@ -2914,6 +2921,12 @@ func _build_rooms() -> void:
 		if Look.enabled:
 			# The shell's seams, ribs, beams and lines: one draw a material.
 			Look.merge_pieces(node, true, true)
+		if room == "garage" and room_open(room):
+			_stain_garage(node)
+		SurfaceDetail.mark(node)
+		var inside_size := Vector3(socket_size.x, socket_size.y, room_depth(room))
+		SurfaceDetail.reflect_room(node, Transform3D(Basis.IDENTITY, Vector3(0, inside_size.y * 0.5, -inside_size.z * 0.5)),
+				inside_size + ROOM_REFLECT)
 		_into = null
 		_finish = area_finish(BasePlan.HUB)
 		var plate_at := socket_transform(socket)
@@ -2924,6 +2937,19 @@ func _build_rooms() -> void:
 			plate_at = plate_at * _spot(Vector3(room_door.x * 0.5 + 0.9, 0, 0), 0.0)
 			plate_high = 1.6
 		_keep(_name_plate(BasePlan.title(room), plate_at, ROOM_COLORS.get(room, Color.WHITE), plate_high))
+
+
+## How far past a room's inside its reflections reach, so its own walls are
+## in them.
+const ROOM_REFLECT := Vector3(0.4, 0.4, 0.4)
+
+
+## The garage's floor as a working garage's: oil beside the lift and by the
+## turntable, and tyre marks in from the roll-up door.
+func _stain_garage(node: Node3D) -> void:
+	SurfaceDetail.stain(node, "oil", Vector3(0.9, 0.0, -3.0), Vector3.UP, Vector2(1.7, 1.7), 0.6, 0.85)
+	SurfaceDetail.stain(node, "oil", Vector3(-0.4, 0.0, -2.0), Vector3.UP, Vector2(0.9, 0.9), 2.4, 0.7)
+	SurfaceDetail.stain(node, "skid", Vector3(0.1, 0.0, -socket_size.z + 2.4), Vector3.UP, Vector2(1.7, 4.4), 0.08, 0.6)
 
 
 ## A room's shell in its own space, into `_into`: floor and ceiling to its

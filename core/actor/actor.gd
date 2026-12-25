@@ -188,20 +188,55 @@ var air_bloom_mult := 1.5
 var dash_time := 0.18
 var dash_cooldown := 0.8
 ## The dash is the evade (Caleb's call, DESIGN.md "Melee"): on the ground
-## it is always a roll (`dodge_style`, whatever rig is worn), `roll_speed`
-## or the run's pace if faster (up to `sprint_speed`) for `roll_time`, the
-## hit body low through it (`roll_low`). In the air a rig with an air dash
+## it is a roll whatever rig is worn (`dodge_style`), `roll_speed` or the
+## run's pace if faster (up to `sprint_speed`) for `roll_time`, the hit body
+## low through it (`roll_low`); and backing off, or with no way held, a quick
+## step back that keeps facing the foe (`_steps_back`, the `step_*` values). In the air a rig with an air dash
 ## dashes (`_air_dash`); otherwise each rig dodges its own way: boots a jet
 ## sidestep (the dash, with its graze window), a jetpack a thrust burst
 ## (`thrust_dodge_mult` of the dash's speed) and wings a flap hop. Swings pass
 ## through a dodging body (`evade_left`, the dodge's middle `evade_share`
 ## of it), rounds do not, except a boots dash's graze. After it the body
 ## needs `dodge_recover` seconds before its weapon answers again, so a
-## dodge spent is a moment given away.
-var roll_speed := 9.0
-var roll_time := 0.45
-## The share of a roll at each end spent going down and coming up.
-const ROLL_TUCK := 0.2
+## dodge spent is a moment given away. A blade or a fist answers sooner out of
+## a roll (`roll_recover`): the body comes up into the blow.
+var roll_speed := 5.2
+var roll_time := 0.8
+## A roll bursts away and slows as the feet come under the body: this many
+## times its speed as it starts and as it ends, straight between, so it goes
+## as far as at one speed, is off the line at once, and comes up at about a
+## run's pace.
+var roll_burst := Vector2(1.2, 0.8)
+## Swings pass through a roll for this long (s) from its start, the leap and
+## most of the tumble, and the body needs `roll_rest` on its feet after one
+## before it can dodge again.
+var roll_evade := 0.48
+var roll_rest := 0.35
+var roll_recover := 0.05
+## The step back: its speed (or the run's, up to `walk_speed`), its length
+## (s), its pace as it starts and ends, how long swings pass through it, how
+## long the body rests after it, and how far round from straight ahead
+## (radians) a dodge has to go to be one.
+var step_speed := 5.4
+var step_time := 0.5
+var step_burst := Vector2(1.35, 0.45)
+var step_evade := 0.34
+var step_rest := 0.35
+var step_from := deg_to_rad(112.0)
+## A dodge out of a run bends the run's path into its own over this long (s),
+## for a body faster than `turn_in_from` (m/s); a standing one goes at once.
+var turn_in_time := 0.12
+var turn_in_from := 2.0
+## A dodge pressed this long (s) before the body can take it (the last one
+## still resting, a stagger ending) is kept and goes then, the way the keys
+## point then; an attack pressed this long before the weapon answers out of a
+## roll is thrown as it does.
+var dodge_keep := 0.15
+var roll_press_keep := 0.3
+## The shares of a roll: it leaps until the first with the hit body up, is
+## down by the second, and comes up from the third to its end.
+const ROLL_DOWN := Vector2(0.2, 0.42)
+const ROLL_UP := 0.8
 var thrust_dodge_mult := 1.25
 var evade_share := 0.75
 var dodge_recover := 0.2
@@ -210,13 +245,20 @@ var dodge_recover := 0.2
 var evade_left := 0.0
 ## Seconds left of the last dodge (rolling, stepping), for views.
 var dodge_left := 0.0
-## The style of the dodge under way ("" when none).
+## The style of the dodge under way ("" when none), how long it is, and how
+## fast the body was going into it (m/s).
 var dodge_shown := ""
-## The way the last roll went, level, in world space: the move keys' way
-## when it began (any of eight), straight ahead with none held. Views turn
+var dodge_time := 0.0
+var dodge_entry := 0.0
+## The way the last roll or step back went, level, in world space: the move keys'
+## way when it began (any of eight); with none held the way the body was still
+## going, or straight back from a stand. Views turn
 ## the body to it (`roll_heading`).
 var roll_dir := Vector3.ZERO
 var _dodge_rest := 0.0
+var _dodge_from := Vector3.ZERO
+var _dodge_ask := 0.0
+var _roll_press := 0.0
 ## Landing faster than this (m/s, about a 6 m drop) hurts: `fall_damage`
 ## health for every m/s over it, scaled by the rig (`FlightRig.fall_damage_mult`).
 ## Landing out of a glide never hurts.
@@ -1039,6 +1081,11 @@ func spend_stamina(amount: float) -> bool:
 	return true
 
 
+## Gives stamina back (a melee kill, `MeleeWeapon.kill_stamina`), up to full.
+func gain_stamina(amount: float) -> void:
+	stamina = minf(stamina + amount, max_stamina)
+
+
 ## Someone else's stamina as the server last said (0 to 1), below zero until
 ## it has. Their own `stamina` here is only this machine's guess from their
 ## presses, which hears of no guarded blow; it goes on deciding which of
@@ -1125,8 +1172,8 @@ func knock_down(duration: float) -> void:
 	notice.emit("Knocked down")
 
 
-## How this body dodges now: always "roll" on the ground, whatever rig is
-## worn (Caleb's call); in the air "jet_step" in boots, "thrust" in a
+## How this body dodges now: "roll" on the ground, whatever rig is worn
+## (Caleb's call; "backstep" when it goes back, `_steps_back`); in the air "jet_step" in boots, "thrust" in a
 ## jetpack, "flap" in wings, and a plain "dash" with no rig.
 func dodge_style(on_floor := true) -> String:
 	if on_floor:
@@ -1140,6 +1187,12 @@ func dodge_style(on_floor := true) -> String:
 	return "thrust"
 
 
+## True when the dodge just begun goes back from the way the body aims: a step
+## back that keeps facing the foe, as Souls-likes do it, not a somersault.
+func _steps_back(yaw_basis: Basis) -> bool:
+	return (yaw_basis * Vector3.FORWARD).dot(_dash_dir) < cos(step_from)
+
+
 ## Where the roll goes from the way the body faces now (radians, positive
 ## to the left, about pi straight back), for views.
 func roll_heading() -> float:
@@ -1149,14 +1202,14 @@ func roll_heading() -> float:
 	return atan2(-local.x, -local.z)
 
 
-## How far down a roll has the body, 0 to 1: down within its first
-## `ROLL_TUCK` of the roll, up again over its last, so the hit body
+## How far down a roll has the body, 0 to 1: up through the leap, down for
+## the tumble (`ROLL_DOWN`), up again from `ROLL_UP`, so the hit body
 ## (`HitBody.zones`) is as low as the tumbling model.
 func roll_low() -> float:
 	if dodge_left <= 0.0 or dodge_shown != "roll":
 		return 0.0
-	var done := 1.0 - dodge_left / maxf(roll_time, 0.001)
-	return clampf(minf(done, 1.0 - done) / ROLL_TUCK, 0.0, 1.0)
+	var done := 1.0 - dodge_left / maxf(dodge_time, 0.001)
+	return clampf(minf((done - ROLL_DOWN.x) / (ROLL_DOWN.y - ROLL_DOWN.x), (1.0 - done) / (1.0 - ROLL_UP)), 0.0, 1.0)
 
 
 ## True while a dodge and its recovery keep the weapon from answering.
@@ -1385,29 +1438,61 @@ func _simulate_movement(delta: float) -> void:
 	evade_left = maxf(0.0, evade_left - delta)
 	dodge_left = maxf(0.0, dodge_left - delta)
 	_dodge_rest = maxf(0.0, _dodge_rest - delta)
-	if cmd.dash and _dash_cd <= 0.0 and not staggered and not _rig_dashes(on_floor) and spend_stamina(dash_stamina):
-		_dash_dir = wish.normalized() if wish.length() > 0.1 else yaw_basis * Vector3.FORWARD
+	_dodge_ask = dodge_keep if cmd.dash and on_floor else maxf(0.0, _dodge_ask - delta)
+	if (cmd.dash or (_dodge_ask > 0.0 and on_floor)) and _dash_cd <= 0.0 and not staggered \
+			and not _rig_dashes(on_floor) and spend_stamina(dash_stamina):
+		_dodge_ask = 0.0
+		var entry := Vector3(horizontal.x, 0.0, horizontal.z)
 		var style := dodge_style(on_floor)
-		_dash_left = roll_time if style == "roll" else dash_time
-		_dash_cd = dash_cooldown
+		_dash_dir = yaw_basis * Vector3.FORWARD
+		if wish.length() > 0.1:
+			_dash_dir = wish.normalized()
+		elif style == "roll":
+			_dash_dir = entry.normalized() if entry.length() > turn_in_from else yaw_basis * Vector3.BACK
+		if style == "roll" and _steps_back(yaw_basis):
+			style = "backstep"
+		dodge_entry = entry.length()
+		_dodge_from = entry
+		match style:
+			"roll":
+				_dash_left = roll_time
+				_dash_cd = roll_time + roll_rest
+			"backstep":
+				_dash_left = step_time
+				_dash_cd = step_time + step_rest
+			_:
+				_dash_left = dash_time
+				_dash_cd = dash_cooldown
 		_dash_keep = maxf(horizontal.length(), speed)
 		if style == "roll":
 			# A roll out of a run keeps the run's pace, up to a sprint.
-			_dash_speed_now = clampf(Vector2(horizontal.x, horizontal.z).length(), roll_speed, maxf(roll_speed, sprint_speed))
+			_dash_speed_now = clampf(dodge_entry, roll_speed, maxf(roll_speed, sprint_speed))
+		elif style == "backstep":
+			_dash_speed_now = clampf(dodge_entry, step_speed, maxf(step_speed, walk_speed))
 		else:
 			_dash_speed_now = dash_speed * (thrust_dodge_mult if style == "thrust" else 1.0)
-		graze_left = flight.graze_window if flight.working() and style != "roll" else 0.0
-		evade_left = _dash_left * evade_share
+		graze_left = flight.graze_window if flight.working() and not style in ["roll", "backstep"] else 0.0
+		evade_left = roll_evade if style == "roll" else (step_evade if style == "backstep" else _dash_left * evade_share)
 		dodge_left = _dash_left
+		dodge_time = _dash_left
 		dodge_shown = style
 		roll_dir = _dash_dir
-		_dodge_rest = _dash_left + dodge_recover
 		var melee := get_active_weapon() as MeleeWeapon
+		_dodge_rest = _dash_left + (roll_recover if style in ["roll", "backstep"] and melee != null else dodge_recover)
+		_roll_press = 0.0
 		if melee != null:
 			melee.on_dodge()
 	if _dash_left > 0.0:
+		var pace := 1.0
+		var turned := 1.0
+		if dodge_shown in ["roll", "backstep"]:
+			# The middle of this tick's stretch, so it goes as far at any step.
+			var burst := roll_burst if dodge_shown == "roll" else step_burst
+			pace = lerpf(burst.y, burst.x, clampf((_dash_left - delta * 0.5) / maxf(dodge_time, 0.001), 0.0, 1.0))
+			if dodge_entry > turn_in_from:
+				turned = smoothstep(0.0, turn_in_time, dodge_time - _dash_left + delta)
 		_dash_left -= delta
-		horizontal = _dash_dir * _dash_speed_now
+		horizontal = _dodge_from.lerp(_dash_dir * _dash_speed_now * pace, turned)
 		slide_left = 0.0
 		_dash_spent = true
 	horizontal = _simulate_slide(horizontal, on_floor, staggered, delta)
@@ -3324,6 +3409,8 @@ func _simulate_weapons(delta: float) -> void:
 	_swap_primary_and_heavy()
 	materialize_left = maxf(0.0, materialize_left - delta)
 	var weapon := get_active_weapon()
+	# An attack pressed as the body comes up out of a roll waits for the weapon.
+	_roll_press = roll_press_keep if dodging() and cmd.primary_pressed else maxf(0.0, _roll_press - delta)
 	if weapon and heal_time_left <= 0.0 and stagger_left <= 0.0 and not weapons_locked and not drew_on_pull \
 			and not visor.is_zoomed() and materialize_left <= 0.0 and _storing == null and not dodging() \
 			and vault_left <= 0.0:
@@ -3338,9 +3425,13 @@ func _simulate_weapons(delta: float) -> void:
 			if fire_safe:
 				_handle_input_safe(weapon, delta)
 			else:
+				var pressed := cmd.primary_pressed
+				cmd.primary_pressed = pressed or _roll_press > 0.0
 				weapon.handle_input(cmd, delta)
+				cmd.primary_pressed = pressed
 		else:
 			weapon.drop_aim()
+		_roll_press = 0.0
 		# A power weapon with nothing left is thrown away. The authority
 		# decides; a client hears it through `power_changed`.
 		if gun and gun.is_power() and gun.is_spent() and Combat.authoritative:

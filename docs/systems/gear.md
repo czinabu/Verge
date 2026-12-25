@@ -279,7 +279,8 @@ date in the same PR.
   under the body, toes pointed, one a touch behind the other, `hang_legs`,
   and the free arms held a little out and back, `hover_arm`). Leaving the ground starts with a short push-off
   and a running jump leans into it; a touchdown (`Actor.landed`) bends the
-  knees by how hard it was (`Locomotion.squat`). All of it is view only. A boost keeps the arms down at the sides, never
+  knees by how hard it was (`Locomotion.squat`). A person's own jump, fall and
+  landing are keyed poses (`bodies-and-animation.md`). All of it is view only. A boost keeps the arms down at the sides, never
   reaching ahead (Caleb's call). A gun drawn but not in use (no shooting,
   aiming or reload, nor `aim_hold` after) is held lowered at the side in
   the gun hand alone, whatever the flight pose: hanging on the jets, the
@@ -1078,7 +1079,7 @@ date in the same PR.
   paint's tint, so they read bright on any paint, and wear about half as
   much on near-black paints (`GearShapes.chip_strength`). Finishes are view only:
   a headless server loads none (`GearShapes.drawn`). The "Fine surface
-  detail on gear" setting (`GameSettings.surface_detail`, off on the Low and
+  detail" setting (`GameSettings.surface_detail`, off on the Low and
   Lowest picks) switches them on every material at once
   (`GearShapes.set_detail`); off, gear is its old flat colours at no cost.
   Pack guns wear two more, through `gear.gdshader` (`Look.GUN_FINISHES`,

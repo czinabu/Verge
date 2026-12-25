@@ -2099,11 +2099,45 @@ func _dress() -> void:
 	# (`Look.dressing`), each step in turn.
 	var art := Look.dressing(self)
 	for step: Callable in [_dress_ice, _dress_huts, _dress_warmth, _dress_beacons, _dress_lamp_glow, _dress_engine, _dress_horizon, _dress_frost,
-			_dress_walls, _dress_rocks, _dress_scree]:
+			_dress_walls, _dress_rocks, _dress_scree, _dress_used]:
 		if not await Look.breathe(art):
 			return
 		await step.call(art)
 	Look.dressed(art)
+
+
+## What has been lived and worked in: soot over each hut's heater, oil on the
+## Drum Hall's floor, rust run down the galleries' walls, and the reflections
+## of every closed room, so steel in a warm hut or down in the Engine shows
+## its own lamps and not the sky outside. Its own RNG.
+func _dress_used(art: Node3D) -> void:
+	SurfaceDetail.mark(self)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90417
+	for hut: Dictionary in _huts:
+		var place := Transform3D(Basis(Vector3.UP, PI / 2.0 * float(hut["facing"])), hut["at"])
+		var high: float = hut["height"]
+		# Upside down: it climbs the wall from the heater and thins out.
+		SurfaceDetail.stain(art, "soot", place * Vector3(0, 2.3, -2.4), place.basis.z, Vector2(2.4, 1.9), PI, 0.9)
+		SurfaceDetail.reflect_room(art, place * Transform3D(Basis.IDENTITY, Vector3(0, high * 0.5, 0)),
+				Vector3(6.4, high + 0.3, 5.6))
+	var frame := engine_frame()
+	for i in 9:
+		var spot := Vector3(rng.randf_range(-12.0, 12.0), HALL_FLOOR, rng.randf_range(-34.0, 2.0))
+		SurfaceDetail.stain(art, "oil", frame * spot, Vector3.UP, Vector2.ONE * rng.randf_range(1.6, 3.4), rng.randf() * TAU, 0.9)
+	for z: float in [43.0, 66.0, 73.0, 79.0, 97.0, 105.0]:
+		for side: float in [-1.0, 1.0]:
+			var tall := rng.randf_range(3.5, 5.0)
+			SurfaceDetail.stain(art, "rust", frame * Vector3(side * 20.0, GALLERY_FLOOR + GALLERY_UP - tall * 0.5, z + rng.randf_range(-2.0, 2.0)),
+					frame.basis * Vector3(-side, 0, 0), Vector2(rng.randf_range(2.6, 4.2), tall))
+	# The Drum Hall, both galleries and the Heart.
+	var half := _hall_half(HALL_FLOOR)
+	for room: Array in [
+			[Vector3(0, HALL_FLOOR + 9.0, 0), Vector3(half * 2.0 + 4.0, 20.0, ENGINE_LENGTH)],
+			[Vector3(13.0, GALLERY_FLOOR + GALLERY_UP * 0.5, 74.0), Vector3(14.4, GALLERY_UP + 0.4, 72.4)],
+			[Vector3(-13.0, GALLERY_FLOOR + GALLERY_UP * 0.5, 74.0), Vector3(14.4, GALLERY_UP + 0.4, 72.4)],
+			[Vector3(0, DESCENT_FLOOR + HEART_UP * 0.5, HEART_Z), Vector3(HEART_RADIUS * 2.0, HEART_UP, HEART_RADIUS * 2.0)]]:
+		SurfaceDetail.reflect_room(art, frame * Transform3D(Basis.IDENTITY, room[0]), room[1])
 
 
 ## The cold made visible on the ground: snow banked in drifts along the
