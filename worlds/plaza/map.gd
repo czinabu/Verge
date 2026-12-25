@@ -423,12 +423,13 @@ func _ready() -> void:
 
 
 ## Works out what every copy of this map shares, on another thread ahead of
-## the visit (`WorldDef.prepare_map`): the shops' fit-outs and the pieces the
-## decoration stands about, some 400 ms of it.
+## the visit (`WorldDef.prepare_map`): the shops' fit-outs, the pieces the
+## decoration stands about and the city's shapes, about a second of it.
 static func prepare_shared() -> void:
 	for id: String in SHOP_KIT.FITTED:
 		SHOP_KIT.fit(id, TRADES[id][1])
 	PLAZA_KIT.prepare()
+	MEGACITY.prepare()
 
 
 func _build_environment() -> void:
@@ -2963,7 +2964,7 @@ func _flush_seams() -> bool:
 	_shadow_parts = []
 	_flushed = true
 	var made: Variant = await Look.off_thread(self, func() -> Array:
-		return meshes.map(func(mesh: Array) -> Array: return MeshArrays.blocks(mesh[0])), _spread)
+		return meshes.map(func(mesh: Array) -> Array: return MeshArrays.blocks(mesh[0])), _spread, true)
 	if made == null:
 		return false
 	for i in meshes.size():

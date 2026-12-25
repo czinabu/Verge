@@ -26,8 +26,7 @@ const KINDS: Array[String] = ["lamp", "tree_a", "tree_a_far", "tree_b", "tree_b_
 
 ## Built once and shared by every copy, and by the next visit.
 static var _meshes := {}
-static var _shapes := {}
-static var _shapes_lock := Mutex.new()
+static var _shapes := MeshArrays.Kept.new()
 static var _mat: ShaderMaterial
 
 
@@ -153,26 +152,24 @@ static func prepare() -> void:
 
 
 static func _shape(kind: String) -> Shape:
-	_shapes_lock.lock()
-	if not _shapes.has(kind):
-		var made: Shape
-		match kind:
-			"lamp": made = _lamp()
-			"tree_a": made = _tree(3, true)
-			"tree_a_far": made = _tree(3, false)
-			"tree_b": made = _tree(11, true)
-			"tree_b_far": made = _tree(11, false)
-			"bench": made = _bench()
-			"bed": made = _bed()
-			"fountain": made = _fountain()
-			"trough": made = _trough()
-			"vines": made = _vines()
-			"plants": made = _plants(true)
-			"plants_far": made = _plants(false)
-		_shapes[kind] = made
-	var shape: Shape = _shapes[kind]
-	_shapes_lock.unlock()
-	return shape
+	return _shapes.of(kind, _shaped.bind(kind))
+
+
+static func _shaped(kind: String) -> Shape:
+	match kind:
+		"lamp": return _lamp()
+		"tree_a": return _tree(3, true)
+		"tree_a_far": return _tree(3, false)
+		"tree_b": return _tree(11, true)
+		"tree_b_far": return _tree(11, false)
+		"bench": return _bench()
+		"bed": return _bed()
+		"fountain": return _fountain()
+		"trough": return _trough()
+		"vines": return _vines()
+		"plants": return _plants(true)
+		"plants_far": return _plants(false)
+	return null
 
 
 ## Stands copies of `kind` under `art`. A kind with a light version

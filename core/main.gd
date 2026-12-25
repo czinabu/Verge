@@ -1473,7 +1473,7 @@ func _load_ahead(world: WorldDef) -> void:
 		return
 	if not _prepared.has(world.id):
 		_prepared[world.id] = true
-		WorkerThreadPool.add_task(world.prepare_map, false, "Preparing %s" % world.id)
+		Look.prepare_ahead(world.id, world.prepare_map)
 	if Look.enabled:
 		Look.load_ahead(world.id, world.art_files(), world.safe_zone)
 

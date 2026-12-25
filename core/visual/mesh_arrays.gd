@@ -362,6 +362,41 @@ static func _sweep() -> void:
 	_sweep_at = maxi(256, _cache.size() * 2)
 
 
+## Things worked out the first time any thread asks and kept for good: a
+## map's shapes, which `WorldDef.prepare_map` works out ahead of the visit.
+## What is there is handed over at once, whatever another thread is busy
+## with; only whoever asks for one still being worked out waits for it.
+class Kept:
+	var _things := {}
+	var _lock := Mutex.new()
+	## Held by whoever is working one out, so that no two do the same work.
+	var _busy := Mutex.new()
+
+	func has(key: Variant) -> bool:
+		return _found(key) != null
+
+	## What `make` gives for `key`, worked out if this is the first ask.
+	func of(key: Variant, make: Callable) -> Variant:
+		var thing: Variant = _found(key)
+		if thing != null:
+			return thing
+		_busy.lock()
+		thing = _found(key)
+		if thing == null:
+			thing = make.call()
+			_lock.lock()
+			_things[key] = thing
+			_lock.unlock()
+		_busy.unlock()
+		return thing
+
+	func _found(key: Variant) -> Variant:
+		_lock.lock()
+		var thing: Variant = _things.get(key)
+		_lock.unlock()
+		return thing
+
+
 ## The built-in shapes' arrays, as the engine makes them (`PrimitiveMesh`):
 ## its own `get_mesh_arrays` reads them back from the graphics card like any
 ## other mesh's. `tests/mesh_arrays_tests.gd` holds each against the

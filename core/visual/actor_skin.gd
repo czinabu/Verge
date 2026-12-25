@@ -1027,15 +1027,7 @@ func _ready() -> void:
 
 	_player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _player:
-		var clips_named := _clips_by_name()
-		for key: String in def.get("anims", {}):
-			var found: String = clips_named.get(def["anims"][key], "")
-			if found != "":
-				_anims[key] = found
-				if key not in ["death", "death_forward", "attack", "roll", "roll_right", "backstep", "backstep_right", "kick", "fist", "knock_fall", "knock_rise",
-						"vault", "mantle"] \
-						and not key.begins_with("hit_") and not key.begins_with("pickup_") and not key.begins_with("jump_"):
-					_player.get_animation(found).loop_mode = Animation.LOOP_LINEAR
+		_take_clips(skin_name, def.get("anims", {}))
 		# Sized in the relaxed stand: an idle that bends the knees or
 		# spreads the feet (a person's) would otherwise size the body up.
 		var sized_in := "stand_legs" if _anims.has("stand_legs") else "idle"
@@ -1317,15 +1309,60 @@ func _mark_storm() -> void:
 	look.mark_storm_readable(actor, look.storm_accent(actor.body_color))
 
 
-## The player's clips by their short name ("Run" for "Human|Run"), the first
-## of each.
-func _clips_by_name() -> Dictionary:
-	var out := {}
-	for anim_name in _player.get_animation_list():
-		var short := String(anim_name).get_slice("|", String(anim_name).get_slice_count("|") - 1)
-		if not out.has(short):
-			out[short] = String(anim_name)
-	return out
+## Clips a body asks its library for besides the ones its skin names: the
+## long dives a roll is mixed with (`_show_roll`).
+const MIXED_IN: Array[String] = ["Dive", "Dive_Right"]
+
+
+## Finds the clips `anims` names (key -> short name, "Run" for "Human|Run") and
+## has the body play from a library of only those, shared by every body in
+## the skin `skin_name` and kept with the library they came in. Godot goes
+## through every clip a body could play when it first plays one: 2.5 ms a
+## body for the pack's 292 clips, half a millisecond for the 60 or so a
+## person has a use for.
+func _take_clips(skin_name: String, anims: Dictionary) -> void:
+	var whole := _player.get_animation_library("") if _player.has_animation_library("") else null
+	if whole == null:
+		return
+	var by_skin: Dictionary = whole.get_meta("clips_by_skin", {})
+	if not by_skin.has(skin_name):
+		by_skin[skin_name] = _clips_of(whole, anims)
+		whole.set_meta("clips_by_skin", by_skin)
+	_anims.assign(by_skin[skin_name][1])
+	_player.remove_animation_library("")
+	_player.add_animation_library("", by_skin[skin_name][0])
+
+
+## The clips of `whole` that `anims` names: [a library of only those, key ->
+## clip], the first of each short name.
+static func _clips_of(whole: AnimationLibrary, anims: Dictionary) -> Array:
+	var named := {}
+	for clip in whole.get_animation_list():
+		var short := String(clip).get_slice("|", String(clip).get_slice_count("|") - 1)
+		if not named.has(short):
+			named[short] = clip
+	var few := AnimationLibrary.new()
+	var found := {}
+	for pose: String in anims:
+		if not named.has(anims[pose]):
+			continue
+		var clip: StringName = named[anims[pose]]
+		found[pose] = String(clip)
+		var anim := whole.get_animation(clip)
+		if not few.has_animation(clip):
+			few.add_animation(clip, anim)
+		if pose not in ["death", "death_forward", "attack", "roll", "roll_right", "backstep", "backstep_right", "kick", "fist", "knock_fall", "knock_rise",
+				"vault", "mantle"] \
+				and not pose.begins_with("hit_") and not pose.begins_with("pickup_") and not pose.begins_with("jump_"):
+			# Only where it does not loop yet: the clips are shared, and
+			# setting one, even to what it was, has every body playing
+			# from them go through all its clips again.
+			if anim.loop_mode != Animation.LOOP_LINEAR:
+				anim.loop_mode = Animation.LOOP_LINEAR
+	for clip in MIXED_IN:
+		if whole.has_animation(clip) and not few.has_animation(clip):
+			few.add_animation(clip, whole.get_animation(clip))
+	return [few, found]
 
 
 ## Dead: the body falls the way the killing hit pushed it, read once from

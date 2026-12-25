@@ -818,12 +818,15 @@ var _files_held := {}
 var _files_kept: Array[String] = []
 var _fetching := false
 ## When the last file came, and how long a place waits for the next
-## (`_awaits_files`): one that never comes holds nothing up for long.
+## (`_awaits_place`): one that never comes holds nothing up for long.
 var _file_came := 0
 var file_patience_ms := 1500
 ## The place the lane is taking you to (a world's id, "" for home): nothing
-## is built under the lane until its files are in.
+## is built under the lane until its files are in and its map worked out.
 var awaited_place := ""
+## Maps being worked out ahead (`WorldDef.prepare_map`): place -> the pool's
+## task. A build that came to one before it was done would stop on it.
+var _maps_due := {}
 ## The builds of the people in the places asked for, to be learned
 ## (`learn_build`) once the files are in.
 var _builds_due: Array[String] = []
@@ -891,8 +894,22 @@ func is_loading(place := "") -> bool:
 			or _files_coming.values().any(func(job: ComingFile) -> bool: return place in job.places)
 
 
-func _awaits_files() -> bool:
-	return awaited_place != "" and is_loading(awaited_place) and Time.get_ticks_msec() - _file_came < file_patience_ms
+## Works `place`'s map out ahead on another thread (`WorldDef.prepare_map`).
+## Building it under the lane waits for that.
+func prepare_ahead(place: String, work: Callable) -> void:
+	_maps_due[place] = WorkerThreadPool.add_task(work, true, "Preparing %s" % place)
+
+
+## Whether the place the lane is taking you to is not ready to be built.
+func _awaits_place() -> bool:
+	if awaited_place == "":
+		return false
+	if _maps_due.has(awaited_place):
+		if not WorkerThreadPool.is_task_completed(_maps_due[awaited_place]):
+			return true
+		WorkerThreadPool.wait_for_task_completion(_maps_due[awaited_place])
+		_maps_due.erase(awaited_place)
+	return is_loading(awaited_place) and Time.get_ticks_msec() - _file_came < file_patience_ms
 
 
 func _fetch() -> void:
@@ -1028,7 +1045,7 @@ func _on_frame() -> void:
 ## is used up. One step always goes: however late the frame is, something
 ## gets built.
 func _give_turns() -> void:
-	if _awaits_files():
+	if _awaits_place():
 		return
 	var given := 0
 	turns_built.clear()
@@ -1049,7 +1066,7 @@ func has_room() -> bool:
 ## Awaited before a step of building: goes on at once while the frame has
 ## room and nobody is waiting, else when its turn comes.
 func _turn() -> void:
-	if _turns.is_empty() and has_room() and not _awaits_files():
+	if _turns.is_empty() and has_room() and not _awaits_place():
 		return
 	var turn := Turn.new()
 	if report_slow:
@@ -1177,8 +1194,11 @@ static func _still_there(node: Variant, placed: bool) -> bool:
 ## on meanwhile, else at once. For plain data only (mesh arrays, numbers):
 ## `job` may read the map but never touch the scene tree. Null if `art` went
 ## meanwhile, and the caller must stop. `spread` is for work that began while
-## decoration was spread and goes on after it (`_dress_display`).
-func off_thread(art: Node, job: Callable, spread := spread_dressing) -> Variant:
+## decoration was spread and goes on after it (`_dress_display`). `first`: the
+## rest of the place waits for this one, so it goes ahead of everything else
+## (the Concourse's corners, 14 ms of work, once waited half a second behind
+## the shops' displays).
+func off_thread(art: Node, job: Callable, spread := spread_dressing, first := false) -> Variant:
 	if not spread:
 		return job.call()
 	var placed := art.is_inside_tree()
@@ -1186,7 +1206,7 @@ func off_thread(art: Node, job: Callable, spread := spread_dressing) -> Variant:
 	# A few go ahead of the pool's slow lane, where files load and worn
 	# surfaces are worked out: behind those, a job of 5 ms waited half a
 	# second. Never enough of them to hold the threads the frame itself needs.
-	var ahead := _jobs_ahead < maxi(1, OS.get_processor_count() / 2)
+	var ahead := first or _jobs_ahead < maxi(1, OS.get_processor_count() / 2)
 	if ahead:
 		_jobs_ahead += 1
 	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), ahead, "Dressing off the frame")
@@ -1943,6 +1963,8 @@ static func _hung_casts(piece: MeshInstance3D, attach: Node) -> bool:
 ## thread, frames going on meanwhile (a crowd's were over a second of the
 ## Concourse's arrival).
 var _shadow_bodies := {}
+## The ones being made on another thread: anyone dressed alike waits for it.
+var _shadows_due := {}
 
 
 func shadow_body(parts: Array[MeshInstance3D]) -> Array:
@@ -1957,56 +1979,71 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 	var skeleton := used[0].get_node_or_null(used[0].skeleton) as Skeleton3D
 	if skeleton == null:
 		return []
-	var key := []
+	var ids := []
 	for part in used:
-		key.append_array([part.mesh.get_rid().get_id(), part.skin.get_instance_id()])
-	key.append(skeleton.get_bone_count())
-	var cached: Variant = _shadow_bodies.get(hash(key))
+		ids.append_array([part.mesh.get_rid().get_id(), part.skin.get_instance_id()])
+	ids.append(skeleton.get_bone_count())
+	var key := hash(ids)
+	while _shadows_due.has(key):
+		await get_tree().process_frame
+	var cached: Variant = _shadow_bodies.get(key)
 	if cached != null:
 		return [cached[0], cached[1], used]
-	var skin := Skin.new()
-	var binds := {}
 	var eight := false
 	var pieces := []
 	for part in used:
-		var own := part.skin
-		var remap := PackedInt32Array()
-		for b in own.get_bind_count():
-			var bind_name := own.get_bind_name(b)
-			var bone := own.get_bind_bone(b)
-			var pose := own.get_bind_pose(b)
-			var bind_key := "%s|%d|%s" % [bind_name, bone, pose]
-			if not binds.has(bind_key):
-				binds[bind_key] = skin.get_bind_count()
-				if bind_name != &"":
-					skin.add_named_bind(bind_name, pose)
-				else:
-					skin.add_bind(bone, pose)
-			remap.append(binds[bind_key])
 		for i in part.mesh.get_surface_count():
 			if part.mesh.surface_get_format(i) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS:
 				eight = true
 			var arrays := MeshArrays.of(part.mesh, i)
 			if arrays[Mesh.ARRAY_BONES] != null and arrays[Mesh.ARRAY_WEIGHTS] != null \
 					and not (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
-				pieces.append([arrays, remap])
+				pieces.append([arrays, part.skin])
 	if pieces.is_empty():
 		return []
+	_shadows_due[key] = true
 	var out: Variant = await off_thread(used[0], _shadow_arrays.bind(pieces, 8 if eight else 4),
 			spread_dressing or DisplayServer.get_name() != "headless")
+	_shadows_due.erase(key)
 	if out == null:
 		return []
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {},
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out[0], [], {},
 			Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if eight else 0)
-	_shadow_bodies[hash(key)] = [mesh, skin]
-	return [mesh, skin, used]
+	_shadow_bodies[key] = [mesh, out[1]]
+	return [mesh, out[1], used]
 
 
-## The arrays of `shadow_body`'s one surface from `pieces`, each [a
-## surface's arrays, where each of its binds is in the shared skin], `per`
-## bones a corner. Runs on any thread.
+## `shadow_body`'s one surface and its skin, [arrays, skin], from `pieces`,
+## each [a surface's arrays, the skin it hangs by], `per` bones a corner.
+## Runs on any thread.
 static func _shadow_arrays(pieces: Array, per: int) -> Array:
+	var skin := Skin.new()
+	# Each skin's binds -> where they are in the shared one. Parts from one
+	# body file have the same bones in the same rest, so most are shared.
+	var remaps := {}
+	var binds := {}
+	for piece: Array in pieces:
+		var own: Skin = piece[1]
+		if remaps.has(own):
+			continue
+		var remap := PackedInt32Array()
+		for b in own.get_bind_count():
+			var bind_name := own.get_bind_name(b)
+			var bone := own.get_bind_bone(b)
+			var pose := own.get_bind_pose(b)
+			# To a tenth of a millimetre: the same bone's rest differs by a
+			# hair from one body file to the next.
+			var bind := [bind_name, bone, pose.basis.x.snappedf(0.0001), pose.basis.y.snappedf(0.0001),
+					pose.basis.z.snappedf(0.0001), pose.origin.snappedf(0.0001)]
+			if not binds.has(bind):
+				binds[bind] = skin.get_bind_count()
+				if bind_name != &"":
+					skin.add_named_bind(bind_name, pose)
+				else:
+					skin.add_bind(bone, pose)
+			remap.append(binds[bind])
+		remaps[own] = remap
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var bones := PackedInt32Array()
@@ -2014,7 +2051,7 @@ static func _shadow_arrays(pieces: Array, per: int) -> Array:
 	var indices := PackedInt32Array()
 	for piece: Array in pieces:
 		var arrays: Array = piece[0]
-		var remap: PackedInt32Array = piece[1]
+		var remap: PackedInt32Array = remaps[piece[1]]
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var base := verts.size()
 		verts.append_array(points)
@@ -2048,7 +2085,7 @@ static func _shadow_arrays(pieces: Array, per: int) -> Array:
 	out[Mesh.ARRAY_BONES] = bones
 	out[Mesh.ARRAY_WEIGHTS] = weights
 	out[Mesh.ARRAY_INDEX] = indices
-	return out
+	return [out, skin]
 
 
 ## One mesh of `pieces` (one surface each, the same format), each placed by

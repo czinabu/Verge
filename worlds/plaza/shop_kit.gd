@@ -50,8 +50,7 @@ const HEAD := 3.9
 const MAX_STRIPS := 16
 
 ## Built once and kept for the next visit.
-static var _fits := {}
-static var _fits_lock := Mutex.new()
+static var _fits := MeshArrays.Kept.new()
 static var _materials := {}
 static var _glass: StandardMaterial3D
 
@@ -308,26 +307,21 @@ static func has(id: String) -> bool:
 ## each, so ahead of the visit and on another thread where it can be
 ## (`map.gd` `prepare_shared`, `_build_market_row`). Any thread may ask.
 static func fit(id: String, accent: Color) -> Fit:
-	_fits_lock.lock()
-	if not _fits.has(id):
-		var f := Fit.new()
-		if id == "armory":
-			_armory(f, accent)
-		else:
-			(load(SHOPS % id) as GDScript).build(f, accent)
-		_fits[id] = f
-	var found: Fit = _fits[id]
-	_fits_lock.unlock()
-	return found
+	return _fits.of(id, _drawn_up.bind(id, accent))
 
 
-## Whether `fit` would answer at once: not while another thread is at it.
+static func _drawn_up(id: String, accent: Color) -> Fit:
+	var f := Fit.new()
+	if id == "armory":
+		_armory(f, accent)
+	else:
+		(load(SHOPS % id) as GDScript).build(f, accent)
+	return f
+
+
+## Whether `fit` would answer at once.
 static func ready(id: String) -> bool:
-	if not _fits_lock.try_lock():
-		return false
-	var found := _fits.has(id)
-	_fits_lock.unlock()
-	return found
+	return _fits.has(id)
 
 
 ## The room's one material, its lights set for this shop.
