@@ -49,15 +49,25 @@ date in the same PR.
   bubbles, yours on the right, over a typing box held under the page
   (`Phone._dock`). The phone
   is a thing in the hand, never an overlay, and every view shows the same
-  one: a rugged handheld with a pistol grip (`core/phone/handheld.gd`, its
-  origin at the grip) that the character's own right hand closes round with
-  the gun-grip fist (`ActorSkin._update_phone`, `Locomotion.phone_pose`,
-  driven by `ActorCommand.phone`, a held flag, so everyone sees it). Your own
+  one: a rugged slab (`core/phone/handheld.gd`, its origin its middle) that
+  lies in the palm of the character's own right hand, the fingers round its
+  far edge and the thumb up its near one. The hand goes to the pocket on the
+  front of the right thigh, draws it out, swings it up to the chest and puts
+  it back the same way (`Locomotion.phone_pose`, timed by
+  `ActionPose.phone`: `phone_out_time`, `phone_away_time`), driven by
+  `ActorCommand.phone`, a held flag, so everyone sees it. The phone hangs on
+  the wrist's bone (`ActorSkin._update_phone`) and never moves in the hand;
+  it shows only from the pocket on. A weapon is put away before the hand
+  goes for it and drawn only once it is back (`ActorSkin.phone_busy`),
+  quicker if fire or aim is held (`phone_drop_time`). `ActorSkin.handheld`
+  answers only once it is up to be read (`phone_read_at`), which is when the
+  view zooms in and the hologram rises. By eye:
+  `visual_check.tscn -- <dir> --phone-hold-only`. Your own
   phone puts its screen, a `SubViewport` drawn with the device's frame and
   chin keys, on that handheld's face (`Phone.set_holder`,
   `ActorSkin.set_phone_screen`) and clicks are cast onto it; other players'
   show lit glass. It is held at the chest, a forearm out and right of the
-  middle, below the face (`Locomotion.phone_wrist`), so others and a mirror
+  middle, below the face (`Locomotion.phone_from_neck`), so others and a mirror
   see a person reading a phone, the same hold in both views. First person
   reads and clicks the handheld's own face: the eyes drop to it and the view
   zooms in until it stands `PlayerController.phone_zoom` of the view's

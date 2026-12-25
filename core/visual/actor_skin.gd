@@ -970,7 +970,7 @@ var arm: Node
 ## the bones that count as the head (the neck and everything above it).
 var _head_hidden: Array[VisualInstance3D] = []
 var _head_bones := {}
-## The phone in the hands while `phone_up`, built the first time.
+## The phone in the hand, built the first time.
 var _phone_prop: Node3D
 ## What the phone's face shows (`set_phone_screen`); null for lit glass.
 var phone_screen: Material
@@ -1680,7 +1680,7 @@ func can_go_far() -> bool:
 		return true
 	return actor.knocked_left <= 0.0 and actor.dodge_left <= 0.0 and actor.vault_left <= 0.0 \
 			and actor.materialize_left <= 0.0 \
-			and not phone_up() and not toy_up() and not healing()
+			and not phone_busy() and not toy_up() and not healing()
 
 
 ## A vault or mantle (`Actor.vault_kind`): its clip timed to it, the body
@@ -1890,7 +1890,7 @@ func _update(delta: float) -> void:
 	_update_lurk(delta)
 	_aim_left = maxf(_aim_left - delta, 0.0)
 	var weapon := actor.get_active_weapon()
-	if phone_up() or toy_up() or healing():
+	if phone_busy() or toy_up() or healing():
 		# Hands on the phone, a toy or a bandage: stand as if empty-handed.
 		weapon = null
 	var melee := weapon as MeleeWeapon
@@ -2081,7 +2081,7 @@ func _update_carry(weapon: Weapon, gait: Dictionary, airborne: bool) -> void:
 	var gun := weapon as Gun
 	var flat := Vector3(locomotion.velocity.x, 0.0, locomotion.velocity.z)
 	var moving: bool = flat.length() > locomotion.move_threshold
-	var on_foot := actor.vehicle == null and _glide <= 0.0 and not actor.is_dead and not phone_up()
+	var on_foot := actor.vehicle == null and _glide <= 0.0 and not actor.is_dead and not phone_busy()
 	pose.carry_wanted = gun != null and gun.visual != null and on_foot and not in_fight(gun) \
 			and (actor.is_sliding() or (actor.crouched and not airborne) or (moving and (airborne or not gait.is_empty())))
 	var pace := actor.walk_speed * gun.move_speed_mult() if gun != null else actor.walk_speed
@@ -2118,7 +2118,7 @@ func _update_side_hold(delta: float) -> void:
 	var skating := actor.flight.enabled and actor.flight.is_skating and not actor.is_dead and actor.vehicle == null
 	_skate_w = move_toward(_skate_w, 1.0 if skating else 0.0, air_blend * delta)
 	var gun := actor.get_active_weapon() as Gun
-	var drawn := gun != null and gun.visual != null and not actor.is_dead and not phone_up() \
+	var drawn := gun != null and gun.visual != null and not actor.is_dead and not phone_busy() \
 			and not toy_up() and not healing()
 	# A gunner's seat's gun is the seat's, worked from the seat.
 	var riding := drawn and actor.vehicle != null and not ItemDB.has_tag(gun.item_id, "mounted")
@@ -2317,28 +2317,39 @@ func healing() -> bool:
 	return actor.heal_time_left > 0.0 and not actor.is_dead and actor.vehicle == null
 
 
-## Eases the phone hold in and out and keeps the phone itself in the right
-## hand, the fist round its grip and its screen turned up to the face.
+## True while the right hand is the phone's: held up, or not back in the
+## pocket yet, so a weapon is drawn only by an empty hand.
+func phone_busy() -> bool:
+	return phone_up() or (not actor.is_dead and locomotion != null and ActionPose.of(actor).phone > Locomotion.PHONE_REACH)
+
+
+## Keeps the phone in the palm of the right hand (`Locomotion.phone_pose`)
+## from the moment it leaves the pocket until it is back in it. On the
+## wrist's own bone, so it is where the hand is once every limit is kept.
 func _update_phone() -> void:
 	if locomotion == null:
 		return
 	locomotion.phone_up = phone_up()
-	var w: float = locomotion.phone_weight
-	if w <= 0.0:
+	if not locomotion.phone_drawn() or actor.is_dead:
 		if _phone_prop:
 			_phone_prop.visible = false
 		return
 	if _phone_prop == null:
+		if _skeleton == null or _skeleton.find_bone("Wrist.R") < 0:
+			return
 		_phone_prop = _build_phone_prop()
-		add_child(_phone_prop)
-	_phone_prop.visible = w > 0.5
-	var held: Vector3 = locomotion.phone_in_hand if locomotion.phone_in_hand != Vector3.ZERO else locomotion.phone_at
-	var at: Vector3 = actor.global_transform * held
-	var eyes := actor.global_transform * Vector3(0.0, actor.eye_height, 0.0)
-	var face := (eyes - at).normalized()
-	# Upright in the hand, its face turned to the eyes.
-	var basis := Basis.looking_at(-face, Vector3.UP)
-	_phone_prop.global_transform = Transform3D(basis, at)
+		var hand := BoneAttachment3D.new()
+		hand.name = "PhoneHand"
+		hand.bone_name = "Wrist.R"
+		_skeleton.add_child(hand)
+		hand.add_child(_phone_prop)
+	_phone_prop.visible = true
+	# Its own size, whatever size the body is drawn.
+	var size := (_phone_prop.get_parent() as Node3D).global_basis.get_scale().y
+	var lies: Transform3D = locomotion.phone_in_hand
+	_phone_prop.transform = Transform3D(lies.basis * (1.0 / maxf(size, 0.001)), lies.origin)
+	# Its light comes up with it rather than out of the pocket.
+	(_phone_prop.get_node("Glow") as OmniLight3D).light_energy = 0.3 * locomotion.phone_raised()
 
 
 ## The phone in the hand: the handheld (`core/phone/handheld.gd`), the one
@@ -2352,17 +2363,20 @@ func _build_phone_prop() -> Node3D:
 	_dress_phone_screen()
 	var glow := OmniLight3D.new()
 	glow.light_color = UiTheme.ACCENT.lerp(Color.WHITE, 0.4)
+	glow.name = "Glow"
 	glow.light_energy = 0.3
 	glow.omni_range = 0.6
-	glow.position = -Handheld.grip_in_body() + Vector3(0.0, 0.0, 0.08)
+	glow.position = Vector3(0.0, 0.0, 0.08)
 	glow.shadow_enabled = false
 	root.add_child(glow)
 	return root
 
 
-## The phone being held, or null while it is put away (or never built).
+## The phone once it is up to be read, or null while it is put away or on
+## its way (the view zooms in on it and its hologram rises only then).
 func handheld() -> Node3D:
-	return _phone_prop if _phone_prop != null and _phone_prop.visible else null
+	return _phone_prop if _phone_prop != null and _phone_prop.visible \
+			and locomotion.phone_weight >= locomotion.phone_read_at else null
 
 
 ## Sets what the phone shows on its face: your own phone's screen, or null
@@ -2531,12 +2545,9 @@ func _update_air(delta: float, airborne: bool) -> void:
 ## or a gun raised while the actor shoots or aims and for `aim_hold` after.
 ## Skins without the gun clips fall back to plain `idle`.
 func stand_key(weapon: Weapon) -> String:
-	if phone_up() and ActionPose.mirror_stand(actor):
-		# The Mirror's stand: empty hands, the weapon worn.
+	if phone_busy():
+		# Reading the phone or in the Mirror's stand: the weapon worn.
 		return "idle"
-	if phone_up() and _anims.has("idle_gun"):
-		# The fist of a gun held low closes round the phone's grip.
-		return "idle_gun"
 	if weapon == null or weapon is MeleeWeapon or weapon.visual == null:
 		return "idle"
 	_hold_up(actor.cmd.primary, actor.cmd.secondary)
@@ -2652,7 +2663,7 @@ func _update_stowed() -> void:
 ## its place: the one in hand on the hand, the rest where they are worn.
 func _update_switch(delta: float) -> void:
 	var active := actor.get_active_weapon()
-	if phone_up() or toy_up() or healing():
+	if phone_busy() or toy_up() or healing():
 		active = null
 	# A freed weapon compares equal to null, so `_in_hand != null` cannot
 	# guard this: a heavy banked from the saddle was freed in the hand and the
@@ -7673,9 +7684,7 @@ func _update_ride() -> void:
 	# A passenger's pose is fitted to the pillion seat, the rider's to the vehicle.
 	locomotion.ride = vehicle.call("ride_anchor", actor) if vehicle != null else null
 	if arm:
-		# The right hand's fingers wrap the phone while it is up.
-		var phone_grip := Vector2(0.0, 0.6 * smoothstep(0.0, 1.0, locomotion.phone_weight))
-		arm.ride_grip = locomotion.grip_hold().max(phone_grip)
+		arm.ride_grip = locomotion.grip_hold()
 	if vehicle == null:
 		_lurch_count = -1
 		_lurch_left = 0.0
@@ -7699,7 +7708,7 @@ func _update_ride() -> void:
 			and locomotion.ride == vehicle and float(vehicle.get("airborne_time")) <= 0.0
 	locomotion.ride_foot_down = move_toward(locomotion.ride_foot_down, 1.0 if stopped else 0.0,
 			foot_down_rate * get_process_delta_time())
-	var free := _in_hand == null and _plan.is_empty() and not phone_up()
+	var free := _in_hand == null and _plan.is_empty() and not phone_busy()
 	locomotion.ride_hands = Vector2(1.0, 1.0 if free else 0.0)
 	# A gun in hand is held out toward the aim, where it would be on foot.
 	var gun := _in_hand as Gun

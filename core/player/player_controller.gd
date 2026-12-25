@@ -97,7 +97,7 @@ var crouch_toggled := false
 ## phone throws its screen up beside the character as a hologram
 ## (`Phone.HoloScreen`), like the watch's card. Only first person drops the
 ## eyes to the handheld and zooms in on it, at this rate.
-var phone_read_rate := 6.0
+var phone_read_rate := 3.5
 ## While the phone is out the first-person view zooms in on it (Caleb's pick
 ## over a bigger screen layout), like aiming down sights: only the
 ## field of view narrows, the hold and the camera stay put. It zooms until
@@ -113,7 +113,9 @@ var phone_zoom_edge := 0.94
 ## The eyes drop to the phone in the hand while it is out (radians of view
 ## pitch), in first person, the same way the model's head bows to it. Only the
 ## view moves: `pitch`, and so the aim, is left where it was.
-var phone_view_pitch := -0.4
+var phone_view_pitch := -0.68
+## How far out the phone is (`ActionPose.phone`) as they start down.
+var phone_look_from := 0.2
 ## With the Mirror app's mirror up (first person) the view frames your
 ## reflection instead of the phone in your hand, whose screen is thrown up
 ## beside it as a hologram (`Phone.HoloScreen`): it turns to put you
@@ -1928,8 +1930,10 @@ func _process(delta: float) -> void:
 	_feel_ride_crash()
 	_update_shake(delta)
 	_update_punch(delta)
+	# The eyes go down with the hand on its way up, not before it has got to
+	# the pocket (a weapon goes away first).
 	_phone_look = move_toward(_phone_look, 1.0 if phone_out and not phone_preview and not actor.is_dead \
-			and not _wants_third_person() else 0.0, phone_read_rate * delta)
+			and ActionPose.of(actor).phone > phone_look_from and not _wants_third_person() else 0.0, phone_read_rate * delta)
 	var view_pitch := lerpf(pitch, phone_view_pitch, smoothstep(0.0, 1.0, _phone_look))
 	var view_yaw := yaw
 	_mirror_focus_now = move_toward(_mirror_focus_now, mirror_focus, mirror_focus_rate * delta)
