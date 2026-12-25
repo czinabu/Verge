@@ -58,6 +58,7 @@ const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 const ShipView := preload("res://core/player/ship_view.gd")
 const MirrorScript := preload("res://core/visual/mirror.gd")
 const Handheld := preload("res://core/phone/handheld.gd")
+const InspectTag := preload("res://core/visual/inspect_tag.gd")
 const GameSettings := preload("res://core/settings/game_settings.gd")
 
 var actor: Actor
@@ -360,6 +361,26 @@ var held_toy := ""
 ## hands, sprinting, the watch or the phone stops it early. View only:
 ## nothing in the simulation reads it.
 var inspect_left := 0.0
+## The key held down longer than `inspect_hold` (seconds) keeps the item up
+## for as long as it is held, and the mouse turns the item instead of the
+## view: `inspect_drag` is how far across the view's turn takes it from one
+## side to the other (radians).
+var inspect_turning := false
+var inspect_hold := 0.3
+var inspect_drag := 1.1
+var _inspect_key := -1.0
+var _inspect_was_up := false
+## In third person the camera comes in over the shoulder while an item is
+## looked over: how far behind the eyes, and where beside them.
+## It turns toward the item (`inspect_face` of the way) and zooms in on it;
+## where you aim stays with `yaw` and `pitch`.
+var inspect_distance := 0.52
+var inspect_shoulder := Vector3(0.84, 0.22, 0.0)
+var inspect_face := 0.72
+var inspect_fov := 56.0
+var inspect_view_rate := 2.6
+var _inspect_view := 0.0
+var _inspect_tag: InspectTag
 
 var yaw := 0.0
 var pitch := 0.0
@@ -696,6 +717,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Capturing the mouse as the view is made warps it to the middle
 		# of the window, and the jump arrives as motion: not a turn.
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and captured and inspect_turning:
+		turn_inspected((event as InputEventMouseMotion).relative)
 	elif event is InputEventMouseMotion and captured:
 		# Zoomed in (a scope or binoculars), the mouse turns the view less, so
 		# a target moves across the screen at the same speed as without it.
@@ -1558,12 +1581,8 @@ func _physics_process(delta: float) -> void:
 		cmd.switch_weapon = _pending_switch
 	_pending_switch = -1
 	cmd.aim_dir = _compute_aim_dir()
-	if Input.is_action_just_pressed("inspect"):
-		if inspect_left > 0.0:
-			stop_inspect()
-		else:
-			start_inspect()
-	elif busy_hands or cmd.reload_pressed or cmd.heal_pressed or cmd.ability_pressed \
+	_step_inspect_key(Input.is_action_pressed("inspect"), delta)
+	if busy_hands or cmd.reload_pressed or cmd.heal_pressed or cmd.ability_pressed \
 			or cmd.weapon_ability_pressed or cmd.interact_pressed or cmd.switch_weapon != -1:
 		stop_inspect()
 	_tick_inspect(cmd, delta)
@@ -1791,12 +1810,81 @@ func start_inspect() -> void:
 		return
 	if held_toy == "" and actor.get_active_weapon() == null:
 		return
-	inspect_left = ActionPose.INSPECT_SECONDS
+	inspect_left = ActionPose.look_seconds(ActionPose.look_kind_of(null if held_toy != "" else actor.get_active_weapon()))
 
 
 ## Puts the item back to the ready hold before the look over is done.
 func stop_inspect() -> void:
 	inspect_left = 0.0
+	if inspect_turning:
+		inspect_turning = false
+		ActionPose.of(actor).inspect_held = false
+
+
+## The inspect key: tapped, the item is shown all round once (tapped again,
+## put back); held, it stays up and the mouse turns it until the key is let
+## go.
+func _step_inspect_key(down: bool, delta: float) -> void:
+	if not down:
+		if inspect_turning or (_inspect_key >= 0.0 and _inspect_was_up):
+			stop_inspect()
+		_inspect_key = -1.0
+		return
+	if _inspect_key < 0.0:
+		_inspect_key = 0.0
+		_inspect_was_up = inspect_left > 0.0
+		if not _inspect_was_up:
+			start_inspect()
+		return
+	_inspect_key += delta
+	if _inspect_key >= inspect_hold and inspect_left > 0.0 and not inspect_turning:
+		inspect_turning = true
+		var pose := ActionPose.of(actor)
+		pose.inspect_held = true
+		pose.inspect_turn_by = Vector2.ZERO
+
+
+## Turns the item in hand by a mouse motion while the key is held: across
+## from one side to the other, up and down to tip it.
+func turn_inspected(motion: Vector2) -> void:
+	var pose := ActionPose.of(actor)
+	var by := motion * mouse_sensitivity / inspect_drag
+	pose.inspect_turn_by = Vector2(clampf(pose.inspect_turn_by.x + by.x, 0.0, 1.0),
+			clampf(pose.inspect_turn_by.y + by.y * 2.0, -1.0, 1.0))
+
+
+## Turns the third-person camera toward the item being looked over.
+func _face_item() -> void:
+	if _inspect_view <= 0.0 or not is_third_person():
+		return
+	var aim := Basis.from_euler(Vector3(pitch, yaw, 0.0))
+	var at := actor.get_eye_position() + aim * Vector3(0.0, -0.1, -0.48)
+	if camera.global_position.distance_to(at) < 0.2:
+		return
+	var to := Basis.looking_at(at - camera.global_position, Vector3.UP).get_rotation_quaternion()
+	var now := camera.global_basis.get_rotation_quaternion()
+	camera.global_basis = Basis(now.slerp(to, inspect_face * smoothstep(0.0, 1.0, _inspect_view)))
+
+
+## The hologram beside what is looked over (`InspectTag`), made the first
+## time there is something to show.
+func _update_inspect_tag() -> void:
+	var pose := ActionPose.of(actor)
+	var id := ""
+	var fitted := []
+	if pose.inspecting() != "":
+		var weapon := actor.get_active_weapon()
+		id = held_toy if held_toy != "" else (weapon.item_id if weapon != null else "")
+		if weapon is Gun and held_toy == "":
+			fitted = (weapon as Gun).attachments
+	if _inspect_tag == null:
+		if id == "":
+			return
+		_inspect_tag = InspectTag.new()
+		add_child(_inspect_tag)
+	var pitch := clampf(actor.cmd.pitch, pose.inspect_pitch.x, pose.inspect_pitch.y)
+	_inspect_tag.show_item(id, fitted, pose.inspect, actor.get_eye_position(),
+			actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, pitch), camera)
 
 
 ## Counts the look over down, and stops it once the hands are wanted for
@@ -1805,6 +1893,8 @@ func _tick_inspect(cmd: ActorCommand, delta: float) -> void:
 	if inspect_left > 0.0 and (wrist_raised or phone_out or is_riding() or actor.is_dead \
 			or (held_toy == "" and actor.get_active_weapon() == null)):
 		stop_inspect()
+	if inspect_turning:
+		inspect_left = maxf(inspect_left, 0.5)
 	inspect_left = maxf(inspect_left - delta, 0.0)
 	cmd.inspect = inspect_left > 0.0
 
@@ -1919,6 +2009,8 @@ func _process(delta: float) -> void:
 		_settle_frames -= 1
 	_update_pullback(delta, aiming, settling)
 	target_dist += _pull_now if target_dist > 0.0 else 0.0
+	_inspect_view = move_toward(_inspect_view, 1.0 if inspect_left > 0.0 and target_dist > 0.0 else 0.0, inspect_view_rate * delta)
+	target_dist = lerpf(target_dist, minf(target_dist, inspect_distance), smoothstep(0.0, 1.0, _inspect_view))
 	_cam_dist = target_dist if settling else lerpf(_cam_dist, target_dist, 1.0 - exp(-12.0 * delta))
 	if absf(_cam_dist - target_dist) < 0.01:
 		_cam_dist = target_dist
@@ -1958,6 +2050,8 @@ func _process(delta: float) -> void:
 		camera.global_transform = camera.global_transform.interpolate_with(_thrown_view(), thrown)
 		desired = camera.global_position
 	_dress_view(delta)
+	_face_item()
+	_update_inspect_tag()
 	peek_fade.update(actor, camera, peek_rule_applies() and is_third_person(), delta)
 	_update_air_rush()
 	# First person is the view chosen, not a wall pressing the third-person
@@ -2029,6 +2123,8 @@ func _process(delta: float) -> void:
 		fov = zoomed_fov(wanted_base_fov(), _zoom())
 	if phone_zoomed():
 		fov = minf(fov, phone_fit_fov())
+	if _inspect_view > 0.0:
+		fov = lerpf(fov, minf(fov, inspect_fov), smoothstep(0.0, 1.0, _inspect_view))
 	if _mirror_look > 0.0:
 		fov = lerpf(fov, minf(fov, _mirror_frame.z), smoothstep(0.0, 1.0, _mirror_look))
 	if dressing > 0.0:
@@ -2710,7 +2806,11 @@ func ride_scale() -> float:
 func _third_person_offset(look: Basis, pivot: Vector3, delta: float) -> Vector3:
 	var out := clampf(_cam_dist / maxf(third_person_distance * aim_distance_ratio, 0.1), 0.0, 1.0)
 	out = smoothstep(0.0, 1.0, out)
-	var side := shoulder.lerp(shoulder_aim, smoothstep(0.0, 1.0, _shoulder_aim)) * out
+	# Looking an item over, the camera comes in close but stays out to the
+	# side, or the head stands in front of the item.
+	out = maxf(out, smoothstep(0.0, 1.0, _inspect_view) * clampf(_cam_dist / inspect_distance, 0.0, 1.0))
+	var beside := shoulder.lerp(shoulder_aim, smoothstep(0.0, 1.0, _shoulder_aim))
+	var side := beside.lerp(inspect_shoulder, smoothstep(0.0, 1.0, _inspect_view)) * out
 	var offset := look * Vector3(side.x, side.y, _cam_dist)
 	_open_reach = offset.length()
 	if _cam_dist <= 0.05 or not actor.is_inside_tree():

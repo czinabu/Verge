@@ -58,7 +58,7 @@ looks" below).
 | Switch to primary / sidearm / melee / power weapon | 1 / 2 / 3 / 4, or mouse wheel (watch down) |
 | Holster weapon (double-tap for bare fists) | Z |
 | Reload | R |
-| Inspect what is in your hand (the weapon, or a toy vehicle): it comes up close and turns. Anything else you do stops it | I |
+| Inspect what is in your hand (the weapon, or a toy vehicle). Tap: you look it over and check a gun's magazine and chamber. Hold: turn it yourself with the mouse. Anything else you do stops it | I |
 | Use a medkit | H |
 | Melee weapon's ability: the hammer's ground pound, the knife's shadow step, the sword's counter stance, the axe's guard hook, the spear's vault, the hook blade's trip | Q, or mouse back button |
 | Loot, use consoles/doors, or get on and off a vehicle | F |

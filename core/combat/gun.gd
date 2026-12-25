@@ -804,6 +804,12 @@ func foul_rate() -> float:
 	return rate
 
 
+## One step of the gun's handling heard outside a reload (`ReloadCues.steps`
+## names them): its magazine and action checked as it is looked over.
+func handling_sound(step: String) -> void:
+	_reload_sound("reload_%s_%s" % [ReloadCues.kind_of(fx), step])
+
+
 ## The reload's sounds and the dry click: flat for the player's own gun, from
 ## the gun for anyone else's. `Sfx` is a no-op on a server.
 func _reload_sound(sound: String) -> void:
