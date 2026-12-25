@@ -287,7 +287,7 @@ var sighted := false
 ## a second camera renders the magnified view onto its eyepiece's glass and
 ## the world around the scope stays as it is (Caleb's call: never a black
 ## screen). How many pixels across that picture is.
-var scope_pixels := 640
+var scope_pixels := 768
 ## How far ahead the scope's camera starts drawing, so the gun and the scope
 ## itself are never in their own picture.
 var scope_near := 0.9
