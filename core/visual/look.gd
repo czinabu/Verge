@@ -1177,7 +1177,7 @@ var _since_breath := 0
 ## What this frame's turns built: [milliseconds, who was waiting] each.
 var turns_built := []
 ## The functions a build step waits in (`_waiter`): not what it builds.
-const WAITS: Array[StringName] = [&"_waiter", &"_turn", &"_rest", &"_worn_ready", &"breathe", &"off_thread", &"_pause",
+const WAITS: Array[StringName] = [&"_waiter", &"_turn", &"rest", &"_worn_ready", &"gear_ready", &"breathe", &"off_thread", &"_pause",
 		&"_give_turns", &"_on_frame"]
 
 
@@ -7525,37 +7525,27 @@ func _dress_depot(zone: Depot) -> void:
 ## a dummy dressed in it instead of the item, and a "piece" ([file,
 ## surfaces], `base_kit`) one of the base kit's models.
 ##
-## While decoration is spread (`spread_dressing`) the heavy half (merging and
-## simplifying, plain arrays) runs off the frame, and dummies, the dearest
-## of them, are dressed one after another, a piece a frame, never holding up
-## an arrival. Else it is all done at once.
+## While decoration is spread (`spread_dressing`) the heavy half (building what
+## a dummy wears, posing, merging and simplifying: plain arrays) runs off the
+## frame, several displays side by side, and what is made of it waits its
+## turn like any step. The lane waits for them. Else it is all done at once.
 func _dress_display(display: Node3D) -> void:
 	if not is_instance_valid(display):
 		return
 	var spread := spread_dressing or display.has_meta("dress_spread")
-	if spread and display.has_meta("form"):
-		_forms_waiting.append(display.get_instance_id())
-		if not _forming:
-			_dress_forms()
+	if not display.has_meta("form"):
+		_dress_shown(display, spread)
 		return
-	_dress_shown(display, spread)
+	_forming += 1
+	await _dress_shown(display, spread)
+	_forming -= 1
+	if _forming == 0:
+		ShowForm.let_go()
 
 
-## Dummies still to dress (`_dress_display`), by id, and whether one is
-## being dressed.
-var _forms_waiting: Array[int] = []
-var _forming := false
-
-
-func _dress_forms() -> void:
-	_forming = true
-	while not _forms_waiting.is_empty():
-		await _turn()
-		var display := instance_from_id(_forms_waiting.pop_front()) as Node3D
-		if display != null:
-			await _dress_shown(display, true)
-	ShowForm.let_go()
-	_forming = false
+## How many dummies are being dressed just now: the bodies they are made from
+## are let go with the last of them (`ShowForm.let_go`).
+var _forming := 0
 
 
 ## Waits, the frames going on, until the workers are done with the worn
@@ -7571,8 +7561,30 @@ func _worn_ready(model: Variant) -> bool:
 	return _still_there(model, placed)
 
 
+## Has the workers build the worn gear `recipes` name ([key, what builds it]
+## each: `ActorSkin.frame_recipes` and its like) and waits until it is all
+## there to be hung up, the frames going on; then for its turn. At once if not
+## `spread`: each piece is then built as it is asked for. False if `node` went
+## meanwhile.
+func gear_ready(node: Variant, recipes: Array, spread := spread_dressing) -> bool:
+	if not spread:
+		return true
+	var placed := (node as Node).is_inside_tree()
+	_off_frame += 1
+	while is_instance_valid(node):
+		var there := true
+		for recipe: Array in recipes:
+			there = GearShapes.prepare(recipe[0], recipe[1]) and there
+		if there:
+			break
+		await get_tree().process_frame
+	_off_frame -= 1
+	await _turn()
+	return _still_there(node, placed)
+
+
 ## Waits its turn (`_turn`) if `spread`; false if `node` went meanwhile.
-func _rest(node: Variant, spread: bool) -> bool:
+func rest(node: Variant, spread: bool) -> bool:
 	var placed := (node as Node).is_inside_tree()
 	if spread:
 		await _turn()
@@ -7597,7 +7609,7 @@ func _dress_shown(display: Node3D, spread: bool) -> void:
 		return
 	_put_still(model, plan, joined, reach, shadows)
 	if display.has_meta("still_near"):
-		if not await _rest(model, spread):
+		if not await rest(model, spread):
 			return
 		await _far_still(model, float(display.get_meta("still_near")), reach,
 				float(display.get_meta("still_detail", FAR_STILL_DETAIL)), spread)
@@ -7834,12 +7846,7 @@ func _dress_display_model(display: Node3D, spread := false) -> void:
 			child.free()
 		var made: Node3D = null
 		if display.has_meta("form"):
-			made = await ShowForm.build(self, display.get_meta("form"), _rest.bind(spread))
-			if not spread:
-				ShowForm.let_go()
-			if not is_instance_valid(display):
-				made.free()
-				return
+			made = await ShowForm.build(self, display.get_meta("form"), display, spread)
 		else:
 			var piece: Array = display.get_meta("piece")
 			made = base_kit(piece[0], piece[1])
@@ -7849,8 +7856,13 @@ func _dress_display_model(display: Node3D, spread := false) -> void:
 	if display.has_meta("still") and (ItemDB.has_tag(id, "helmet") or ItemDB.has_tag(id, "backpack")):
 		# On a shop's shelf or hook, front to the room.
 		model.set_meta("dressed", true)
-		var gear: Node3D = ShowForm.helmet_model(id, ShowForm.HELMET_SIZE * 1.15) if ItemDB.has_tag(id, "helmet") \
-				else PackModel.display(int(ItemDB.item_stats(id).get("pack_size", 1)), ActorSkin.FRAME_STYLES["trooper"])
+		var helmet := ItemDB.has_tag(id, "helmet")
+		var size := int(ItemDB.item_stats(id).get("pack_size", 1))
+		var style: Dictionary = ActorSkin.FRAME_STYLES["trooper"]
+		if not await gear_ready(display, [ShowForm.helmet_recipe(id, ShowForm.HELMET_SIZE * 1.15)] if helmet
+				else PackModel.recipes(size, "", style).values(), spread):
+			return
+		var gear: Node3D = ShowForm.helmet_model(id, ShowForm.HELMET_SIZE * 1.15) if helmet else PackModel.display(size, style)
 		gear.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO) * gear.transform
 		model.add_child(gear)
 		return

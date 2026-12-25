@@ -208,7 +208,7 @@ class Shapes:
 				0:
 					shape.box(mesh.size, Vector3i(key[2], key[3], key[4]) + Vector3i.ONE)
 				1:
-					shape.cylinder(mesh)
+					shape.cylinder(mesh.top_radius, mesh.bottom_radius, mesh.height, mesh.radial_segments, mesh.rings, mesh.cap_top, mesh.cap_bottom)
 				2:
 					shape.sphere(mesh)
 				3:
@@ -307,24 +307,24 @@ class Shapes:
 							Vector2((2 + i) / 3.0, 0.5 + j * 0.5))
 			square(16, 17, 18, 19)
 
-		func cylinder(mesh: CylinderMesh) -> void:
-			var ways := around(mesh.radial_segments)
-			var lean := (mesh.bottom_radius - mesh.top_radius) / mesh.height
-			var row := mesh.radial_segments + 1
-			for j in mesh.rings + 2:
-				var v := float(j) / (mesh.rings + 1)
-				var radius := mesh.top_radius + (mesh.bottom_radius - mesh.top_radius) * v
+		func cylinder(top: float, bottom: float, height: float, sides: int, rings: int, cap_top := true, cap_bottom := true) -> void:
+			var ways := around(sides)
+			var lean := (bottom - top) / height
+			var row := sides + 1
+			for j in rings + 2:
+				var v := float(j) / (rings + 1)
+				var radius := top + (bottom - top) * v
 				for i in row:
 					var way := ways[i]
-					point(Vector3(way.x * radius, mesh.height * (0.5 - v), way.y * radius), Vector3(way.x, lean, way.y).normalized(),
-							Vector3(way.y, 0.0, -way.x), Vector2(float(i) / mesh.radial_segments, v * 0.5))
+					point(Vector3(way.x * radius, height * (0.5 - v), way.y * radius), Vector3(way.x, lean, way.y).normalized(),
+							Vector3(way.y, 0.0, -way.x), Vector2(float(i) / sides, v * 0.5))
 					if i > 0 and j > 0:
 						var here := j * row + i
 						square(here - row - 1, here - row, here - 1, here)
-			if mesh.cap_top and mesh.top_radius > 0.0:
-				_cap(ways, mesh.top_radius, mesh.height * 0.5, Vector3.UP)
-			if mesh.cap_bottom and mesh.bottom_radius > 0.0:
-				_cap(ways, mesh.bottom_radius, mesh.height * -0.5, Vector3.DOWN)
+			if cap_top and top > 0.0:
+				_cap(ways, top, height * 0.5, Vector3.UP)
+			if cap_bottom and bottom > 0.0:
+				_cap(ways, bottom, height * -0.5, Vector3.DOWN)
 
 		func _cap(ways: PackedVector2Array, radius: float, y: float, normal: Vector3) -> void:
 			var top := normal.y > 0.0

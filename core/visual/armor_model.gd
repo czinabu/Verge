@@ -98,10 +98,16 @@ class Trunk:
 	var hug_f := Vector2(0.7, 0.9)
 	## Read the skin with its hollows as they are, not bridged (`at`,
 	## `cast`): straps over the shoulders, and the sets laid on the skin.
-	var raw := false
+	var raw := false:
+		set(value):
+			raw = value
+			rows = BodyFit.trunk_rows(build, raw)
+	## The trunk's rings it is read from.
+	var rows: Array
 
 	func _init(b: String, bone: String, side := -1.0) -> void:
 		build = b
+		raw = false
 		origin = BodyFit.bone(b, bone)
 		# A limb's bone is its left one: the right one is its mirror.
 		origin.x *= -side
@@ -117,10 +123,10 @@ class Trunk:
 	## straight down from the fullest point that far above, as a plate
 	## falls from the chest instead of tucking in under it.
 	func at(f: float, a: float, gap := 0.0, drape := 0.0) -> Vector3:
-		var r := BodyFit.reach(build, y(f), a, raw)
-		for k in 4:
-			if drape != 0.0:
-				r = maxf(r, BodyFit.reach(build, y(f + drape * (k + 1) / 4.0), a, raw))
+		var r := BodyFit.reach_in(rows, y(f), a)
+		if drape != 0.0:
+			for k in 4:
+				r = maxf(r, BodyFit.reach_in(rows, y(f + drape * (k + 1) / 4.0), a))
 		if gap >= hug_from:
 			gap -= hug_by * smoothstep(hug_f.x, hug_f.y, f)
 		r += gap
@@ -136,7 +142,7 @@ class Trunk:
 	## of a shoulder).
 	func cast(from: Vector3, dir: Vector3, gap: float) -> Vector3:
 		var d := 0.0
-		while d < 0.4 and BodyFit.inside(build, from + dir * d, gap, raw):
+		while d < 0.4 and BodyFit.inside_of(rows, from + dir * d, gap):
 			d += 0.002
 		return from + dir * d - origin
 
@@ -232,14 +238,22 @@ class Limb:
 	## The limb above this one (a shin's thigh), whose skin a piece reaching
 	## up past the joint goes over instead of rolling in like a dome.
 	var parent := ""
+	## The limb's rings, its parent's and the trunk's, which it is read from.
+	var cuts: Array
+	var parent_cuts: Array
+	var trunk: Array
 
 	func _init(b: String, limb: String, out: float) -> void:
 		build = b
 		name = limb
 		side = out
 		length = BodyFit.limb_length(b, limb)
+		cuts = BodyFit.limb_cuts(b, limb)
+		trunk = BodyFit.trunk_rows(b)
 		var next: String = {"UpperArm": "LowerArm", "LowerArm": "Wrist", "UpperLeg": "LowerLeg", "LowerLeg": "Foot"}[limb]
 		parent = {"LowerArm": "UpperArm", "LowerLeg": "UpperLeg"}.get(limb, "")
+		if parent != "":
+			parent_cuts = BodyFit.limb_cuts(b, parent)
 		var mirror := Vector3(-out, 1, 1)
 		var at := BodyFit.bone(b, limb) * mirror
 		var up := (at - BodyFit.bone(b, next) * mirror).normalized()
@@ -275,9 +289,9 @@ class Limb:
 	## down, `BodyFit.arm_poses`), or at rest for another limb.
 	func _sinks(p: Vector3, gap: float) -> bool:
 		if name != "UpperArm":
-			return BodyFit.inside(build, p, gap)
+			return BodyFit.inside_of(trunk, p, gap)
 		for pose: Transform3D in BodyFit.arm_poses(build, side):
-			if BodyFit.inside(build, pose * p, gap):
+			if BodyFit.inside_of(trunk, pose * p, gap):
 				return true
 		return false
 
@@ -291,7 +305,8 @@ class Limb:
 	## The skin `t` of the way down the limb (0 the joint) toward angle `a`
 	## (0 front, PI/2 the piece's +X), `gap` out.
 	func at(t: float, a: float, gap := 0.0) -> Vector3:
-		return BodyFit.limb_point(build, name, t * length, a, side, gap)
+		var r := BodyFit.limb_reach_in(cuts, t, a, side) + gap
+		return Vector3(r * sin(a), -t * length, -r * cos(a))
 
 	## A plate's inner face: from `t0` to `t1` down the limb, `half` either
 	## side of angle `centre`, `gap` off the skin; `bulge` swells it out in
@@ -320,8 +335,8 @@ class Limb:
 				var pt := minf(0.88, 1.0 - up / BodyFit.limb_length(build, parent))
 				var r := 0.0
 				for da: float in [-0.25, 0.0, 0.25]:
-					r = maxf(r, maxf(BodyFit.limb_reach(build, name, 0.0, a + da, side),
-							BodyFit.limb_reach(build, parent, pt, a + da, side)))
+					r = maxf(r, maxf(BodyFit.limb_reach_in(cuts, 0.0, a + da, side),
+							BodyFit.limb_reach_in(parent_cuts, pt, a + da, side)))
 				r += g
 				# In from the front as it rises: a leg stands a little bent at
 				# the knee, and straight up it a knee cup stood out as a shelf.

@@ -44,14 +44,20 @@ static func _panel(t: Node) -> void:
 	var plate := GearShapes.panel(round_a_pole, shape[0], shape[1], 0.004, -0.002)
 	var low := INF
 	var high := 0.0
-	for p in plate.get_faces():
+	for p: Vector3 in plate[Mesh.ARRAY_VERTEX]:
 		var r := Vector2(p.x, p.z).length()
 		low = minf(low, r)
 		high = maxf(high, r)
 	t.check(absf(low - 0.058) < 0.0015 and absf(high - 0.07) < 0.0015,
 			"a plate runs from its foot to its raised face over a curve (%.1f to %.1f mm off it)" % [(low - 0.06) * 1000.0, (high - 0.06) * 1000.0])
 	var backing := GearShapes.panel(round_a_pole, shape[0], shape[1], 0.003, -0.002, 0.006)
-	t.check(backing.get_aabb().size.y > plate.get_aabb().size.y + 0.003, "its backing shows as a rim round it")
+	t.check(_tall(backing) > _tall(plate) + 0.003, "its backing shows as a rim round it")
+
+
+## How far a shape reaches from its foot to its top.
+static func _tall(shape: Array) -> float:
+	var ys := Array(shape[Mesh.ARRAY_VERTEX] as PackedVector3Array).map(func(p: Vector3) -> float: return p.y)
+	return ys.max() - ys.min()
 
 
 ## Every light and medium frame is a carrier and every heavy one a shell.

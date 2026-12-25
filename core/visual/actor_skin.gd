@@ -3153,14 +3153,21 @@ static func helmet_design(id: String, mode: String) -> String:
 ## each design its own (`helmet_model.gd`). `tier` 2 adds the Mk2 trim.
 static func build_helmet(mode: String, glass: Color, size: Vector3, shell_color: Color, tier := 1,
 		colors := {}) -> Node3D:
+	var recipe := helmet_recipe(mode, glass, size, shell_color, tier, colors)
+	var helmet: Node3D = HelmetModel.G.cached(recipe[0], recipe[1])
+	helmet.set_meta("vitals", HelmetModel.VITALS.get(mode, HelmetModel.VITALS[""]))
+	return helmet
+
+
+## How `build_helmet` makes one: [key, what builds it], which a worker can be
+## given ahead (`GearShapes.prepare`).
+static func helmet_recipe(mode: String, glass: Color, size: Vector3, shell_color: Color, tier := 1, colors := {}) -> Array:
 	var tint := ""
 	for key: String in ["plate", "plate2", "fabric"]:
 		if colors.has(key):
 			tint += (colors[key] as Color).to_html()
-	var helmet: Node3D = HelmetModel.G.cached("helmet:%s:%s:%s:%s:%d:%s" % [mode, glass.to_html(), size, shell_color.to_html(), tier, tint],
-			func() -> Node3D: return HelmetModel.build(mode, glass, size, shell_color, tier, colors))
-	helmet.set_meta("vitals", HelmetModel.VITALS.get(mode, HelmetModel.VITALS[""]))
-	return helmet
+	return ["helmet:%s:%s:%s:%s:%d:%s" % [mode, glass.to_html(), size, shell_color.to_html(), tier, tint],
+			HelmetModel.build.bind(mode, glass, size, shell_color, tier, colors, HelmetModel.parts_of(mode))]
 
 
 ## The colours a helmet of `mode` takes from the armor frame `frame_id`
@@ -6144,12 +6151,18 @@ static func build_shin(id: String, out: float, paint := "", build := "m") -> Nod
 ## "" for the look's own colours. Built in the body's own metres: hung on a
 ## body, it is scaled by the body's size (`_body_scale`).
 static func _armor(piece: String, id: String, out := 0.0, paint := "", build := "m") -> Node3D:
+	var recipe := _armor_recipe(piece, id, out, paint, build)
+	return ArmorModel.G.cached(recipe[0], recipe[1])
+
+
+## How `_armor` makes one: [key, what builds it].
+static func _armor_recipe(piece: String, id: String, out: float, paint: String, build: String) -> Array:
 	var weight := frame_weight(id)
 	if not ArmorPaint.PAINTS.has(paint):
 		paint = ""
 	build = ArmorModel.BodyFit.build_of(build)
 	var style := frame_style(id, paint)
-	return ArmorModel.G.cached("%s:%s:%s:%s:%s:%s" % [piece, weight, frame_look(id), out, paint, build], func() -> Node3D:
+	return ["%s:%s:%s:%s:%s:%s" % [piece, weight, frame_look(id), out, paint, build], func() -> Node3D:
 		match piece:
 			"torso":
 				return ArmorModel.torso(weight, style, build)
@@ -6163,7 +6176,17 @@ static func _armor(piece: String, id: String, out := 0.0, paint := "", build := 
 				return ArmorModel.forearm(weight, style, out, build)
 			"thigh":
 				return ArmorModel.thigh(weight, style, out, build)
-		return ArmorModel.shin(weight, style, out, build))
+		return ArmorModel.shin(weight, style, out, build)]
+
+
+## How every piece of a frame is made, [key, what builds it] each, which the
+## workers can be given ahead of it being put on (`GearShapes.prepare`).
+static func frame_recipes(id: String, paint := "", build := "m", mags := true) -> Array:
+	var out := [_armor_recipe("torso" if mags else "torso_nomags", id, 0.0, paint, build), _armor_recipe("belt", id, 0.0, paint, build)]
+	for piece: String in ["pauldron", "forearm", "thigh", "shin"]:
+		for side: float in [-1.0, 1.0]:
+			out.append(_armor_recipe(piece, id, side, paint, build))
+	return out
 
 
 static func _solid(color: Color, energy: float) -> StandardMaterial3D:

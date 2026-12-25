@@ -29,7 +29,16 @@ static func bone(build: String, name: String) -> Vector3:
 ## angle `a` (0 toward -Z, PI/2 toward +X), from the upright axis through
 ## (0, y, `axis_z()`), its hollows bridged unless `raw`.
 static func reach(build: String, y: float, a: float, raw := false) -> float:
-	var rows: Array = D.DATA[build_of(build)]["trunk"] if raw else _hulled(build_of(build), "trunk")
+	return reach_in(trunk_rows(build, raw), y, a)
+
+
+## The rings `reach` reads, lowest first. Whoever asks for thousands of
+## reaches (a plate laid over the body) asks for these once instead.
+static func trunk_rows(build: String, raw := false) -> Array:
+	return D.DATA[build_of(build)]["trunk"] if raw else _hulled(build_of(build), "trunk")
+
+
+static func reach_in(rows: Array, y: float, a: float) -> float:
 	var fy := clampf((y - D.TRUNK_LOW) / D.TRUNK_STEP, 0.0, rows.size() - 1.001)
 	var j := int(fy)
 	return lerpf(_ring(rows[j], a), _ring(rows[j + 1], a), fy - j)
@@ -40,10 +49,14 @@ static func reach(build: String, y: float, a: float, raw := false) -> float:
 ## below the measured trunk nothing is inside. `raw` reads the skin with
 ## its hollows as they are (`reach`), not bridged.
 static func inside(build: String, p: Vector3, gap := 0.0, raw := false) -> bool:
-	if p.y < D.TRUNK_LOW or p.y > trunk_top(build):
+	return inside_of(trunk_rows(build, raw), p, gap)
+
+
+static func inside_of(rows: Array, p: Vector3, gap := 0.0) -> bool:
+	if p.y < D.TRUNK_LOW or p.y > D.TRUNK_LOW + D.TRUNK_STEP * (rows.size() - 1):
 		return false
 	var d := Vector2(p.x, p.z - D.TRUNK_Z)
-	return d.length() < reach(build, p.y, atan2(p.x, -(p.z - D.TRUNK_Z)), raw) + gap
+	return d.length() < reach_in(rows, p.y, atan2(p.x, -(p.z - D.TRUNK_Z))) + gap
 
 
 ## Where an upper arm's piece is carried, in each stance the trunk is
@@ -85,7 +98,15 @@ static func trunk_point(build: String, y: float, a: float, gap := 0.0) -> Vector
 ## 0 toward -Z, PI/2 toward +X). `out` -1 is the left limb, 1 the right
 ## (its mirror).
 static func limb_reach(build: String, limb: String, t: float, a: float, out: float) -> float:
-	var cuts: Array = _hulled(build_of(build), limb)
+	return limb_reach_in(limb_cuts(build, limb), t, a, out)
+
+
+## The rings `limb_reach` reads, from the joint down (`trunk_rows`).
+static func limb_cuts(build: String, limb: String) -> Array:
+	return _hulled(build_of(build), limb)
+
+
+static func limb_reach_in(cuts: Array, t: float, a: float, out: float) -> float:
 	var ang := a if out < 0.0 else -a
 	var ft := clampf(t, 0.0, 1.0) * (cuts.size() - 1)
 	var k := mini(int(ft), cuts.size() - 2)
@@ -109,18 +130,21 @@ static func limb_point(build: String, limb: String, along: float, a: float, out:
 ## bridged: each ring is replaced by its convex hull, so a plate spans the
 ## groove between the pecs or down the spine. Worked out once.
 static var _hulls := {}
+## Held while `_hulls` is read or added to: armor is built on several threads.
+static var _hulls_lock := Mutex.new()
 
 
 static func _hulled(build: String, part: String) -> Array:
 	var key := build + ":" + part
-	if _hulls.has(key):
-		return _hulls[key]
-	var data: Dictionary = D.DATA[build]
-	var rings: Array = data["trunk"] if part == "trunk" else data[part]["cuts"]
-	var out := []
-	for ring: Array in rings:
-		out.append(_hull_ring(ring))
-	_hulls[key] = out
+	_hulls_lock.lock()
+	var out: Array = _hulls.get(key, [])
+	if out.is_empty():
+		var data: Dictionary = D.DATA[build]
+		var rings: Array = data["trunk"] if part == "trunk" else data[part]["cuts"]
+		for ring: Array in rings:
+			out.append(_hull_ring(ring))
+		_hulls[key] = out
+	_hulls_lock.unlock()
 	return out
 
 
