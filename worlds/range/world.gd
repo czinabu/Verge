@@ -30,7 +30,7 @@ const KINDS := {
 ## Each cache's stock (the map's "spawn_cache" markers, meta "loot_source").
 const RACKS := {
 	"rigs": ["jetpack_mk1", "boots_thruster", "wings_glide"],
-	"guns": ["rifle_scrap", "rifle_carbine", "pistol_service"],
+	"guns": ["rifle_scrap", "rifle_carbine", "rifle_cell", "pistol_service"],
 	"kit": ["medkit", "medkit", "plate_light", "power_cell"],
 	# New weapons made by `tools/new_item` (it adds each one here), so a new
 	# gun or blade is in hand on the range at once.

@@ -608,36 +608,88 @@ var hip_stance_share := 1.0
 ## the body by, so the off hand reaches the fore end.
 var carry_stance_share := 0.15
 ## Inspecting what is in the hand (`ActorCommand.inspect`, the inspect key):
-## the hand brings it in closer, a little up and toward the middle of the
-## body, and turns it through `INSPECT_TURNS` so each side shows, then it
-## goes back to the ready hold. The same body in both views, and everyone
-## sees it, since the flag travels with the held keys. Offsets are in the
-## aim frame like the rest, so it comes up wherever you look.
-## `inspect_from_eyes` is where the wrist comes to (metres right, up and
-## ahead of the eyes along the aim, the pitch clamped to `inspect_pitch`),
-## whatever is in hand; `inspect_rate` is how fast it comes up and goes
-## back (per second).
-var inspect_from_eyes := Vector3(-0.13, -0.18, -0.45)
-var inspect_pitch := Vector2(-0.7, 0.5)
-var inspect_rate := 3.5
-## How long a look over takes, in seconds. The controller holds the flag
-## this long (`PlayerController.inspect_left`); every view times the turns
-## from when it saw the flag go on.
-const INSPECT_SECONDS := 3.4
-## The turns the item goes through, as [seconds in, Vector3(pitch, yaw,
-## roll)] in radians, eased from one to the next (yaw positive to the left,
-## roll about the item's own length): a gun's muzzle swung left across the
-## body to show its right side, then out to the right and rolled to show
-## its left side and top, then tipped up, and back.
-const INSPECT_TURNS := [
-	[0.0, Vector3.ZERO],
-	[0.55, Vector3(0.15, 1.15, 0.35)],
-	[1.25, Vector3(0.15, 1.25, 0.45)],
-	[1.95, Vector3(-0.1, -0.35, -1.1)],
-	[2.5, Vector3(-0.1, -0.45, -1.2)],
-	[3.0, Vector3(0.55, 0.3, 0.0)],
-	[3.4, Vector3.ZERO],
-]
+## the item is held up in front of the eyes and shown one side after the
+## other, the way its kind is looked over (`LOOKS`). The same body in both
+## views, and everyone sees it, since the flag travels with the held keys.
+## `inspect_pitch` clamps how far up and down it follows the aim;
+## `inspect_rate` is how fast it comes up and goes back (per second).
+var inspect_pitch := Vector2(-0.8, 0.5)
+var inspect_rate := 2.8
+## The looks, by what is in hand (`look_kind`). Each is a list of
+## [seconds in, turn, middle, off hand]:
+## - the turn as Vector3(pitch, yaw, roll) in radians, in the aim frame (yaw
+##   positive to the left, roll about the item's own length, positive
+##   leaning its top to the left). A gun points ahead unturned, a blade
+##   stands straight up;
+## - where the item is held, in metres right, up and ahead of the eyes along
+##   the aim: a gun's middle, or the wrist of a hand holding anything else;
+## - how much the off hand is on it: a long gun's fore end, a blade's flat.
+##
+## A gun is held across the chest to show its left side while its magazine
+## and action are checked (`CHECKS`), then stood up and rolled over by the
+## forearm to show its right side. A look is over at its last key.
+const LOOKS := {
+	"long": [
+		[0.0, Vector3(0.12, 1.15, -0.1), Vector3(0.0, -0.17, -0.5), 1.0],
+		[0.8, Vector3(0.18, 1.28, -0.45), Vector3(0.0, -0.08, -0.48), 1.0],
+		[3.7, Vector3(0.14, 1.2, -0.38), Vector3(0.0, -0.09, -0.49), 1.0],
+		[4.4, Vector3(0.8, 0.62, 1.2), Vector3(0.0, -0.15, -0.5), 0.0],
+		[5.5, Vector3(0.72, 0.5, 1.35), Vector3(0.01, -0.15, -0.48), 0.0],
+	],
+	"sidearm": [
+		[0.0, Vector3(0.25, 1.05, -0.2), Vector3(0.0, -0.1, -0.36), 0.0],
+		[0.7, Vector3(0.3, 1.15, -0.35), Vector3(0.0, -0.09, -0.34), 0.0],
+		[3.1, Vector3(0.25, 1.1, -0.25), Vector3(0.0, -0.1, -0.35), 0.0],
+		[3.7, Vector3(0.88, 0.6, 1.15), Vector3(0.02, -0.09, -0.36), 0.0],
+		[4.7, Vector3(0.85, 0.47, 1.3), Vector3(0.03, -0.09, -0.34), 0.0],
+	],
+	"heavy": [
+		[0.0, Vector3(0.1, 0.45, -0.1), Vector3(0.0, -0.3, -0.6), 1.0],
+		[1.4, Vector3(0.18, 0.55, -0.25), Vector3(0.0, -0.28, -0.6), 1.0],
+		[2.2, Vector3(0.45, 0.45, 0.35), Vector3(0.0, -0.3, -0.55), 1.0],
+		[3.4, Vector3(0.5, 0.35, 0.45), Vector3(0.0, -0.3, -0.55), 1.0],
+	],
+	# Its handle is on top: the off arm would lie across the eyes.
+	"slung": [
+		[0.0, Vector3(0.2, 0.45, -0.1), Vector3(0.05, -0.36, -0.62), 0.0],
+		[1.4, Vector3(0.28, 0.6, -0.25), Vector3(0.05, -0.34, -0.62), 0.0],
+		[2.2, Vector3(0.5, 0.3, 0.35), Vector3(0.05, -0.34, -0.6), 0.0],
+		[3.4, Vector3(0.55, 0.1, 0.45), Vector3(0.05, -0.34, -0.6), 0.0],
+	],
+	"melee": [
+		[0.0, Vector3(-0.15, 0.0, 0.35), Vector3(0.12, -0.3, -0.42), 0.0],
+		[0.9, Vector3(-0.1, 0.25, 0.5), Vector3(0.12, -0.28, -0.4), 0.0],
+		[1.6, Vector3(-0.1, 0.0, 1.35), Vector3(0.2, -0.12, -0.38), 1.0],
+		[2.8, Vector3(-0.1, 0.1, 1.45), Vector3(0.2, -0.11, -0.36), 1.0],
+		[3.5, Vector3(-1.2, 0.12, 0.0), Vector3(0.06, -0.13, -0.32), 0.0],
+		[4.4, Vector3(-1.3, 0.05, 0.0), Vector3(0.05, -0.11, -0.32), 0.0],
+	],
+	"hand": [
+		[0.0, Vector3(0.2, 0.9, 0.0), Vector3(0.05, -0.2, -0.42), 0.0],
+		[1.2, Vector3(0.25, 1.5, 0.0), Vector3(0.05, -0.2, -0.42), 0.0],
+		[2.4, Vector3(0.35, -0.6, 0.0), Vector3(0.05, -0.2, -0.42), 0.0],
+		[3.4, Vector3(0.5, -1.1, 0.0), Vector3(0.05, -0.2, -0.42), 0.0],
+	],
+}
+## The two poses of each look that the mouse goes between while the key is
+## held (`inspect_turn_by`): the key numbers of one side and the other.
+const LOOK_SIDES := {"long": [1, 4], "sidearm": [1, 4], "heavy": [1, 3], "slung": [1, 3], "melee": [1, 3], "hand": [1, 3]}
+## From when to when (seconds into the look) the off hand checks a gun's
+## magazine and its action (`ReloadCues.CHECK`).
+const CHECKS := {"long": [0.7, 3.7], "sidearm": [0.6, 3.1]}
+## Turned by hand (the key held down), how far the mouse tips the item up
+## and down (radians), and how quickly the item follows it (per second).
+var inspect_tip := 0.6
+var inspect_free_rate := 5.0
+## The player's own hand on the item while the key is held (view only, set
+## by `PlayerController`): whether it is, how far from the first side to the
+## other (0 to 1) and how far tipped (-1 to 1). Anyone else sees the look go
+## round again for as long as it lasts.
+var inspect_held := false
+var inspect_turn_by := Vector2.ZERO
+var _inspect_free := 0.0
+## How far the head bends to what is looked over (radians).
+var inspect_nod := 0.22
 
 ## Carrying a gun on the move (Caleb's "running with a weapon" pass). Out of
 ## a fight a gun is carried, not pointed: jogging it sits at a low ready
@@ -967,10 +1019,14 @@ func advance(delta: float) -> void:
 	if inspect_wanted and not _inspect_was:
 		inspect_clock = 0.0
 	_inspect_was = inspect_wanted
-	if inspect_wanted or _inspect_raise > 0.0:
-		inspect_clock += delta
-	else:
+	_inspect_free = move_toward(_inspect_free, 1.0 if inspect_held and inspect_wanted else 0.0, inspect_free_rate * delta)
+	if not inspect_wanted and _inspect_raise <= 0.0:
 		inspect_clock = 0.0
+	elif not inspect_held:
+		inspect_clock += delta
+		# Still going: whoever it is holds the key and turns it themselves.
+		if inspect_wanted and inspect_clock > look_seconds(look_kind()) + 0.25:
+			inspect_clock = 0.0
 	_inspect_raise = move_toward(_inspect_raise, 1.0 if inspect_wanted else 0.0, inspect_rate * delta)
 	inspect = smoothstep(0.0, 1.0, _inspect_raise)
 	advance_emote(delta)
@@ -2149,11 +2205,83 @@ func gun_offset() -> Transform3D:
 
 
 ## Where the wrist goes to look the item in hand over, in the world: in
-## front of the chest, under the eyes along the aim (`inspect_from_eyes`).
+## front of the eyes along the aim, where the look has it (`LOOKS`). A gun is
+## held so its middle is there, however long it is.
 func inspect_point() -> Vector3:
 	var pitch := clampf(actor.cmd.pitch, inspect_pitch.x, inspect_pitch.y)
 	var aim := actor.global_basis.orthonormalized() * Basis(Vector3.RIGHT, pitch)
-	return actor.get_eye_position() + aim * inspect_from_eyes
+	var at: Vector3 = _look_now()[1]
+	if inspecting() == "gun":
+		var gun := actor.get_active_weapon() as Gun
+		var grip: Variant = hold_local(gun)
+		var from: Vector3 = (grip as Transform3D).origin if grip != null else Vector3.ZERO
+		at -= inspect_basis() * (gun.visual.transform.basis.orthonormalized() * (model_box(gun).get_center() - from))
+	return actor.get_eye_position() + aim * at
+
+
+## Which look (`LOOKS`) what is in hand gets.
+func look_kind() -> String:
+	return look_kind_of(null if toy_busy() else actor.get_active_weapon())
+
+
+static func look_kind_of(weapon: Weapon) -> String:
+	if weapon is Gun:
+		if (weapon as Gun).is_power():
+			return "slung" if ItemDB.has_tag(weapon.item_id, "minigun") else "heavy"
+		return "sidearm" if (weapon as Gun).is_sidearm else "long"
+	return "melee" if weapon is MeleeWeapon else "hand"
+
+
+## How long a look lasts (`PlayerController.inspect_left`).
+static func look_seconds(kind: String) -> float:
+	var keys: Array = LOOKS[kind]
+	return keys[keys.size() - 1][0]
+
+
+## A look `seconds` in, eased between its keys: [turn, middle, off hand].
+static func look_at_time(kind: String, seconds: float) -> Array:
+	var keys: Array = LOOKS[kind]
+	var i := 0
+	while i < keys.size() - 1 and seconds >= float(keys[i + 1][0]):
+		i += 1
+	if i >= keys.size() - 1:
+		return (keys[i] as Array).slice(1)
+	var from := float(keys[i][0])
+	return _between(keys[i], keys[i + 1], smoothstep(0.0, 1.0, (seconds - from) / (float(keys[i + 1][0]) - from)))
+
+
+static func _between(a: Array, b: Array, share: float) -> Array:
+	return [(a[1] as Vector3).lerp(b[1], share), (a[2] as Vector3).lerp(b[2], share), lerpf(a[3], b[3], share)]
+
+
+## The look as it is now, the player's own turning of it in.
+func _look_now() -> Array:
+	var kind := look_kind()
+	var now := look_at_time(kind, inspect_clock)
+	if _inspect_free <= 0.0:
+		return now
+	var sides: Array = LOOK_SIDES[kind]
+	var turned := _between(LOOKS[kind][sides[0]], LOOKS[kind][sides[1]], clampf(inspect_turn_by.x, 0.0, 1.0))
+	turned[0] += Vector3(inspect_turn_by.y * inspect_tip, 0.0, 0.0)
+	now.push_front(0.0)
+	turned.push_front(0.0)
+	return _between(now, turned, smoothstep(0.0, 1.0, _inspect_free))
+
+
+## How much the off hand is on what is looked over (0 to 1).
+func inspect_off_hand() -> float:
+	return float(_look_now()[2]) if inspecting() != "" else 0.0
+
+
+## How far through the check of `gun`'s magazine and action the look is
+## (0 to 1), or -1 outside it.
+func inspect_check(gun: Gun) -> float:
+	var kind := look_kind()
+	if gun == null or gun.is_reloading() or inspecting() != "gun" or not CHECKS.has(kind) or _inspect_free > 0.0:
+		return -1.0
+	var span: Array = CHECKS[kind]
+	var u := inverse_lerp(span[0], span[1], inspect_clock)
+	return u if u >= 0.0 and u < 1.0 else -1.0
 
 
 ## Where the gun wrist is brought for a reload, in the world: in front of
@@ -2192,22 +2320,14 @@ func inspect_for(what: String) -> float:
 func inspect_basis() -> Basis:
 	if inspect <= 0.0:
 		return Basis.IDENTITY
-	return Basis.from_euler(inspect_turn(inspect_clock) * inspect)
+	return Basis.from_euler((_look_now()[0] as Vector3) * inspect)
 
 
-## The turn `seconds` into a look over (`INSPECT_TURNS`), eased between
-## the steps, back to none once it is done.
-static func inspect_turn(seconds: float) -> Vector3:
-	var last: Array = INSPECT_TURNS[INSPECT_TURNS.size() - 1]
-	if seconds <= 0.0 or seconds >= float(last[0]):
-		return Vector3.ZERO
-	for i in range(1, INSPECT_TURNS.size()):
-		var to: Array = INSPECT_TURNS[i]
-		if seconds <= float(to[0]):
-			var from: Array = INSPECT_TURNS[i - 1]
-			var done := (seconds - float(from[0])) / maxf(float(to[0]) - float(from[0]), 0.001)
-			return (from[1] as Vector3).lerp(to[1], smoothstep(0.0, 1.0, done))
-	return Vector3.ZERO
+## How a looked over blade stands in the hand, in the aim frame: the turn of
+## the hand node (the weapon's own rest pose taken back out). Its flat faces
+## the eyes.
+func inspect_blade(melee: MeleeWeapon) -> Basis:
+	return Basis.from_euler(_look_now()[0]) * Basis(Vector3.UP, PI * 0.5) * melee.visual.transform.basis.orthonormalized().inverse()
 
 
 ## How far the off hand is on the helmet at `stow` (see `helmet`): it comes

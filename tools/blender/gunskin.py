@@ -301,7 +301,7 @@ def dress(root, name: str, out_dir: str, size: int = 1024, markings: list = ()) 
 	painted, corners, groups = [], [], {}
 	for o in [c for c in root.children_recursive if c.type == "MESH"]:
 		kind = o.data.materials[0].name
-		if kind == "Glass":
+		if kind in gunkit.GLASS:
 			continue
 		points = _corners(o)
 		mesh = bpy.data.meshes.new_from_object(o.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)

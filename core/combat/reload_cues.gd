@@ -31,6 +31,16 @@ const RACK := [0.72, 0.78, 0.8, 0.824]
 const FEED_FROM := 0.05
 const FED_BY := {"tactical": 0.86, "empty": 0.68}
 const LONGEST_TRIP := 0.45
+## A gun looked over (`ActionPose.LOOKS`): the off hand draws the magazine
+## out, holds it up to the eyes ("look") and seats it, then
+## eases the action back and home, not far enough to throw the round. Shares of the check,
+## not of a reload. A gun with no magazine to draw keeps the hand on its fore end.
+const CHECK := [[0.0, "fore"], [0.12, "mag"], [0.2, "out"], [0.32, "look"], [0.46, "look"], [0.57, "out"],
+		[0.64, "mag"], [0.66, "mag"], [0.76, "charge"], [0.82, "racked"], [0.88, "racked"], [0.98, "fore"], [1.0, "fore"]]
+const CHECK_HELD := [[0.0, "fore"], [1.0, "fore"]]
+const CHECK_RACK := [0.76, 0.82, 0.88, 0.905]
+const CHECK_RACK_SHARE := 0.6
+const CHECK_MAG := [0.12, 0.64]
 ## Shells brought in one hand, and the most trips a reload has time for.
 const HANDFUL := 2
 const MOST_TRIPS := 3
@@ -42,7 +52,7 @@ const CYLINDER_SHUTS := [0.03, 0.08]
 ## not named reloads like a rifle.
 const KINDS := {"rifle": "rifle", "smg": "smg", "pistol": "pistol", "marksman": "marksman",
 		"shotgun": "shotgun", "hand_cannon": "revolver", "launcher": "heavy", "mortar": "heavy",
-		"rail": "heavy", "pulse": "heavy"}
+		"rail": "heavy", "pulse": "heavy", "cell": "cell"}
 
 
 static func kind_of(fx: String) -> String:
@@ -107,6 +117,27 @@ static func steps(kind: String, empty: bool, rounds: int) -> Array:
 		if kind != "revolver":
 			out.append([float(RACK[2]) + 0.01, "home"])
 	return out
+
+
+## What is heard of a check and when, like `steps`.
+static func check_steps(kind: String) -> Array:
+	match kind:
+		"revolver":
+			return [[CHECK_MAG[0], "out"], [CHECK_MAG[1] + 0.05, "shut"]]
+		"shotgun":
+			return [[CHECK_RACK[0] + 0.02, "back"], [CHECK_RACK[2] + 0.01, "home"]]
+	return [[CHECK_MAG[0] + 0.02, "out"], [CHECK_MAG[1] - 0.01, "in"],
+			[CHECK_RACK[0] + 0.02, "back"], [CHECK_RACK[2] + 0.01, "home"]]
+
+
+## How far back the action is, `t` through a check (0 to 1).
+static func check_rack(t: float) -> float:
+	return CHECK_RACK_SHARE * smoothstep(CHECK_RACK[0], CHECK_RACK[1], t) * (1.0 - smoothstep(CHECK_RACK[2], CHECK_RACK[3], t))
+
+
+## How far a revolver's cylinder is out, `t` through a check (0 to 1).
+static func check_cylinder(t: float) -> float:
+	return smoothstep(CHECK_MAG[0], CHECK_MAG[0] + 0.1, t) * (1.0 - smoothstep(CHECK_MAG[1], CHECK_MAG[1] + 0.08, t))
 
 
 ## How far back the hand has the action at `t` (0 to 1).

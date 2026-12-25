@@ -878,7 +878,9 @@ func _tend_kit(cmd: ActorCommand) -> void:
 	var primary := _primary_index()
 	if primary >= 0 and actor.active_weapon_index != primary and not (actor.weapons[primary] as Gun).is_spent():
 		cmd.switch_weapon = primary
-	elif gun != null and not gun.is_reloading() and gun.ammo_in_mag < gun.mag_size and gun.reserve_ammo > 0:
+	elif gun != null and not gun.is_reloading() and gun.ammo_in_mag < gun.mag_size and gun.reserve_ammo > 0 \
+			and (not gun.battery or gun.ammo_in_mag * 3 < gun.mag_size):
+		# A battery that is not low refills by itself: a cell is not spent on it.
 		cmd.reload_pressed = true
 	elif held == null:
 		var any := _loaded_gun()

@@ -39,7 +39,7 @@ const TAG_KINDS := [
 ]
 
 ## How likely each kind is in an ammo can (`roll_can`).
-const CAN_WEIGHTS := {"rifle": 4.0, "light": 4.0, "shell": 2.0, "cell": 1.0, "grenade": 0.5}
+const CAN_WEIGHTS := {"rifle": 4.0, "light": 4.0, "shell": 2.0, "cell": 1.5, "grenade": 0.5}
 ## The chance a bot carries a stack of the kind its gun fires.
 static var bot_chance := 0.5
 

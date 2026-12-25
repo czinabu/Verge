@@ -1,92 +1,108 @@
 extends RefCounted
-## `--inspect-only`, a mode `visual_check.gd` finds by itself.
-## `-- <output_dir> --inspect-only` shoots the inspect key at work: the
-## rifle, the sidearm, the blade and a toy vehicle looked over, at points
-## through the turn, in first person, third person and from the front.
+## `--inspect-only`, a mode `visual_check.gd` finds by itself: things in the
+## hand looked over with the inspect key, filmed on the Test Range from the
+## player's own camera in both views and from outside.
+##
+##   godot --fixed-fps 60 --path . res://tests/visual_check.tscn -- <dir> --inspect-only \
+##       [tag=before] [items=rifle_carbine,blade_scrap,toy] [views=first,third,front] \
+##       [hold=1] [every=3] [to=300] [size=360] [kit=att_optic_dot,...]
+##
+## Each item is one actor's only weapon ("toy" is a vehicle off the watch).
+## Saves `<dir>/<tag>/<item>/<view>/NNN.jpg`; the key is pressed on frame
+## `PRESS` and nothing else is touched; with `hold=1` it is held down and the
+## mouse taken across, up and down.
+
+const RangeStage := preload("res://tests/visual/range.gd")
+const PRESS := 6
+const TOY := "bike_scrapper"
+## Where each camera outside stands and looks, in the player's frame.
+const CAMERAS := {
+	"front": [Vector3(0.7, 1.45, -1.9), Vector3(0.0, 1.25, 0.0), 40.0],
+	"side": [Vector3(2.1, 1.45, -0.5), Vector3(0.0, 1.25, -0.2), 40.0],
+}
 
 
-## The inspect key: each thing in hand brought in and turned, at points
-## through the look over (`ActionPose.INSPECT_TURNS`), seen from the eyes,
-## over the shoulder and from the right. Saves `inspect.png`, and each shot
-## full size under `inspect/`.
-static func shoot(v: Node, out_dir: String, _args: PackedStringArray) -> void:
-	var raid := Raid.new()
-	v.add_child(raid)
-	raid.start(Worlds.get_world("ashfront"), 42, ["rifle_carbine", "blade_scrap", "pistol_service"])
-	v._armed(raid)
-	for bot in raid.bots:
-		bot.get_node("Brain").set_physics_process(false)
-		bot.global_position += Vector3(0, -500, 0)
-	raid.state_for(raid.player).stowed.append("bike_scrapper")
-	var p := raid.player
-	var controller := PlayerController.new()
-	controller.setup(p)
-	raid.add_child(controller)
-	var hud := Hud.new()
-	hud.setup(raid, controller)
-	raid.add_child(hud)
-	await v._settle(30)
-	p.set_physics_process(false)
-	controller.set_physics_process(false)
-	controller.pitch = -0.05
-	p.cmd.pitch = controller.pitch
-	p.cmd.yaw = controller.yaw
-	var pose := ActionPose.of(p)
-	var slot := {}
+static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
+	var opts := {"tag": "now", "items": "rifle_carbine,pistol_service,blade_scrap,toy", "views": "first,third,front",
+			"every": "3", "to": "300", "size": "360", "kit": "", "hold": ""}
+	for arg in args:
+		var key := arg.get_slice("=", 0)
+		if opts.has(key) and "=" in arg:
+			opts[key] = arg.get_slice("=", 1)
+	for item: String in String(opts["items"]).split(",", false):
+		var kit: Array = ["plate_light"] + Array(String(opts["kit"]).split(",", false))
+		kit.push_front("rifle_carbine" if item == "toy" else item)
+		await _film(v, out_dir.path_join(opts["tag"]).path_join(item), item, kit, opts)
+
+
+## The key held down from `PRESS` to frame 280, the mouse with it.
+static func _hold(controller: PlayerController, frame: int) -> void:
+	if frame == PRESS:
+		Input.action_press("inspect")
+	elif frame == 280:
+		Input.action_release("inspect")
+	if not controller.inspect_turning:
+		return
+	if frame > 60 and frame <= 140:
+		controller.turn_inspected(Vector2(6.0, 0.0))
+	elif frame > 150 and frame <= 200:
+		controller.turn_inspected(Vector2(-4.0, 3.0))
+	elif frame > 210 and frame <= 270:
+		controller.turn_inspected(Vector2(-4.0, -6.0))
+
+
+static func _film(v: Node, dir: String, item: String, kit: Array, opts: Dictionary) -> void:
+	var staged := await RangeStage.stage(v, kit)
+	var raid: Raid = staged.raid
+	var p: Actor = staged.player
+	var controller: PlayerController = staged.controller
+	controller.set_physics_process(true)
+	if item == "toy":
+		p.toy_in_hand = TOY
+		raid.state_for(p).stowed.append(TOY)
+		controller.held_toy = TOY
 	for i in p.weapons.size():
-		if p.weapons[i] is MeleeWeapon:
-			slot["blade"] = i
-		elif p.weapons[i] is Gun and p.weapons[i].is_sidearm:
-			slot["pistol"] = i
-		elif p.weapons[i] is Gun:
-			slot["rifle"] = i
-	var outside := Camera3D.new()
-	outside.fov = 40.0
-	raid.add_child(outside)
-	var rows := ["rifle", "pistol", "blade", "toy"]
-	# `INSPECT_ROWS=rifle,toy` shoots only those.
-	if OS.has_environment("INSPECT_ROWS"):
-		rows = Array(OS.get_environment("INSPECT_ROWS").split(","))
-	# [seconds into the look over, camera]: 0 first person, 1 third, 2 from
-	# the right (the left of the spawn is walled in).
-	var cols := [[0.0, 0], [0.9, 0], [2.3, 0], [2.85, 0], [0.9, 1], [2.3, 1], [0.9, 2], [2.3, 2]]
-	var size := Vector2i(320, 240)
-	var sheet := Image.create(cols.size() * size.x, rows.size() * size.y, false, Image.FORMAT_RGBA8)
-	DirAccess.make_dir_recursive_absolute(out_dir.path_join("inspect"))
-	for row in rows.size():
-		var kind: String = rows[row]
-		p.active_weapon_index = slot.get(kind, -1)
-		controller.held_toy = "bike_scrapper" if kind == "toy" else ""
-		p.toy_in_hand = controller.held_toy
-		p.cmd.inspect = false
-		for k in 40:
+		if p.weapons[i].item_id == item:
+			p._draw_weapon(i)
+	var cam := Camera3D.new()
+	raid.add_child(cam)
+	# A fill light on the camera, so dark armor reads.
+	var fill := OmniLight3D.new()
+	fill.omni_range = 6.0
+	cam.add_child(fill)
+	var size := int(opts["size"])
+	for view: String in String(opts["views"]).split(",", false):
+		var to := dir.path_join(view)
+		DirAccess.make_dir_recursive_absolute(to)
+		var own := view == "first" or view == "third"
+		(staged.hud as CanvasLayer).visible = own
+		controller.view_mode = PlayerController.ViewMode.FIRST if view == "first" else PlayerController.ViewMode.THIRD
+		controller.stop_inspect()
+		for i in 60:
 			await v.get_tree().process_frame
-		for col in cols.size():
-			var at_time: float = cols[col][0]
-			var cam: int = cols[col][1]
-			controller.view_mode = PlayerController.ViewMode.FIRST if cam == 0 else PlayerController.ViewMode.THIRD
-			outside.current = cam == 2
-			controller.camera.current = cam != 2
-			p.cmd.inspect = at_time > 0.0
-			for k in 40:
-				pose.inspect_clock = at_time
-				await v.get_tree().process_frame
-			if cam == 2:
-				var at := p.global_position
-				outside.global_position = at + p.global_basis * Vector3(2.6, 1.6, -0.6)
-				outside.look_at(at + Vector3(0, 1.35, 0))
-			pose.inspect_clock = at_time
+		if own:
+			controller.camera.make_current()
+		else:
+			var spot: Array = CAMERAS[view]
+			cam.fov = spot[2]
+			cam.global_position = p.global_position + (spot[0] as Vector3)
+			cam.look_at(p.global_position + (spot[1] as Vector3))
+			cam.make_current()
+		for frame in int(opts["to"]):
+			if opts["hold"] != "":
+				_hold(controller, frame)
+			elif frame == PRESS:
+				controller.start_inspect()
+			var keep := frame % int(opts["every"]) == 0
+			RenderingServer.render_loop_enabled = keep
+			await v.get_tree().process_frame
+			if not keep:
+				continue
 			await RenderingServer.frame_post_draw
-			var frame := v.get_viewport().get_texture().get_image()
-			frame.save_png(out_dir.path_join("inspect/%s_%d_%s.png" % [kind, int(at_time * 100), ["first", "third", "right"][cam]]))
-			var w := frame.get_width()
-			var h := frame.get_height()
-			var cut_w := h * size.x / size.y
-			var cut := frame.get_region(Rect2i((w - cut_w) / 2, 0, cut_w, h))
-			cut.resize(size.x, size.y)
-			cut.convert(Image.FORMAT_RGBA8)
-			sheet.blit_rect(cut, Rect2i(Vector2i.ZERO, size), Vector2i(col * size.x, row * size.y))
-		print("shot %s" % kind)
-	sheet.save_png(out_dir.path_join("inspect.png"))
-	print("saved inspect.png")
+			var image := v.get_viewport().get_texture().get_image()
+			image.resize(roundi(float(image.get_width()) * size / image.get_height()), size, Image.INTERPOLATE_BILINEAR)
+			image.save_jpg(to.path_join("%03d.jpg" % frame), 0.9)
+		RenderingServer.render_loop_enabled = true
+		print("filmed ", to)
 	raid.queue_free()
+	await v._settle(3)

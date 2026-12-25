@@ -119,6 +119,9 @@ const DESCENT_FOOT := 18.0
 const DESCENT_FLOOR := GALLERY_FLOOR - DESCENT_DROP
 ## How far the well's roof stands over the galleries' roof.
 const DESCENT_ROOF := 3.0
+## Its cover: one on the east landing, two at the foot.
+const DESCENT_CRATES := [Vector3(-6.0, GALLERY_FLOOR - DESCENT_DROP / 3.0, 161.0), Vector3(3.0, DESCENT_FLOOR, 165.0),
+		Vector3(-2.0, DESCENT_FLOOR, 161.0)]
 ## Where the collision ground is cut away ([x0, x1, z0, z1]) so the way on
 ## from the Shaft's foot passes the edge of the ground dropped under it. It is
 ## all under the hall's floor, so nobody can reach the hole from above.
@@ -156,6 +159,21 @@ const HEART_PYLON := 12.0
 const PYLON_RADIUS := 1.8
 const PURGE_WIDTH := 5.0
 const PURGE_DAMAGE := 26.0
+## The balcony's ramps, between these distances off the middle either side.
+const HEART_RAMP := [24.0, 28.5]
+## The Heart's low and tall cover (x, z off its middle; a turn).
+const HEART_HOUSINGS := [[Vector2(-19.0, -17.0), 0.4], [Vector2(18.0, -19.0), -0.3], [Vector2(-21.0, 15.0), 1.2],
+		[Vector2(20.0, 16.0), -1.0], [Vector2(0.0, -22.0), 0.0]]
+const HEART_CRATES := [Vector2(-8.0, -25.0), Vector2(9.0, 22.0)]
+## The vault's door in the wall past the deep beacon: how wide and high, how
+## far up its middle is, and how far it stands out of the wall.
+const VAULT_DOOR := [11.0, 5.5, 1.0]
+## The frozen core: how far over the floor it hangs, its radius, and the
+## hoops it hangs in (their radii; how far each leans and which way).
+const CORE_UP := 19.0
+const CORE_RADIUS := 4.5
+const CORE_HOOPS := [6.0, 6.9, 7.8]
+const CORE_TILTS := [Vector2(1.25, 0.4), Vector2(0.35, 1.9), Vector2(1.45, 2.6)]
 ## The wall sockets the Heart Warden calls Wardens out of, by their angle
 ## from the far wall (the door is at 180).
 const HEART_SOCKETS := [45.0, -45.0, 135.0, -135.0]
@@ -364,6 +382,8 @@ const LISTENING := [
 	{"z": -190.0, "side": 1.0},
 ]
 
+const EngineArt := preload("res://worlds/frostline/engine_art.gd")
+
 ## Kept from the first map built in this run: { navmesh }.
 static var _shared := {}
 ## The ground may be worked out on another thread ahead of a visit
@@ -381,6 +401,10 @@ var _noise := FastNoiseLite.new()
 var _huts: Array[Dictionary] = []
 var _posts: Array[Vector3] = []
 var _engine_at := Vector3.ZERO
+## The Engine's levels as drawn (`EngineArt.dress`), and the level the camera
+## was last in (`EngineArt.show_from`).
+var _engine_levels: Array[Node3D] = []
+var _engine_seen := -1
 var _vents: Array[Vector3] = []
 var _beacons: Array[Vector3] = []
 ## Each beacon's mast box and the way its face is turned (toward the valley's middle).
@@ -423,9 +447,15 @@ var ROCK: Material
 @onready var HULL := Look.surface("metal", {"tint": Color(0.34, 0.38, 0.44), "snow": 0.45, "grime": 0.6, "scale": 0.08})
 @onready var HULL_DARK := Look.surface("metal", {"tint": Color(0.22, 0.25, 0.3), "snow": 0.4, "grime": 0.7, "scale": 0.1})
 @onready var DECK := Look.surface("metal", {"tint": Color(0.3, 0.33, 0.38), "snow": 0.25, "grime": 0.55, "scale": 0.15})
-@onready var FROST := Look.surface("metal", {"tint": Color(0.78, 0.86, 0.95), "snow": 1.0, "grime": 0.0, "scale": 0.3})
-@onready var COOLANT := Look.surface("metal", {"tint": Color(0.5, 0.78, 0.92), "snow": 0.6, "grime": 0.0, "scale": 0.2,
-		"rough_mult": 0.15})
+## The Engine's inside (`EngineArt`): its floors, walls, roofs, gratings and
+## bare steel, and the solids its models are worn over.
+@onready var IN_DECK := EngineArt.surface("deck")
+@onready var IN_WALL := EngineArt.surface("wall")
+@onready var IN_ROOF := EngineArt.surface("roof")
+@onready var IN_GRATE := EngineArt.surface("grate")
+@onready var IN_STEEL := EngineArt.surface("steel")
+@onready var IN_ICE := EngineArt.surface("ice")
+@onready var WORN := EngineArt.surface("worn")
 
 
 func _ready() -> void:
@@ -579,6 +609,8 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera != null and _divide_rock != null:
 		_divide_light(camera.global_position)
+	if camera != null:
+		_show_engine(camera.global_position)
 	if camera != null and is_instance_valid(_weather):
 		# None falls inside the Engine.
 		_weather.visible = not inside_engine(camera.global_position)
@@ -586,6 +618,20 @@ func _process(_delta: float) -> void:
 			_soundscape.shelter = 0.0 if _weather.visible else 1.0
 		_weather.global_position = Vector3(camera.global_position.x, camera.global_position.y - 8.0,
 				camera.global_position.z)
+
+
+## Draws the Engine's levels that can be seen from `eye`, and blends in the
+## air inside, out of the valley's haze, over the first steps past the hatch.
+func _show_engine(eye: Vector3) -> void:
+	var inside := inside_engine(eye)
+	var level := engine_depth(eye) if inside else 4
+	if level != _engine_seen and _engine_levels.size() == EngineArt.LEVELS.size():
+		_engine_seen = level
+		EngineArt.show_from(_engine_levels, level)
+	var shut := 0.0
+	if inside:
+		shut = 1.0 if level > 0 else smoothstep(-ENGINE_RADIUS, -ENGINE_RADIUS + 14.0, engine_local(eye).x)
+	set_meta("close_here", shut)
 
 
 # Keep the cold fill along the valley and its shelves. Return to the original
@@ -622,6 +668,8 @@ func _build_environment() -> void:
 	# to a pale smear, a body a shape at 30 m and gone by 70 m.
 	Planet.atmosphere(self, planet)
 	_divide_mood = get_node_or_null("WarMood") as Look.WarMood
+	if _divide_mood != null:
+		_divide_mood.close = Look.mood_values(EngineArt.AIR, _divide_mood.calm)
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
 		# A low sun throws long shadows: reach far enough to keep them.
@@ -1272,6 +1320,7 @@ func _build_engine() -> void:
 	engine.collision_mask = 0
 	engine.transform = frame
 	_build_hull(engine)
+	_flush_parts(engine)
 	_build_hall(engine)
 	_build_lift_top(engine)
 	_build_shaft(engine)
@@ -1344,6 +1393,9 @@ func _flush_parts(body: Node3D) -> void:
 		mesh.surface_set_material(0, material)
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
+		if material == WORN and EngineArt.ready():
+			# The solid under a model (`EngineArt`): only its shadow is drawn.
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		body.add_child(node)
 	_batches.clear()
 
@@ -1420,41 +1472,54 @@ func _build_hall(engine: StaticBody3D) -> void:
 	var west := -ENGINE_LENGTH * 0.5
 	var east := ENGINE_LENGTH * 0.5
 	# The floor, round the Shaft's well.
-	_part(engine, Vector3(half * 2.0, 1.0, SHAFT_FROM_Z - west), Vector3(0, f - 0.48, (west + SHAFT_FROM_Z) * 0.5), DECK)
-	_part(engine, Vector3(half * 2.0, 1.0, east - SHAFT_TO_Z), Vector3(0, f - 0.48, (east + SHAFT_TO_Z) * 0.5), DECK)
+	_part(engine, Vector3(half * 2.0, 1.0, SHAFT_FROM_Z - west), Vector3(0, f - 0.48, (west + SHAFT_FROM_Z) * 0.5), IN_DECK)
+	_part(engine, Vector3(half * 2.0, 1.0, east - SHAFT_TO_Z), Vector3(0, f - 0.48, (east + SHAFT_TO_Z) * 0.5), IN_DECK)
 	for side: float in [-1.0, 1.0]:
 		_part(engine, Vector3(half - SHAFT_HALF, 1.0, SHAFT_TO_Z - SHAFT_FROM_Z),
-				Vector3(side * (half + SHAFT_HALF) * 0.5, f - 0.48, (SHAFT_FROM_Z + SHAFT_TO_Z) * 0.5), DECK)
+				Vector3(side * (half + SHAFT_HALF) * 0.5, f - 0.48, (SHAFT_FROM_Z + SHAFT_TO_Z) * 0.5), IN_DECK)
 	# Catwalks along both walls, a railing on the open side, ramps up.
 	var walk := f + CATWALK_UP
 	var out := _hall_half(walk + 2.0) - 0.4
 	var inner := out - CATWALK_WIDTH
 	for side: float in [-1.0, 1.0]:
-		_part(engine, Vector3(CATWALK_WIDTH, 0.4, ENGINE_LENGTH - 2.4), Vector3(side * (out - CATWALK_WIDTH * 0.5), walk - 0.2, 0), STEEL)
-		for span: Vector2 in [Vector2(west + 1.2, -27.0), Vector2(-11.0, 7.0), Vector2(23.0, east - 1.2)]:
-			_part(engine, Vector3(0.2, 1.1, span.y - span.x), Vector3(side * inner, walk + 0.55, (span.x + span.y) * 0.5), HULL_DARK)
+		_part(engine, Vector3(CATWALK_WIDTH, 0.4, ENGINE_LENGTH - 2.4), Vector3(side * (out - CATWALK_WIDTH * 0.5), walk - 0.2, 0), IN_GRATE)
+		for span: Vector2 in CATWALK_RAILS:
+			_part(engine, Vector3(0.2, 1.1, span.y - span.x), Vector3(side * inner, walk + 0.55, (span.x + span.y) * 0.5), WORN)
 		var lane := Vector2(side * (inner - 3.4), side * inner)
-		_slope(engine, minf(lane.x, lane.y), maxf(lane.x, lane.y), Vector2(-26.0, walk), Vector2(-12.0, f), STEEL, 0.5)
-		_slope(engine, minf(lane.x, lane.y), maxf(lane.x, lane.y), Vector2(8.0, f), Vector2(22.0, walk), STEEL, 0.5)
+		_slope(engine, minf(lane.x, lane.y), maxf(lane.x, lane.y), Vector2(-26.0, walk), Vector2(-12.0, f), IN_GRATE, 0.5)
+		_slope(engine, minf(lane.x, lane.y), maxf(lane.x, lane.y), Vector2(8.0, f), Vector2(22.0, walk), IN_GRATE, 0.5)
 	# The stator rings: frozen vanes standing in from the hull overhead.
-	for z: float in [-24.0, 0.0, 22.0]:
+	for z: float in HALL_STATORS:
 		for k in 9:
 			var a := (float(k) - 4.0) * 0.3
 			if cos(a) < 0.5:
 				continue
 			var vane_mid := ENGINE_RADIUS - ENGINE_HULL - 4.0
-			_part(engine, Vector3(1.2, 8.0, 2.4), Vector3(sin(a), cos(a), 0.0) * vane_mid + Vector3(0, 0, z), STEEL,
+			_part(engine, Vector3(1.2, 8.0, 2.4), Vector3(sin(a), cos(a), 0.0) * vane_mid + Vector3(0, 0, z), WORN,
 					Basis(Vector3.BACK, -a))
+		# The band their tips meet in.
+		for k in 10:
+			var a := (float(k) - 4.5) * STATOR_SPAN / 5.0
+			_part(engine, Vector3(STATOR_BAND * STATOR_SPAN / 5.0 + 0.1, 0.5, 2.8), Vector3(sin(a), cos(a), 0.0) * (STATOR_BAND + 0.22)
+					+ Vector3(0, 0, z), WORN, Basis(Vector3.BACK, -a))
+	# The turbine's hub, in the west wall.
+	var hub := CylinderShape3D.new()
+	hub.radius = TURBINE_HUB[0]
+	hub.height = TURBINE_HUB[1]
+	var hub_col := CollisionShape3D.new()
+	hub_col.shape = hub
+	hub_col.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, west + ENGINE_HULL + TURBINE_HUB[1] * 0.5))
+	engine.add_child(hub_col)
 	# Fallen vanes, low cover; crates and coolant tanks to stand behind.
 	for spot: Array in HALL_VANES:
 		var at: Vector2 = spot[0]
-		_part(engine, Vector3(9.0, 1.4, 2.4), Vector3(at.x, f + 0.7, at.y), STEEL, Basis(Vector3.UP, spot[1]))
+		_part(engine, Vector3(9.0, 1.4, 2.4), Vector3(at.x, f + 0.7, at.y), WORN, Basis(Vector3.UP, spot[1]))
 	for at: Vector2 in HALL_CRATES:
-		_part(engine, Vector3(3.0, 2.6, 3.0), Vector3(at.x, f + 1.3, at.y), HULL_DARK)
+		_part(engine, Vector3(3.0, 2.6, 3.0), Vector3(at.x, f + 1.3, at.y), WORN)
 	for at: Vector2 in HALL_TANKS:
-		_tank(engine, Vector3(at.x, f, at.y))
+		_tank(engine, Vector3(at.x, f, at.y), 1.6, 5.0, WORN)
 	var frame := engine_frame()
-	_add_warmth(frame * Vector3(-6.0, f, west + 4.0), ENGINE_BAY)
+	_add_hearth(frame * Vector3(-6.0, f, west + 4.0))
 	_add_marker("spawn_cache", frame * Vector3(12.0, f + 0.1, west + 4.0)).set_meta("loot_source", "engine")
 	_add_marker("spawn_cache", frame * Vector3(-(out - CATWALK_WIDTH * 0.5), walk + 0.1, east - 4.0)).set_meta("loot_source", "engine")
 	for at: Vector3 in [Vector3(-4.0, f, -22.0), Vector3(8.0, f, -12.0), Vector3(2.0, f, -32.0),
@@ -1469,6 +1534,16 @@ const HALL_VANES := [
 ]
 const HALL_CRATES := [Vector2(-12.0, -20.0), Vector2(14.0, -32.0), Vector2(4.0, -28.0), Vector2(-14.0, 2.0)]
 const HALL_TANKS := [Vector2(-17.5, -33.0), Vector2(17.5, -33.0), Vector2(-17.5, -2.0), Vector2(17.5, 2.0)]
+## The stator rings: where they stand along the drum, and the inner band their
+## vanes reach in to (its radius, and how far round from the top it runs).
+const HALL_STATORS := [-24.0, 0.0, 22.0]
+const STATOR_BAND := 12.4
+const STATOR_SPAN := 1.15
+## The turbine in the hall's west wall: its hub's radius, and how far it
+## stands out into the hall.
+const TURBINE_HUB := [4.3, 1.5]
+## The catwalks' rails (z from, z to), open where a ramp comes up.
+const CATWALK_RAILS := [Vector2(-36.8, -27.0), Vector2(-11.0, 7.0), Vector2(23.0, 36.8)]
 ## How far each guard keeps from its post.
 const HALL_GUARD := 12.0
 ## How near a player comes before a pocket inside the Engine wakes (metres):
@@ -1481,6 +1556,16 @@ const SHAFT_GUARD := 9.0
 ## The Engine's warm pockets inside: the hall's engine bay and the
 ## Shaft's foot. Somewhere to get warm again on the way down.
 const ENGINE_BAY := {"radius": 4.0, "warmth": 9.0}
+
+
+## Where the Engine's warm pockets are, for the steam over each.
+var _hearths: Array[Vector3] = []
+
+
+## A warm pocket inside: a grate in the floor over what still burns.
+func _add_hearth(at: Vector3) -> void:
+	_hearths.append(at)
+	_add_warmth(at, ENGINE_BAY)
 
 
 ## A coolant tank standing on the floor: something solid to hide behind.
@@ -1514,9 +1599,9 @@ func _build_shaft(engine: StaticBody3D) -> void:
 	var deep := SHAFT_TO_Z - foot
 	var deep_z := (foot + SHAFT_TO_Z) * 0.5
 	for side: float in [-1.0, 1.0]:
-		_part(engine, Vector3(1.0, SHAFT_DEPTH + 1.0, deep + 2.0), Vector3(side * (SHAFT_HALF + 0.5), mid_y - 0.5, deep_z), ICE_WALL)
-		_part(engine, Vector3(0.3, 1.1, length), Vector3(side * (SHAFT_HALF + 0.15), f + 0.55, mid_z), HULL_DARK)
-	_part(engine, Vector3(SHAFT_HALF * 2.0 + 2.0, SHAFT_DEPTH + 1.0, 1.0), Vector3(0, mid_y - 0.5, foot - 0.5), ICE_WALL)
+		_part(engine, Vector3(1.0, SHAFT_DEPTH + 1.0, deep + 2.0), Vector3(side * (SHAFT_HALF + 0.5), mid_y - 0.5, deep_z), IN_WALL)
+		_part(engine, Vector3(0.3, 1.1, length), Vector3(side * (SHAFT_HALF + 0.15), f + 0.55, mid_z), WORN)
+	_part(engine, Vector3(SHAFT_HALF * 2.0 + 2.0, SHAFT_DEPTH + 1.0, 1.0), Vector3(0, mid_y - 0.5, foot - 0.5), IN_WALL)
 	# The east wall, cut by the way on to the Coil Galleries.
 	var door := GALLERY_ROOMS[0] as Array
 	var door_top := low + GALLERY_UP
@@ -1526,23 +1611,23 @@ func _build_shaft(engine: StaticBody3D) -> void:
 	var beside := SHAFT_HALF + 1.0 - jamb
 	for side: float in [-1.0, 1.0]:
 		_part(engine, Vector3(beside, SHAFT_DEPTH + 1.0, 1.0),
-				Vector3(side * (jamb + beside * 0.5), mid_y - 0.5, SHAFT_TO_Z + 0.5), ICE_WALL)
+				Vector3(side * (jamb + beside * 0.5), mid_y - 0.5, SHAFT_TO_Z + 0.5), IN_WALL)
 	_part(engine, Vector3(jamb * 2.0, f - door_top - 1.0, 1.0),
-			Vector3(0, (f + door_top + 1.0) * 0.5, SHAFT_TO_Z + 0.5), ICE_WALL)
-	_part(engine, Vector3(SHAFT_HALF * 2.0, 1.1, 0.3), Vector3(0, f + 0.55, SHAFT_TO_Z - 0.15), HULL_DARK)
+			Vector3(0, (f + door_top + 1.0) * 0.5, SHAFT_TO_Z + 0.5), IN_WALL)
+	_part(engine, Vector3(SHAFT_HALF * 2.0, 1.1, 0.3), Vector3(0, f + 0.55, SHAFT_TO_Z - 0.15), WORN)
 	var gap := SHAFT_HALF - SHAFT_RAMP
-	_part(engine, Vector3(SHAFT_HALF + gap, 1.1, 0.3), Vector3((-SHAFT_HALF + gap) * 0.5, f + 0.55, SHAFT_FROM_Z + 0.15), HULL_DARK)
+	_part(engine, Vector3(SHAFT_HALF + gap, 1.1, 0.3), Vector3((-SHAFT_HALF + gap) * 0.5, f + 0.55, SHAFT_FROM_Z + 0.15), WORN)
 	# Down: the first ramp along the back (+x), the landing, the second along the front.
 	var turn := SHAFT_TO_Z - SHAFT_LANDING
-	_slope(engine, gap, SHAFT_HALF, Vector2(SHAFT_FROM_Z, f), Vector2(turn, mid_y), DECK)
-	_part(engine, Vector3(SHAFT_HALF * 2.0, 0.8, SHAFT_LANDING), Vector3(0, mid_y - 0.4, turn + SHAFT_LANDING * 0.5), DECK)
-	_slope(engine, -SHAFT_HALF, -gap, Vector2(SHAFT_FROM_Z, low), Vector2(turn, mid_y), DECK)
-	_part(engine, Vector3(SHAFT_HALF * 2.0, 1.0, deep), Vector3(0, low - 0.48, deep_z), DECK)
+	_slope(engine, gap, SHAFT_HALF, Vector2(SHAFT_FROM_Z, f), Vector2(turn, mid_y), IN_DECK)
+	_part(engine, Vector3(SHAFT_HALF * 2.0, 0.8, SHAFT_LANDING), Vector3(0, mid_y - 0.4, turn + SHAFT_LANDING * 0.5), IN_DECK)
+	_slope(engine, -SHAFT_HALF, -gap, Vector2(SHAFT_FROM_Z, low), Vector2(turn, mid_y), IN_DECK)
+	_part(engine, Vector3(SHAFT_HALF * 2.0, 1.0, deep), Vector3(0, low - 0.48, deep_z), IN_DECK)
 	# Rails along the ramps' open sides.
-	_slope(engine, gap - 0.3, gap, Vector2(SHAFT_FROM_Z, f + 1.1), Vector2(turn, mid_y + 1.1), HULL_DARK, 1.1)
-	_slope(engine, -gap, -gap + 0.3, Vector2(SHAFT_FROM_Z, low + 1.1), Vector2(turn, mid_y + 1.1), HULL_DARK, 1.1)
+	_slope(engine, gap - 0.3, gap, Vector2(SHAFT_FROM_Z, f + 1.1), Vector2(turn, mid_y + 1.1), WORN, 1.1)
+	_slope(engine, -gap, -gap + 0.3, Vector2(SHAFT_FROM_Z, low + 1.1), Vector2(turn, mid_y + 1.1), WORN, 1.1)
 	var frame := engine_frame()
-	_add_warmth(frame * Vector3(4.0, low, turn), ENGINE_BAY)
+	_add_hearth(frame * Vector3(4.0, low, turn))
 	for at: Vector3 in [Vector3(7.0, low, SHAFT_TO_Z - 2.5), Vector3(0.0, mid_y, SHAFT_TO_Z - 2.0)]:
 		_add_marker("spawn_cache", frame * (at + Vector3(0, 0.1, 0))).set_meta("loot_source", "engine")
 	for at: Vector3 in [Vector3(-4.0, mid_y, turn + 2.0), Vector3(4.0, low, 18.0), Vector3(-1.0, low, turn),
@@ -1557,22 +1642,22 @@ func _build_galleries(engine: StaticBody3D) -> void:
 	var g := GALLERY_FLOOR
 	var shaft := [-SHAFT_HALF, SHAFT_HALF, SHAFT_FROM_Z - SHAFT_FOOT, SHAFT_TO_Z]
 	var well := [-DESCENT_HALF, DESCENT_HALF, DESCENT_FROM_Z, DESCENT_TO_Z]
-	_room_walls(engine, GALLERY_ROOMS, [shaft, well], g, GALLERY_UP, HULL)
+	_room_walls(engine, GALLERY_ROOMS, [shaft, well], g, GALLERY_UP, IN_WALL)
 	for room: Array in GALLERY_ROOMS:
 		var size := Vector2(room[1] - room[0], room[3] - room[2])
 		var mid := Vector2(room[0] + room[1], room[2] + room[3]) * 0.5
-		_part(engine, Vector3(size.x, 1.0, size.y), Vector3(mid.x, g + GALLERY_UP + 0.5, mid.y), HULL_DARK)
+		_part(engine, Vector3(size.x, 1.0, size.y), Vector3(mid.x, g + GALLERY_UP + 0.5, mid.y), IN_ROOF)
 		_floor_round(engine, room, GALLERY_COOLANT, g)
 	var c: Array = GALLERY_COOLANT
 	_part(engine, Vector3(c[1] - c[0], 1.0, c[3] - c[2]),
-			Vector3((c[0] + c[1]) * 0.5, g - 0.48, (c[2] + c[3]) * 0.5), COOLANT)
+			Vector3((c[0] + c[1]) * 0.5, g - 0.48, (c[2] + c[3]) * 0.5), IN_ICE)
 	for at: Vector2 in GALLERY_CRATES:
-		_part(engine, Vector3(3.0, 2.6, 3.0), Vector3(at.x, g + 1.3, at.y), HULL_DARK)
+		_part(engine, Vector3(3.0, 2.6, 3.0), Vector3(at.x, g + 1.3, at.y), WORN)
 	for spot: Array in GALLERY_HOUSINGS:
 		var at: Vector2 = spot[0]
-		_part(engine, Vector3(5.0, 1.6, 2.4), Vector3(at.x, g + 0.8, at.y), STEEL, Basis(Vector3.UP, spot[1]))
+		_part(engine, Vector3(5.0, 1.6, 2.4), Vector3(at.x, g + 0.8, at.y), WORN, Basis(Vector3.UP, spot[1]))
 	for at: Vector2 in coil_spots():
-		_tank(engine, Vector3(at.x, g, at.y), COIL_RADIUS, 5.0, STEEL)
+		_tank(engine, Vector3(at.x, g, at.y), COIL_RADIUS, 5.0, WORN)
 		# The plinth, frost cap and conduit the dressing draws round it
 		# (`_dress_gallery_shell`).
 		for part: Array in [[COIL_RADIUS + 0.3, 0.4, g], [COIL_RADIUS + 0.05, 0.35, g + 5.0], [0.45, GALLERY_UP - 5.2, g + 5.2]]:
@@ -1585,7 +1670,7 @@ func _build_galleries(engine: StaticBody3D) -> void:
 			engine.add_child(col)
 	_build_walkway(engine)
 	var frame := engine_frame()
-	_add_warmth(frame * Vector3(0.0, g, 74.0), ENGINE_BAY)
+	_add_hearth(frame * Vector3(0.0, g, 74.0))
 	for at: Vector2 in [Vector2(21.6, 56.0), Vector2(21.6, 88.0), Vector2(-21.6, 88.0), Vector2(0.0, 106.0)]:
 		_add_marker("spawn_cache", frame * Vector3(at.x, g + 0.1, at.y)).set_meta("loot_source", "engine")
 	for at: Vector2 in [Vector2(13.0, 46.0), Vector2(14.0, 90.0), Vector2(12.0, 72.0), Vector2(-17.5, 58.0),
@@ -1604,19 +1689,19 @@ func _build_walkway(engine: StaticBody3D) -> void:
 	var x1: float = w[1]
 	var z0: float = w[2]
 	var z1: float = w[3]
-	_part(engine, Vector3(x1 - x0, 0.5, z1 - z0), Vector3((x0 + x1) * 0.5, top - 0.25, (z0 + z1) * 0.5), DECK)
-	_slope(engine, x0, x1, Vector2(z0 - WALKWAY_RAMP, g), Vector2(z0, top), DECK)
-	_slope(engine, x0, x1, Vector2(z1, top), Vector2(z1 + WALKWAY_RAMP, g), DECK)
+	_part(engine, Vector3(x1 - x0, 0.5, z1 - z0), Vector3((x0 + x1) * 0.5, top - 0.25, (z0 + z1) * 0.5), IN_GRATE)
+	_slope(engine, x0, x1, Vector2(z0 - WALKWAY_RAMP, g), Vector2(z0, top), IN_GRATE)
+	_slope(engine, x0, x1, Vector2(z1, top), Vector2(z1 + WALKWAY_RAMP, g), IN_GRATE)
 	# The rail on the open side, up the ramps too.
-	_part(engine, Vector3(0.3, 1.1, z1 - z0), Vector3(x0 + 0.15, top + 0.55, (z0 + z1) * 0.5), HULL_DARK)
+	_part(engine, Vector3(0.3, 1.1, z1 - z0), Vector3(x0 + 0.15, top + 0.55, (z0 + z1) * 0.5), WORN)
 	_slope(engine, x0, x0 + 0.3, Vector2(z0 - WALKWAY_RAMP + 2.0, g + 1.1 + WALKWAY_UP * 2.0 / WALKWAY_RAMP),
-			Vector2(z0, top + 1.1), HULL_DARK, 1.1)
+			Vector2(z0, top + 1.1), WORN, 1.1)
 	_slope(engine, x0, x0 + 0.3, Vector2(z1, top + 1.1),
-			Vector2(z1 + WALKWAY_RAMP - 2.0, g + 1.1 + WALKWAY_UP * 2.0 / WALKWAY_RAMP), HULL_DARK, 1.1)
+			Vector2(z1 + WALKWAY_RAMP - 2.0, g + 1.1 + WALKWAY_UP * 2.0 / WALKWAY_RAMP), WORN, 1.1)
 	# Posts under its open edge.
 	var z := z0 + 4.0
 	while z < z1 - 2.0:
-		_part(engine, Vector3(0.5, WALKWAY_UP - 0.5, 0.5), Vector3(x0 + 0.4, g + (WALKWAY_UP - 0.5) * 0.5, z), STEEL)
+		_part(engine, Vector3(0.5, WALKWAY_UP - 0.5, 0.5), Vector3(x0 + 0.4, g + (WALKWAY_UP - 0.5) * 0.5, z), WORN)
 		z += 9.0
 
 
@@ -1656,7 +1741,7 @@ func _floor_round(engine: StaticBody3D, room: Array, hole: Array, y: float) -> v
 		if size.x <= 0.0 or size.y <= 0.0:
 			continue
 		_part(engine, Vector3(size.x, 1.0, size.y),
-				Vector3((piece[0] + piece[1]) * 0.5, y - 0.48, (piece[2] + piece[3]) * 0.5), DECK)
+				Vector3((piece[0] + piece[1]) * 0.5, y - 0.48, (piece[2] + piece[3]) * 0.5), IN_DECK)
 
 
 ## Walls round a set of rooms on a metre grid ([x0, x1, z0, z1], whole
@@ -1736,49 +1821,49 @@ func _build_descent(engine: StaticBody3D) -> void:
 	var mid_z := (from + to) * 0.5
 	var base := bottom - 1.0
 	for side: float in [-1.0, 1.0]:
-		_part(engine, Vector3(1.0, top - base, length + 2.0), Vector3(side * (h + 0.5), (top + base) * 0.5, mid_z), ICE_WALL)
+		_part(engine, Vector3(1.0, top - base, length + 2.0), Vector3(side * (h + 0.5), (top + base) * 0.5, mid_z), IN_WALL)
 	# The east wall, open where the door to the Heart stands.
 	var post := h + 1.0 - HEART_DOOR * 0.5
 	for side: float in [-1.0, 1.0]:
-		_part(engine, Vector3(post, top - base, 1.0), Vector3(side * (HEART_DOOR * 0.5 + post * 0.5), (top + base) * 0.5, to + 0.5), ICE_WALL)
+		_part(engine, Vector3(post, top - base, 1.0), Vector3(side * (HEART_DOOR * 0.5 + post * 0.5), (top + base) * 0.5, to + 0.5), IN_WALL)
 	_part(engine, Vector3(HEART_DOOR, top - bottom - HEART_DOOR_UP, 1.0),
-			Vector3(0, (top + bottom + HEART_DOOR_UP) * 0.5, to + 0.5), ICE_WALL)
+			Vector3(0, (top + bottom + HEART_DOOR_UP) * 0.5, to + 0.5), IN_WALL)
 	# The west wall, open where the way from the galleries comes in. The way
 	# on's own walls and roof stand in its last metre.
 	var door := GALLERY_ROOMS[GALLERY_ROOMS.size() - 1] as Array
 	var jamb := float(door[1]) + 1.0
-	_part(engine, Vector3(h * 2.0 + 2.0, g - 1.0 - base, 1.0), Vector3(0, (g - 1.0 + base) * 0.5, from - 0.5), ICE_WALL)
+	_part(engine, Vector3(h * 2.0 + 2.0, g - 1.0 - base, 1.0), Vector3(0, (g - 1.0 + base) * 0.5, from - 0.5), IN_WALL)
 	for side: float in [-1.0, 1.0]:
 		_part(engine, Vector3(h + 1.0 - jamb, GALLERY_UP + 2.0, 1.0),
-				Vector3(side * (jamb + (h + 1.0 - jamb) * 0.5), g + GALLERY_UP * 0.5, from - 0.5), ICE_WALL)
+				Vector3(side * (jamb + (h + 1.0 - jamb) * 0.5), g + GALLERY_UP * 0.5, from - 0.5), IN_WALL)
 	_part(engine, Vector3(h * 2.0 + 2.0, top - g - GALLERY_UP - 1.0, 1.0),
-			Vector3(0, (top + g + GALLERY_UP + 1.0) * 0.5, from - 0.5), ICE_WALL)
-	_part(engine, Vector3(h * 2.0 + 2.0, 1.0, length + 2.0), Vector3(0, top + 0.5, mid_z), HULL_DARK)
-	_part(engine, Vector3(h * 2.0, 1.0, length), Vector3(0, bottom - 0.48, mid_z), DECK)
+			Vector3(0, (top + g + GALLERY_UP + 1.0) * 0.5, from - 0.5), IN_WALL)
+	_part(engine, Vector3(h * 2.0 + 2.0, 1.0, length + 2.0), Vector3(0, top + 0.5, mid_z), IN_ROOF)
+	_part(engine, Vector3(h * 2.0, 1.0, length), Vector3(0, bottom - 0.48, mid_z), IN_DECK)
 	# The landings: the top one level with the galleries, the east one under
 	# the first ramp's foot, the west one under the top.
-	_part(engine, Vector3(h * 2.0, 1.0, DESCENT_LANDING), Vector3(0, g - 0.48, from + DESCENT_LANDING * 0.5), DECK)
-	_part(engine, Vector3(h * 2.0, 0.8, DESCENT_LANDING), Vector3(0, g - step - 0.4, east + DESCENT_LANDING * 0.5), DECK)
-	_part(engine, Vector3(h * 2.0, 0.8, DESCENT_LANDING), Vector3(0, g - step * 2.0 - 0.4, from + DESCENT_LANDING * 0.5), DECK)
+	_part(engine, Vector3(h * 2.0, 1.0, DESCENT_LANDING), Vector3(0, g - 0.48, from + DESCENT_LANDING * 0.5), IN_DECK)
+	_part(engine, Vector3(h * 2.0, 0.8, DESCENT_LANDING), Vector3(0, g - step - 0.4, east + DESCENT_LANDING * 0.5), IN_DECK)
+	_part(engine, Vector3(h * 2.0, 0.8, DESCENT_LANDING), Vector3(0, g - step * 2.0 - 0.4, from + DESCENT_LANDING * 0.5), IN_DECK)
 	# The ramps. The third is solid down to the floor, so nothing gets under it.
 	var lane := h - DESCENT_LANE
-	_slope(engine, lane, h, Vector2(west, g), Vector2(east, g - step), DECK)
-	_slope(engine, -h, -lane, Vector2(west, g - step * 2.0), Vector2(east, g - step), DECK)
-	_slope(engine, lane, h, Vector2(west, g - step * 2.0), Vector2(east, bottom), DECK, 14.0)
+	_slope(engine, lane, h, Vector2(west, g), Vector2(east, g - step), IN_DECK)
+	_slope(engine, -h, -lane, Vector2(west, g - step * 2.0), Vector2(east, g - step), IN_DECK)
+	_slope(engine, lane, h, Vector2(west, g - step * 2.0), Vector2(east, bottom), IN_DECK, 14.0)
 	# Rails along the ramps' inner edges and across the landings' open edges.
-	_slope(engine, lane, lane + 0.3, Vector2(west, g + 1.1), Vector2(east, g - step + 1.1), HULL_DARK, 1.1)
-	_slope(engine, -lane - 0.3, -lane, Vector2(west, g - step * 2.0 + 1.1), Vector2(east, g - step + 1.1), HULL_DARK, 1.1)
-	_slope(engine, lane, lane + 0.3, Vector2(west, g - step * 2.0 + 1.1), Vector2(east, bottom + 1.1), HULL_DARK, 1.1)
-	_part(engine, Vector3(h + lane, 1.1, 0.3), Vector3((lane - h) * 0.5, g + 0.55, west - 0.15), HULL_DARK)
-	_part(engine, Vector3(lane * 2.0, 1.1, 0.3), Vector3(0, g - step + 0.55, east + 0.15), HULL_DARK)
-	_part(engine, Vector3(h * 2.0, 1.1, 0.3), Vector3(0, g - step + 0.55, east + DESCENT_LANDING - 0.15), HULL_DARK)
-	_part(engine, Vector3(lane * 2.0, 1.1, 0.3), Vector3(0, g - step * 2.0 + 0.55, west - 0.15), HULL_DARK)
+	_slope(engine, lane, lane + 0.3, Vector2(west, g + 1.1), Vector2(east, g - step + 1.1), WORN, 1.1)
+	_slope(engine, -lane - 0.3, -lane, Vector2(west, g - step * 2.0 + 1.1), Vector2(east, g - step + 1.1), WORN, 1.1)
+	_slope(engine, lane, lane + 0.3, Vector2(west, g - step * 2.0 + 1.1), Vector2(east, bottom + 1.1), WORN, 1.1)
+	_part(engine, Vector3(h + lane, 1.1, 0.3), Vector3((lane - h) * 0.5, g + 0.55, west - 0.15), WORN)
+	_part(engine, Vector3(lane * 2.0, 1.1, 0.3), Vector3(0, g - step + 0.55, east + 0.15), WORN)
+	_part(engine, Vector3(h * 2.0, 1.1, 0.3), Vector3(0, g - step + 0.55, east + DESCENT_LANDING - 0.15), WORN)
+	_part(engine, Vector3(lane * 2.0, 1.1, 0.3), Vector3(0, g - step * 2.0 + 0.55, west - 0.15), WORN)
 	# Cover at the foot and on the east landing.
-	for at: Vector3 in [Vector3(-6.0, g - step, east + 3.0), Vector3(3.0, bottom, 165.0), Vector3(-2.0, bottom, 161.0)]:
-		_part(engine, Vector3(3.0, 2.6, 3.0), at + Vector3(0, 1.3, 0), HULL_DARK)
+	for at: Vector3 in DESCENT_CRATES:
+		_part(engine, Vector3(3.0, 2.6, 3.0), at + Vector3(0, 1.3, 0), WORN)
 	# The cable lift's lower stop and its switch.
 	_lift_cage(engine, Vector3(LIFT_FOOT.x, bottom, LIFT_FOOT.y), bottom + GALLERY_UP)
-	_part(engine, Vector3(1.4, 1.3, 0.8), Vector3(LIFT_SWITCH.x, bottom + 0.65, LIFT_SWITCH.y + 1.2), STEEL)
+	_part(engine, Vector3(1.4, 1.3, 0.8), Vector3(LIFT_SWITCH.x, bottom + 0.65, LIFT_SWITCH.y + 1.2), WORN)
 	var frame := engine_frame()
 	var lift_stop := _add_marker("lift_stop", frame * Vector3(LIFT_FOOT.x, bottom + 0.1, LIFT_FOOT.y))
 	lift_stop.set_meta("lift", LIFT_ID)
@@ -1787,7 +1872,7 @@ func _build_descent(engine: StaticBody3D) -> void:
 	switch.set_meta("lift", LIFT_ID)
 	switch.set_meta("radius", LIFT_STOP)
 	switch.set_meta("name", "Cable lift")
-	_add_warmth(frame * Vector3(5.0, bottom, 172.0), ENGINE_BAY)
+	_add_hearth(frame * Vector3(5.0, bottom, 172.0))
 	for at: Vector3 in [Vector3(8.0, g - step, east + 3.0), Vector3(9.0, bottom, 174.0)]:
 		_add_marker("spawn_cache", frame * (at + Vector3(0, 0.1, 0))).set_meta("loot_source", "engine")
 	for at: Vector3 in [Vector3(4.0, g, from + 3.0), Vector3(-6.0, g - step, east + 1.5),
@@ -1813,8 +1898,8 @@ func _lift_cage(engine: StaticBody3D, at: Vector3, head: float) -> void:
 	var half := LIFT_CAGE * 0.5
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 		_part(engine, Vector3(0.4, head - at.y, 0.4),
-				Vector3(at.x + corner.x * (half - 0.2), (at.y + head) * 0.5, at.z + corner.y * (half - 0.2)), STEEL)
-	_part(engine, Vector3(LIFT_CAGE, 0.5, LIFT_CAGE), Vector3(at.x, head + 0.25, at.z), HULL_DARK)
+				Vector3(at.x + corner.x * (half - 0.2), (at.y + head) * 0.5, at.z + corner.y * (half - 0.2)), IN_STEEL)
+	_part(engine, Vector3(LIFT_CAGE, 0.5, LIFT_CAGE), Vector3(at.x, head + 0.25, at.z), IN_STEEL)
 
 
 ## The Heart: the way on from the Descent's door, the round chamber with its
@@ -1832,16 +1917,16 @@ func _build_heart(engine: StaticBody3D) -> void:
 	var way_from := DESCENT_TO_Z
 	var way_to := c - r + 2.5
 	var way_mid := (way_from + way_to) * 0.5
-	_part(engine, Vector3(HEART_DOOR + 4.0, 1.0, way_to - way_from), Vector3(0, bottom - 0.48, way_mid), DECK)
+	_part(engine, Vector3(HEART_DOOR + 4.0, 1.0, way_to - way_from), Vector3(0, bottom - 0.48, way_mid), IN_DECK)
 	for side: float in [-1.0, 1.0]:
 		_part(engine, Vector3(2.0, HEART_DOOR_UP + 1.0, way_to - way_from + 1.0),
-				Vector3(side * (HEART_DOOR * 0.5 + 1.0), bottom + (HEART_DOOR_UP + 1.0) * 0.5, way_mid), ICE_WALL)
-	_part(engine, Vector3(HEART_DOOR + 4.0, 1.0, way_to - way_from + 1.0), Vector3(0, bottom + HEART_DOOR_UP + 0.5, way_mid), HULL_DARK)
-	_add_warmth(frame * Vector3(0, bottom, way_from + 3.0), ENGINE_BAY)
+				Vector3(side * (HEART_DOOR * 0.5 + 1.0), bottom + (HEART_DOOR_UP + 1.0) * 0.5, way_mid), IN_WALL)
+	_part(engine, Vector3(HEART_DOOR + 4.0, 1.0, way_to - way_from + 1.0), Vector3(0, bottom + HEART_DOOR_UP + 0.5, way_mid), IN_ROOF)
+	_add_hearth(frame * Vector3(0, bottom, way_from + 3.0))
 	# The chamber: floor and roof, and its wall round in segments, open at the
 	# door. A segment's inner face stands at the radius.
-	_part(engine, Vector3(r * 2.0 + 4.0, 1.0, r * 2.0 + 4.0), Vector3(0, bottom - 0.48, c), DECK)
-	_part(engine, Vector3(r * 2.0 + 4.0, 1.0, r * 2.0 + 4.0), Vector3(0, bottom + up + 0.5, c), HULL_DARK)
+	_part(engine, Vector3(r * 2.0 + 4.0, 1.0, r * 2.0 + 4.0), Vector3(0, bottom - 0.48, c), IN_DECK)
+	_part(engine, Vector3(r * 2.0 + 4.0, 1.0, r * 2.0 + 4.0), Vector3(0, bottom + up + 0.5, c), IN_ROOF)
 	var step := TAU / HEART_SEGMENTS
 	var wide := r * step + 0.3
 	for i in HEART_SEGMENTS:
@@ -1849,30 +1934,30 @@ func _build_heart(engine: StaticBody3D) -> void:
 		var turn := Basis(Vector3.UP, a)
 		var out := Vector3(sin(a), 0, cos(a))
 		if absf(wrapf(a - PI, -PI, PI)) > step * 0.6:
-			_part(engine, Vector3(wide, up + 1.0, 1.2), out * (r + 0.6) + Vector3(0, bottom + up * 0.5, c), ICE_WALL, turn)
+			_part(engine, Vector3(wide, up + 1.0, 1.2), out * (r + 0.6) + Vector3(0, bottom + up * 0.5, c), IN_WALL, turn)
 		else:
 			var over := up - HEART_DOOR_UP
 			_part(engine, Vector3(wide, over + 0.5, 1.2), out * (r + 0.6) + Vector3(0, bottom + HEART_DOOR_UP + over * 0.5 + 0.25, c),
-					ICE_WALL, turn)
+					IN_WALL, turn)
 		# The balcony round it, and its rail but where the ramps come up.
 		var ledge := r - HEART_LEDGE * 0.5
 		_part(engine, Vector3((r - HEART_LEDGE * 0.5) * step + 0.4, 0.8, HEART_LEDGE + 0.2),
-				out * ledge + Vector3(0, bottom + HEART_BALCONY - 0.4, c), DECK, turn)
+				out * ledge + Vector3(0, bottom + HEART_BALCONY - 0.4, c), IN_DECK, turn)
 		if absf(absf(wrapf(a, -PI, PI)) - deg_to_rad(70.0)) > deg_to_rad(12.0):
 			_part(engine, Vector3((r - HEART_LEDGE) * step + 0.2, 1.1, 0.3),
-					out * (r - HEART_LEDGE + 0.15) + Vector3(0, bottom + HEART_BALCONY + 0.55, c), HULL_DARK, turn)
+					out * (r - HEART_LEDGE + 0.15) + Vector3(0, bottom + HEART_BALCONY + 0.55, c), WORN, turn)
 	# A ramp up each side to a landing on the balcony.
 	for side: float in [-1.0, 1.0]:
-		var near := 24.0
-		var far := 28.5
+		var near: float = HEART_RAMP[0]
+		var far: float = HEART_RAMP[1]
 		var xs := [near, far] if side > 0.0 else [-far, -near]
-		_slope(engine, xs[0], xs[1], Vector2(c - 12.0, bottom), Vector2(c + 8.0, bottom + HEART_BALCONY), DECK, 1.0)
+		_slope(engine, xs[0], xs[1], Vector2(c - 12.0, bottom), Vector2(c + 8.0, bottom + HEART_BALCONY), IN_DECK, 1.0)
 		var rail_x := side * near
-		_slope(engine, rail_x - 0.15, rail_x + 0.15, Vector2(c - 12.0, bottom + 1.1), Vector2(c + 8.0, bottom + HEART_BALCONY + 1.1), HULL_DARK, 1.1)
-		_part(engine, Vector3(r - 22.5, 0.8, 6.0), Vector3(side * (22.5 + (r - 22.5) * 0.5), bottom + HEART_BALCONY - 0.4, c + 11.0), DECK)
+		_slope(engine, rail_x - 0.15, rail_x + 0.15, Vector2(c - 12.0, bottom + 1.1), Vector2(c + 8.0, bottom + HEART_BALCONY + 1.1), WORN, 1.1)
+		_part(engine, Vector3(r - 22.5, 0.8, 6.0), Vector3(side * (22.5 + (r - 22.5) * 0.5), bottom + HEART_BALCONY - 0.4, c + 11.0), IN_DECK)
 	# The pylons, floor to roof: cover a solo player dashes round.
 	for spot: Vector2 in heart_pylons():
-		_tank(engine, Vector3(spot.x, bottom, spot.y), PYLON_RADIUS, up, HULL_DARK)
+		_tank(engine, Vector3(spot.x, bottom, spot.y), PYLON_RADIUS, up, WORN)
 		# The collar the dressing puts round its foot (`_dress_heart`).
 		var collar := CylinderShape3D.new()
 		collar.radius = PYLON_RADIUS + 0.6
@@ -1882,12 +1967,29 @@ func _build_heart(engine: StaticBody3D) -> void:
 		foot.position = Vector3(spot.x, bottom + 0.6, spot.y)
 		engine.add_child(foot)
 	# Cover: fallen housings and crates off the middle.
-	for spot: Array in [[Vector2(-19.0, c - 17.0), 0.4], [Vector2(18.0, c - 19.0), -0.3], [Vector2(-21.0, c + 15.0), 1.2],
-			[Vector2(20.0, c + 16.0), -1.0], [Vector2(0.0, c - 22.0), 0.0]]:
+	for spot: Array in HEART_HOUSINGS:
 		var at: Vector2 = spot[0]
-		_part(engine, Vector3(5.0, 1.6, 2.2), Vector3(at.x, bottom + 0.8, at.y), HULL_DARK, Basis(Vector3.UP, float(spot[1])))
-	for at: Vector2 in [Vector2(-8.0, c - 25.0), Vector2(9.0, c + 22.0)]:
-		_part(engine, Vector3(3.0, 2.6, 3.0), Vector3(at.x, bottom + 1.3, at.y), HULL_DARK)
+		_part(engine, Vector3(5.0, 1.6, 2.2), Vector3(at.x, bottom + 0.8, c + at.y), WORN, Basis(Vector3.UP, float(spot[1])))
+	for at: Vector2 in HEART_CRATES:
+		_part(engine, Vector3(3.0, 2.6, 3.0), Vector3(at.x, bottom + 1.3, c + at.y), WORN)
+	# The core and the hoops it hangs in, for whoever flies up to them.
+	var core := SphereShape3D.new()
+	core.radius = CORE_RADIUS + 0.3
+	var core_col := CollisionShape3D.new()
+	core_col.shape = core
+	core_col.position = Vector3(0, bottom + CORE_UP, c)
+	engine.add_child(core_col)
+	for k in CORE_HOOPS.size():
+		var hoop: float = CORE_HOOPS[k]
+		var tilt: Vector2 = CORE_TILTS[k]
+		var axis := Vector3(sin(tilt.x) * cos(tilt.y), cos(tilt.x), sin(tilt.x) * sin(tilt.y))
+		var lean := Basis(Quaternion(Vector3.UP, axis))
+		for i in 12:
+			var turn := lean * Basis(Vector3.UP, TAU * i / 12.0)
+			_part(engine, Vector3(hoop * TAU / 12.0, 0.7, 0.7), Vector3(0, bottom + CORE_UP, c) + turn.z * hoop, WORN, turn)
+	# The vault's door, and the deep beacon's mast before it.
+	_part(engine, Vector3(VAULT_DOOR[0], VAULT_DOOR[0], VAULT_DOOR[2]), Vector3(0, bottom + VAULT_DOOR[1], c + r - VAULT_DOOR[2] * 0.5), WORN)
+	_part(engine, Vector3(0.5, 5.0, 0.5), Vector3(0, bottom + 2.5, c + 20.0), IN_STEEL)
 	# The keeper, in the middle under the core.
 	var boss := _add_marker("spawn_boss", frame * Vector3(0, bottom + 0.1, c + 2.0))
 	boss.set_meta("faction", "warden")
@@ -2942,11 +3044,12 @@ func _beacon_snow() -> Material:
 
 
 ## Warm air rising off something into the cold: soft white puffs.
-func _steam(at: Vector3, size: float) -> CPUParticles3D:
+func _steam(at: Vector3, size: float, thick := 0.32) -> CPUParticles3D:
 	var puffs := CPUParticles3D.new()
 	puffs.position = at
 	puffs.amount = 14
 	puffs.lifetime = 3.2
+	puffs.preprocess = 3.2
 	puffs.local_coords = false
 	puffs.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	puffs.emission_sphere_radius = 0.6 * size
@@ -2964,7 +3067,7 @@ func _steam(at: Vector3, size: float) -> CPUParticles3D:
 	var fade := Gradient.new()
 	fade.set_color(0, Color(1, 1, 1, 0.0))
 	fade.set_color(1, Color(1, 1, 1, 0.0))
-	fade.add_point(0.2, Color(0.95, 0.97, 1.0, 0.32))
+	fade.add_point(0.2, Color(0.95, 0.97, 1.0, thick))
 	puffs.color_ramp = fade
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.8, 0.8)
@@ -2974,6 +3077,10 @@ func _steam(at: Vector3, size: float) -> CPUParticles3D:
 	mat.vertex_color_use_as_albedo = true
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.albedo_texture = _puff_texture()
+	# Thin right at the eye, so walking through it never whites the view out.
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 0.8
+	mat.distance_fade_max_distance = 5.0
 	quad.material = mat
 	puffs.mesh = quad
 	return puffs
@@ -3004,10 +3111,8 @@ func _puff_texture() -> Texture2D:
 	return _shared["puff"]
 
 
-## The Engine's one light still blinks over its hatch. Inside, the grid's
-## teal still glows along the catwalks and round the stator rings, a few
-## amber work lamps burn, and the sealed way on at the Shaft's foot shows
-## its warning stripe.
+## The Engine's one light still blinks over its hatch. Inside is
+## `EngineArt`'s: a model and the lamps (`engine_lamps`) a level.
 func _dress_engine(art: Node3D) -> void:
 	var frame := engine_frame()
 	var teal := _glow(Color(0.2, 1.0, 0.85), 6.0)
@@ -3026,176 +3131,60 @@ func _dress_engine(art: Node3D) -> void:
 	var blink := create_tween().set_loops()
 	blink.tween_property(light, "light_energy", 0.3, 0.15).set_delay(1.6)
 	blink.tween_property(light, "light_energy", 5.0, 0.15)
-	var strip := _glow(Color(0.2, 1.0, 0.85), 3.0)
-	var amber := _glow(Color(1.0, 0.55, 0.2), 3.0)
-	var walk := HALL_FLOOR + CATWALK_UP
-	var inner := _hall_half(walk + 2.0) - 0.4 - CATWALK_WIDTH
-	for side: float in [-1.0, 1.0]:
-		if not await Look.breathe(art):
-			return
-		_glow_box(art, frame, Vector3(0.3, 0.15, ENGINE_LENGTH - 4.0), Vector3(side * (inner + 0.4), walk - 0.5, 0), strip)
-		_glow_box(art, frame, Vector3(0.3, 0.12, SHAFT_TO_Z - SHAFT_FROM_Z), Vector3(side * (SHAFT_HALF - 0.3),
-				HALL_FLOOR - SHAFT_DEPTH * 0.5 + 3.0, (SHAFT_FROM_Z + SHAFT_TO_Z) * 0.5), strip)
-	for z: float in [-24.0, 0.0, 22.0]:
-		if not await Look.breathe(art):
-			return
-		_lamp_at(art, frame * Vector3(0, 9.0, z), Color(0.45, 0.85, 1.0), 6.0, 36.0)
-	for spot: Vector3 in [Vector3(-12.0, 6.0, -32.0), Vector3(12.0, 6.0, -8.0), Vector3(-12.0, 6.0, 16.0)]:
-		if not await Look.breathe(art):
-			return
-		_lamp_at(art, frame * (spot + Vector3(0, HALL_FLOOR, 0)), Color(1.0, 0.6, 0.3), 4.0, 18.0)
-	# Down the Shaft.
-	var mid := (SHAFT_FROM_Z + SHAFT_TO_Z) * 0.5
-	_lamp_at(art, frame * Vector3(0, HALL_FLOOR - 6.0, mid), Color(1.0, 0.6, 0.3), 5.0, 26.0)
-	_lamp_at(art, frame * Vector3(0, HALL_FLOOR - SHAFT_DEPTH + 6.0, mid), Color(0.3, 0.9, 1.0), 5.0, 26.0)
-	# The way on to the galleries: a lit frame round the Shaft's east door.
-	var low := GALLERY_FLOOR
-	_glow_box(art, frame, Vector3(10.0, 0.3, 0.2), Vector3(0, low + GALLERY_UP - 0.2, SHAFT_TO_Z - 0.05), strip)
-	for x: float in [-5.0, 5.0]:
-		if not await Look.breathe(art):
-			return
-		_glow_box(art, frame, Vector3(0.3, GALLERY_UP, 0.2), Vector3(x, low + GALLERY_UP * 0.5, SHAFT_TO_Z - 0.05), strip)
-	_dress_galleries(art, frame, strip, amber)
-	_dress_descent(art, frame, strip, amber)
+	_engine_levels = await EngineArt.dress(art, frame, engine_lamps())
+	if _engine_levels.size() < EngineArt.LEVELS.size():
+		return
+	for at in _hearths:
+		art.add_child(_steam(at + Vector3(0, 0.1, 0), 0.5, 0.1))
 	_dress_lift(art, frame)
-	_dress_heart(art, frame, amber)
+	_dress_heart(_engine_levels[3])
 
 
-## The galleries: lamps down both halls (cold blue over the coolant), a lit
-## strip along every long wall, glowing bands round the Engine Coils and a
-## faint light off the coolant.
-func _dress_galleries(art: Node3D, frame: Transform3D, strip: Material, amber: Material) -> void:
+## The Engine's lamps by level (`EngineArt.dress`): where, in the drum's own
+## frame, colour, energy and reach. Cold light falls from the ice overhead and
+## warm light comes from low down, so a body between them stands out from
+## both; every warm pocket has a lamp of its own, the brightest warm thing
+## near it.
+static func engine_lamps() -> Array:
+	var day := EngineArt.DAY
+	var warm := EngineArt.WARM
+	var ember := EngineArt.EMBER
+	var f := HALL_FLOOR
 	var g := GALLERY_FLOOR
-	var roof := g + GALLERY_UP
-	var cool := _glow(Color(0.7, 0.95, 1.0), 4.0)
-	var warm := _glow(Color(1.0, 0.75, 0.45), 4.0)
-	for z: float in [50.0, 74.0, 98.0]:
-		_hung_lamp(art, frame, Vector3(11.0, roof - 1.0, z), roof, cool, Color(0.35, 0.95, 1.0), 4.5, 24.0)
-		_hung_lamp(art, frame, Vector3(-13.0, roof - 1.0, z), roof, cool, Color(0.45, 0.7, 1.0), 4.0, 24.0)
-	for z: float in [43.0, 105.0]:
-		_hung_lamp(art, frame, Vector3(0.0, roof - 1.6, z), roof, warm, Color(1.0, 0.6, 0.3), 3.5, 16.0)
-	_dress_gallery_shell(g)
-	# Strips along the long halls' walls, broken where a cross hall or an
-	# alcove opens in them.
-	for run: Array in GALLERY_WALL_RUNS:
-		var face: float = run[0]
-		var into := 0.55 if face < 10.0 else -0.55
-		for side: float in [-1.0, 1.0]:
-			var length: float = float(run[2]) - float(run[1]) - 1.0
-			_glow_box(art, frame, Vector3(0.2, 0.12, length),
-					Vector3(side * (face + into), g + 2.6, (float(run[1]) + float(run[2])) * 0.5), strip)
-	var coil := _glow(Color(1.0, 0.55, 0.2), 4.0)
-	var band := CylinderMesh.new()
-	band.top_radius = COIL_RADIUS + 0.06
-	band.bottom_radius = COIL_RADIUS + 0.06
-	band.height = 0.25
-	band.radial_segments = 14
-	band.material = coil
-	for at: Vector2 in coil_spots():
-		for up: float in [1.2, 2.5, 3.8]:
-			var ring := MeshInstance3D.new()
-			ring.mesh = band
-			ring.position = frame * Vector3(at.x, g + up, at.y)
-			art.add_child(ring)
-	var c: Array = GALLERY_COOLANT
-	var cold := _glow(Color(0.5, 0.85, 1.0), 1.2)
-	for x: float in [c[0] + 0.1, c[1] - 0.1]:
-		_glow_box(art, frame, Vector3(0.12, 0.05, c[3] - c[2]), Vector3(x, g + 0.03, (c[2] + c[3]) * 0.5), cold)
-	_glow_box(art, frame, Vector3(0.3, 0.3, 0.2), Vector3(0, g + GALLERY_UP - 0.4, 110.1), amber)
-	var mist := StandardMaterial3D.new()
-	mist.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mist.albedo_color = Color(0.75, 0.9, 1.0, 0.09)
-	mist.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for up: float in [0.25, 0.6, 1.0]:
-		_glow_box(art, frame, Vector3(c[1] - c[0] + 0.6, 0.01, c[3] - c[2] - 1.0),
-				Vector3((c[0] + c[1]) * 0.5, g + up, (c[2] + c[3]) * 0.5), mist)
-	# The walkway's edge, lit like the hall's catwalks.
-	var w: Array = WALKWAY
-	_glow_box(art, frame, Vector3(0.2, 0.12, float(w[3]) - float(w[2])),
-			Vector3(float(w[0]) + 0.1, g + WALKWAY_UP - 0.4, (float(w[2]) + float(w[3])) * 0.5), strip)
-	_flush_deco(art, frame)
-
-
-## The galleries' shell, so they read as the inside of a machine: ribs up
-## the long walls, beams across the roof, pipes and cable trays along the
-## walls, the coils' plinths, frosted caps and conduits, kerbs along the
-## coolant. All of it decoration, merged.
-func _dress_gallery_shell(g: float) -> void:
-	var roof := g + GALLERY_UP
-	for run: Array in GALLERY_WALL_RUNS:
-		var face: float = run[0]
-		var into := 1.0 if face < 10.0 else -1.0
-		for side: float in [-1.0, 1.0]:
-			var z: float = float(run[1]) + 1.0
-			while z < float(run[2]) - 0.5:
-				_deco(Vector3(0.4, GALLERY_UP, 0.7), Vector3(side * (face + into * 0.25), g + GALLERY_UP * 0.5, z), HULL_DARK)
-				z += 4.0
-			var length: float = float(run[2]) - float(run[1])
-			var mid := (float(run[1]) + float(run[2])) * 0.5
-			if into < 0.0:
-				for up: float in [7.0, 7.7]:
-					_deco_cyl(0.22, length, Vector3(side * (face - 0.6), g + up, run[1]), STEEL, Basis(Vector3.RIGHT, PI / 2.0))
-			else:
-				_deco(Vector3(0.7, 0.15, length), Vector3(side * (face + 0.55), g + 7.4, mid), STEEL)
-				_deco(Vector3(0.7, 0.4, 0.05), Vector3(side * (face + 0.55), g + 7.55, mid), HULL_DARK)
-	var z := 41.0
-	while z < 109.0:
-		for x: float in [-13.0, 13.0]:
-			_deco(Vector3(14.0, 0.7, 0.6), Vector3(x, roof - 0.35, z), HULL_DARK)
-		z += 6.0
-	for at: Vector2 in coil_spots():
-		_deco_cyl(COIL_RADIUS + 0.3, 0.4, Vector3(at.x, g, at.y), HULL_DARK)
-		_deco_cyl(COIL_RADIUS + 0.05, 0.35, Vector3(at.x, g + 5.0, at.y), FROST)
-		_deco_cyl(0.45, GALLERY_UP - 5.2, Vector3(at.x, g + 5.2, at.y), STEEL)
-	var c: Array = GALLERY_COOLANT
-	for x: float in [c[0] - 0.15, c[1] + 0.15]:
-		_deco(Vector3(0.3, 0.2, c[3] - c[2]), Vector3(x, g + 0.1, (c[2] + c[3]) * 0.5), STEEL)
-
-
-## The long halls' walls ([x of the face, z from, z to]), broken where a
-## cross hall or an alcove opens in them.
-const GALLERY_WALL_RUNS := [[6.0, 48.0, 69.0], [6.0, 79.0, 100.0], [20.0, 38.0, 52.0], [20.0, 60.0, 84.0],
-		[20.0, 92.0, 110.0]]
-
-
-## The Descent: a lamp over each landing and the foot, strips down the
-## lanes, and the open door to the Heart, marked out in amber.
-func _dress_descent(art: Node3D, frame: Transform3D, strip: Material, amber: Material) -> void:
-	var g := GALLERY_FLOOR
+	var d := DESCENT_FLOOR
+	var c := HEART_Z
 	var step := DESCENT_DROP / 3.0
-	var mid := (DESCENT_FROM_Z + DESCENT_TO_Z) * 0.5
-	var top := g + GALLERY_UP + DESCENT_ROOF
-	var cool := _glow(Color(0.7, 0.95, 1.0), 4.0)
-	var warm := _glow(Color(1.0, 0.75, 0.45), 4.0)
-	_hung_lamp(art, frame, Vector3(0, g + GALLERY_UP, DESCENT_FROM_Z + 3.0), top, cool, Color(0.35, 0.95, 1.0), 4.5, 26.0)
-	_hung_lamp(art, frame, Vector3(0, g - step + 6.0, DESCENT_TO_Z - DESCENT_FOOT + 3.0), top, warm, Color(1.0, 0.6, 0.3), 4.5, 26.0)
-	_hung_lamp(art, frame, Vector3(0, g - step * 2.0 + 6.0, DESCENT_FROM_Z + 3.0), top, cool, Color(0.35, 0.95, 1.0), 4.5, 26.0)
-	_hung_lamp(art, frame, Vector3(0, DESCENT_FLOOR + 7.0, DESCENT_TO_Z - 8.0), top, warm, Color(1.0, 0.6, 0.3), 5.0, 28.0)
-	_hung_lamp(art, frame, Vector3(0, g - step * 1.5, mid), top, cool, Color(0.45, 0.7, 1.0), 4.0, 30.0)
-	# The well's lining: ribs up its long walls, girders under its roof and
-	# pipes down either side of the Heart's door.
-	var base := DESCENT_FLOOR
-	var z := DESCENT_FROM_Z + 2.0
-	while z < DESCENT_TO_Z - 1.0:
-		for side: float in [-1.0, 1.0]:
-			_deco(Vector3(0.4, top - base, 0.8), Vector3(side * (DESCENT_HALF - 0.2), (top + base) * 0.5, z), HULL_DARK)
-		_deco(Vector3(DESCENT_HALF * 2.0, 0.8, 0.6), Vector3(0, top - 0.4, z), HULL_DARK)
-		z += 6.0
-	for x: float in [-8.0, -7.2, 7.2, 8.0]:
-		_deco_cyl(0.3, top - base, Vector3(x, base, DESCENT_TO_Z - 0.4), STEEL)
+	var hall := [
+		[Vector3(-15, f + 5.0, HATCH_Z), day, 6.0, 24.0], [Vector3(0, 9.0, -22), day, 5.0, 30.0],
+		[Vector3(0, 8.0, 2), day, 5.0, 30.0], [Vector3(2, 8.0, 27), day, 6.0, 28.0],
+		[Vector3(0, 1.0, -31), ember, 7.0, 22.0], [Vector3(-6, f + 1.4, -34), warm, 3.0, 9.0],
+		[Vector3(13, f + 3.5, -18), warm, 3.0, 15.0], [Vector3(-13, f + 3.5, 4), warm, 3.0, 15.0],
+		[Vector3(0, f - 8.0, 18), day, 4.0, 22.0], [Vector3(-7, g + 4.0, 8), day, 3.5, 18.0],
+		[Vector3(4, g + 1.6, SHAFT_TO_Z - SHAFT_LANDING), warm, 5.0, 16.0],
+	]
+	var galleries := [[Vector3(0, g + 1.6, 74), warm, 4.5, 14.0], [Vector3(0, g + 6.0, 43), day, 3.0, 15.0], [Vector3(0, g + 6.0, 105), day, 3.0, 15.0]]
 	for side: float in [-1.0, 1.0]:
-		_glow_box(art, frame, Vector3(0.2, 0.12, DESCENT_TO_Z - DESCENT_FROM_Z - 2.0),
-				Vector3(side * (DESCENT_HALF - 0.1), g - step, mid), strip)
-	var low := DESCENT_FLOOR
-	var face := DESCENT_TO_Z - 0.05
-	_glow_box(art, frame, Vector3(10.0, 0.4, 0.2), Vector3(0, low + 8.2, face), amber)
-	for x: float in [-5.0, 5.0]:
-		_glow_box(art, frame, Vector3(0.4, 8.0, 0.2), Vector3(x, low + 4.0, face), amber)
-	# The seal's two leaves, drawn back into the wall either side.
-	for side: float in [-1.0, 1.0]:
-		_deco(Vector3(0.6, HEART_DOOR_UP - 0.2, 1.4), Vector3(side * (HEART_DOOR * 0.5 + 0.3), low + HEART_DOOR_UP * 0.5, face + 0.5), STEEL)
-	_flush_deco(art, frame)
+		for z: float in [46.0, 74.0, 102.0]:
+			galleries.append([Vector3(side * 12.5, g + 6.6, z), day, 4.0, 19.0])
+		for z: float in [56.0, 88.0]:
+			galleries.append([Vector3(side * 21.5, g + 3.2, z), ember, 5.0, 15.0])
+	galleries.append([Vector3(-13, g + 1.2, 60), Color(0.35, 0.8, 1.0), 2.0, 12.0])
+	galleries.append([Vector3(-13, g + 1.2, 90), Color(0.35, 0.8, 1.0), 2.0, 12.0])
+	var descent := [
+		[Vector3(0, g + 7.0, 119), day, 5.0, 24.0], [Vector3(0, g + 2.0, 145), day, 4.5, 28.0],
+		[Vector3(0, g - step + 5.0, 163), day, 4.0, 20.0], [Vector3(-3, g - step * 2.0 + 4.0, 119), warm, 4.0, 20.0],
+		[Vector3(0, g - step * 2.0, 146), warm, 3.5, 26.0], [Vector3(5, d + 1.6, 172), warm, 4.0, 13.0],
+		[Vector3(0, d + 6.5, 171), ember, 5.0, 20.0], [Vector3(-6, d + 4.0, 135), ember, 4.0, 20.0],
+	]
+	var heart := [
+		[Vector3(0, d + 1.6, DESCENT_TO_Z + 3.0), warm, 3.5, 11.0], [Vector3(0, d + 5.0, c + HEART_RADIUS - 6.0), warm, 6.0, 20.0],
+		[Vector3(0, d + 9.0, c), ember, 6.0, 26.0],
+	]
+	for k in 4:
+		var a := TAU * k / 4.0 + 0.4
+		heart.append([Vector3(sin(a) * 25.0, d + 22.0, c + cos(a) * 25.0), day, 4.0, 24.0])
+		heart.append([Vector3(sin(a + 0.8) * 27.0, d + 4.0, c + cos(a + 0.8) * 27.0), ember, 9.0, 26.0])
+	return [hall, galleries, descent, heart]
 
 
 ## The cable lift: cables up from each cage's head, a light ring on its
@@ -3248,99 +3237,39 @@ func _dress_cage(stop: Vector3, head: float, roof: float) -> void:
 	_deco(Vector3(0.3, 1.0, 0.6), Vector3(stop.x, roof - 1.6, stop.z), HULL_DARK)
 
 
-## The Heart: ribs up its wall, lamps under its roof, the frozen core hung
-## over the middle (`_core_glow`, lit by the keeper's phase), coolant
-## strips up the pylons, the sockets lit in the wall, the vault's door, the
-## deep beacon's mast (dark until the keeper falls) and the purge lanes,
-## hidden until one warns (`show_purge`).
-func _dress_heart(art: Node3D, frame: Transform3D, amber: Material) -> void:
+## The parts of the Heart that change with its keeper (`_light_heart`), in the
+## drum's own frame: the light in the frozen core, the deep beacon's mast
+## (dark until the keeper falls) and the purge lanes, hidden until one warns
+## (`show_purge`). The chamber itself is `EngineArt`'s.
+func _dress_heart(art: Node3D) -> void:
 	var bottom := DESCENT_FLOOR
 	var c := HEART_Z
-	var r := HEART_RADIUS
-	var roof := bottom + HEART_UP
-	var cool := _glow(Color(0.7, 0.95, 1.0), 4.0)
-	var coolant := _glow(Color(0.3, 0.9, 1.0), 3.0)
-	for spot: Vector2 in [Vector2(0, c + 24.0), Vector2(24.0, c), Vector2(-24.0, c), Vector2(0, c - 24.0)]:
-		_hung_lamp(art, frame, Vector3(spot.x, roof - 8.0, spot.y), roof, cool, Color(0.4, 0.8, 1.0), 4.5, 34.0)
-	var step := TAU / HEART_SEGMENTS
-	for i in HEART_SEGMENTS:
-		var a := float(i) * step
-		var out := Vector3(sin(a), 0, cos(a))
-		var turn := Basis(Vector3.UP, a)
-		var from := bottom + (HEART_DOOR_UP + 1.0 if absf(wrapf(a - PI, -PI, PI)) < step * 1.2 else 0.0)
-		_deco(Vector3(0.5, roof - from, 0.8), out * (r - 0.3) + Vector3(0, (roof + from) * 0.5, c), HULL_DARK, turn)
-		# Roof beams out from the middle.
-		if i % 4 == 0:
-			_deco(Vector3(0.7, 0.9, r - 6.0), out * (r * 0.5 + 3.0) + Vector3(0, roof - 0.45, c), HULL_DARK, turn)
-	# The core: a frozen sphere banded in frost, hung on cables from the roof.
-	var core_at := Vector3(0, bottom + 19.0, c)
-	_core_glow = _glow(CORE_COLD, 2.5)
+	# The light inside the core's shell.
+	var core_at := Vector3(0, bottom + CORE_UP, c)
+	_core_glow = _glow(CORE_COLD, CORE_SHINE)
 	var sphere := SphereMesh.new()
-	sphere.radius = 4.5
-	sphere.height = 9.0
+	sphere.radius = CORE_RADIUS - 0.25
+	sphere.height = sphere.radius * 2.0
 	sphere.material = _core_glow
 	var core := MeshInstance3D.new()
 	core.mesh = sphere
-	core.position = frame * core_at
+	core.position = core_at
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	art.add_child(core)
-	for k in 3:
-		var band := Basis(Vector3.RIGHT, PI * 0.5).rotated(Vector3.UP, float(k) * PI / 3.0)
-		_deco_cyl(4.8, 0.6, core_at - band.y * 0.3, FROST, band)
-	for k: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]:
-		var top := Vector3(k.x * 6.0, roof, c + k.y * 6.0)
-		var low := core_at + Vector3(k.x * 2.6, 2.6, k.y * 2.6)
-		var run := top - low
-		var basis := Basis(Quaternion(Vector3.UP, run.normalized()))
-		_deco_cyl(0.15, run.length(), low, STEEL, basis)
-	_core_light = Look.lamp(CORE_COLD, 3.0, 40.0)
-	_core_light.position = frame * core_at
+	_core_light = Look.lamp(CORE_COLD, CORE_LIGHT, 44.0)
+	_core_light.position = core_at
 	art.add_child(_core_light)
-	# The pylons: frost bands and coolant strips up each.
-	for spot: Vector2 in heart_pylons():
-		var y := bottom + 3.0
-		while y < roof - 1.0:
-			_deco_cyl(PYLON_RADIUS + 0.2, 0.45, Vector3(spot.x, y, spot.y), FROST)
-			y += 6.0
-		for k: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-			_glow_box(art, frame, Vector3(0.18, HEART_UP - 2.0, 0.18),
-					Vector3(spot.x + k.x * (PYLON_RADIUS + 0.05), bottom + HEART_UP * 0.5, spot.y + k.y * (PYLON_RADIUS + 0.05)), coolant)
-		_deco_cyl(PYLON_RADIUS + 0.6, 1.2, Vector3(spot.x, bottom, spot.y), HULL_DARK)
-	# The sockets: a dark recess framed in light, under the balcony.
-	for angle: float in HEART_SOCKETS:
-		var a := deg_to_rad(angle)
-		var out := Vector3(sin(a), 0, cos(a))
-		var turn := Basis(Vector3.UP, a)
-		var at := out * (r - 0.25) + Vector3(0, bottom, c)
-		_deco(Vector3(3.4, 4.6, 0.3), at + Vector3(0, 2.3, 0), HULL_DARK, turn)
-		var side := turn.x
-		for k: float in [-1.0, 1.0]:
-			_glow_box(art, frame, Vector3(0.25, 4.8, 0.25), at - out * 0.2 + side * k * 1.8 + Vector3(0, 2.4, 0), coolant)
-		_glow_box(art, frame, Vector3(3.8, 0.25, 0.25), at - out * 0.2 + Vector3(0, 4.8, 0), coolant)
-	# The vault's door in the far wall: a round door ringed in amber, bolted.
-	var door_at := Vector3(0, bottom + 5.5, c + r - 0.5)
-	var face := Basis(Vector3.RIGHT, PI * 0.5)
-	_deco_cyl(5.2, 0.5, door_at - face.y * 0.25, HULL_DARK, face)
-	_deco_cyl(4.4, 0.6, door_at - face.y * 0.6, STEEL, face)
-	for k in 8:
-		var a := float(k) * TAU / 8.0
-		_deco(Vector3(0.6, 0.6, 0.4), door_at + Vector3(cos(a) * 3.6, sin(a) * 3.6, -0.9), HULL_DARK)
-	for k in 16:
-		var a := float(k) * TAU / 16.0
-		_glow_box(art, frame, Vector3(1.9, 0.25, 0.2), door_at + Vector3(cos(a) * 5.05, sin(a) * 5.05, -0.55), amber)
-	_lamp_at(art, frame * (door_at + Vector3(0, 4.0, -4.0)), Color(1.0, 0.65, 0.3), 3.0, 20.0)
-	# The deep beacon: a mast, its head dark until the keeper falls.
+	var here := Transform3D.IDENTITY
+	# The deep beacon's head on its mast (`_build_heart`), dark until the keeper falls.
 	var mast := Vector3(0, bottom, c + 20.0)
-	_deco(Vector3(0.5, 5.0, 0.5), mast + Vector3(0, 2.5, 0), STEEL)
 	_deep_glow = _glow(BEACON_DARK, 0.5)
-	_glow_box(art, frame, Vector3(1.0, 0.8, 1.0), mast + Vector3(0, 5.4, 0), _deep_glow)
+	_glow_box(art, here, Vector3(1.0, 0.8, 1.0), mast + Vector3(0, 5.4, 0), _deep_glow)
 	for k: float in [-1.0, 1.0]:
-		_glow_box(art, frame, Vector3(BEACON["radius"] * 2.0, 0.05, 0.2), mast + Vector3(0, 0.06, k * BEACON["radius"]), _deep_glow)
-		_glow_box(art, frame, Vector3(0.2, 0.05, BEACON["radius"] * 2.0), mast + Vector3(k * BEACON["radius"], 0.06, 0), _deep_glow)
+		_glow_box(art, here, Vector3(BEACON["radius"] * 2.0, 0.05, 0.2), mast + Vector3(0, 0.06, k * BEACON["radius"]), _deep_glow)
+		_glow_box(art, here, Vector3(0.2, 0.05, BEACON["radius"] * 2.0), mast + Vector3(k * BEACON["radius"], 0.06, 0), _deep_glow)
 	_deep_light = Look.lamp(BEACON_LIT, 0.0, 14.0)
-	_deep_light.position = frame * (mast + Vector3(0, 5.0, 0))
+	_deep_light.position = mast + Vector3(0, 5.0, 0)
 	art.add_child(_deep_light)
-	_flush_deco(art, frame)
 	# The purge lanes: a sheet over the floor that flashes while it warns
 	# and a wall of coolant while it vents.
 	for lane: Array in heart_purges():
@@ -3351,12 +3280,12 @@ func _dress_heart(art: Node3D, frame: Transform3D, amber: Material) -> void:
 		var turn := Basis(Vector3.UP, atan2(run.x, run.y))
 		var sheet_mat := _purge_material()
 		var sheet := _visual_box(Vector3(PURGE_WIDTH, 0.04, run.length()), Vector3.ZERO, sheet_mat)
-		sheet.transform = frame * Transform3D(turn, mid + Vector3(0, 0.08, 0))
+		sheet.transform = Transform3D(turn, mid + Vector3(0, 0.08, 0))
 		sheet.visible = false
 		art.add_child(sheet)
 		var wall_mat := _purge_material()
 		var wall := _visual_box(Vector3(PURGE_WIDTH, 2.8, run.length()), Vector3.ZERO, wall_mat)
-		wall.transform = frame * Transform3D(turn, mid + Vector3(0, 1.4, 0))
+		wall.transform = Transform3D(turn, mid + Vector3(0, 1.4, 0))
 		wall.visible = false
 		art.add_child(wall)
 		_purge_views.append({"sheet": sheet, "wall": wall, "sheet_mat": sheet_mat, "wall_mat": wall_mat,
@@ -3379,6 +3308,9 @@ const BEACON_DARK := Color(0.15, 0.2, 0.24)
 const BEACON_LIT := Color(1.0, 0.7, 0.35)
 const PURGE_WARN := Color(1.0, 0.6, 0.15)
 const PURGE_VENT := Color(0.75, 0.95, 1.0)
+## How bright the core is and the light it throws, frozen.
+const CORE_SHINE := 1.7
+const CORE_LIGHT := 4.0
 var _core_glow: StandardMaterial3D
 var _core_light: OmniLight3D
 var _deep_glow: StandardMaterial3D
@@ -3415,9 +3347,9 @@ func _light_heart() -> void:
 		var color := CORE_COLD if phase == 1 else (CORE_THAW if phase == 2 else CORE_DEAD)
 		_core_glow.albedo_color = color
 		_core_glow.emission = color
-		_core_glow.emission_energy_multiplier = 0.2 if phase == 0 else 2.5
+		_core_glow.emission_energy_multiplier = 0.2 if phase == 0 else CORE_SHINE
 		_core_light.light_color = color
-		_core_light.light_energy = 0.3 if phase == 0 else 3.0
+		_core_light.light_energy = 0.3 if phase == 0 else CORE_LIGHT
 	if phase == 2:
 		# The thawing core throbs.
 		var throb := 0.5 + 0.5 * sin(now * 5.0)
@@ -3519,23 +3451,6 @@ func _flush_deco(art: Node3D, frame: Transform3D) -> Array[MeshInstance3D]:
 		out.append(node)
 	_deco_batches.clear()
 	return out
-
-
-## A lamp hung from the roof at `roof`: a rod, a housing and a lit panel
-## under it, so the light comes from something.
-func _hung_lamp(art: Node3D, frame: Transform3D, at: Vector3, roof: float, panel: Material, color: Color,
-		energy: float, reach: float) -> void:
-	if roof - at.y > 0.6:
-		_deco(Vector3(0.1, roof - at.y, 0.1), Vector3(at.x, (roof + at.y) * 0.5, at.z), STEEL)
-	_deco(Vector3(1.6, 0.35, 0.9), at + Vector3(0, 0.15, 0), HULL_DARK)
-	_deco(Vector3(1.4, 0.05, 0.7), at - Vector3(0, 0.05, 0), panel)
-	_lamp_at(art, frame * (at - Vector3(0, 0.5, 0)), color, energy, reach)
-
-
-func _lamp_at(art: Node3D, at: Vector3, color: Color, energy: float, reach: float) -> void:
-	var light := Look.lamp(color, energy, reach)
-	light.position = at
-	art.add_child(light)
 
 
 ## The planet's land past the map: raised (`FAR_RIM`) like the mountains the
