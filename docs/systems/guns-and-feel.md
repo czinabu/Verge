@@ -159,7 +159,17 @@ date in the same PR.
   behind the eyepiece so the scope is a picture in the middle of the view,
   the aimed view keeps `ads_fov`, and `PlayerController._update_scope`
   renders the magnified view from the eye onto the eyepiece's "Lens" glass
-  (`assets/shaders/scope_lens.gdshader` draws the reticle there). A scope
+  (`assets/shaders/scope_lens.gdshader` draws the reticle there). The
+  picture fills about 60% of the view's height (Caleb found a third too
+  narrow): that is the model's "Eyeglass" radius over how far its "Sight"
+  sits behind its "Eyepiece", so change those two in `attachments.py`,
+  never the zoom. A sight with no lens picture (the reflex, the frames on
+  the Rail Lance and Helion) is looked through for real: its pane is
+  "ClearGlass", its ring and dot "Reticle" (red, dim enough not to wash
+  out white against sky or snow), and nothing else may stand in the window
+  (`own_guns_tests.gd` looks through it). There is no crosshair with a sight
+  up, so every sight needs a mark on the eye's line. See them all with
+  `visual_check.tscn -- <dir> --sights-only [--guns a,b] [--optics a,none]`. A scope
   sways (Caleb's call): its item's `"sway"` (degrees each way, `Gun.sway_deg`;
   0.35 for the 4x, 0.5 for the 8x) is how far the aim traces a slow
   figure-eight once it is up (`Gun.sway_now`: grown with `aim_in`, less
