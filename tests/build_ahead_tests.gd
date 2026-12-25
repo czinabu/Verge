@@ -38,7 +38,7 @@ static func run(t: Node) -> void:
 		_forget()
 		Look.learn_build(BUILD)
 		give_up = Time.get_ticks_msec() + 60000
-		while at_work and (Look._learning[BUILD] as Look.Learning).task < 0 and Time.get_ticks_msec() < give_up:
+		while at_work and (Look._learning[BUILD] as Look.Learning).work == null and Time.get_ticks_msec() < give_up:
 			await t.frames(1)
 			Look.learn_build(BUILD)
 			if not Look._learning.has(BUILD):

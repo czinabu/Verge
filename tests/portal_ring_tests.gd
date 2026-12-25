@@ -53,7 +53,10 @@ static func run(t: Node) -> void:
 		waited += 1
 	t.check(main._travelling and main._travel_to == world and main.base == null,
 			"then the lane to %s takes over as you reach the surface (%d frames)" % [world.id, waited])
-	await t._wait_until(func() -> bool: return main.raid != null, 240)
+	# The world goes up under it over as many frames as it needs (`Raid.raise`).
+	var give_up := Time.get_ticks_msec() + 60000
+	while main.raid == null and Time.get_ticks_msec() < give_up:
+		await t.frames(1)
 	t.check(main.raid != null and main.raid.world == world, "and you are off to it")
 	# Art goes off only once you stand there: a world half built would go on
 	# without the props it asks for.
