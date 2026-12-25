@@ -90,13 +90,23 @@ static func ground_material(type: PlanetType) -> Material:
 				continue
 			sm.set_shader_parameter(LAYERS[i] + "_albedo", load(surface_path(folder, "Color")))
 			sm.set_shader_parameter(LAYERS[i] + "_normal", load(surface_path(folder, "NormalGL")))
+			sm.set_shader_parameter(LAYERS[i] + "_rough_map", load(surface_path(folder, "Roughness")))
 			textured[i] = 1.0
 		sm.set_shader_parameter("textured", textured)
+		sm.set_shader_parameter("fine_ground", 1.0 if GameSettings.surface_detail else 0.0)
 		for key: String in type.ground:
 			sm.set_shader_parameter(key, type.ground[key])
 		mat = sm
 	_grounds[type.id] = mat
 	return mat
+
+
+## Every ground made so far, with or without its finest reading of its scans
+## (`fine_ground` in the shader), as the player's settings say.
+static func fit_detail(on: bool) -> void:
+	for mat: Material in _grounds.values():
+		if mat is ShaderMaterial:
+			(mat as ShaderMaterial).set_shader_parameter("fine_ground", 1.0 if on else 0.0)
 
 
 ## The ground's material for one scanned rock (`PlanetProps.SCANS`): the
