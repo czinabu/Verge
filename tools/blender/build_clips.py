@@ -23,8 +23,13 @@ views = str(a.get("views", "side,front,eyes")).split(",")
 # A set holding nothing (the fists) says so with `WEAPON = ""`.
 weapon = str(a.get("weapon", getattr(clip_set, "WEAPON", a.get("set", "sword"))))
 built = []
+# Only exported, a clip is built and checked once, below.
+once = "norender" in a and "export" in a
 for spec in clip_set.CLIPS:
 	if only and spec["name"] not in only:
+		continue
+	if once:
+		built.append(spec)
 		continue
 	if hasattr(clip_set, "build"):
 		# A set that lays its clip on a library pose bone by bone (the
@@ -52,6 +57,7 @@ if "export" in a and built:
 	names = []
 	marks = {}
 	reach = {}
+	slide = {}
 	for spec in built:
 		if hasattr(clip_set, "build"):
 			arm, action = clip_set.build(spec, arm=arm)
@@ -59,10 +65,14 @@ if "export" in a and built:
 			arm, action = retarget.build(spec, arm=arm)
 		else:
 			arm, action, _held = keyer.build(spec, arm=arm, weapon="")
+			if once:
+				print("check", spec["name"], json.dumps(keyer.check(arm, spec)))
 		action.use_fake_user = True
 		names.append(action.name)
 		marks[spec["name"]] = spec["marks"]
 		if not hasattr(clip_set, "build"):
 			reach[spec["name"]] = keyer.reach_track(arm, action)
-	keyer.export(arm, [bpy.data.actions[n] for n in names], os.path.abspath(str(a["export"])), marks, reach)
+			if "slide" in spec.get("keys", {}):
+				slide[spec["name"]] = keyer.slide_track(spec)
+	keyer.export(arm, [bpy.data.actions[n] for n in names], os.path.abspath(str(a["export"])), marks, reach, slide)
 	print("exported", str(a["export"]))

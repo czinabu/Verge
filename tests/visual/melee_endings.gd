@@ -2,7 +2,7 @@ extends RefCounted
 ## How a string of blows ends (`MeleeWeapon.ending`), filmed from the side on
 ## the Test Range against a foe who holds the guard or stands open, frame by
 ## frame for a clip.
-##   visual_check.tscn -- <dir> --melee-endings-only [only=<name>,...] [every=2]
+##   visual_check.tscn -- <dir> --melee-endings-only [only=<name>,...] [every=2] [view=side|first|third]
 ##       (run with --fixed-fps 60)
 ## Saves `<dir>/melee_endings/<name>_<frame>.png`, a frame each `every` ticks.
 
@@ -28,16 +28,19 @@ const AFTER := 44
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	var only: PackedStringArray = []
 	var every := 2
+	var view := "side"
 	for arg in args:
 		if arg.begins_with("only="):
 			only = arg.trim_prefix("only=").split(",")
 		elif arg.begins_with("every="):
 			every = maxi(int(arg.trim_prefix("every=")), 1)
+		elif arg.begins_with("view="):
+			view = arg.trim_prefix("view=")
 	var s: Dictionary = await RangeShots.stage(v, ["blade_scrap"])
 	var p: Actor = s.player
 	(s.hud as CanvasLayer).visible = false
 	(s.controller as PlayerController).set_physics_process(false)
-	(s.controller as PlayerController).view_mode = PlayerController.ViewMode.THIRD
+	(s.controller as PlayerController).view_mode = PlayerController.ViewMode.FIRST if view == "first" else PlayerController.ViewMode.THIRD
 	p.set_physics_process(true)
 	var at := p.global_position
 	var foe: Actor = (s.raid as Raid).spawn_bot("Foe", at + Vector3(0, 0, -1.7), 3, false, "blades", 1)
@@ -52,8 +55,11 @@ static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
 	(s.raid as Raid).add_child(camera)
 	camera.global_position = at + Vector3(6.2, 1.9, -0.4)
 	camera.look_at(at + Vector3(0, 0.95, -1.7))
-	camera.make_current()
-	var dir := out_dir.path_join("melee_endings")
+	if view == "side":
+		camera.make_current()
+	else:
+		(s.controller as PlayerController).camera.make_current()
+	var dir := out_dir.path_join("melee_endings" if view == "side" else "melee_endings_" + view)
 	DirAccess.make_dir_recursive_absolute(dir)
 	for shot: String in SHOTS:
 		if only.is_empty() or shot in only:

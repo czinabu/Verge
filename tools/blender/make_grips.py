@@ -11,6 +11,7 @@ finger pose is turned from that body's own rest. Clip names: `Look.grip_name`.
 
   tools/blender/run.sh tools/blender/make_grips.py -- [--builds m,f,rm,rf] [--out assets/characters/humans/clips] [--render <dir>]
 """
+import itertools
 import json
 import os
 import subprocess
@@ -30,6 +31,9 @@ import vb  # noqa: E402
 GAME_GRIPS = os.path.join(tempfile.mkdtemp(prefix="verge_grips_"), "game_grips.json")
 ## The clip the game's closed fist comes from (`Look.HUMAN_ANIMS["fist"]`).
 FIST = "Sword_Idle"
+## The end of the name of a grip fitted to the handle as the clips hold it
+## (`Look.LEAN_GRIP`).
+LEAN = "_Lean"
 
 
 def game_models(godot: str = "godot") -> list:
@@ -46,9 +50,10 @@ def grip_name(file: str, length: float) -> str:
 	return "Grip_%s_%d" % (file.replace(".glb", ""), int(round(length * 100)))
 
 
-def fit(build: str, model: tuple) -> tuple:
-	"""Fits a hand of `build` to `model`; returns (armature, finger rotations,
-	report)."""
+def fit(build: str, model: tuple, lean: float = 0.0) -> tuple:
+	"""Fits a hand of `build` to `model`, its handle leaning `lean` degrees
+	across the palm; returns (armature, holder, finger rotations, report)."""
+	vb.GRIP_TILT = lean
 	vb.fresh()
 	arm = vb.load_body(build)
 	vb.play(arm, FIST)
@@ -60,7 +65,7 @@ def fit(build: str, model: tuple) -> tuple:
 		b.rotation_mode = "QUATERNION"
 		b.matrix_basis = closed[b.name]
 	bpy.context.view_layer.update()
-	report = gc.wrap_grip(arm, holder, "R", closed)
+	report = gc.wrap_grip(arm, holder, "R", closed, clear_palm=lean > 0.0)
 	report["after"] = gc.measure(arm, holder, model["file"])
 	fingers = {b.name: b.rotation_quaternion.copy() for b in arm.pose.bones
 			if b.name.endswith(".R") and b.name.startswith(gc.FINGERS)}
@@ -107,9 +112,10 @@ def write_lines(path: str, lines: dict) -> None:
 
 if __name__ == "__main__":
 	# The game's grip lines are square to the hand (`WeaponArm._learn_grip`,
-	# the melee tuning); `vb.GRIP_TILT` leans the handle across the palm
-	# only for keying clips in Blender.
-	vb.GRIP_TILT = 0.0
+	# the melee tuning); the hand-keyed clips lean the handle across the palm
+	# (`vb.GRIP_TILT`), so each model is fitted a second time for them
+	# (`LEAN`).
+	leans = {"": 0.0, LEAN: vb.GRIP_TILT}
 	a = vb.args()
 	builds = str(a.get("builds", "m,f,rm,rf")).split(",")
 	out = os.path.abspath(str(a.get("out", os.path.join(vb.REPO, "assets/characters/humans/clips"))))
@@ -117,9 +123,9 @@ if __name__ == "__main__":
 	for build in builds:
 		poses = {}
 		lines = {}
-		for model in models:
-			arm, holder, fingers, report = fit(build, model)
-			name = grip_name(model["file"], model["length"])
+		for model, (held, lean) in itertools.product(models, leans.items()):
+			arm, holder, fingers, report = fit(build, model, lean)
+			name = grip_name(model["file"], model["length"]) + held
 			poses[name] = fingers
 			lines[name] = report["line"]
 			print("grip", build, name, report["handle_radius_cm"], report["after"])

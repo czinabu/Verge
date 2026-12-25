@@ -2937,7 +2937,8 @@ blades is won is the next section.
   every small-arms round from the front, each one costing stamina, so sustained
   fire breaks it. A guard raised again straight after the last gets no
   deflect (a short cooldown), so it is timed, not held up as a shield. After
-  the window a held guard only turns aside half of each round. Marksman
+  the window a held guard only turns aside half of each round (a hammer's
+  haft 70%). Marksman
   rounds, power weapons and blasts are never deflected or blocked (Caleb's
   call: small arms only).
 - **Blades ignore armor.** Melee hits go straight past armor plates.
@@ -2953,8 +2954,9 @@ blades is won is the next section.
   takes the off hand on the handle, identical in first and third person. The
   grip points come from each model (the aim-down-sights grip work).
 - **Each weapon moves its own way.** Swords slash in arcs, the spear
-  thrusts straight out, the axe and hammer chop down from over the
-  shoulder, and the knife makes tight slashes with a stab for its heavy.
+  thrusts straight out, the axe chops down from over the shoulder, the
+  hammer is swung by the whole body like a great sword, and the knife hooks
+  and stabs held reversed.
   Every swing speeds up into the hit and eases through its follow-through,
   windups keep drawing back instead of freezing, two-handers swing slower
   and turn the whole body, a dash-strike leans in, and a back strike turns
@@ -3147,7 +3149,8 @@ movement keys are for moving and dodging.
   hammer knocks them down, a katana cuts all round, a spear springs back
   out, a hook blade hauls them in, and fists knock the breath out. Tap, wait,
   tap is a late cut that bites a guard raised too early. A parry answers
-  every one of them.
+  every one of them. The finish is earned: both taps before it must land,
+  on the foe or on their guard (Caleb's call).
 - **Footwork matters (Caleb's pick).** Only while two blades face each
   other: backing away is two thirds of a walk and a sidestep a little
   slower than going forward, a heavy keeps after a foe through the first
@@ -3229,6 +3232,16 @@ movement keys are for moving and dodging.
 Every attack and guard matches how its weapon is really used, and it reads
 as well from the eyes as from behind: one body, both views.
 
+A person's weapons are shown by whole-body clips, each with its own ready
+stance, guards, blocks, parries, three-blow string, heavy and finish (Caleb's
+call: like someone really using it, with the flair of fiction). The katana is
+samurai two-handed, standing in chudan; the spear Chinese and Japanese
+thrusts; the hammer a great sword's weight, slower and wide open after a miss
+but with the strongest guard; the axe Viking hooks and chops; the knife Kali
+in a reverse grip the whole time. Every blow swings from the shoulder with
+the hands drawn back where it can be seen, takes a step of its own and turns
+the body through. What follows is the shape every weapon keeps to:
+
 - **Ready.** A one-handed weapon is held with the elbow bent and the fist
   low in front of the hip, the point up toward the foe's face, never with
   the arm locked out at shoulder height. The empty off hand stays up in
@@ -3242,13 +3255,13 @@ as well from the eyes as from behind: one body, both views.
     hip, a vertical cut from overhead, and a lunging thrust for its heavy.
   - Axe: raised high behind the shoulder and chopped down steeply, head
     first.
-  - Knife: it turns over from its reverse-grip rest into a forward grip
-    for short, quick slashes across the chest, and stabs at the ribs from
-    the hip for its heavy.
-  - Hammer: hauled up over the shoulder in both hands and brought down
-    through the body.
-  - Spear: thrusts from the hip along the aim, the front hand guiding the
-    shaft, and a long lunging thrust for its heavy.
+  - Knife: held reversed the whole time: a hook across the neck, a backhand
+    stab, one from above, the free hand checking the foe's arm, and a stab
+    behind a long step for its heavy.
+  - Hammer: hauled right back behind the body and swung round by the hips in
+    both hands, the head coming last.
+  - Spear: a low thrust and a high one along the aim, the front hand guiding
+    the shaft, a slam from above, and a long lunging thrust for its heavy.
   - Katana: kenjutsu cuts in both hands (kesa-giri, gyaku-kesa, shomen) and
     a tsuki for its heavy.
 - **Guards.** Each side has its own guard: the weapon held up across that

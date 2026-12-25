@@ -25,6 +25,7 @@ static func run(t: Node) -> void:
 	await t.frames(2)
 	for id: String in Turn.ARMS:
 		await _by_the_button(t, p, foe, home, id)
+	await _earned(t, p, foe, home)
 	await _opener(t, p, foe, home)
 	await _finishes(t, p, foe, home)
 	await _late_cut(t, p, foe, home)
@@ -82,6 +83,51 @@ static func _by_the_button(t: Node, p: Actor, foe: Actor, home: Vector3, id: Str
 			"%s: a heavy after one light opens, after two finishes, else is plain (%s)" % [ItemDB.item_name(id), made])
 	t.check(mine.finish == FINISHES[id] and MeleeWeapon.FINISH_NAMES.has(mine.finish),
 			"%s: its finish is its own (%s)" % [ItemDB.item_name(id), mine.finish])
+
+
+## A finish is earned by two lights that connect (Caleb's call): struck or
+## blocked they count, a miss does not, and a parry stops the string.
+static func _earned(t: Node, p: Actor, foe: Actor, home: Vector3) -> void:
+	for id: String in ["blade_arc", "blade_scrap"]:
+		var mine := await Turn._arm(t, p, id)
+		await Turn._arm(t, foe, "blade_scrap")
+		var made := {}
+		# Which lights find the foe in reach, and what a heavy after them is.
+		for reached: Array in [[false, false], [true, false], [true, true], [false, true, true], [true, true, true]]:
+			await Turn._ready_up(t, p, foe, home, 1.6)
+			mine.combo_step = 0
+			foe.health.max_health = 1000.0
+			foe.health.health = 1000.0
+			var near := foe.global_position
+			for hit: bool in reached:
+				foe.global_position = near + (Vector3.ZERO if hit else Vector3(0, 0, -9))
+				await _string(t, p, foe, 1, false)
+				foe.global_position = near
+			made[reached] = mine.next_ending()
+		t.check(made.values() == ["", "", "finish", "finish", ""],
+				"%s: a finish is earned by two lights that connect (%s)" % [ItemDB.item_name(id), made])
+		await Turn._ready_up(t, p, foe, home, 1.6)
+		mine.combo_step = 0
+		_guard(foe, 1.0)
+		foe.cmd.secondary = true
+		for i in 40:
+			foe.stamina = foe.max_stamina
+			await t.frames(1)
+		await _string(t, p, foe, 2, false)
+		t.check(mine.next_ending() == "finish", "%s: blocked ones count" % ItemDB.item_name(id))
+		foe.cmd.secondary = false
+		await Turn._ready_up(t, p, foe, home, 1.6)
+		mine.combo_step = 0
+		await _string(t, p, foe, 1, false)
+		_guard(foe, 0.0)
+		mine._begin_windup("light", mine.light_damage, 0.3)
+		mine._windup_left = 0.0
+		mine._windup_kind = ""
+		mine._strike(mine._windup_damage, "light")
+		await t.frames(2)
+		t.check(p.stagger_left > 0.0 and mine.combo_step == 0 and mine.next_ending() == "",
+				"%s: a parry stops the string" % ItemDB.item_name(id))
+	foe.health.max_health = 100.0
 
 
 ## Lands `p`'s blow with `ending` on `foe`, whose guard has been up for
@@ -313,6 +359,7 @@ static func _shown(t: Node) -> void:
 	if blade != null and clips != null:
 		for step: Array in [[1, "Verge_Sword_Opener"], [2, "Verge_Sword_Finish"], [0, "Verge_Sword_Heavy"]]:
 			blade.combo_step = step[0]
+			blade.string_hits = step[0]
 			blade._combo_timer = 2.0
 			p.stamina = p.max_stamina
 			var seen := {}
