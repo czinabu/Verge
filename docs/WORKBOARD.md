@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-25: A bigger sparring ring in the base, with AI bouts at three levels and bouts with friends.
 - 2026-12-25: The jog reworked: taller, a full arm swing, shoulders that turn.
 - 2026-12-25: Fix enemies left invisible, and still shooting, after you die and respawn.
 - 2026-12-24: Swords against guns: a melee kill gives stamina back, and a sprinting heavy turns bullets aside (#790).

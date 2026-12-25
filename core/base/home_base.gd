@@ -93,6 +93,13 @@ signal trail_requested(trail: String)
 ## A shot hit a plate on the test lane or a target on the firing range.
 ## Nothing there is real damage; the new player's tour listens for it.
 signal target_hit
+## The sparring ring's words for the server, sent only in a base shared
+## online (`spar_room.gd`): "take" a corner, "leave" it, the "goal" to fight
+## to or "beaten" in a round; what this player did in a bout (packed inputs
+## and state); and what came of a blow on them.
+signal spar_asked(op: String, value: int)
+signal spar_reported(packet: PackedByteArray, state: Array)
+signal spar_struck(hit: Array)
 
 const StashRules := preload("res://core/account/stash_rules.gd")
 const Economy := preload("res://core/economy/economy.gd")
@@ -155,7 +162,7 @@ var firing_line := 8.0
 ## The sparring room off the right of that lobby, through the range's side
 ## wall: its size inside (x, y, z) and its doorway, how far past the back
 ## wall its middle is and how wide and high.
-var spar_size := Vector3(10.0, 4.6, 11.5)
+var spar_size := Vector3(18.0, 6.4, 24.0)
 var spar_door := Vector3(4.0, 2.4, 3.0)
 var spawn_point := Vector3(0.0, 0.1, 6.0)
 ## Weapons hang a little larger than life so they read from across the room.
@@ -540,6 +547,12 @@ var course_best := {}
 var course_board: Label3D
 ## The flight drills down the yard's left side, and their lift (`FlightDrills`).
 var drills: FlightDrills
+## Who this player is in the ring: their account id online, "me" alone.
+var my_id := "me"
+## This base is shared through a server, so friends may take a corner.
+var spar_online := false
+## The ring's card as the server last sent it, kept for a room built again.
+var spar_card := {}
 ## The sparring room and the partner in it (`spar_room.gd`).
 var spar: SparRoom
 var _course_prev_z := INF
@@ -1317,6 +1330,7 @@ func _physics_process(delta: float) -> void:
 	var on_range := in_range(here)
 	player.weapons_locked = false
 	player.guns_locked = in_spar_room(here)
+	player.blades_only = spar != null and spar.in_bout(player)
 	player.fire_safe = not on_range and not player.guns_locked
 	if on_range:
 		for weapon in player.weapons:
@@ -1654,9 +1668,27 @@ func in_spar_room(point: Vector3) -> bool:
 			and off.y > -1.0 and off.y < spar_size.y
 
 
-## Whether `source` may hurt `target` in a base (`Combat.deal`): only you and
-## the sparring partner, in a set. Guests, and anyone on the range, never;
-## what someone does to themselves (a fall) is as anywhere.
+## The server's card for the sparring ring in this base.
+func take_spar_card(card: Dictionary) -> void:
+	spar_card = card
+	if spar != null:
+		spar.take_card(card)
+
+
+## The name of someone else who holds a corner of the ring with nobody in
+## the other, or "".
+func spar_waiting() -> String:
+	var card := SparRoom.SparBout.clean(spar_card)
+	var held: Array = card["fighters"]
+	for i in 2:
+		if held[i] != "" and held[i] != my_id and held[1 - i] == "":
+			return card["names"][i]
+	return ""
+
+
+## Whether `source` may hurt `target` in a base (`Combat.deal`): only the two
+## in a set or a bout in the sparring room. Anyone else, and anyone on the
+## range, never; what someone does to themselves (a fall) is as anywhere.
 func can_damage(source: Variant, target: Actor) -> bool:
 	if not source is Actor or source == target:
 		return true
@@ -5426,6 +5458,8 @@ func guest_may_use(station_id: String) -> bool:
 func add_guest(id: String, shown_name: String, kit: Array[String]) -> Actor:
 	remove_guest(id)
 	var actor := _new_player(spawn_point)
+	# Heard and shown where they stand, not as this player's own.
+	actor.is_player = false
 	actor.name = "Guest_%s" % id.validate_node_name()
 	actor.display_name = shown_name
 	add_child(actor)
@@ -5462,6 +5496,9 @@ func remove_guest(id: String) -> void:
 func guest_moved(id: String, at: Vector3, velocity: Vector3, command: Array) -> void:
 	var actor: Variant = guests.get(id)
 	if actor == null or not is_instance_valid(actor):
+		return
+	if spar != null and spar.in_bout(actor):
+		# Their blows come with their report (`SparFight.take_report`).
 		return
 	(actor as Actor).cmd.apply_array(command)
 	# A guest in the sit pose on one of the lounge's seats is held there,

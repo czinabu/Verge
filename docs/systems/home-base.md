@@ -304,25 +304,8 @@ date in the same PR.
   written on a board hung over the lane, never on the screen. Nothing on the
   range goes through `Combat.deal` or pays mastery, because nothing there is
   real damage; never add an Actor target that takes some.
-  The sparring room is the one place in a base where a hit is real (Caleb's
-  call: a separate room by the range for melee sparring). It stands off the
-  right of the range's lobby through a doorway in the side wall
-  (`core/base/spar_room.gd`, `HomeBase.spar_size`, `spar_door`,
-  `in_spar_room`), so it comes with the firing range. `HomeBase.can_damage`,
-  asked by `Combat.deal`, lets only you and the partner hurt each other,
-  only during a set, never a guest; both are held at 1 health and made
-  whole for every try, and it pays no mastery and goes on no record. Blades
-  swing in there and no gun comes out (`Actor.guns_locked`). The partner
-  throws the one move picked on the wall's plates, fifteen times a set, and
-  says over its head how each answer went. `Sparring` (`sparring.gd`) drives
-  it only through its `ActorCommand`, so its blows have the timing and the
-  warnings of anyone's, and judges by what the blades decided, never by
-  timings of its own. Putting the weapon away or walking out ends a set.
-  The partner is only in your own game: guests do not see it, and a base
-  you visit has none. It is made as you walk in and gone once you leave the
-  range, and the room is drawn only from the corridor, the range and itself.
-  Look at it with `visual_check.tscn -- <dir> --sparring-only`; checks:
-  `tests/base_sparring_tests.gd`.
+  The sparring room (below, "The ring") is the one place in a base where a
+  hit is real. It stands off the right of the range's lobby.
   The starter bunker has no range: the same door opens on a small test
   lane (`HomeBase._build_test_lane`, `in_lane`), 3 m by 17 m, the gunsmith bench, a counter and
   three plates at 4, 8 and 12 m that drop and pop back up, a hit counter on
@@ -415,6 +398,52 @@ date in the same PR.
   screen, equipping from their own stash on their own account, and
   `Main._refresh_base` puts what they picked on them (`wear`, `suit_up`);
   the server's account answer tells the room (`_base_account_changed`).
+
+## The ring
+
+The sparring room (Caleb's calls: a separate room by the range, hits real in
+it; then a bigger ring, bouts against an AI and bouts with friends in the
+base) is a hall 18 by 24 m off the right of the range's lobby
+(`core/base/spar_room.gd`, `HomeBase.spar_size`, `spar_door`,
+`in_spar_room`), so it comes with the firing range. In it are a ring 13 m
+wide, two corner posts, a wall of plates and a board. It grows back alongside
+the range and stays clear of the hall past the range's far end.
+
+- What a hit may do: `HomeBase.can_damage`, asked by `Combat.deal`, lets only
+  the two in a set or a bout hurt each other. Both are held at 1 health and
+  made whole for every try and round. It pays no mastery and goes on no
+  record. Blades swing in there and no gun comes out (`Actor.guns_locked`);
+  in a bout no chip, artifact or healing works either (`Actor.blades_only`).
+  What you wear counts.
+- The partner comes when a plate calls it and goes when a plate sends it
+  away or you leave the range. It is only in your own game: guests do not
+  see it, and a base you visit has none.
+- Practice (`sparring.gd`): it throws the one move picked, fifteen times a
+  set, and says over its head how each answer went. `Sparring` drives it only
+  through its `ActorCommand`, so its blows have the timing and the warnings
+  of anyone's, and judges by what the blades decided, never by timings of its
+  own. Putting the weapon away or walking out ends a set.
+- A bout is first to 1, 3 or 5 rounds. The card (`spar_bout.gd`) is plain
+  rules with no bodies in it: corners, round, score. `spar_fight.gd` plays it
+  out: the pause, the countdown, who is beaten.
+- A bout with the partner is kept by your own game. It fights with
+  `SparBrain` (`spar_brain.gd`), a `BotBrain` set to one of three levels
+  (`TUNING`: rookie, fighter, master) that only ever sees you. A knob tuned
+  for enemies in `BotBrain` moves the partner too unless `TUNING` sets it.
+  `BotBrain.ration_attacks` and other statics are shared by every bot: never
+  set one for the partner.
+- A bout with a friend, in a base shared online: each takes a corner post and
+  it starts when both are held. Whoever waits in a corner is a notice to the
+  others in the base, wherever in it they stand. It takes the ring from the
+  partner. Walking out of the room, leaving the base or losing the connection
+  gives the bout to the other. How it goes over the wire and why each game
+  settles its own player's hits is in `online.md` "The sparring ring".
+- The room is drawn only from the corridor, the range and itself.
+
+Look at it with `visual_check.tscn -- <dir> --sparring-only` (with
+`--fixed-fps 60`); checks: `tests/base_sparring_tests.gd`,
+`tests/base_spar_bout_tests.gd` (two games over a slow, lossy line) and
+`tests/online_spar_tests.gd` (a real server).
 
 ## Room to use it
 
