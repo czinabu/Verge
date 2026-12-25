@@ -102,14 +102,15 @@ const HUMAN_ANIMS := {"idle": "Idle_Stand", "idle_gun": "Idle_Gun", "aim_gun": "
 	"run_back": "Run_Back", "run_back_gun": "Run_Back_Gun", "jog_back": "Jog_Back", "jog_back_gun": "Jog_Back_Gun",
 	"run_left": "Run_Left", "run_right": "Run_Right", "roll": "Roll", "roll_right": "Roll_Right", "backstep": "Backstep", "backstep_right": "Backstep_Right",
 	"kick": "Kick_Right", "slide": "Slide_L", "slide_start": "Slide_Start_L",
-	"slide_exit": "Slide_Exit_L", "air_legs": "Jump", "fist": "Sword_Idle",
+	"slide_exit": "Slide_Exit_L", "fist": "Sword_Idle",
 	"knock_fall": "Hit_Knockback", "knock_rise": "LayToIdle",
 	"hit_chest": "Hit_Chest", "hit_head": "Hit_Head", "hit_stomach": "Hit_Stomach",
 	"hit_left": "Hit_Shoulder_L", "hit_right": "Hit_Shoulder_R",
 	"heal": "Bandage", "pickup_high": "PickUp_Table", "pickup_low": "PickUp_Kneeling",
 	"pickup_crate": "Chest_Open", "sprint": "Sprint", "crouch_idle": "Crouch_Idle",
 	"crouch_fwd": "Crouch_Fwd", "crouch_back": "Crouch_Bwd", "crouch_left": "Crouch_Left",
-	"crouch_right": "Crouch_Right", "jump_land": "Jump_Land", "death_forward": "Death02",
+	"crouch_right": "Crouch_Right", "jump_up": "Jump", "jump_leap_l": "Leap_L", "jump_leap_r": "Leap_R",
+	"jump_fall": "Jump_Fall", "jump_land": "Jump_Land", "jump_land_hard": "Jump_Land_Hard", "death_forward": "Death02",
 	"vault": "SafetyVault", "mantle": "ClimbUp_1m"}
 const HUMAN_ARM := ["UpperArm.R", "LowerArm.R", "Wrist.R"]
 const HUMAN_OFF_ARM := ["UpperArm.L", "LowerArm.L", "Wrist.L"]
@@ -5902,6 +5903,10 @@ const CROUCH_CLIPS := {"Crouch_Idle": "Verge_Crouch_Idle", "Crouch_Fwd": "Verge_
 ## right (`tools/blender/clips/roll.py`, the "roll" set).
 const ROLL_CLIPS := {"Roll": "Verge_Roll_L", "Roll_Right": "Verge_Roll_R", "Dive": "Verge_Dive_L",
 		"Dive_Right": "Verge_Dive_R", "Backstep": "Verge_Backstep_L", "Backstep_Right": "Verge_Backstep_R"}
+## The jump on the spot, the running leap off either foot, the long fall and
+## the two landings (`tools/blender/clips/jump.py`, the "jump" set).
+const JUMP_CLIPS := {"Jump": "Verge_Jump", "Leap_L": "Verge_Leap_L", "Leap_R": "Verge_Leap_R", "Jump_Fall": "Verge_Fall",
+	"Jump_Land": "Verge_Land", "Jump_Land_Hard": "Verge_Land_Hard"}
 ## The empty-handed stand with a breath laid on it (`tools/blender/clips/stance.py`,
 ## the "stance" set): the stand's own pose on its first frame, the chest
 ## and shoulders rising with each breath and a barely seen drift over an
@@ -5931,6 +5936,7 @@ func use_gait(rig: Node, build: String) -> void:
 			library.add_animation(clip, idle)
 	_use_clips(library, "gait", GAIT_CLIPS, build)
 	_use_clips(library, "crouch", CROUCH_CLIPS, build)
+	_use_clips(library, "jump", JUMP_CLIPS, build)
 	_use_clips(library, "roll", ROLL_CLIPS, build)
 
 

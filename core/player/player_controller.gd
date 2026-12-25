@@ -679,6 +679,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_update_scope(null)
+	# Every life gets a new controller: whoever this one had hidden is drawn again.
+	peek_fade.release()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3118,6 +3120,18 @@ class PeekFade:
 			elif not _unseen.has(key):
 				_fade(key as Actor, move_toward(float(_alpha[key]), 1.0, FADE_RATE * delta))
 		_watch(viewer.get_tree() if not _pieces.is_empty() else null)
+
+	## Draws every faded body again, at once. Called when this view ends (a new
+	## life, a world left): what is faded is only known here, so a body left
+	## hidden would stay so for good, in either view, while it shoots.
+	func release() -> void:
+		for key: Variant in _alpha.keys():
+			if is_instance_valid(key):
+				_fade(key as Actor, 1.0)
+		_alpha.clear()
+		_unseen.clear()
+		_pieces.clear()
+		_watch(null)
 
 	## How much of `other` is drawn now (1 when it is not faded at all).
 	func drawn(other: Actor) -> float:

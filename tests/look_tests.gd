@@ -946,7 +946,7 @@ static func _check_legs(t: Node, tag: String, player: Actor, skin: Node, skeleto
 
 	# Off the ground the legs take the jump's, eased in and out, instead of
 	# snapping from a stride to a stand and back.
-	if loco._air_anim != null:
+	if loco.knows_jump():
 		var keep_velocity := player.velocity
 		player.velocity = Vector3.ZERO
 		player.airborne_time = 1.0

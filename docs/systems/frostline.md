@@ -291,3 +291,5 @@ date in the same PR.
   back and a central ice spur on each foreclaw ("Ice"), its hide's fine
   detail fur (the skin's "detail"). It attacks with the stalker's clip
   ("Stalker_Claw"), so its rear and lunge read the same.
+- Soot over the hut heaters, oil and leaks inside the Engine, and the closed
+  rooms' own reflections are laid last (`_dress_used`): `surface-detail.md`.
