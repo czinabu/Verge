@@ -128,10 +128,10 @@ OPENER["keys"]["elbows_R"] = [(0, (0.62, -0.75, 0.25), "inout"), (7, (0.70, 0.50
 	(20, (0.62, -0.75, 0.25), "inout"), (38, (0.62, -0.75, 0.25), "inout")]
 
 # The finish: from the last cut's end by the right hip the blade is wheeled up
-# past the face and round behind the right shoulder in one twirl, sunk on both knees, and drawn level all the way round by
-# the hips on a deep step until it points behind the fighter; then still, the
-# point back on the foes (zanshin), and the blade flicked clean (chiburi) on
-# its way home.
+# past the face and round behind the right shoulder in one twirl, sunk on both
+# knees, and drawn level all the way round by the hips on a deep step until it
+# points behind the fighter; then still, the point back on the foes (zanshin),
+# and the blade flicked clean (chiburi) on its way home.
 FINISH = clip("Finish", 58, (0, 14, 18, 25, 58), [
 	(0, READY, "inout"),
 	(2.5, pose((0.20, -0.14, -0.38), (0.36, 0.72, -0.59), chest=(-0.30, 0.0, 0.0), pelvis=(-0.10, 0.0), hips=(0.01, -0.02, 0.0)), "in"),

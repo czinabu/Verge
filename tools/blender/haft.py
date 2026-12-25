@@ -22,7 +22,7 @@ SWINGS = np.radians(np.arange(-180, 180, 15))
 BEND = 42.0
 TWIST = 78.0
 ## What a degree off the edge's lead costs in a cut against a degree of wrist.
-EDGE = 2.0
+EDGE = 4.0
 ## What changing the roll or the elbow from frame to frame costs.
 ROLL_EVEN = 0.045
 SWING_EVEN = 0.02
@@ -118,6 +118,15 @@ def _about(v, axis, angle):
 	"""`v` turned `angle` about the unit `axis` (all broadcast)."""
 	c, s = np.cos(angle)[..., None], np.sin(angle)[..., None]
 	return v * c + np.cross(axis, v) * s + axis * np.sum(axis * v, axis=-1, keepdims=True) * (1.0 - c)
+
+
+def _twist(fold: np.ndarray, fore: np.ndarray, thumb: np.ndarray, hand: np.ndarray) -> np.ndarray:
+	"""How far (degrees) a hand is turned about its forearm from thumb up, the
+	way the elbow folds, whatever way it is bent at the wrist (measured by the
+	handle alone, a sword laid out along the forearm read as wrung round)."""
+	side, palm = np.cross(fore, fold), np.cross(hand, thumb)
+	dot = lambda a, b: np.sum(a * b, axis=-1)
+	return np.degrees(np.arctan2(dot(side, thumb) - dot(fold, palm), dot(side, palm) + dot(fold, thumb)))
 
 
 def _wrung(upper: np.ndarray, fore: np.ndarray, length: np.ndarray, fold: np.ndarray) -> np.ndarray:
@@ -232,6 +241,7 @@ def solve(side: str, shoulder: np.ndarray, fist: np.ndarray, blade: np.ndarray, 
 	turned = np.stack([x, y, z], axis=-1)
 	wrist = fist[:, None, :] + turned @ wrist_in
 	hand = turned @ hand_in
+	thumb = _unit(z - hand * np.sum(z * hand, axis=-1, keepdims=True))
 	to = wrist - shoulder[:, None, :]
 	far = np.linalg.norm(to, axis=-1)
 	line = _unit(to)
@@ -262,10 +272,8 @@ def solve(side: str, shoulder: np.ndarray, fist: np.ndarray, blade: np.ndarray, 
 		elbow = shoulder[:, None, :] + line * along[..., None] + bow * out[..., None]
 		fore_way = _unit(wrist - elbow)
 		bend = np.degrees(np.arccos(np.clip(np.sum(fore_way * hand, axis=-1), -1.0, 1.0)))
-		# The thumb (up the handle) from the way the elbow folds.
 		fold = _unit(-bow + fore_way * np.sum(bow * fore_way, axis=-1, keepdims=True))
-		thumb = _unit(z - fore_way * np.sum(z * fore_way, axis=-1, keepdims=True))
-		signed = np.degrees(np.arctan2(np.sum(np.cross(fold, thumb) * fore_way, axis=-1), np.sum(fold * thumb, axis=-1)))
+		signed = _twist(fold, fore_way, thumb, hand)
 		twist = np.abs(signed)
 		bent = np.clip(out / upper * 1.6, 0.25, 1.0)
 		# A wrist gives most toward the little finger, which is what lays a
@@ -316,6 +324,11 @@ def solve(side: str, shoulder: np.ndarray, fist: np.ndarray, blade: np.ndarray, 
 	bend = np.degrees(np.arccos(np.clip(np.sum(_unit(wrist - elbow) * hand, axis=-1), -1.0, 1.0)))
 	report = {"wrist_bend": round(float(bend.max()), 0), "at": int(bend.argmax()), "straightest": round(float((far / (upper + fore)).max()), 3),
 			"folded": round(float((far / (upper + fore)).min()), 2)}
+	fore_way, thumb = _unit(wrist - elbow), _unit(blade - hand * np.sum(blade * hand, axis=-1, keepdims=True))
+	fold = _unit(shoulder - elbow)
+	fold = _unit(fold - fore_way * np.sum(fold * fore_way, axis=-1, keepdims=True))
+	turns = _twist(fold, fore_way, thumb, hand)
+	report["twist"] = [round(float(turns.min())), round(float(turns.max()))]
 	if at_rest is not None:
 		report["wrung"] = round(float(np.abs(_wrung(_unit(elbow - shoulder), _unit(wrist - elbow), *at_rest)).max()))
 	if trunk is not None:
