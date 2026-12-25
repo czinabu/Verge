@@ -241,7 +241,7 @@ func register_items() -> void:
 			+ "engine pods, spine plates and turrets and it comes down with its hold.")
 	ItemDB.register(LEVIATHAN_GUN, "Leviathan Turret Gun", ItemDB.Rarity.RARE, 0, ["mounted"],
 			{"damage": 9.0, "headshot_mult": 1.0, "fire_interval": 0.14, "mag_size": 60, "ammo_in_mag": 60,
-			"reserve_ammo": 9999, "reload_time": 2.5, "spread_deg": 1.8, "bloom_per_shot": 0.03, "max_bloom": 1.2,
+			"reserve_ammo": 9999, "reload_time": 2.5, "spread_deg": 1.8, "bloom_per_shot": 0.0,
 			"recoil_kick_deg": 0.0, "max_range": 150.0, "tracer_color": Color(1.0, 0.45, 0.2)},
 			"A Sky Leviathan's turret gun, never carried off.")
 

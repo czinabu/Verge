@@ -2691,6 +2691,54 @@ to the eye:
 Re-measured on the duel bench over three seeds: every enemy type wins and
 loses about as often as before (all rows within the bench's noise).
 
+### Spray spread
+
+Holding the trigger costs accuracy. Each shot of a spray widens the spread a
+little, up to the gun's limit, and it settles only once the trigger has
+rested 0.3 s. Short bursts stay tight and a held trigger opens up:
+
+| Gun | Added a shot | At most |
+| --- | --- | --- |
+| Scrap Rifle, Ashfront Carbine | 0.12 degrees | 1.6 |
+| Stinger SMG | 0.06 | 1.6 |
+| Hornet Machine Pistol | 0.175 | 3.5 |
+| Service Pistol | 0.15 | 1.6 |
+
+A slow gun (the shotgun, the hand cannon) settles between its shots, and the
+Longshot DMR almost does. The Storm Cannon and mounted guns do not widen.
+Aiming scales it down like the rest of the spread, so aimed fire kills as
+fast as before out to 30 m and full auto pays past it. Measure with
+`gun_bench.tscn -- --spread`.
+
+### Gun attachments
+
+Every attachment follows the trade-offs rule (section 10, "Mastery"): it
+gains something and costs something that **every** primary feels, and none
+changes how hard a round hits. The numbers are the items' `mult` stats, and
+the shop and pack cards list each part's gains and costs from them.
+
+| Attachment | Gains | Costs |
+| --- | --- | --- |
+| Reflex Sight | Zoom, tighter aimed | Looser from the hip and on the move |
+| 4x Scope, 8x Longscope | Zoom, much tighter aimed | Sway, looser from the hip, slower to aim |
+| Compensator | Much less kick | Louder to enemies, looser hip fire |
+| Slag-Baffle | Less kick | Slower to aim |
+| Muzzle Booster | 10% faster fire | A third less full-damage range, more kick, spray opens sooner |
+| Suppressor | No tracer or flash, quiet | A fifth less range, slower to aim |
+| Cryo-Vent Barrel | Tighter shots | More kick |
+| Vertical Grip | Less kick, tighter long sprays | Slower to aim |
+| Angled Grip | Tighter shots, spray settles sooner | More kick |
+| Glacier Grip | Steadier on the move | Slower to aim |
+| Amber-Coil Stabilizer | Quicker to aim, less kick | Slower reload |
+| Extended Mag, Cinder Drum | More rounds | Slower reload |
+| Drum Mag | Over twice the rounds | Slow reload, slower to aim, looser |
+| Quick Mag | Quicker reload | Fewer rounds |
+
+**One part at a time for fire rate and magazine size.** An attachment and a
+mastery pick that both speed up the fire, or both grow the magazine, do not
+add up: the stronger counts, and both costs stay. Measure with
+`gun_bench.tscn -- --attachments`.
+
 ### Recoil (Caleb's call: learnable patterns)
 
 Recoil rewards learning a gun. Each gun climbs and drifts its own fixed way,
