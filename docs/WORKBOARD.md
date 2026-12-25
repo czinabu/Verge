@@ -14,6 +14,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - 2026-12-25: Melee rework, piece 3: the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword.
 - 2026-12-24: Worn surfaces on armor plates.
 - 2026-12-24: Ground and surface detail.
+- 2026-12-25: A bigger sparring ring in the base, with AI bouts at three levels and bouts with friends (#797).
 
 ## Waiting on Caleb
 

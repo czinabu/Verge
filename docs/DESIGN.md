@@ -4065,11 +4065,16 @@ higher on their own, and the first spread after a launch bites in about
 1 s at every tier.
 
 **The sparring room.** Off the firing range's lobby is a room of its own
-with a mat and a sparring partner (Caleb's call: a separate space by the
-shooting range). On its wall you pick the move to practice (light, heavy,
-kick, feint, or mixed) and the partner's weapon. The partner throws that
-move fifteen times at uneven moments and says after each how you did:
-parry, early or late and by how much, dodged, fooled. The hits are real but
+with a big ring on the floor (Caleb's calls: a separate space by the
+shooting range, later made bigger, with an AI to call in and bouts with
+friends). Three things are done in it. Practice: on the wall you pick a move
+(light, heavy, kick, feint, or mixed) and the partner's weapon, and the
+partner throws that move fifteen times at uneven moments and says after each
+how you did: parry, early or late and by how much, dodged, fooled. A bout
+with the partner, who fights back as a rookie, a fighter or a master, first
+to one, three or five rounds. A bout with a friend who is in the base with
+you: each takes a corner of the ring. Bouts are blades and fists only, with
+what you wear but no chips, artifacts or healing. The hits are real but
 nobody dies, nothing is lost and nothing is earned.
 
 **The flight course.** Past the far end of the base's firing range is a
