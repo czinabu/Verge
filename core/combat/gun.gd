@@ -82,9 +82,12 @@ var move_spread_deg := 2.0
 ## Hipfire out of a slide is rewarded (the slide shot): the moving spread
 ## counts `slide_spread_mult` of itself while the body slides.
 var slide_spread_mult := 0.65
-## Sustained fire widens the spread; it settles when you let go.
-var bloom_per_shot := 0.35
-var max_bloom := 2.6
+## Sustained fire widens the spread by `bloom_per_shot` degrees a shot, up to
+## `max_bloom`. It holds through a spray and settles, `bloom_recovery`
+## degrees a second, once the gun has rested `spray_reset`: it never settles
+## between two shots of a spray, or a held trigger would cost nothing.
+var bloom_per_shot := 0.12
+var max_bloom := 1.6
 var bloom_recovery := 5.0
 ## Fouling (DESIGN.md "Spore Marsh", Caleb's call): where the world sets
 ## `WorldDef.gun_fouling` over 0 (the Marsh's damp and spores), sustained
@@ -198,6 +201,37 @@ var noise_every := 0.5
 var _noise_left := 0.0
 ## The attachment item ids fitted to this gun (see `fit`).
 var attachments: Array[String] = []
+## What the fitted attachments scale, stat to factor.
+var _fitted := {}
+
+## What scaling a gun's stat means to the player: [1 when more of it is
+## better or -1 when less is, what to call less of it, what to call more].
+## An attachment's "mult" may only name stats listed here, and every
+## attachment has at least one gain and one cost that every primary feels
+## (`tests/attachment_trade_tests.gd`). A stat with no words goes along with
+## the one above it.
+const PART_STATS := {
+	"damage": [1, "less damage", "more damage"],
+	"fire_interval": [-1, "faster fire", "slower fire"],
+	"mag_size": [1, "fewer rounds", "more rounds"],
+	"reload_time": [-1, "quicker reload", "slower reload"],
+	"recoil_kick_deg": [-1, "less kick", "more kick"],
+	"recoil_side_deg": [-1, "less side kick", "more side kick"],
+	"spread_deg": [-1, "tighter hip fire", "looser hip fire"],
+	"ads_spread_mult": [-1, "tighter when aimed", "looser when aimed"],
+	"move_spread_deg": [-1, "steadier on the move", "looser on the move"],
+	"bloom_per_shot": [-1, "less spread a shot", "more spread a shot"],
+	"max_bloom": [-1, "tighter long sprays", "looser long sprays"],
+	"bloom_recovery": [1, "slower to settle", "quicker to settle"],
+	"ads_time": [-1, "quicker to aim", "slower to aim"],
+	"falloff_start": [1, "shorter full-damage range", "longer full-damage range"],
+	"falloff_end": [1, "", ""],
+	"max_range": [1, "less reach", "more reach"],
+	"shot_noise": [-1, "quieter to enemies", "louder to enemies"],
+}
+## Stats only one part may better: an attachment and a mastery pick that both
+## do never add up, the stronger counts (`unstacked`).
+const ONE_PART := ["fire_interval", "mag_size"]
 
 ## Where each attachment slot sits on the greybox gun, in the visual's space
 ## (the gun points along -Z). `Look` moves them onto the real model.
@@ -243,12 +277,55 @@ func fit(ids: Array) -> void:
 			if not key in self:
 				push_warning("Gun.fit: %s scales unknown stat '%s'" % [id, key])
 				continue
+			_fitted[key] = float(_fitted.get(key, 1.0)) * float(mult[key])
 			var value: Variant = get(key)
 			if typeof(value) == TYPE_INT:
 				set(key, maxi(1, roundi(value * float(mult[key]))))
 			else:
 				set(key, value * float(mult[key]))
 	ammo_in_mag = mag_size
+
+
+## What an attachment gains and costs, in words: {"gains": [...], "costs": [...]}.
+static func part_effects(id: String) -> Dictionary:
+	var out := {"gains": [] as Array[String], "costs": [] as Array[String]}
+	var stats := ItemDB.item_stats(id)
+	if float(stats.get("zoom", 1.0)) > 1.0:
+		out.gains.append("%sx zoom" % str(snappedf(float(stats.zoom), 0.1)).trim_suffix(".0"))
+	if bool(stats.get("quiet", false)):
+		out.gains.append("no tracer or flash, much quieter")
+	var mult: Dictionary = stats.get("mult", {})
+	for key: String in mult:
+		var factor := float(mult[key])
+		var row: Array = PART_STATS.get(key, [1, "", ""])
+		var words: String = row[1] if factor < 1.0 else row[2]
+		if words == "" or is_equal_approx(factor, 1.0):
+			continue
+		var gain := (factor > 1.0) == (int(row[0]) > 0)
+		out["gains" if gain else "costs"].append("%d%% %s" % [roundi(absf(factor - 1.0) * 100.0), words])
+	if float(stats.get("sway", 0.0)) > 0.0:
+		out.costs.append("sways")
+	return out
+
+
+## A mastery pick's `mods` for this gun, less whatever its attachments
+## already better (`ONE_PART`): of two parts that both speed up the fire or
+## both grow the magazine only the stronger counts. Their costs all stay.
+func unstacked(mods: Dictionary) -> Dictionary:
+	var out := mods.duplicate()
+	for key: String in ONE_PART:
+		if not _fitted.has(key) or not mods.has(key) or mods[key][0] != "mul":
+			continue
+		var fitted := float(_fitted[key])
+		var pick := float(mods[key][1])
+		var sign_better := float(PART_STATS[key][0])
+		if (fitted - 1.0) * sign_better <= 0.0 or (pick - 1.0) * sign_better <= 0.0:
+			continue
+		var best := maxf(fitted, pick) if sign_better > 0.0 else minf(fitted, pick)
+		out[key] = ["mul", best / fitted]
+		if key == "mag_size" and mods.has("ammo_in_mag"):
+			out["ammo_in_mag"] = out[key]
+	return out
 
 
 ## The attachment in a slot ("optic", "muzzle", "grip", "magazine"), or "".
@@ -502,8 +579,9 @@ func tick(delta: float) -> void:
 	_aim_in = minf(1.0, _aim_in + delta / maxf(ads_time, 0.01)) if _aiming else 0.0
 	_noise_left = maxf(0.0, _noise_left - delta)
 	_press_left = maxf(0.0, _press_left - delta)
-	_bloom = maxf(0.0, _bloom - bloom_recovery * delta)
 	_since_fire += delta
+	if _bloom > 0.0 and _since_fire > spray_reset:
+		_bloom = maxf(0.0, _bloom - bloom_recovery * delta)
 	if not jammed and fouling > 0.0 and _since_fire > spray_reset:
 		fouling = maxf(0.0, fouling - foul_clear * delta)
 	# A settled gun needs no transform writes, including while holstered.
@@ -746,6 +824,11 @@ func current_spread_deg() -> float:
 			* lerpf(1.0, ads_spread_mult, _aim_in) * _steadiness() * (1.0 + fouling * foul_spread)
 
 
+## What one shot adds to the spread, `mult` times as much (in the air).
+func add_bloom(mult := 1.0) -> void:
+	_bloom = maxf(_bloom, minf(max_bloom * mult, _bloom + bloom_per_shot * mult))
+
+
 ## How fast the shooter moves on the ground, as a share of a sprint (0 to 1).
 ## The air has its own spread (`_air_spread`).
 func move_share() -> float:
@@ -805,8 +888,7 @@ func _fire() -> void:
 	var from := actor.get_eye_position()
 	var aim := actor.get_aim_dir()
 	var spread := deg_to_rad(current_spread_deg())
-	var air_bloom := lerpf(1.0, actor.air_bloom_mult, actor.air_aim())
-	_bloom = minf(max_bloom * air_bloom, _bloom + bloom_per_shot * air_bloom)
+	add_bloom(lerpf(1.0, actor.air_bloom_mult, actor.air_aim()))
 	var to := from + aim * max_range
 	# The shot is judged from the eyes; what is drawn leaves the barrel.
 	var drawn_from := muzzle_point(from + aim * 0.8 - Vector3(0, 0.15, 0))
