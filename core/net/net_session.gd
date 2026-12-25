@@ -91,6 +91,11 @@ signal base_room_changed(members: Array)
 ## [base-local position, velocity, `ActorCommand.to_array()`], checked by
 ## the server.
 signal base_presence_received(account_id: String, data: Array)
+## Client: the sparring ring in the base you are in: its card (`SparBout.view`),
+## what a fighter did (`SparFight.report`), and what came of a blow of yours.
+signal spar_card_changed(card: Dictionary)
+signal spar_report_received(account_id: String, packet: PackedByteArray, state: Array)
+signal spar_hit_received(hit: Array)
 ## Client: the owner of the base you are visiting changed their gear,
 ## upgrades or plan; show the base as it now is.
 signal base_gear_changed(stash: Array, loadout: Dictionary, upgrades: Array, plan: Dictionary)
@@ -207,6 +212,8 @@ const OfflineRecord := preload("res://core/progression/offline_record.gd")
 const ServerTrust := preload("res://core/net/server_trust.gd")
 const WarWeek := preload("res://core/war/war_week.gd")
 const RingBoards := preload("res://core/race/ring_boards.gd")
+const SparBout := preload("res://core/base/spar_bout.gd")
+const SparFight := preload("res://core/base/spar_fight.gd")
 const Economy := preload("res://core/economy/economy.gd")
 const Human := preload("res://core/visual/human.gd")
 const SocialService := preload("res://core/social/social_service.gd")
@@ -547,6 +554,9 @@ static var _hosting: Array[NetSession] = []
 ## Server: the shared home bases, across every session of this program
 ## (shared visits): owner account id -> {account id: [session, peer]}.
 static var _base_rooms := {}
+## Server: the sparring ring's card in each of those bases (`SparBout`), by
+## owner account id. Gone with the room.
+static var _base_bouts := {}
 var _died_at := {}       # account id -> msec when their last life ended in a death (server)
 var _auth_hits := {}     # remote ip -> Array[int] msec timestamps (server)
 var _missed := {}        # account id -> outcome of a life that ended while they were away (server)
@@ -5432,6 +5442,7 @@ func _request_base_room(visiting: bool) -> void:
 	room[account_id] = [self, peer]
 	_base_room_in[peer] = room_owner
 	_send_base_room(room_owner)
+	_spar_card.rpc_id(peer, _bout_in(room_owner).view())
 
 
 ## Client: you opened a squad portal in your own base; whoever is in it
@@ -5514,6 +5525,7 @@ func _leave_base_room(peer: int) -> void:
 			room.erase(other)
 	if room.is_empty():
 		_base_rooms.erase(room_owner)
+		_base_bouts.erase(room_owner)
 	else:
 		_send_base_room(room_owner)
 	# A player out of every room hears that, so their game drops the others.
@@ -5532,6 +5544,7 @@ static func _send_base_room(room_owner: String) -> void:
 			room.erase(other)
 	if room.is_empty():
 		_base_rooms.erase(room_owner)
+		_base_bouts.erase(room_owner)
 		return
 	var members := []
 	for other: String in room:
@@ -5542,6 +5555,14 @@ static func _send_base_room(room_owner: String) -> void:
 	for other: String in room:
 		var session: NetSession = room[other][0]
 		session._base_room.rpc_id(room[other][1], members)
+	# Whoever is gone gives up their corner of the sparring ring.
+	var bout: SparBout = _base_bouts.get(room_owner)
+	if bout != null:
+		var gone := false
+		for id: String in bout.fighters.duplicate():
+			gone = (id != "" and not room.has(id) and bout.leave(id)) or gone
+		if gone:
+			_send_spar_card(room_owner)
 
 
 ## Server: `peer`'s account changed (an equip, an upgrade, a room placed).
@@ -5578,6 +5599,125 @@ func _base_presence(from: String, data: Array) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _base_gear(owner_stash: Array, owner_loadout: Dictionary, owner_upgrades: Array, owner_plan: Dictionary) -> void:
 	base_gear_changed.emit(owner_stash, owner_loadout, owner_upgrades, owner_plan)
+
+
+# The sparring ring (docs/systems/home-base.md "The ring"). The server keeps
+# the card: who holds which corner, the round and the score. The blows are
+# the two games' own to settle, each for its own player, and are only passed
+# along here, checked, because a bout is worth nothing and is written down
+# nowhere. Nothing said here may ever pay, or go on a record.
+
+## Client: "take" a corner (0 or 1), "leave" yours, the "goal" of a bout, or
+## you were "beaten" in round `value`.
+func spar(op: String, value := 0) -> void:
+	if _is_connected() and not account.is_empty():
+		_request_spar.rpc_id(1, op, value)
+
+
+## Client, in a bout, 30 times a second: what you did (`SparFight.report`).
+func send_spar_report(packet: PackedByteArray, state: Array) -> void:
+	if _is_connected() and not account.is_empty():
+		_request_spar_report.rpc_id(1, packet, state)
+
+
+## Client, in a bout: what came of the other fighter's blow on you.
+func send_spar_hit(hit: Array) -> void:
+	if _is_connected() and not account.is_empty():
+		_request_spar_hit.rpc_id(1, hit)
+
+
+static func _bout_in(room_owner: String) -> SparBout:
+	if not _base_bouts.has(room_owner):
+		_base_bouts[room_owner] = SparBout.new()
+	return _base_bouts[room_owner]
+
+
+static func _send_spar_card(room_owner: String) -> void:
+	var room: Dictionary = _base_rooms.get(room_owner, {})
+	var card := _bout_in(room_owner).view()
+	for other: String in room:
+		var session: Variant = room[other][0]
+		if is_instance_valid(session) and session._here(room[other][1]):
+			session._spar_card.rpc_id(room[other][1], card)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_spar(op: String, value: int) -> void:
+	if not _allow("spar"):
+		return
+	var peer := _api.get_remote_sender_id()
+	var id: String = _peer_account.get(peer, "")
+	var room_owner: String = _base_room_in.get(peer, "")
+	if id == "" or room_owner == "":
+		return
+	var bout := _bout_in(room_owner)
+	var changed := false
+	match op:
+		"take":
+			changed = bout.take(id, stash.name_of(id), value)
+		"leave":
+			changed = bout.leave(id)
+		"goal":
+			changed = bout.set_goal(value)
+		"beaten":
+			changed = bout.beaten(id, value)
+	if changed:
+		_send_spar_card(room_owner)
+
+
+## The other people in `peer`'s base when it is a fighter in a bout under
+## way, as [account id, whose other fighter's id, the room], or [].
+func _spar_from(peer: int) -> Array:
+	var id: String = _peer_account.get(peer, "")
+	var room_owner: String = _base_room_in.get(peer, "")
+	var bout: SparBout = _base_bouts.get(room_owner)
+	if bout == null or not bout.is_on() or bout.corner_of(id) < 0:
+		return []
+	return [id, bout.fighters[1 - bout.corner_of(id)], _base_rooms.get(room_owner, {})]
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _request_spar_report(packet: PackedByteArray, state: Array) -> void:
+	if not _allow("spar_report"):
+		return
+	var from := _spar_from(_api.get_remote_sender_id())
+	if from.is_empty():
+		return
+	var clean := SparFight.clean_report(packet, state)
+	if clean.is_empty():
+		return
+	for other: String in from[2]:
+		var entry: Array = from[2][other]
+		if other != from[0] and is_instance_valid(entry[0]) and entry[0]._here(entry[1]):
+			entry[0]._spar_report.rpc_id(entry[1], from[0], packet, clean[1])
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_spar_hit(hit: Array) -> void:
+	if not _allow("spar"):
+		return
+	var from := _spar_from(_api.get_remote_sender_id())
+	var clean := SparFight.clean_hit(hit)
+	if from.is_empty() or clean.is_empty() or not (from[2] as Dictionary).has(from[1]):
+		return
+	var entry: Array = from[2][from[1]]
+	if is_instance_valid(entry[0]) and entry[0]._here(entry[1]):
+		entry[0]._spar_hit.rpc_id(entry[1], clean)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _spar_card(card: Dictionary) -> void:
+	spar_card_changed.emit(card)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _spar_report(from: String, packet: PackedByteArray, state: Array) -> void:
+	spar_report_received.emit(from, packet, state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _spar_hit(hit: Array) -> void:
+	spar_hit_received.emit(hit)
 
 
 ## Phone: message a player on this server, or a saved contact.
@@ -5882,6 +6022,8 @@ class RequestLimits:
 		"world": [0.25, 40.0],   # 15 a second
 		"social": [0.05, 12.0],  # 3 a second
 		"base": [0.25, 40.0],    # 15 a second; a game sends 10
+		"spar": [0.2, 24.0],     # 12 a second; a flurry lands about 5
+		"spar_report": [0.75, 60.0],  # 45 a second; a game sends 30
 		"input": [1.5, 120.0],   # 90 a second; a game sends 60
 	}
 	## Refused requests within KICK_WINDOW ticks that drop the connection.
