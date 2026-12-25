@@ -501,20 +501,23 @@ def _sideways(spec: dict, way: float) -> dict:
 # down, the knees never straighter than 32 degrees and the thigh pushing only
 # 13 back. This one is a runner's key poses at 6 m/s: three and a third
 # steps a second, each foot down a little over an eighth of a second, the
-# knee bent about 20 degrees landing and 50 under the body, the thigh pushing
-# well back and driving up less than a sprinter's, the heel coming up to the
-# knee's height and no higher, and the hands swinging from the hip to the chest.
-_RUN = dict(frames=18, pace=6.0, down=0.25, land_ahead=0.43,
-		hips=[(0.0, 0.911), (0.10, 0.896), (0.25, 0.900), (0.38, 0.945)],
-		heel=[(0.0, 0.0), (0.09, 3.0), (0.16, 18.0), (0.25, 56.0)],
-		thigh=[(0.315, -26.0), (0.41, -10.0), (0.52, 21.0), (0.64, 45.0), (0.74, 53.0), (0.83, 49.0), (0.93, 39.0)],
-		knee=[(0.315, 45.0), (0.39, 80.0), (0.46, 102.0), (0.54, 112.0), (0.64, 104.0), (0.74, 78.0), (0.83, 50.0), (0.92, 28.0)],
-		ankle=[(0.32, 10.0), (0.50, 2.0), (0.72, 0.0), (0.83, 2.0), (0.92, 7.0)],
-		arm=[(0.24, -46.0), (0.49, -10.0), (0.74, 22.0), (0.99, -10.0)],
-		elbow=[(0.24, 95.0), (0.44, 91.0), (0.74, 109.0), (0.98, 100.0)],
-		arm_out=[(0.24, 16.0), (0.74, 12.0)],
-		hand_in=[(0.24, 3.0), (0.49, 8.0), (0.74, 20.0), (0.99, 8.0)],
-		lean=11.0, hips_turn=5.0, hips_drop=3.0, chest_turn=3.0, turn_at=0.76, feet_apart=0.08)
+# knee bent about 20 degrees landing and 45 under the body, the thigh pushing
+# well back and driving up less than a sprinter's, the heel coming up behind
+# the knee, and the hands swinging from the hip pocket to the chest. It rides
+# tall: lower, with the hands held up in front, it looked like the old jog.
+# The shoulders turn as far as they do with the hands free; the game keeps
+# less of it with a gun in them (`Locomotion.run_chest_held`).
+_RUN = dict(frames=18, pace=6.0, down=0.225, land_ahead=0.385,
+		hips=[(0.0, 0.926), (0.10, 0.912), (0.225, 0.924), (0.36, 0.962)],
+		heel=[(0.0, 0.0), (0.08, 2.0), (0.145, 18.0), (0.225, 56.0)],
+		thigh=[(0.29, -27.0), (0.38, -13.0), (0.50, 21.0), (0.62, 49.0), (0.72, 58.0), (0.81, 53.0), (0.92, 37.0)],
+		knee=[(0.29, 48.0), (0.36, 84.0), (0.44, 112.0), (0.52, 120.0), (0.62, 108.0), (0.72, 80.0), (0.82, 48.0), (0.92, 25.0)],
+		ankle=[(0.30, 12.0), (0.48, 4.0), (0.72, -2.0), (0.83, 0.0), (0.92, 5.0)],
+		arm=[(0.24, -53.0), (0.49, -9.0), (0.74, 33.0), (0.99, -9.0)],
+		elbow=[(0.24, 88.0), (0.44, 85.0), (0.74, 107.0), (0.98, 95.0)],
+		arm_out=[(0.24, 18.0), (0.74, 13.0)],
+		hand_in=[(0.24, 2.0), (0.49, 7.0), (0.74, 20.0), (0.99, 7.0)],
+		lean=10.0, hips_turn=8.0, hips_drop=4.0, chest_turn=11.0, turn_at=0.76, feet_apart=0.075)
 RUN = cycle("Verge_Run", **_RUN)
 # The run with a gun up: the same legs, under the library's gun hold. The
 # library's own run ("Run_Shoot") was keyed at 2.8 m/s, played over twice as

@@ -779,14 +779,24 @@ date in the same PR.
   stride. The one before it (a 4.2 m/s runner's capture bent to 6) ran
   sitting down: the thigh pushed only 13 degrees back and the knee was held
   over 30 through the whole step. In the game (`tests/run_form_tests.gd`) the
-  thigh now drives to about 52 degrees and pushes 27 back, the knee folds to
-  112, and the trunk leans about 15 degrees with `jog_lean`, less than the
-  sprint. The thigh is held up late and comes down as the foot lands: left to
-  drop early, the foot skimmed in low over the ground and slid on the first
-  step off (`tests/foot_plant_tests.gd`). The chest turns only about 3 degrees
-  each way: more, and a long gun carried at a walk was pushed clear of the
-  trunk and let back in every stride, and the raised watch swayed in the
-  view of a crouched walk (`tests/camera_tests.gd`).
+  thigh drives to about 56 degrees and pushes 26 back, the knee folds to
+  120, and the trunk leans about 15 degrees with `jog_lean`, less than the
+  sprint. The first version of it still looked like the old jog to Caleb
+  beside the new sprint: it ran low, the knee bent about 50 degrees under the
+  body, the chest square, and the hands stayed up in front of it. Now the
+  hips ride 1 to 2 cm higher, each foot lands nearer under them and is down a
+  little less, the heel comes up behind, the arms swing about 82 degrees from
+  the hip pocket to the chest (the sprint's 94), and the shoulders turn 11
+  degrees each way against the hips' 8. The thigh is held up late and comes
+  down as the foot lands: left to drop early, the foot skimmed in low over
+  the ground and slid on the first step off (`tests/foot_plant_tests.gd`).
+  That shoulder turn is for free hands. With something in them, or the watch
+  raised, `Locomotion.run_chest_held` keeps 0.4 of it: with 7 degrees or more
+  a carried shotgun's fore end slid in the off hand and the pistol's wrist
+  bent past its range going into a sprint (`tests/hold_steady_tests.gd`,
+  `tests/joint_limit_tests.gd`). A gun carried at a jog swings and rolls twice
+  as far with the stride instead (`ActionPose.bob_carried`), but drops no
+  further, or it bounces in the player's view (`tests/camera_tests.gd`).
   With a gun up the body plays `Verge_Run_Gun` (in place of "Run_Shoot"): the
   same legs, with the library gun run's chest, arms and head laid on them
   (`keyer.py`, a spec's "upper_from"), keeping its average hold and a quarter
