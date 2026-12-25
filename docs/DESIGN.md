@@ -2710,6 +2710,10 @@ Aiming scales it down like the rest of the spread, so aimed fire kills as
 fast as before out to 30 m and full auto pays past it. Measure with
 `gun_bench.tscn -- --spread`.
 
+Re-measured on the duel bench over three seeds (90 duels a row): no enemy
+type moved by more than 11 points of win rate, inside what three seeds can
+tell apart.
+
 ### Gun attachments
 
 Every attachment follows the trade-offs rule (section 10, "Mastery"): it
