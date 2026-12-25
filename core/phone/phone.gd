@@ -3946,21 +3946,22 @@ class HoloScreen extends Node3D:
 	var behind := 0.25
 	## Where its left edge sits, as a share of the view's half width right of
 	## the crosshair, and how high its middle is, as a share of the half
-	## height (Caleb's sketch: close beside the character, its lower edge
-	## about level with the hand).
-	var across := 0.01
+	## height (Caleb's sketch: beside the character, its lower edge about
+	## level with the hand), far enough past the hand held out to the side
+	## that the light between them shows.
+	var across := 0.1
 	var lift := 0.2
 	## The light runs from the device to the card's near (left) edge, a
 	## projector's cone opening sideways into it (Caleb's sketch): from its
 	## lower corner up this share of its height.
-	var beam_reach := 0.25
+	var beam_reach := 0.45
 	var backing := 1.0
 	## Standing beside you with nothing in your hand (the Mirror's stand):
 	## no device to throw it from, so it opens where it stands, with no
 	## beam, and stands this much further right (a share of the half width)
 	## clear of the body a wardrobe view frames left of the middle.
 	var side := false
-	var side_across := 0.12
+	var side_across := 0.03
 	## The scan lines' depth, faint so they never dim a line of text.
 	var line_depth := 0.05
 	var open_time := 0.15

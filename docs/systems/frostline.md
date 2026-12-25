@@ -127,8 +127,11 @@ date in the same PR.
   world's own `cold_at` sets its cold. Squads need room (Caleb's ask): no
   way narrower than 9 m. A solo player must get through: nothing needs two
   people. Its levels sit under the valley floor; the heightfield's
-  collision is cut open over the Shaft (`_cut_holes`: NaN heights inside
-  `ENGINE_HOLE`, collision only), and the world lowers `WorldDef.void_y`
+  collision is cut open past the Shaft's foot (`_cut_holes`: NaN heights
+  inside `ENGINE_HOLE`; `Terrain.tile_arrays`, given that collision, leaves
+  those cells undrawn too, and
+  `tests/engine_tests.gd` checks no ground is drawn inside the Engine), and
+  the world lowers `WorldDef.void_y`
   (where `Actor` counts a body fallen out) below them. It gets colder by `engine_depth`, and the
   coolant channel (`on_coolant`) is bitter. Its cable lift is a map's
   "lift_stop" pair and "lift_power" switch (`Raid.lifts`, authority
@@ -183,7 +186,7 @@ date in the same PR.
   only warm colour and the Wardens' teal stays theirs. An orange lamp on
   frost turns pink: keep `EMBER` and `WARM` toward yellow. Shoot it with
   `visual_check.tscn -- <dir> --engine-look-only [--views hall,heart]`,
-  which builds the Engine alone (about 40 s for two views in the cloud) and
+  which builds the Engine and its ground alone (about 40 s for two views in the cloud) and
   prints each view's draws; `--engine-only` is the fights in a whole raid.
 - Frostline's look (Caleb's playtest: it read as a sunny ski slope): the
   Glacier's everyday mood is a cold overcast day, a low pale sun behind

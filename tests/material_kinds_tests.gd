@@ -104,15 +104,17 @@ static func _check_kept(t: Node) -> void:
 
 
 ## What a model wears in its file may be painted over before anyone sees it.
+## A gun an earlier group had in hand may have its worn surface on by now.
 static func _check_opened(t: Node) -> void:
 	Kinds._kept = {}
 	var were := Look._files_opened
 	Look._files_opened = {}
 	var path := Look.OWN_GUNS + "Verge_Carbine.glb"
 	var model := Look._instance(path)
-	var kinds := Kinds.under(model).map(func(material: BaseMaterial3D) -> int: return Kinds.of(material).hash())
+	var worn := Kinds.under(model)
 	model.free()
-	t.check(not kinds.is_empty() and kinds.all(func(kind: int) -> bool: return Kinds._kept.has(kind)),
+	t.check(not worn.is_empty() and worn.all(func(material: Material) -> bool: return Kinds._kept.has(
+			Kinds.of(material).hash() if material is BaseMaterial3D else (material as ShaderMaterial).shader.resource_path)),
 			"the kinds in a model's file are kept as it is first opened (%d)" % Kinds._kept.size())
 	Kinds._kept = {}
 	Look._instance(path).free()

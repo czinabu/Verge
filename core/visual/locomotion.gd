@@ -367,13 +367,15 @@ var stand_legs_rate := 4.0
 ## thumb up its right, and stays put in the hand the whole way. Places are
 ## in meters, the actor's way round (x right, y up, -z ahead).
 ##
-## Read at the chest, a forearm out and a little right of the middle, below
-## the face (Caleb's call: the same hold every view sees, never up at the
-## eyes), so the face, the mirror and the world ahead stay clear: where the
-## phone's middle is from the neck, and where the eyes it faces are.
-var phone_from_neck := Vector3(0.04, -0.12, -0.4)
-var phone_eyes := Vector3(0.0, 0.14, -0.08)
-var phone_elbow := Vector3(0.5, -1.0, 0.3)
+## Read at chest height, held out to the right past the shoulder (Caleb's
+## call: from behind, the back hid the phone and the light it throws), below
+## the face and the same hold in every view, so the face, the mirror and the
+## world ahead stay clear: where the phone's middle is from the neck, and the
+## spot it faces, a little right of the eyes so the wrist is not folded back
+## past its reach.
+var phone_from_neck := Vector3(0.36, -0.19, -0.38)
+var phone_eyes := Vector3(0.12, 0.14, -0.08)
+var phone_elbow := Vector3(0.1, -1.0, 0.3)
 ## The pocket on the front of the right thigh, from the hip joint of a body
 ## standing straight: where the phone's middle is in it, which way the
 ## fingers and the palm go, and the elbow's way. It turns with the thigh, so
@@ -396,7 +398,7 @@ var phone_read_at := 0.85
 ## `phone_palm` long), and how far the fingers cross it (radians).
 var phone_in_palm := Vector3(0.1, 0.025, 0.049)
 var phone_palm := 0.117
-var phone_cross := 0.61
+var phone_cross := 0.74
 ## How far each finger's three joints have curled from straight by that
 ## joint (radians), and which way the thumb's point on the phone (x right,
 ## y up, z out of the screen).
@@ -406,9 +408,11 @@ const PHONE_THUMB := [Vector3(0.7, 0.7, 0.45), Vector3(-0.05, 0.9, 0.45), Vector
 ## The left arm hangs by the side, out of the way of the screen.
 var phone_rest := Vector3(-0.24, 0.92, -0.02)
 var phone_rest_elbow := Vector3(-0.3, 0.0, 1.0)
-## How far the head and chest bow to read it, and how far the shoulders dip
-## toward the pocket as the hand is in it.
-var phone_look_down := 0.42
+## How far the head and chest bow to read it, how far the head turns aside to
+## it (the eyes do the rest), and how far the shoulders dip toward the pocket
+## as the hand is in it.
+var phone_look_down := 0.3
+var phone_look_aside := 0.55
 var phone_ride_level := 0.7
 var phone_chest := 0.06
 var phone_dip := 0.07
@@ -3316,7 +3320,7 @@ func phone_drawn() -> bool:
 
 
 ## The right hand goes to the thigh pocket, takes the phone out and brings
-## it up in front of the chest, and the head bows to look at it; the same
+## it up out to the right, and the head turns and bows to look at it; the same
 ## backward puts it away. View only, from `phone_weight`.
 func phone_pose() -> void:
 	if phone_weight <= 0.0 or skeleton == null or actor == null:
@@ -3350,7 +3354,8 @@ func phone_pose() -> void:
 		var pose := skeleton.get_bone_global_pose(_neck)
 		# Hunched over the bars, the head is most of the way down already.
 		var bow := phone_look_down * (1.0 - phone_ride_level * smoothstep(0.0, 1.0, ride_weight))
-		pose.basis = Basis(right, -bow * lerpf(0.5 * reached, 1.0, raised)) * pose.basis
+		pose.basis = Basis(turn * Vector3.UP, -phone_look_aside * raised) \
+				* Basis(right, -bow * lerpf(0.5 * reached, 1.0, raised)) * pose.basis
 		skeleton.set_bone_global_pose(_neck, pose)
 
 

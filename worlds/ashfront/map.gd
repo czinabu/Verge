@@ -998,8 +998,9 @@ func _build_ground() -> void:
 ## Keeps the ground just shaped for every copy of this map (`_ground_shared`,
 ## its lock held).
 func _share_ground() -> void:
-	_ground_shared["collision"] = terrain.collision_data()
-	_ground_shared["tiles"] = terrain.tile_arrays()
+	var collision := terrain.collision_data()
+	_ground_shared["collision"] = collision
+	_ground_shared["tiles"] = terrain.tile_arrays(collision)
 	_ground_shared["heights"] = terrain.heights
 
 

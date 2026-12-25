@@ -8,8 +8,10 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
+- 2026-12-25: Frostline's beacon sign-out cut from 20 s to 10 s.
 - 2026-12-25: Gun attachments made fair trade-offs, and spray spread that lasts until the trigger rests.
-- 2026-12-25: The phone drawn from a thigh pocket and held in the palm.
+- 2026-12-25: The phone held out to the right, so the light it throws shows in third person (follows #796, merged).
 - 2026-12-25: More to practise in the base's flight hall: four more drills, a ring run, landings and air targets.
 - 2026-12-25: Melee rework, piece 3: the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword.
 - 2026-12-24: Worn surfaces on armor plates.
@@ -21,7 +23,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - Half an hour on the reference PC to time third-person Ashfront (after #772) and the Concourse's new sky, traffic and shops.
 - Playtest the ship flight prototype (#730): does it feel like Neon Trench? (DESIGN.md section 16.)
 - Playtest Frostline's beacon run (#774): its numbers are placeholders.
-- Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, new guns, shorter portal trips.
+- Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, new guns.
 - Six Concourse and base lore notes invent or contradict canon Caleb has not settled.
 - Official server: none is running; Caleb chose to wait (2026-12-23).
 
@@ -43,6 +45,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-25: The Stilled Engine's way into the Coil Galleries no longer looks sealed by a wall of ice.
 - 2026-12-25: #792 the jog reworked: taller, a full arm swing, shoulders that turn; #791 no more unseen enemies shooting after a respawn; #790 swords against guns: a melee kill gives stamina back, a sprinting heavy turns bullets aside; #789 melee footwork on the move (melee rework, piece 4) (Claude).
 - 2026-12-25: #788 the ground dodge (Alt): a leap into a roll that follows your speed and direction, and a step back; #787 jumps and landings (movement rebuild, piece 7, the last) (Claude).
 - 2026-12-24: #786 one-handed sword and hookblade swings that flow, #783 bare hands that flow (melee rework, pieces 2 and 1) (Claude).

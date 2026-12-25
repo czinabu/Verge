@@ -2091,8 +2091,9 @@ func _test_phone_view() -> void:
 		for i in 40:
 			await frames(1)
 		check(absf(controller.camera.global_rotation.x - controller.phone_view_pitch) < 0.02
+				and absf(angle_difference(controller.camera.global_rotation.y, controller.yaw + controller.phone_view_yaw)) < 0.02
 				and is_equal_approx(controller.pitch, pitch_before),
-				"the eyes drop to the phone in the hand, while the aim stays where it was")
+				"the eyes turn and drop to the phone in the hand, while the aim stays where it was")
 		check(controller.phone_zoomed() and controller.camera.fov < controller.wanted_base_fov() - 10.0
 				and absf(controller.camera.fov - controller.phone_fit_fov()) < 1.0,
 				"the view zooms in on the phone in the hand so it can be read (Caleb's pick)")

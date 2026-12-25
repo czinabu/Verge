@@ -95,10 +95,12 @@ func slope_at(x: float, z: float) -> float:
 
 ## Creates the collision and the mesh from `heights`. `collision` is the
 ## heightmap from an earlier build of the same grid (see `collision_data`)
-## and `drawn` its `tile_arrays`, which save working them out again.
+## and `drawn` its `tile_arrays`, which save working them out again. A cell
+## whose middle is a hole in it (a NaN height) is not drawn either, whoever
+## cut it.
 func build(material: Material, collision: PackedFloat32Array = PackedFloat32Array(), drawn: Array = []) -> void:
-	build_solid(collision)
-	build_drawn(material, drawn)
+	var field := build_solid(collision)
+	build_drawn(material, drawn if not drawn.is_empty() else tile_arrays(field.map_data))
 
 
 ## `build`'s collision alone, for a map that takes a frame for each part.
@@ -121,9 +123,10 @@ func build_solid(collision: PackedFloat32Array = PackedFloat32Array(), field: He
 	return field
 
 
-## `build`'s mesh alone.
-func build_drawn(material: Material, drawn: Array = []) -> void:
-	for entry: Array in (drawn if not drawn.is_empty() else tile_arrays()):
+## `build`'s mesh alone, or some of it: a tile for each of `drawn`
+## (`tile_arrays`).
+func build_drawn(material: Material, drawn: Array) -> void:
+	for entry: Array in drawn:
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, entry[1])
 		mesh.surface_set_material(0, material)
@@ -134,15 +137,17 @@ func build_drawn(material: Material, drawn: Array = []) -> void:
 		tiles.append(tile)
 
 
-## Every tile's mesh for `build`: [name, arrays] each. Numbers only, so a
-## map may work them out ahead on another thread, with its heights.
-func tile_arrays() -> Array:
+## Every tile's mesh for `build`: [name, arrays] each, without the cells
+## `collision` has a hole in. Numbers only, so a map may work them out ahead
+## on another thread, with its heights.
+func tile_arrays(collision := collision_data()) -> Array:
 	var out := []
 	var cells := side - 1
 	var step := maxi(tile_cells, 1)
 	for z0 in range(0, cells, step):
 		for x0 in range(0, cells, step):
-			out.append(["Tile_%d_%d" % [x0 / step, z0 / step], _tile(x0, z0, mini(step, cells - x0), mini(step, cells - z0))])
+			out.append(["Tile_%d_%d" % [x0 / step, z0 / step],
+					_tile(x0, z0, mini(step, cells - x0), mini(step, cells - z0), collision)])
 	return out
 
 
@@ -167,8 +172,9 @@ func collision_data() -> PackedFloat32Array:
 ## The mesh arrays of one tile: `count_x` by `count_z` cells from cell
 ## (x0, z0). Neighbouring tiles share their edge samples and normals, so no
 ## seam shows.
-func _tile(x0: int, z0: int, count_x: int, count_z: int) -> Array:
+func _tile(x0: int, z0: int, count_x: int, count_z: int, collision: PackedFloat32Array) -> Array:
 	var half := extent() * 0.5
+	var width := int(extent()) + 1
 	var row := count_x + 1
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -195,6 +201,8 @@ func _tile(x0: int, z0: int, count_x: int, count_z: int) -> Array:
 		for tx in count_x:
 			var i := tz * row + tx
 			if not holes.is_empty() and in_hole((x0 + tx + 0.5) * cell - half, (z0 + tz + 0.5) * cell - half):
+				continue
+			if is_nan(collision[int((z0 + tz + 0.5) * cell) * width + int((x0 + tx + 0.5) * cell)]):
 				continue
 			indices[n] = i
 			indices[n + 1] = i + 1
