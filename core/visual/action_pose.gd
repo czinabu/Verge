@@ -649,6 +649,13 @@ const LOOKS := {
 		[2.2, Vector3(0.45, 0.45, 0.35), Vector3(0.0, -0.3, -0.55), 1.0],
 		[3.4, Vector3(0.5, 0.35, 0.45), Vector3(0.0, -0.3, -0.55), 1.0],
 	],
+	# Its handle is on top: the off arm would lie across the eyes.
+	"slung": [
+		[0.0, Vector3(0.2, 0.45, -0.1), Vector3(0.05, -0.36, -0.62), 0.0],
+		[1.4, Vector3(0.28, 0.6, -0.25), Vector3(0.05, -0.34, -0.62), 0.0],
+		[2.2, Vector3(0.5, 0.3, 0.35), Vector3(0.05, -0.34, -0.6), 0.0],
+		[3.4, Vector3(0.55, 0.1, 0.45), Vector3(0.05, -0.34, -0.6), 0.0],
+	],
 	"melee": [
 		[0.0, Vector3(-0.15, 0.0, 0.35), Vector3(0.12, -0.3, -0.42), 0.0],
 		[0.9, Vector3(-0.1, 0.25, 0.5), Vector3(0.12, -0.28, -0.4), 0.0],
@@ -666,7 +673,7 @@ const LOOKS := {
 }
 ## The two poses of each look that the mouse goes between while the key is
 ## held (`inspect_turn_by`): the key numbers of one side and the other.
-const LOOK_SIDES := {"long": [1, 4], "sidearm": [1, 4], "heavy": [1, 3], "melee": [1, 3], "hand": [1, 3]}
+const LOOK_SIDES := {"long": [1, 4], "sidearm": [1, 4], "heavy": [1, 3], "slung": [1, 3], "melee": [1, 3], "hand": [1, 3]}
 ## From when to when (seconds into the look) the off hand checks a gun's
 ## magazine and its action (`ReloadCues.CHECK`).
 const CHECKS := {"long": [0.7, 3.7], "sidearm": [0.6, 3.1]}
@@ -2220,7 +2227,7 @@ func look_kind() -> String:
 static func look_kind_of(weapon: Weapon) -> String:
 	if weapon is Gun:
 		if (weapon as Gun).is_power():
-			return "heavy"
+			return "slung" if ItemDB.has_tag(weapon.item_id, "minigun") else "heavy"
 		return "sidearm" if (weapon as Gun).is_sidearm else "long"
 	return "melee" if weapon is MeleeWeapon else "hand"
 

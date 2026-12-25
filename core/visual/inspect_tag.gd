@@ -12,7 +12,7 @@ const GameSettings := preload("res://core/settings/game_settings.gd")
 ## Where its left edge hangs, in metres right, up and ahead of the eyes along
 ## the aim: clear of the item in both its poses.
 var from_eyes := Vector3(0.21, 0.17, -0.62)
-var from_shoulder := Vector3(0.2, 0.06, 0.0)
+var from_shoulder := Vector3(0.05, 0.06, -0.15)
 ## How big a layout pixel is, in metres.
 var pixel := 0.00078
 var _name: Label3D

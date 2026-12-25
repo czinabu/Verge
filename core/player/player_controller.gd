@@ -374,8 +374,8 @@ var _inspect_was_up := false
 ## looked over: how far behind the eyes, and where beside them.
 ## It turns toward the item (`inspect_face` of the way) and zooms in on it;
 ## where you aim stays with `yaw` and `pitch`.
-var inspect_distance := 0.72
-var inspect_shoulder := Vector3(0.66, 0.2, 0.0)
+var inspect_distance := 0.52
+var inspect_shoulder := Vector3(0.84, 0.22, 0.0)
 var inspect_face := 0.72
 var inspect_fov := 56.0
 var inspect_view_rate := 2.6
@@ -2806,6 +2806,9 @@ func ride_scale() -> float:
 func _third_person_offset(look: Basis, pivot: Vector3, delta: float) -> Vector3:
 	var out := clampf(_cam_dist / maxf(third_person_distance * aim_distance_ratio, 0.1), 0.0, 1.0)
 	out = smoothstep(0.0, 1.0, out)
+	# Looking an item over, the camera comes in close but stays out to the
+	# side, or the head stands in front of the item.
+	out = maxf(out, smoothstep(0.0, 1.0, _inspect_view) * clampf(_cam_dist / inspect_distance, 0.0, 1.0))
 	var beside := shoulder.lerp(shoulder_aim, smoothstep(0.0, 1.0, _shoulder_aim))
 	var side := beside.lerp(inspect_shoulder, smoothstep(0.0, 1.0, _inspect_view)) * out
 	var offset := look * Vector3(side.x, side.y, _cam_dist)

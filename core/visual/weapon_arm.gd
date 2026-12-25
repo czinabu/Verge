@@ -2053,8 +2053,19 @@ func _reload_hand() -> void:
 	if at == null:
 		return
 	var wrist := (at as Vector3) - hold_off + body * _reload_fix
-	_off_target.global_position = _off_target.global_position.lerp(wrist, reload_motion.weight)
+	var from := _off_target.global_position
 	_reload_spot = at
+	if reload_motion.check >= 0.0 and _support < 1.0:
+		# From a hand hung free (a sidearm looked over) it goes up from where
+		# the clip has it, under a quickly full hold, so the arm never swings
+		# out as a half-blended pose would. What the reach is measured against
+		# is where it should be by now: against the magazine itself, the way
+		# still to go was taken for a miss and flung the hand past it.
+		var hung := skeleton.global_transform * skeleton.get_bone_global_pose(_off_wrist).origin
+		from = hung.lerp(from, _support)
+		off_ik.influence = maxf(off_ik.influence, minf(reload_motion.weight * HELMET_TAKE_UP, 1.0) * (1.0 - _watch))
+		_reload_spot = (from + hold_off).lerp(at, reload_motion.weight)
+	_off_target.global_position = from.lerp(wrist, reload_motion.weight)
 
 
 ## Where the off fist holds `gun` as it is drawn now: its fore end, or on a

@@ -284,6 +284,8 @@ static func _check_magazine(t: Node, kind: String, gun: Gun, pose: ActionPose) -
 	await t.frames(1)
 	var seated := magazine.transform
 	var rounds := [gun.ammo_in_mag, gun.reserve_ammo]
+	if gun.is_sidearm:
+		await _check_hand_up(t, kind, pose, float(span[0]) - 0.05)
 	pose.inspect_clock = lerpf(span[0], span[1], 0.02)
 	await t.frames(1)
 	pose.inspect_clock = lerpf(span[0], span[1], 0.4)
@@ -296,6 +298,24 @@ static func _check_magazine(t: Node, kind: String, gun: Gun, pose: ActionPose) -
 			"%s: and seated again, with the same rounds in it" % kind)
 	pose.inspect_clock = 1.0
 	await t.frames(1)
+
+
+## The off hand, hung free beside a sidearm, comes up to its magazine from
+## below: it was flung past it and across the eyes for a frame or two.
+static func _check_hand_up(t: Node, kind: String, pose: ActionPose, from: float) -> void:
+	var arm: Object = pose.actor.get_node("Skin").arm
+	var seen := {"high": -INF, "times": 0}
+	# Bones are the drawn pose's only while the skeleton is updated.
+	var look := func() -> void:
+		var at: Vector3 = arm.skeleton.global_transform * arm.skeleton.get_bone_global_pose(arm._off_wrist).origin
+		seen["high"] = maxf(seen["high"], at.y - pose.actor.get_eye_position().y)
+		seen["times"] += 1
+	arm.skeleton.skeleton_updated.connect(look)
+	pose.inspect_clock = from
+	await _drawn_frames(t, 24)
+	arm.skeleton.skeleton_updated.disconnect(look)
+	t.check(seen["times"] > 10 and seen["high"] < -0.05,
+			"%s: the off hand comes up to the magazine, never across the eyes (highest %.2f m from them)" % [kind, seen["high"]])
 
 
 ## Waits `count` drawn frames, each of which poses the body. A busy machine

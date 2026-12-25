@@ -235,7 +235,13 @@ func _make_stick() -> void:
 	var shape := BoxMesh.new()
 	shape.size = Vector3(box.size.x * 0.72, stick_long, minf(box.size.z * 0.62, 0.032))
 	stick.mesh = shape
-	stick.material_override = part.get_active_material(0)
+	# Plain dark steel: the gun's own surface is painted by its model's
+	# vertex colours, which a box has none of (it came out white).
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.07, 0.075, 0.085)
+	steel.metallic = 0.6
+	steel.roughness = 0.45
+	stick.material_override = steel
 	stick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stick.set_meta("readout", true)
 	stick.visible = false

@@ -409,7 +409,8 @@ date in the same PR.
 The inspect key (I), view only: nothing in the simulation reads it.
 
 - `ActionPose.LOOKS` has a look per kind of item (`look_kind`: "long",
-  "sidearm", "heavy", "melee", "hand" for a toy vehicle): keys of [seconds,
+  "sidearm", "heavy", "slung" for a gun with its handle on top, "melee",
+  "hand" for a toy vehicle): keys of [seconds,
   turn, middle from the eyes, off hand]. A new kind of item is a new entry
   there and in `LOOK_SIDES`. A gun is placed by the middle of its model
   (`model_box`), so a long one and a short one both sit in the view.
@@ -427,7 +428,9 @@ The inspect key (I), view only: nothing in the simulation reads it.
   Only the holder sees their own turning: the flag is all that is sent, and
   everyone else sees the look go round again until it goes off.
 - The pose is the same in both views. Third person brings its camera in over
-  the shoulder and turns it to the item (`inspect_distance`, `_face_item`);
+  the shoulder and turns it to the item (`inspect_distance`, `_face_item`),
+  far enough out (`inspect_shoulder`) that the head never hides the item,
+  and no nearer than `is_third_person` still counts as third person;
   where you aim stays with `yaw` and `pitch`.
 - `InspectTag` is the hologram beside the item, for its holder only: name,
   kind and what is fitted. Numbers stay on the bench and the item cards.
