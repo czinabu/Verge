@@ -597,6 +597,8 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 	_bake(arm, spec)
 	if held_at:
 		_lay_arms(arm, spec, held)
+	if spec.get("hinged_legs", False):
+		_lay_legs(arm, spec)
 	if "upper_from" in spec:
 		_upper_from(arm, spec, fist.keys())
 	for o in list(goals.values()) + list(poles.values()) + list(feet.values()):
@@ -897,10 +899,12 @@ def _hold_hafts(arm, spec: dict, held_at: list, goals: dict, poles: dict, grip_i
 	lengths = {s: (arm.pose.bones["UpperArm." + s].length, arm.pose.bones["LowerArm." + s].length) for s in ("R", "L")}
 	two = "slide" in held_at[0]
 	slide = np.array([h["slide"] for h in held_at]) if two else None
-	# A fist is a hand's length past its wrist.
-	hands = [(of("SR"), np.zeros(n), sum(lengths["R"]) * haft.REACH + 0.045)]
+	# A fist is a hand's length past its wrist, the less of it the more the
+	# hand is bent off the arm ("fist_past": a thrust lays them in one line).
+	past = spec.get("fist_past", 0.045)
+	hands = [(of("SR"), np.zeros(n), sum(lengths["R"]) * haft.REACH + past)]
 	if two:
-		hands.append((of("SL"), slide, sum(lengths["L"]) * haft.REACH + 0.045))
+		hands.append((of("SL"), slide, sum(lengths["L"]) * haft.REACH + past))
 	trunk = _trunk(arm)
 	chest = np.array([np.array(h["chest"].inverted()) for h in held_at])
 	off = haft.held_off(hold, blade, [along for _, along, _ in hands], trunk, chest)
@@ -946,16 +950,8 @@ def _lay_arms(arm, spec: dict, held: dict) -> None:
 	frame (the stance) says how the bones are rolled."""
 	scene = bpy.context.scene
 	inside = arm.matrix_world.inverted()
-	rest = {b.name: b.matrix_local for b in arm.data.bones}
-
-	def hinge(way: Vector, bow: Vector) -> Matrix:
-		out = (bow - way * bow.dot(way)).normalized()
-		return Matrix((way.cross(out), way, out)).transposed()
-
 	for s, found in held.items():
-		names = [b + s for b in ("UpperArm.", "LowerArm.", "Wrist.")]
-		bones = [arm.pose.bones[n] for n in names]
-		above = bones[0].parent
+		bones = [arm.pose.bones[b + s] for b in ("UpperArm.", "LowerArm.", "Wrist.")]
 		rolls, first, last = [], 0.0, None
 		for i in range(spec["frames"] + 1):
 			scene.frame_set(i)
@@ -965,7 +961,7 @@ def _lay_arms(arm, spec: dict, held: dict) -> None:
 			at = inside @ Vector(found["wrist"][i])
 			upper, fore = (elbow - shoulder).normalized(), (at - elbow).normalized()
 			bow = upper - fore
-			planes = [hinge(upper, bow), hinge(fore, bow)]
+			planes = [_hinge(upper, bow), _hinge(fore, bow)]
 			# How far the hand is turned about the forearm from the elbow's
 			# plane, carried on past half way round.
 			across = planes[1].inverted() @ wrist
@@ -974,14 +970,65 @@ def _lay_arms(arm, spec: dict, held: dict) -> None:
 			if i == 0:
 				first = last
 				rolls = [planes[k].inverted() @ bones[k].matrix.to_3x3().normalized() for k in range(2)]
-			turns = [planes[0] @ rolls[0], planes[1] @ Matrix.Rotation((last - first) * FOREARM_SHARE, 3, "Y") @ rolls[1], wrist]
-			parent, parent_rest = above.matrix, rest[above.name]
-			for bone, name, turned in zip(bones, names, turns):
-				stood = parent @ parent_rest.inverted() @ rest[name]
-				bone.rotation_quaternion = (stood.to_3x3().normalized().inverted() @ turned).to_quaternion()
-				bone.keyframe_insert("rotation_quaternion", frame=i)
-				parent = Matrix.Translation(stood.translation) @ turned.to_4x4()
-				parent_rest = rest[name]
+			_turn_chain(arm, bones, [planes[0] @ rolls[0],
+					planes[1] @ Matrix.Rotation((last - first) * FOREARM_SHARE, 3, "Y") @ rolls[1], wrist], i)
+
+
+def _hinge(way: Vector, bow: Vector) -> Matrix:
+	"""The frame of a bone lying along `way` with its joint bowed out to `bow`."""
+	out = (bow - way * bow.dot(way)).normalized()
+	return Matrix((way.cross(out), way, out)).transposed()
+
+
+def _turn_chain(arm, bones: list, turns: list, frame: int) -> None:
+	"""Keys each of a limb's `bones`, parents first, turned as `turns` says
+	(3x3, in the armature's space)."""
+	rest = {b.name: b.matrix_local for b in arm.data.bones}
+	parent, parent_rest = bones[0].parent.matrix, rest[bones[0].parent.name]
+	for bone, turned in zip(bones, turns):
+		stood = parent @ parent_rest.inverted() @ rest[bone.name]
+		bone.rotation_quaternion = (stood.to_3x3().normalized().inverted() @ turned).to_quaternion()
+		bone.keyframe_insert("rotation_quaternion", frame=frame)
+		parent = Matrix.Translation(stood.translation) @ turned.to_4x4()
+		parent_rest = rest[bone.name]
+
+
+def _lay_legs(arm, spec: dict) -> None:
+	"""Lays the baked legs over again as plain hinges between the hips and
+	ankles they were baked with, each knee just the way its keys point it
+	("knee_L_way"), for a clip with "hinged_legs". The IK only goes about half
+	way there, and in a long lunge it threw the back knee from one side of the
+	leg to the other between two frames."""
+	scene = bpy.context.scene
+	for s in ("R", "L"):
+		if "knee_" + s + "_way" not in spec["keys"]:
+			continue
+		bones = [arm.pose.bones[b + s] for b in ("UpperLeg.", "LowerLeg.", "Foot.")]
+		thigh, shin = bones[0].length, bones[1].length
+		to_world = arm.matrix_world.to_3x3().normalized()
+		rolls = []
+		for i in range(spec["frames"] + 1):
+			scene.frame_set(i)
+			hip, knee, ankle = (b.matrix.translation.copy() for b in bones)
+			foot = bones[2].matrix.to_3x3().normalized()
+			line = (ankle - hip).normalized()
+			way = sample_point(spec["keys"]["knee_" + s + "_way"], i).x
+			# The way asked is over the ground: the knee is as far that way as
+			# the leg's own slope lets it.
+			up = to_world.inverted() @ Vector((0.0, 0.0, 1.0))
+			bow = to_world.inverted() @ Vector((math.sin(way), -math.cos(way), 0.0))
+			bow = (bow - up * (bow.dot(line) / line.dot(up))).normalized()
+			reach = min((ankle - hip).length, (thigh + shin) * 0.999)
+			along = (thigh ** 2 - shin ** 2 + reach ** 2) / (2.0 * reach)
+			bent = hip + line * along + bow * math.sqrt(max(thigh ** 2 - along ** 2, 0.0))
+			end = hip + line * reach
+			ways = [(bent - hip).normalized(), (end - bent).normalized()]
+			if i == 0:
+				own = knee - hip
+				own = (own - line * own.dot(line)).normalized()
+				rolls = [_hinge((b - a).normalized(), own).inverted() @ bone.matrix.to_3x3().normalized()
+						for a, b, bone in ((hip, knee, bones[0]), (knee, ankle, bones[1]))]
+			_turn_chain(arm, bones, [_hinge(way_, bow) @ roll for way_, roll in zip(ways, rolls)] + [foot], i)
 
 
 ## How hard the forearm's turn and the edge's roll are held to change evenly

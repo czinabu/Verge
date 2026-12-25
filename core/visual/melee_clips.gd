@@ -131,9 +131,44 @@ const SETS := {
 		"stands": true,
 		"steps": true,
 	},
+	"spear": {
+		"swings": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Spear_Light_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Spear_Light_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Spear_Overhead",
+			"heavy": "Verge_Spear_Heavy",
+			"opener": "Verge_Spear_Opener",
+			"finish": "Verge_Spear_Finish",
+		},
+		"guards": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Spear_Guard_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Spear_Guard_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Spear_Guard_Up",
+			"back": "Verge_Spear_Guard_Back",
+			"in": "Verge_Spear_Guard_In",
+		},
+		"blocks": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Spear_Block_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Spear_Block_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Spear_Block_Up",
+		},
+		"parries": {
+			MeleeWeapon.Dir.RIGHT: "Verge_Spear_Parry_R",
+			MeleeWeapon.Dir.LEFT: "Verge_Spear_Parry_L",
+			MeleeWeapon.Dir.OVERHEAD: "Verge_Spear_Parry_Up",
+		},
+		"backhands": [],
+		"thrusts": ["Verge_Spear_Light_R", "Verge_Spear_Light_L", "Verge_Spear_Heavy", "Verge_Spear_Finish"],
+		"ready": "Verge_Spear_Ready",
+		"ready_for": 1.6,
+		"stands": true,
+		"steps": true,
+	},
 }
 ## The set of each weapon with a technique of its own (`ActionPose.technique`).
-const WEAPON_SETS := {"slash": "sword", "cut": "katana"}
+const WEAPON_SETS := {"slash": "sword", "cut": "katana", "thrust2": "spear"}
+## The abilities the body shows itself (`ActionPose`), whatever set is held.
+const NOT_KEYED := ["pound", "vault"]
 ## The swing style the fists' set is (`MeleeWeapon.swing_style`).
 const BOX := "box"
 ## Bones the hooks leave alone: the root (where the body stands), and the
@@ -188,6 +223,9 @@ var step_lift := 0.025
 var step_lift_far := 0.12
 var step_ahead := 0.05
 var step_most := 0.32
+## How fast a foot that leaves the ground in a hop (`_hopping`) comes from
+## where it stood to where the clip has it, a second.
+var hop_rate := 22.0
 ## Fighting on the move (`FightSteps`): the clips keep the legs and the body
 ## shuffles in its stance while a blow or a guard is on, for `fight_linger` s
 ## after it, and as long as a foe is in front within `fight_near` m (looked for
@@ -532,9 +570,10 @@ func _slide_of(clip_name: String, on: float) -> float:
 
 ## True while a blow alone moves a body whose set steps under it: letting the
 ## gait have the legs for those few frames dragged the feet along the ground.
+## (A blow that ends in a hop back is still going when its swing is over.)
 func _carried_by_blow(melee: MeleeWeapon) -> bool:
 	return SETS[_set].get("steps", false) and actor.cmd.move.length() < 0.1 \
-			and (melee.is_winding_up() or melee.swing_arc() >= 0.0)
+			and (melee.is_winding_up() or melee.swing_arc() >= 0.0 or _marks.get(clip, {}).has("hop"))
 
 
 ## The clip and frame `melee`'s state asks for now, [name, frame], or []
@@ -549,7 +588,7 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 		return []
 	var pose := ActionPose.of(actor)
 	if pose.rolling() or melee.is_kicking() or melee._slamming or melee.showing_back_strike() \
-			or melee._shown_kind == "pound" or pose.inspect_for("melee") > 0.0:
+			or melee._shown_kind in NOT_KEYED or pose.inspect_for("melee") > 0.0:
 		return []
 	var clips: Dictionary = SETS[_set]
 	var swings: Dictionary = clips["swings"]
@@ -557,6 +596,9 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 	var side: Variant = melee.attack_dir
 	if side == MeleeWeapon.Dir.OVERHEAD and not melee._slamming and ActionPose.is_heavy(melee):
 		side = "heavy"
+	if swings.has(melee._shown_kind) and melee._shown_kind != "heavy":
+		# An ability with a clip of its own ("hook").
+		side = melee._shown_kind
 	var key: Variant = swings.get(ends if swings.has(ends) else side, "")
 	var arc := melee.swing_arc()
 	if melee.is_winding_up():
@@ -766,6 +808,7 @@ func _step_feet() -> void:
 	going.y = 0.0
 	var turning: Array = locomotion.get("_foot_step")
 	var limbs := [locomotion.get("_lead"), locomotion.get("_trail")]
+	var hopping := _hopping()
 	var wants: Array[Vector3] = []
 	for i in 2:
 		var ball := to_world * skeleton.get_bone_global_pose(toes[i]).origin
@@ -776,6 +819,10 @@ func _step_feet() -> void:
 			step.through = -1.0
 		step.at += carried
 		step.at.y = ball.y
+		if hopping:
+			# Off the ground a foot goes with the body, not with the floor.
+			step.at = ball + (step.at + going * delta - ball) * exp(-hop_rate * delta)
+			step.through = -1.0
 	if _walk.running and maxf(_walk.at[0].distance_to(wants[0]), _walk.at[1].distance_to(wants[1])) > 2.0:
 		# Put somewhere else (a portal, a respawn): set down where it stands.
 		_walk.stop()
@@ -791,7 +838,8 @@ func _step_feet() -> void:
 			_steps[i].through = _walk.air(i)
 			_steps[i].from = _walk.at[i] - wants[i]
 		_walk.stop()
-	_choose_step(wants, going)
+	if not hopping:
+		_choose_step(wants, going)
 	for i in 2:
 		var step := _steps[i]
 		var shift := step.at - wants[i]
@@ -839,6 +887,13 @@ func _step_feet() -> void:
 		skeleton.set_bone_global_pose(leg[2], foot)
 		if heel > 0.0:
 			skeleton.set_bone_global_pose(toes[i], Transform3D(toe.basis, skeleton.get_bone_global_pose(toes[i]).origin))
+
+
+## True while the clip shown has both feet off the ground: between the frames
+## it marks "hop" and "land" (the spear's spring back out of its finish).
+func _hopping() -> bool:
+	var m: Dictionary = _marks.get(clip, {})
+	return m.has("hop") and frame >= float(m["hop"]) and frame < float(m["land"])
 
 
 ## True while the feet go on their own steps under a body on the move, not
