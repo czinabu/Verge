@@ -511,6 +511,9 @@ var _safety_left := 0.0
 ## machine from the bout's rules): no gun may be drawn, and one in hand is
 ## put away for the blade, so a fighter brings only their melee weapon.
 var guns_locked := false
+## Set for a bout in a home base's sparring ring (`HomeBase`): no ability
+## chip, artifact or healing, only the blade and what it can do.
+var blades_only := false
 var heal_time_left := 0.0
 ## The use under way is a walk (an item's "walk_only": a warming drink).
 var use_walk_only := false
@@ -986,14 +989,14 @@ func _physics_process(delta: float) -> void:
 		_fit_body()
 	_simulate_weapons(delta)
 	ability.tick(delta)
-	if cmd.ability_pressed and stagger_left <= 0.0 and not weapons_locked and not fire_safe:
+	if cmd.ability_pressed and stagger_left <= 0.0 and not weapons_locked and not fire_safe and not blades_only:
 		ability.activate()
 	artifact.tick(delta)
-	if cmd.artifact_pressed and stagger_left <= 0.0 and not weapons_locked and not fire_safe:
+	if cmd.artifact_pressed and stagger_left <= 0.0 and not weapons_locked and not fire_safe and not blades_only:
 		artifact.activate()
 	_simulate_helmet(delta)
 	visor.tick(cmd, delta)
-	if not weapons_locked and not fire_safe:
+	if not weapons_locked and not fire_safe and not blades_only:
 		_simulate_heal(delta)
 	# On a client of an online raid, using things is the server's decision.
 	if cmd.interact_pressed and Combat.authoritative:
