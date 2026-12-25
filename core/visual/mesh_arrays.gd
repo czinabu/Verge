@@ -9,23 +9,29 @@ extends RefCounted
 ## it is shared with every other caller, down to the packed arrays in it
 ## (`copy_of` gives one to change).
 ##
-## The built-in shapes (boxes, cylinders, spheres, rings) are never read:
+## The built-in shapes (boxes, cylinders, spheres, rings, wedges) are never read:
 ## the engine keeps no copy of those either, so they are worked out here
 ## (`Shapes`), and a mesh built in code hands its arrays over (`keep`).
 ##
 ## A mesh whose surfaces change (`Resource.changed`, which `ArrayMesh`
-## sends when surfaces are added or cleared) is dropped and read afresh.
+## sends when a surface is added) is dropped and read afresh. It sends the
+## same when a surface is only given another material, which changes no
+## array: that keeps what is here (`_on_changed`).
 ## Entries for meshes that are gone are swept out as the cache grows, so an
 ## endless session that keeps building bodies does not keep every one.
 
 ## "instance id:surface" -> [WeakRef to the mesh, arrays].
 static var _cache := {}
-## Meshes already watched for changes, by instance id.
+## Meshes already watched for changes, by instance id, each with how its
+## surfaces looked last (`_surfaces_of`).
 static var _watched := {}
 ## The size at which the cache is next swept of meshes that are gone.
 static var _sweep_at := 256
-## Surfaces read back from the renderer so far (for checks and timings).
+## Surfaces read back from the renderer so far on the game's own thread, and
+## how many of each file's ("" for a mesh built in code): for checks, and for
+## the trip bench, which lists what to read ahead (`Look.load_ahead`).
 static var reads := 0
+static var reads_of := {}
 
 
 ## Surface `s` of `mesh`'s arrays (`Mesh.surface_get_arrays`), shared.
@@ -46,6 +52,8 @@ static func of(mesh: Mesh, s: int) -> Array:
 		return of(mesh, s)
 	var arrays := mesh.surface_get_arrays(s)
 	reads += 1
+	var file := mesh.resource_path.get_slice("::", 0)
+	reads_of[file] = int(reads_of.get(file, 0)) + 1
 	_keep(mesh, s, arrays)
 	return arrays
 
@@ -56,11 +64,26 @@ static func copy_of(mesh: Mesh, s: int) -> Array:
 
 
 ## Hands `of` the arrays a surface was just made from, so a mesh built in
-## code is never read back. Call it last: giving the surface its material
-## counts as a change to the mesh, which drops what was kept. `arrays` is
-## shared from then on: never change it.
+## code is never read back. Call it once every surface is in: adding one
+## drops what was kept. `arrays` is shared from then on: never change it.
 static func keep(mesh: Mesh, s: int, arrays: Array) -> void:
 	_keep(mesh, s, arrays)
+
+
+## The mesh `tool` was building, its arrays kept: `SurfaceTool.commit` alone
+## leaves them to be read back.
+static func commit(tool: SurfaceTool) -> ArrayMesh:
+	var mesh := tool.commit()
+	keep(mesh, 0, tool.commit_to_arrays())
+	return mesh
+
+
+## Whether `of` has the arrays of surface `s` of `mesh` without reading them.
+static func has(mesh: Mesh, s: int) -> bool:
+	if mesh is PrimitiveMesh:
+		return true
+	var entry: Variant = _cache.get("%d:%d" % [mesh.get_instance_id(), s])
+	return entry != null and (entry[0] as WeakRef).get_ref() == mesh
 
 
 ## The corners of every triangle of `mesh`, three after three, as
@@ -90,10 +113,38 @@ static func _keep(mesh: Mesh, s: int, arrays: Array) -> void:
 	var id := mesh.get_instance_id()
 	_cache["%d:%d" % [id, s]] = [weakref(mesh), arrays]
 	if not _watched.has(id):
-		_watched[id] = true
-		mesh.changed.connect(_forget.bind(id), CONNECT_ONE_SHOT)
+		_watched[id] = _surfaces_of(mesh)
+		mesh.changed.connect(_on_changed.bind(id))
 	if _cache.size() >= _sweep_at:
 		_sweep()
+
+
+## What tells one set of surfaces from another without reading them: for
+## each its format, how many vertices and indices it has, and its material.
+static func _surfaces_of(mesh: Mesh) -> Array:
+	var out := []
+	for s in mesh.get_surface_count():
+		var shape := []
+		if mesh is ArrayMesh:
+			shape = [(mesh as ArrayMesh).surface_get_format(s), (mesh as ArrayMesh).surface_get_array_len(s),
+					(mesh as ArrayMesh).surface_get_array_index_len(s)]
+		var material := mesh.surface_get_material(s)
+		out.append([shape, material.get_instance_id() if material != null else 0])
+	return out
+
+
+## A new material on surfaces otherwise as they were leaves the arrays be.
+## One taken off does not: a surface built again starts without one.
+static func _on_changed(id: int) -> void:
+	var mesh := instance_from_id(id) as Mesh
+	var was: Array = _watched.get(id, [])
+	var now := _surfaces_of(mesh) if mesh != null else []
+	var dressed := now.size() == was.size() and now != was and range(now.size()).all(func(s: int) -> bool:
+			return now[s][0] == was[s][0] and (now[s][1] != 0 or was[s][1] == 0))
+	if dressed:
+		_watched[id] = now
+	else:
+		_forget(id)
 
 
 ## How many surfaces are kept (for checks).
@@ -103,6 +154,9 @@ static func size() -> int:
 
 static func _forget(id: int) -> void:
 	_watched.erase(id)
+	var mesh := instance_from_id(id) as Mesh
+	if mesh != null and mesh.changed.is_connected(_on_changed):
+		mesh.changed.disconnect(_on_changed)
 	var prefix := "%d:" % id
 	for key: String in _cache.keys():
 		if key.begins_with(prefix):
@@ -141,6 +195,8 @@ class Shapes:
 			key = [2, mesh.radius, mesh.height, mesh.radial_segments, mesh.rings, mesh.is_hemisphere]
 		elif mesh is TorusMesh:
 			key = [3, mesh.inner_radius, mesh.outer_radius, mesh.rings, mesh.ring_segments]
+		elif mesh is PrismMesh and mesh.subdivide_width + mesh.subdivide_height + mesh.subdivide_depth == 0:
+			key = [4, mesh.size, mesh.left_to_right]
 		else:
 			return []
 		var arrays: Variant = _made.get(key)
@@ -157,6 +213,8 @@ class Shapes:
 					shape.sphere(mesh)
 				3:
 					shape.torus(mesh)
+				4:
+					shape.prism(mesh.size, mesh.left_to_right)
 			arrays = shape.arrays()
 			_made[key] = arrays
 		return arrays
@@ -221,6 +279,33 @@ class Shapes:
 							var here := row + (j * (across + 1) + i) * 2
 							for side in 2:
 								square(above - 2 + side, above + side, here - 2 + side, here + side)
+
+		## A wedge, its top edge `lean` of the way from the left side to the right.
+		func prism(size: Vector3, lean: float) -> void:
+			var half := size * 0.5
+			var top := size.x * (lean - 0.5)
+			for twice in 2:
+				point(Vector3(top, half.y, half.z), Vector3.BACK, Vector3.RIGHT, Vector2(lean / 3.0, 0.0))
+				point(Vector3(top, half.y, -half.z), Vector3.FORWARD, Vector3.LEFT, Vector2(1.0 - lean / 3.0, 0.0))
+			for i in 2:
+				var x := half.x * (i * 2 - 1)
+				point(Vector3(x, -half.y, half.z), Vector3.BACK, Vector3.RIGHT, Vector2(i / 3.0, 0.5))
+				point(Vector3(-x, -half.y, -half.z), Vector3.FORWARD, Vector3.LEFT, Vector2((2 + i) / 3.0, 0.5))
+			index.append_array(PackedInt32Array([2, 6, 4, 3, 7, 5]))
+			var right := Vector3(size.y, half.x - top, 0.0).normalized()
+			var left := Vector3(-size.y, half.x + top, 0.0).normalized()
+			for j in 2:
+				for i in 2:
+					var z := half.z * (1 - i * 2)
+					point(Vector3(top if j == 0 else half.x, half.y - size.y * j, z), right, Vector3.FORWARD, Vector2((1 + i) / 3.0, j * 0.5))
+					point(Vector3(top if j == 0 else -half.x, half.y - size.y * j, -z), left, Vector3.BACK, Vector2(i / 3.0, 0.5 + j * 0.5))
+			square(8, 10, 12, 14)
+			square(9, 11, 13, 15)
+			for j in 2:
+				for i in 2:
+					point(Vector3(half.x * (i * 2 - 1), -half.y, half.z * (1 - j * 2)), Vector3.DOWN, Vector3.RIGHT,
+							Vector2((2 + i) / 3.0, 0.5 + j * 0.5))
+			square(16, 17, 18, 19)
 
 		func cylinder(mesh: CylinderMesh) -> void:
 			var ways := around(mesh.radial_segments)

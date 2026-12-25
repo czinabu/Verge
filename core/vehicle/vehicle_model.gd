@@ -1617,7 +1617,7 @@ func _extrude(outline: PackedVector2Array, thickness: float, axis: String, mat: 
 		for p: Vector3 in [a0, b1, b0, a0, a1, b1, a0, b0, b1, a0, b1, a1]:
 			st.add_vertex(p)
 	var part := MeshInstance3D.new()
-	part.mesh = st.commit()
+	part.mesh = MeshArrays.commit(st)
 	_paint(part, mat)
 	return part
 

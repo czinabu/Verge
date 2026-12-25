@@ -761,9 +761,10 @@ var _off_frame := 0
 var _jobs_ahead := 0
 
 
-## One wait for room in a frame.
+## One wait for room in a frame. `who` waited (`report_slow`).
 class Turn extends RefCounted:
 	signal come
+	var who := ""
 
 
 ## The decoration nodes still being built (`dressing`, `dressed`), by id.
@@ -772,12 +773,20 @@ var _dressing := {}
 
 ## Leaving at quit: empties the armor's mesh caches and lets go of the workers
 ## before the renderer shuts down (`ArmorModel.release`,
-## `GearShapes.release`, `HeadShape.release`).
+## `GearShapes.release`, `HeadShape.release`, files still loading).
 func _exit_tree() -> void:
 	# Asked by path: `ArmorModel` names `Look`, so naming it here would be a cycle.
 	(load("res://core/visual/armor_model.gd") as Script).call("release")
 	(load("res://core/visual/gear_shapes.gd") as Script).call("release")
 	Human.HeadShape.release()
+	_files_due.clear()
+	for job: ComingFile in _files_coming.values():
+		# One reading a mesh back may be waiting for this very thread to draw.
+		while not WorkerThreadPool.is_task_completed(job.task):
+			RenderingServer.force_sync()
+			OS.delay_msec(1)
+		WorkerThreadPool.wait_for_task_completion(job.task)
+	_files_coming.clear()
 
 
 func _ready() -> void:
@@ -790,9 +799,10 @@ func _ready() -> void:
 		warm_people()
 
 
-## Files wanted soon, first wanted first: [path, the place they are for].
+## Files wanted soon, first wanted first: [path, the place they are for,
+## whether its meshes are read back too].
 var _files_due: Array = []
-## Those on their way in on other threads: path -> the places they are for.
+## Those on their way in on other threads, by path.
 var _files_coming := {}
 ## What has come, held so that what is built of it finds it in memory:
 ## place -> the files. Some are held for good (`load_ahead`'s `keep`).
@@ -806,9 +816,9 @@ var file_patience_ms := 1500
 ## The place the lane is taking you to (a world's id, "" for home): nothing
 ## is built under the lane until its files are in.
 var awaited_place := ""
-## The files loading at once. No more than the engine loads side by side (its
-## slow lane, three threads in ten): one asked for in the frame that needs it
-## is waited for, and so are all those ahead of it.
+## The files loading at once. No more than the engine runs side by side in
+## its slow lane (three threads in ten): one asked for in the frame that
+## needs it is waited for, and so are all those ahead of it.
 var files_at_once := maxi(1, int(OS.get_processor_count() * 0.3))
 ## Whether files are loaded ahead at all. Never without a display: the
 ## engine's stand-in for the renderer breaks when two threads make a mesh. A
@@ -816,12 +826,26 @@ var files_at_once := maxi(1, int(OS.get_processor_count() * 0.3))
 var files_ahead := DisplayServer.get_name() != "headless"
 
 
+## A file on its way in, the places it is for, and once it is here its
+## meshes' arrays if they were asked for: [mesh, surface, arrays] each.
+class ComingFile:
+	var path: String
+	var places: Array = []
+	var read := false
+	var file: Resource
+	var arrays: Array = []
+	var task := -1
+
+
 ## Loads `files` on other threads, a few at a time, for a place about to be
 ## seen (`place`, a world's id), and holds them until the next place is asked
 ## for (`keep`: for good). A place dressed with its files on disk loads each
 ## in the frame that needs it, a third of what kept the frames under the
-## lane late. The place asked for last goes first.
-func load_ahead(place: String, files: PackedStringArray, keep := false) -> void:
+## lane late. `files` is path -> whether what is built of it reads its
+## meshes' arrays (`MeshArrays`): those are read back from the graphics card
+## there and then too, or each would stop the frame that asks. The place
+## asked for last goes first.
+func load_ahead(place: String, files: Dictionary, keep := false) -> void:
 	if not enabled or not files_ahead or files.is_empty():
 		return
 	if keep and place not in _files_kept:
@@ -835,8 +859,8 @@ func load_ahead(place: String, files: PackedStringArray, keep := false) -> void:
 		_files_due = _files_due.filter(func(entry: Array) -> bool: return entry[1] != place)
 	else:
 		_files_held[place] = []
-		for path in files:
-			due.append([path, place])
+		for path: String in files:
+			due.append([path, place, files[path]])
 	_files_due = due + _files_due
 	_file_came = Time.get_ticks_msec()
 	if not _fetching:
@@ -848,7 +872,7 @@ func is_loading(place := "") -> bool:
 	if place == "":
 		return _fetching
 	return _files_due.any(func(entry: Array) -> bool: return entry[1] == place) \
-			or _files_coming.values().any(func(places: Array) -> bool: return place in places)
+			or _files_coming.values().any(func(job: ComingFile) -> bool: return place in job.places)
 
 
 func _awaits_files() -> bool:
@@ -859,35 +883,74 @@ func _fetch() -> void:
 	_fetching = true
 	while not (_files_due.is_empty() and _files_coming.is_empty()):
 		for path: String in _files_coming.keys():
-			var status := ResourceLoader.load_threaded_get_status(path)
-			if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-				continue
-			var places: Array = _files_coming[path]
-			_files_coming.erase(path)
-			if status == ResourceLoader.THREAD_LOAD_LOADED:
-				_hold(ResourceLoader.load_threaded_get(path), places)
+			var job: ComingFile = _files_coming[path]
+			if WorkerThreadPool.is_task_completed(job.task):
+				WorkerThreadPool.wait_for_task_completion(job.task)
+				_files_coming.erase(path)
+				_hold(job)
 		while _files_coming.size() < files_at_once and not _files_due.is_empty():
 			var next: Array = _files_due.pop_front()
 			var path: String = next[0]
 			if not _files_held.has(next[1]) or not ResourceLoader.exists(path):
 				continue
 			if _files_coming.has(path):
-				(_files_coming[path] as Array).append(next[1])
-			elif ResourceLoader.has_cached(path) or DisplayServer.get_name() == "headless":
-				_hold(load(path), [next[1]])
+				(_files_coming[path] as ComingFile).places.append(next[1])
+				continue
+			var job := ComingFile.new()
+			job.path = path
+			job.places = [next[1]]
+			# One in memory already has most likely had its meshes read too.
+			job.read = bool(next[2]) and not (ResourceLoader.has_cached(path) and _is_read(load(path)))
+			if DisplayServer.get_name() == "headless" or (ResourceLoader.has_cached(path) and not job.read):
+				_bring(job)
+				_hold(job)
 				if not has_room():
 					break
-			elif ResourceLoader.load_threaded_request(path) == OK:
-				_files_coming[path] = [next[1]]
+			else:
+				job.task = WorkerThreadPool.add_task(_bring.bind(job), false, "Loading ahead")
+				_files_coming[path] = job
 		await get_tree().process_frame
 	_fetching = false
 
 
-func _hold(file: Resource, places: Array) -> void:
+## Loads one file, and reads its meshes back if they will be wanted. Runs on
+## any thread.
+static func _bring(job: ComingFile) -> void:
+	job.file = ResourceLoader.load(job.path)
+	if job.read:
+		for mesh in _meshes_in(job.file):
+			for s in mesh.get_surface_count():
+				job.arrays.append([mesh, s, mesh.surface_get_arrays(s)])
+
+
+func _hold(job: ComingFile) -> void:
 	_file_came = Time.get_ticks_msec()
-	for place: String in places:
-		if _files_held.has(place):
-			(_files_held[place] as Array).append(file)
+	for entry: Array in job.arrays:
+		if not MeshArrays.has(entry[0], entry[1]):
+			MeshArrays.keep(entry[0], entry[1], entry[2])
+	for place: String in job.places:
+		if job.file != null and _files_held.has(place):
+			(_files_held[place] as Array).append(job.file)
+
+
+## The meshes a model's file holds.
+static func _meshes_in(file: Resource) -> Array[Mesh]:
+	var out: Array[Mesh] = []
+	if file is Mesh:
+		out.append(file)
+	elif file is PackedScene:
+		var state := (file as PackedScene).get_state()
+		for node in state.get_node_count():
+			for p in state.get_node_property_count(node):
+				var value: Variant = state.get_node_property_value(node, p)
+				if value is Mesh and value not in out:
+					out.append(value)
+	return out
+
+
+static func _is_read(file: Resource) -> bool:
+	return _meshes_in(file).all(func(mesh: Mesh) -> bool:
+		return range(mesh.get_surface_count()).all(func(s: int) -> bool: return MeshArrays.has(mesh, s)))
 
 
 ## People's bodies and the hero models, loaded ahead of anyone being dressed:
@@ -895,14 +958,14 @@ func _hold(file: Resource, places: Array) -> void:
 ## frame it is dressed in, the longest frame of an arrival in a crowded
 ## place. Held for good.
 func warm_people() -> void:
-	var files := PackedStringArray()
+	var files := {}
 	for build: String in Human.BUILDS:
-		files.append(Human.rig_path(build))
+		files[Human.rig_path(build)] = true
 		for part: String in SuitShape.CUT_PARTS:
-			files.append(SuitShape.baked_path(build, part))
+			files[SuitShape.baked_path(build, part)] = true
 	# The Scrapper's enduro model too: painted PBR textures, which the
 	# first showroom that shows it otherwise loads in its frame.
-	files.append(OWN_VEHICLES + "Verge_Scrapper.glb")  # `VehicleModel.ENDURO`
+	files[OWN_VEHICLES + "Verge_Scrapper.glb"] = true  # `VehicleModel.ENDURO`
 	load_ahead("people", files, true)
 
 
@@ -930,9 +993,14 @@ func _give_turns() -> void:
 	if _awaits_files():
 		return
 	var given := 0
+	turns_built.clear()
 	while not _turns.is_empty() and (given == 0 or has_room()):
 		given += 1
-		(_turns.pop_front() as Turn).come.emit()
+		var turn: Turn = _turns.pop_front()
+		var began := Time.get_ticks_usec()
+		turn.come.emit()
+		if report_slow:
+			turns_built.append([(Time.get_ticks_usec() - began) / 1000.0, turn.who])
 
 
 ## Whether this frame has time left to build in.
@@ -946,6 +1014,8 @@ func _turn() -> void:
 	if _turns.is_empty() and has_room() and not _awaits_files():
 		return
 	var turn := Turn.new()
+	if report_slow:
+		turn.who = _waiter()
 	_turns.append(turn)
 	await turn.come
 
@@ -1104,6 +1174,27 @@ func off_thread(art: Node, job: Callable, spread := spread_dressing) -> Variant:
 var report_slow := false
 var slow_ms := 40.0
 var _since_breath := 0
+## What this frame's turns built: [milliseconds, who was waiting] each.
+var turns_built := []
+## The functions a build step waits in (`_waiter`): not what it builds.
+const WAITS: Array[StringName] = [&"_waiter", &"_turn", &"_rest", &"_worn_ready", &"breathe", &"off_thread", &"_pause",
+		&"_give_turns", &"_on_frame"]
+
+
+## Who called, the nearest first, from `skip` calls up.
+static func _stack(skip: int) -> String:
+	return " < ".join(get_stack().slice(skip + 1, skip + 5).map(_call_named))
+
+
+## The build step that waits its turn: the first caller that is not itself a
+## way of waiting, and the one it was called by.
+static func _waiter() -> String:
+	var calls := get_stack().filter(func(frame: Dictionary) -> bool: return frame.get("function", "") not in WAITS)
+	return " < ".join(calls.slice(0, 2).map(_call_named))
+
+
+static func _call_named(frame: Dictionary) -> String:
+	return "%s:%d %s" % [str(frame.get("source", "")).get_file(), int(frame.get("line", 0)), frame.get("function", "")]
 
 
 func _report_slow(what: String, since: int) -> void:
@@ -1113,10 +1204,7 @@ func _report_slow(what: String, since: int) -> void:
 	var ms := (Time.get_ticks_usec() - since) / 1000.0
 	if ms < slow_ms:
 		return
-	var where: Array = []
-	for frame: Dictionary in get_stack().slice(2, 6):
-		where.append("%s:%d %s" % [str(frame.get("source", "")).get_file(), int(frame.get("line", 0)), frame.get("function", "")])
-	print("  slow: %s %.0f ms, ending at %s" % [what, ms, " < ".join(where)])
+	print("  slow: %s %.0f ms, ending at %s" % [what, ms, _stack(2)])
 
 
 ## A dark backdrop with a warm glow low in the frame, for menu screens.
@@ -1813,6 +1901,9 @@ static func _hung_casts(piece: MeshInstance3D, attach: Node) -> bool:
 ## used], or [] when fewer than two surfaces would be saved. Only positions,
 ## normals, bones and weights are kept: a shadow needs nothing else. Made
 ## once for each set of part meshes and shared by every body wearing them.
+## Awaited: with a picture to draw the corners are gone through on another
+## thread, frames going on meanwhile (a crowd's were over a second of the
+## Concourse's arrival).
 var _shadow_bodies := {}
 
 
@@ -1837,17 +1928,8 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 		return [cached[0], cached[1], used]
 	var skin := Skin.new()
 	var binds := {}
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var bones := PackedInt32Array()
-	var weights := PackedFloat32Array()
-	var indices := PackedInt32Array()
 	var eight := false
-	for part in used:
-		for i in part.mesh.get_surface_count():
-			if part.mesh.surface_get_format(i) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS:
-				eight = true
-	var per := 8 if eight else 4
+	var pieces := []
 	for part in used:
 		var own := part.skin
 		var remap := PackedInt32Array()
@@ -1864,37 +1946,63 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 					skin.add_bind(bone, pose)
 			remap.append(binds[bind_key])
 		for i in part.mesh.get_surface_count():
+			if part.mesh.surface_get_format(i) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS:
+				eight = true
 			var arrays := MeshArrays.of(part.mesh, i)
-			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_WEIGHTS] == null or points.is_empty():
-				continue
-			var base := verts.size()
-			verts.append_array(points)
-			if arrays[Mesh.ARRAY_NORMAL] != null:
-				normals.append_array(arrays[Mesh.ARRAY_NORMAL])
-			else:
-				normals.resize(verts.size())
-			var own_bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-			var own_weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
-			var own_per := own_bones.size() / points.size()
-			for v in points.size():
-				for k in per:
-					if k < own_per:
-						var bind := own_bones[v * own_per + k]
-						bones.append(remap[bind] if bind < remap.size() else 0)
-						weights.append(own_weights[v * own_per + k])
-					else:
-						bones.append(0)
-						weights.append(0.0)
-			var own_index: Variant = arrays[Mesh.ARRAY_INDEX]
-			if own_index == null:
-				for v in points.size():
-					indices.append(base + v)
-			else:
-				for v: int in own_index:
-					indices.append(base + v)
-	if verts.is_empty():
+			if arrays[Mesh.ARRAY_BONES] != null and arrays[Mesh.ARRAY_WEIGHTS] != null \
+					and not (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+				pieces.append([arrays, remap])
+	if pieces.is_empty():
 		return []
+	var out: Variant = await off_thread(used[0], _shadow_arrays.bind(pieces, 8 if eight else 4),
+			spread_dressing or DisplayServer.get_name() != "headless")
+	if out == null:
+		return []
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {},
+			Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if eight else 0)
+	_shadow_bodies[hash(key)] = [mesh, skin]
+	return [mesh, skin, used]
+
+
+## The arrays of `shadow_body`'s one surface from `pieces`, each [a
+## surface's arrays, where each of its binds is in the shared skin], `per`
+## bones a corner. Runs on any thread.
+static func _shadow_arrays(pieces: Array, per: int) -> Array:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	for piece: Array in pieces:
+		var arrays: Array = piece[0]
+		var remap: PackedInt32Array = piece[1]
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var base := verts.size()
+		verts.append_array(points)
+		if arrays[Mesh.ARRAY_NORMAL] != null:
+			normals.append_array(arrays[Mesh.ARRAY_NORMAL])
+		else:
+			normals.resize(verts.size())
+		var own_bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var own_weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var own_per := own_bones.size() / points.size()
+		for v in points.size():
+			for k in per:
+				if k < own_per:
+					var bind := own_bones[v * own_per + k]
+					bones.append(remap[bind] if bind < remap.size() else 0)
+					weights.append(own_weights[v * own_per + k])
+				else:
+					bones.append(0)
+					weights.append(0.0)
+		var own_index: Variant = arrays[Mesh.ARRAY_INDEX]
+		if own_index == null:
+			for v in points.size():
+				indices.append(base + v)
+		else:
+			for v: int in own_index:
+				indices.append(base + v)
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = verts
@@ -1902,11 +2010,7 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 	out[Mesh.ARRAY_BONES] = bones
 	out[Mesh.ARRAY_WEIGHTS] = weights
 	out[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {},
-			Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if eight else 0)
-	_shadow_bodies[hash(key)] = [mesh, skin]
-	return [mesh, skin, used]
+	return out
 
 
 ## One mesh of `pieces` (one surface each, the same format), each placed by
@@ -5000,8 +5104,10 @@ func _clear_sight(model: Node3D, bore: Array) -> void:
 
 func _cut_bore(mesh: ArrayMesh, from: Vector3, to: Vector3, radius: float) -> ArrayMesh:
 	var out := ArrayMesh.new()
+	var cut := []
 	for i in mesh.get_surface_count():
 		var arrays := MeshArrays.copy_of(mesh, i)
+		cut.append(arrays)
 		var mat := mesh.surface_get_material(i)
 		var glass := mat != null and mat.resource_name.to_lower().contains("glass")
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -5025,6 +5131,8 @@ func _cut_bore(mesh: ArrayMesh, from: Vector3, to: Vector3, radius: float) -> Ar
 			mat = clear
 		out.surface_set_material(i, mat)
 		out.surface_set_name(i, mesh.surface_get_name(i))
+	for i in cut.size():
+		MeshArrays.keep(out, i, cut[i])
 	return out
 
 
@@ -6056,8 +6164,10 @@ func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: flo
 		var inverse := xforms[i].affine_inverse()
 		var made := ArrayMesh.new()
 		var touched := false
+		var slim := []
 		for surface in mesh.get_surface_count():
 			var arrays := MeshArrays.copy_of(mesh, surface)
+			slim.append(arrays)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			for k in points.size():
 				var q := xforms[i] * points[k]
@@ -6071,6 +6181,8 @@ func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: flo
 			made.add_surface_from_arrays(mesh.surface_get_primitive_type(surface), arrays)
 		if touched:
 			out[i] = made
+			for surface in slim.size():
+				MeshArrays.keep(made, surface, slim[surface])
 	return out
 
 
@@ -7541,10 +7653,14 @@ func _far_still(model: Node3D, near: float, reach: float, detail := FAR_STILL_DE
 		var place := _relative(model, piece)
 		for s in piece.mesh.get_surface_count():
 			var mat := piece.get_active_material(s)
+			var painted_with: Texture2D = null
 			if mat is BaseMaterial3D:
-				baker._image((mat as BaseMaterial3D).albedo_texture)
+				painted_with = (mat as BaseMaterial3D).albedo_texture
 			elif mat is ShaderMaterial:
-				baker._image((mat as ShaderMaterial).get_shader_parameter("base_tex") as Texture2D)
+				painted_with = (mat as ShaderMaterial).get_shader_parameter("base_tex") as Texture2D
+			# One with a file is read from that, on the other thread.
+			if not painted_with is CompressedTexture2D:
+				PoseBaker._image(painted_with)
 			parts.append([MeshArrays.of(piece.mesh, s), null, place, null])
 			painted.append(mat)
 	var most := int(clampf(box.get_longest_axis_size() * detail, FAR_STILL_LIMITS.x, FAR_STILL_LIMITS.y * detail / FAR_STILL_DETAIL))

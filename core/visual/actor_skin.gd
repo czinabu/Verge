@@ -1168,8 +1168,10 @@ func _ready() -> void:
 ## of the parts showing, merged into a single surface on the same skeleton
 ## and bones, so it has exactly the body's shape and pose; the parts
 ## themselves cast none. Rebuilt whenever a part comes or goes (a helmet
-## hides the head). A part that is not skinned, or is drawn on another
-## layer, keeps its own shadow. View only.
+## hides the head), a few frames later (`Look.shadow_body` merges on another
+## thread): until then a new body's parts cast their own, and one that
+## changed keeps the shadow it had. A part that is not skinned, or is drawn
+## on another layer, keeps its own shadow. View only.
 func _update_shadow_body() -> void:
 	if _skeleton == null:
 		return
@@ -1198,10 +1200,22 @@ func _update_shadow_body() -> void:
 	if key == _shadow_parts and (_shadow_body == null or is_instance_valid(_shadow_body)):
 		return
 	_shadow_parts = key
+	_cast_as_one(parts, key)
+
+
+## Hangs the merged shadow of `parts`, once it is made.
+func _cast_as_one(parts: Array[MeshInstance3D], key: int) -> void:
+	var skeleton := _skeleton
+	var shaped: Array = await look.shadow_body(parts) if not parts.is_empty() else []
+	# Changed again or dressed anew meanwhile: that asks for one of its own.
+	if key != _shadow_parts or skeleton != _skeleton or not is_instance_valid(skeleton):
+		return
+	if parts.any(func(part: Variant) -> bool: return not is_instance_valid(part)):
+		_shadow_parts = 0
+		return
 	if _shadow_body != null and is_instance_valid(_shadow_body):
 		_shadow_body.queue_free()
 	_shadow_body = null
-	var shaped: Array = look.shadow_body(parts) if not parts.is_empty() else []
 	for part in parts:
 		if part.has_meta("shadow_merged") and (shaped.is_empty() or not (shaped[2] as Array).has(part)):
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -4195,7 +4209,7 @@ static func _block(root: Node3D, block_name: String, mat: Material, y0: float, l
 		for k: int in order:
 			st.set_normal(normal)
 			st.add_vertex(face[k])
-	var mesh := st.commit()
+	var mesh := MeshArrays.commit(st)
 	mesh.surface_set_material(0, mat)
 	var part := MeshInstance3D.new()
 	part.name = block_name

@@ -295,6 +295,7 @@ class Fit:
 		arrays[Mesh.ARRAY_NORMAL] = pane_norms
 		var out := ArrayMesh.new()
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		MeshArrays.keep(out, 0, arrays)
 		return out
 
 

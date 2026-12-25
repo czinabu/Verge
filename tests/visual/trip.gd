@@ -48,6 +48,8 @@ const PORT := 24981
 const LONG_MS := 50.0
 ## A frame at 60 a second: what is over it is time the picture stood still.
 const FRAME_MS := 1000.0 / 60.0
+## How many of the lane's dearest build steps are listed.
+const MOST_BUILT := 25
 ## How long the place is watched after the lane is gone.
 const AFTER_MS := 2000.0
 const DevMode := preload("res://core/dev/dev_mode.gd")
@@ -112,13 +114,20 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 			EngineDebugger.send_message("ares_bench:measure", [])
 		if loads != null:
 			loads.take()
+		MeshArrays.reads_of.clear()
 		var result := await watch.leg(label, to, go)
+		var read := MeshArrays.reads_of.duplicate()
+		result["read_back"] = read
+		print("%s: %d model surfaces read back from the renderer, %d of them of %d files" % [label,
+				read.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0),
+				read.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0) - int(read.get("", 0)),
+				read.size() - int(read.has(""))])
 		if loads != null:
 			var files := loads.take()
 			print("%s: %d files loaded on the game's own thread" % [label, files.size()])
 			result["loaded"] = files
 			if "--write-files" in args and to != "home":
-				_write_files(Worlds.social_world() if to == "plaza" else Worlds.get_world(to), files)
+				_write_files(Worlds.social_world() if to == "plaza" else Worlds.get_world(to), files, read)
 		if n + 1 == profiled and EngineDebugger.is_active():
 			EngineDebugger.send_message("ares_bench:done", [])
 		out[label] = result
@@ -135,15 +144,19 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 
 
 ## Writes a world's `art_files.json` (`WorldDef.art_files`): what it had
-## already, then what this trip there loaded besides.
-static func _write_files(world: WorldDef, files: PackedStringArray) -> void:
-	var list: Array = Array(world.art_files()).filter(func(path: String) -> bool: return ResourceLoader.exists(path))
-	for path in files:
-		if path not in list:
-			list.append(path)
+## already, then what this trip there loaded besides, and which of them it
+## read the meshes of (`MeshArrays`).
+static func _write_files(world: WorldDef, files: PackedStringArray, read: Dictionary) -> void:
+	var list := world.art_files().duplicate()
+	for path: String in list.keys():
+		if not ResourceLoader.exists(path):
+			list.erase(path)
+	for path: String in Array(files) + read.keys():
+		if path != "":
+			list[path] = bool(list.get(path, false)) or read.has(path)
 	var at := (world.get_script() as Script).resource_path.get_base_dir().path_join("art_files.json")
 	var file := FileAccess.open(at, FileAccess.WRITE)
-	file.store_string(JSON.stringify(list, "\t") + "\n")
+	file.store_string(JSON.stringify(list, "\t", false) + "\n")
 	file.close()
 	print("%s: %d files" % [at, list.size()])
 
@@ -320,6 +333,7 @@ class Watch extends RefCounted:
 		var arrived_at := -1.0
 		var dressed_at := -1.0
 		var open_at := -1.0
+		var built := {}
 		while Time.get_ticks_usec() - began < 180_000_000:
 			await tree.process_frame
 			var now := Time.get_ticks_usec()
@@ -346,11 +360,13 @@ class Watch extends RefCounted:
 			# What the frame went to: render pipelines compiled for materials
 			# drawn the first time (Vulkan only; 0 on the compatibility renderer).
 			var compiled := _pipelines()
-			frames.append({"split": marks.split(first, last_stamp), "t": t_ms, "ms": ms, "stage": stage, "phase": phase,
+			frames.append({"split": marks.split(first, last_stamp, now), "t": t_ms, "ms": ms, "stage": stage, "phase": phase,
 					"pipelines": compiled - pipelines,
 					"render_cpu": RenderingServer.viewport_get_measured_render_time_cpu(view),
 					"render_gpu": RenderingServer.viewport_get_measured_render_time_gpu(view)})
 			pipelines = compiled
+			if stage == "lane":
+				_tally(built)
 			var up: bool = main._cover != null and main._cover.visible and main._cover.color.a > 0.5
 			if up and covered_at < 0.0:
 				covered_at = t_ms
@@ -376,6 +392,8 @@ class Watch extends RefCounted:
 		var worst := 0.0
 		for f: Dictionary in frames:
 			worst = maxf(worst, f.ms)
+		var steps := built.values()
+		steps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.ms > b.ms)
 		var stages := {}
 		for stage: String in ["way in", "lane", "after"]:
 			stages[stage] = _stats(frames.filter(func(f: Dictionary) -> bool: return f.stage == stage))
@@ -384,6 +402,8 @@ class Watch extends RefCounted:
 				label, covered_at, arrived_at, dressed_at, open_at, worst])
 		for stage: String in stages:
 			print("  %-6s  %s" % [stage, _stage_line(stages[stage])])
+		for step: Dictionary in steps.slice(0, MOST_BUILT):
+			print("  built   %5.0f ms in %3d steps, the longest %3.0f ms: %s" % [step.ms, step.steps, step.worst, step.who])
 		long.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.ms > b.ms)
 		for f: Dictionary in long.slice(0, 12):
 			print("  long frame %.1f ms at %.0f ms (%s): %d render pipelines compiled, drawing %.1f ms on the processor and %.1f ms on the graphics card; the frame before: %s" % [
@@ -394,8 +414,19 @@ class Watch extends RefCounted:
 			"arrived": arrived_at >= 0.0 and open_at >= 0.0, "status": status,
 			"lane_up_ms": covered_at, "standing_ms": arrived_at, "dressed_ms": dressed_at, "lane_gone_ms": open_at,
 			"worst_frame_ms": worst, "frames": frames.size(), "stages": stages,
-			"long_frames": long, "times": frames.map(func(f: Dictionary) -> float: return snappedf(f.ms, 0.1)),
+			"long_frames": long, "built": steps, "times": frames.map(func(f: Dictionary) -> float: return snappedf(f.ms, 0.1)),
 		}
+
+	## Adds what the last frame's turns built (`Look.turns_built`) to `built`,
+	## by who was waiting: {who, steps, ms, worst} each.
+	static func _tally(built: Dictionary) -> void:
+		for turn: Array in Look.turns_built:
+			var who: String = turn[1]
+			if not built.has(who):
+				built[who] = {"who": who, "steps": 0, "ms": 0.0, "worst": 0.0}
+			built[who].steps += 1
+			built[who].ms += turn[0]
+			built[who].worst = maxf(built[who].worst, turn[0])
 
 	## A stage's frames in numbers: how many and for how long, the middle,
 	## 95th and 99th in a hundred and worst frame, how many were over one,
@@ -498,28 +529,33 @@ class Marks extends RefCounted:
 		var branch := "/".join(path.slice(at + 1, mini(at + 6, path.size() - 1))) if at >= 0 else "/".join(path.slice(0, 4))
 		places[branch] = int(places.get(branch, 0)) + 1
 
-	## What the frame before went to, in words. From the two `Stamp`s, first
+	## What the time up to `now` went to, in words. From the two `Stamp`s, first
 	## and last to process: work resumed from awaits and deferred calls before
 	## the first node's process, the nodes' process, and from the last node's
 	## process on: to the drawing, the drawing itself, the wait for the next
 	## frame, the nodes' physics, and what runs after them before the next
 	## process: the engine's physics step and the network messages
-	## (`NetSession` builds the world the server sends in one of them).
-	func split(first: Stamp, last_stamp: Stamp) -> String:
+	## (`NetSession` builds the world the server sends in one of them). With
+	## nothing drawn, what comes after the process is one figure. Last, what
+	## `Look` built under the lane in the frame that has just begun.
+	func split(first: Stamp, last_stamp: Stamp, now: int) -> String:
 		var physics_ran := physics_began > post_draw
-		var text := "awaited and deferred work %.0f ms, nodes' process %.0f ms, the rest %.0f ms" % [
-				(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,
-				(Look._frame_began - last_stamp.at) / 1000.0] if post_draw == 0 else ("awaited and deferred work %.0f ms, nodes' process %.0f ms, then before drawing %.0f ms, "
+		var text := "nodes' process %.0f ms, the rest of the frame %.0f ms" % [
+				(last_stamp.at - first.at) / 1000.0, (Look._frame_began - last_stamp.at) / 1000.0] if post_draw == 0 else ("awaited and deferred work %.0f ms, nodes' process %.0f ms, then before drawing %.0f ms, "
 				+ "drawing %.0f ms, after drawing %.0f ms, nodes' physics %.0f ms, then the engine's physics step and network messages (a world the server sends is built here) %.0f ms") % [
 				(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,
 				(pre_draw - last_stamp.at) / 1000.0, (post_draw - pre_draw) / 1000.0,
 				((physics_began if physics_ran else Look._frame_began) - post_draw) / 1000.0,
 				(last_stamp.phys_at - physics_began) / 1000.0 if physics_ran else 0.0,
 				(Look._frame_began - last_stamp.phys_at) / 1000.0 if physics_ran else 0.0]
+		var built: Array = Look.turns_built.filter(func(turn: Array) -> bool: return turn[0] >= 2.0)
+		text += ", ticks and building %.0f ms" % ((now - Look._frame_began) / 1000.0)
+		for turn: Array in built:
+			text += "\n      built for %.0f ms: %s" % turn
 		if added > 0:
 			# What was built: nodes added to the tree since the last look,
 			# and over how long a stretch (a world built in one call).
-			text += "; %d nodes added over %.0f ms" % [added, (last_added - first_added) / 1000.0]
+			text += "\n      %d nodes added over %.0f ms" % [added, (last_added - first_added) / 1000.0]
 			gaps.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 			for gap: Array in gaps.slice(0, 5):
 				text += "\n      %.0f ms before %s" % gap

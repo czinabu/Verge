@@ -69,6 +69,8 @@ var _run_anim := ""
 ## Each texture's small image, by the texture's id: [WeakRef, Image]. Kept
 ## for every baker, since reading an image back waits on the renderer.
 static var _images := {}
+## Held while `_images` is read or changed: a worker may be colouring.
+static var _images_lock := Mutex.new()
 var _colour_cache := {}
 ## The frame (`Engine.get_process_frames`) in which some baker last caught a
 ## pose: catching one (`snapshot`) still costs a little on the main thread, so bakers
@@ -604,12 +606,17 @@ static func _param_float(sm: ShaderMaterial, param: String, fallback: float) -> 
 	return float(value) if value is float or value is int else fallback
 
 
-## A texture's image, small, to read colours from (null for none).
-func _image(texture: Texture2D) -> Image:
+## A texture's image, small, to read colours from (null for none). Any thread.
+static func _image(texture: Texture2D) -> Image:
 	if texture == null:
 		return null
-	var known: Variant = _images.get(texture.get_instance_id())
-	var image: Image = known[1] if known != null and (known[0] as WeakRef).get_ref() == texture else null
+	var id := texture.get_instance_id()
+	_images_lock.lock()
+	var known: Variant = _images.get(id)
+	_images_lock.unlock()
+	if known != null and (known[0] as WeakRef).get_ref() == texture:
+		return known[1]
+	var image := _image_in_file(texture)
 	if image == null:
 		image = texture.get_image()
 		if image == null:
@@ -617,12 +624,58 @@ func _image(texture: Texture2D) -> Image:
 		# A copy: headless, this is the texture's own stored image, and unpacked
 		# in place the texture itself stays unpacked and shrunk.
 		image = image.duplicate() as Image
-		if image.is_compressed():
-			image.decompress()
-		if image.get_width() > 128:
-			image.resize(128, maxi(1, image.get_height() * 128 / image.get_width()))
-		_images[texture.get_instance_id()] = [weakref(texture), image]
+	if image.is_compressed():
+		image.decompress()
+	if image.get_width() > SMALL:
+		image.resize(SMALL, maxi(1, image.get_height() * SMALL / image.get_width()))
+	_images_lock.lock()
+	_images[id] = [weakref(texture), image]
+	_images_lock.unlock()
 	return image
+
+
+## How wide an image colours are read from is kept, at most.
+const SMALL := 128
+## Bytes each square of 4 by 4 pixels takes in the packed formats colours are
+## imported in.
+const PACKED := {Image.FORMAT_DXT1: 8, Image.FORMAT_DXT5: 16, Image.FORMAT_BPTC_RGBA: 16}
+
+
+## `texture`'s image as its imported file has it, in the first size no wider
+## than `SMALL`: such a file keeps every smaller size after the full one, so
+## 16 KB are read and unpacked where `Texture2D.get_image` waits for the
+## graphics card to hand back all 5 MB of a person's skin and unpacks them (a
+## tenth of a second a skin, on the frame that asked). Null for a texture
+## with no such file, or one not written as this engine writes them.
+static func _image_in_file(texture: Texture2D) -> Image:
+	var held := texture as CompressedTexture2D
+	var file := FileAccess.open(held.load_path, FileAccess.READ) if held != null and held.load_path != "" else null
+	if file == null or file.get_length() < 56 or file.get_buffer(4) != "GST2".to_ascii_buffer() or file.get_32() != 1:
+		return null
+	file.seek(36)
+	var kind := file.get_32()
+	var size := Vector2i(file.get_16(), file.get_16())
+	var smaller := file.get_32()
+	var format := file.get_32()
+	for step in smaller + 1:
+		var bytes := 0
+		var at := Vector2i(maxi(size.x >> step, 1), maxi(size.y >> step, 1))
+		if kind == 0 and PACKED.has(format):
+			bytes = ((at.x + 3) / 4) * ((at.y + 3) / 4) * int(PACKED[format])
+		elif kind == 1 or kind == 2:
+			bytes = file.get_32()
+		if bytes <= 0 or file.get_position() + bytes > file.get_length():
+			return null
+		if at.x > SMALL and step < smaller:
+			file.seek(file.get_position() + bytes)
+			continue
+		var data := file.get_buffer(bytes)
+		if kind == 0:
+			return Image.create_from_data(at.x, at.y, false, format as Image.Format, data)
+		var image := Image.new()
+		var read := image.load_png_from_buffer(data) if kind == 1 else image.load_webp_from_buffer(data)
+		return image if read == OK else null
+	return null
 
 
 static func _texel(image: Image, uv: Vector2) -> Color:
