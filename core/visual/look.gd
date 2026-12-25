@@ -761,6 +761,7 @@ var _slice_ends := 0
 ## jobs still on a worker (`off_thread`).
 var _turns: Array[Turn] = []
 var _off_frame := 0
+var _tasks: Array[int] = []
 ## How many of those jobs go ahead of the slow lane just now.
 var _jobs_ahead := 0
 
@@ -788,6 +789,7 @@ func _exit_tree() -> void:
 			WorkerThreadPool.wait_for_task_completion(job.task)
 		job.rig.free()
 	_learning.clear()
+	finish_jobs()
 	_files_due.clear()
 	for job: ComingFile in _files_coming.values():
 		if job.task < 0:
@@ -798,6 +800,16 @@ func _exit_tree() -> void:
 			OS.delay_msec(1)
 		WorkerThreadPool.wait_for_task_completion(job.task)
 	_files_coming.clear()
+
+
+## Waits for whatever is being worked out on other threads (`prepare_ahead`,
+## `off_thread`). At quit a worker still at it when the game's scripts are let
+## go hangs the game or takes it down.
+func finish_jobs() -> void:
+	for task: int in _maps_due.values() + _tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_maps_due.clear()
+	_tasks.clear()
 
 
 func _ready() -> void:
@@ -1274,10 +1286,13 @@ func off_thread(art: Node, job: Callable, spread := spread_dressing, first := fa
 	if ahead:
 		_jobs_ahead += 1
 	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), ahead, "Dressing off the frame")
+	_tasks.append(task)
 	_off_frame += 1
-	while not WorkerThreadPool.is_task_completed(task):
+	while _tasks.has(task) and not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	if _tasks.has(task):
+		WorkerThreadPool.wait_for_task_completion(task)
+		_tasks.erase(task)
 	_off_frame -= 1
 	if ahead:
 		_jobs_ahead -= 1

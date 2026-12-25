@@ -3,7 +3,8 @@ extends RefCounted
 ## (`Look.off_thread`) is the art worked out in the frame that asks: noise
 ## pictures, merged scenery, ground kept for the next visit, a gun's mounts,
 ## a worn kit's fit, a sign's letters. And nothing is left waiting for a
-## place that went meanwhile. `-- --groups off_frame_art` runs just these.
+## place that went meanwhile, or running when the game quits.
+## `-- --groups off_frame_art` runs just these.
 
 const SkinScript := preload("res://core/visual/actor_skin.gd")
 const WornFit := preload("res://core/visual/worn_fit.gd")
@@ -20,6 +21,7 @@ static func run(t: Node) -> void:
 	await _check_kit(t)
 	await _check_letters(t)
 	await _check_gone(t)
+	await _check_quit(t)
 	Look.spread_dressing = false
 	Look.enabled = was
 
@@ -234,3 +236,26 @@ static func _check_gone(t: Node) -> void:
 	Look.spread_dressing = false
 	t.check(asked and answers.has(null) and answers.has(false), "whoever asked for a place that is gone hears so")
 	t.check(not Look.is_dressing(), "and nothing is left waiting for it")
+
+
+## A worker still at it when the game's scripts are let go hung the game as
+## it quit.
+static func _check_quit(t: Node) -> void:
+	var mapped := []
+	var worked := []
+	var answers := []
+	Look.spread_dressing = true
+	var map := func() -> void:
+		OS.delay_msec(80)
+		mapped.append(true)
+	var job := func() -> int:
+		OS.delay_msec(80)
+		worked.append(true)
+		return 5
+	Look.prepare_ahead("nowhere", map)
+	var ask := func() -> void: answers.append(await Look.off_thread(t, job))
+	ask.call()
+	Look.finish_jobs()
+	t.check(mapped.size() == 1 and worked.size() == 1, "quitting waits for what other cores are still at")
+	await _until(t, func() -> bool: return not answers.is_empty())
+	t.check(answers == [5], "and whoever asked is still answered")
