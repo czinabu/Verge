@@ -1527,7 +1527,7 @@ func _process(delta: float) -> void:
 		# hand on either keeps its hold. Any other hand may ease round.
 		var held_now := actor.get_active_weapon()
 		var one_hand: bool = held_now is MeleeWeapon and not (held_now as MeleeWeapon).is_two_handed()
-		joint_limits.eased_hands[0] = not (held_now is Gun and arm != null and arm.off_hand_on_gun())
+		joint_limits.eased_hands[0] = arm == null or not (arm.off_hand_on_gun() if held_now is Gun else arm.off_hand_on_handle())
 		# Never through a cut: the edge leads it (`WeaponArm.clip_hands`).
 		joint_limits.eased_hands[1] = held_now == null or (one_hand and not arm.cutting() \
 				and (not (held_now as MeleeWeapon).is_busy() or (clips != null and clips.covers(held_now))))
@@ -2445,6 +2445,10 @@ func _on_blade_contact(target: Actor, outcome: String, _at: Vector3, blade: Mele
 		var guarded := target.get_node_or_null("Skin")
 		if guarded != null and guarded.get("clips") != null:
 			guarded.clips.parried()
+	elif outcome == "block":
+		var guarded := target.get_node_or_null("Skin")
+		if guarded != null and guarded.get("clips") != null:
+			guarded.clips.blocked()
 	var at := bind_point(actor, target, blade.attack_dir)
 	ActionPose.of(actor).bind(at)
 	ActionPose.of(target).bind(at)

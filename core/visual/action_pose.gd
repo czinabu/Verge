@@ -23,8 +23,7 @@ const NODE_NAME := "ActionPose"
 ## points (aim frame: x right, y up, z back), what the off hand does
 ## (`ready_off`) and whether the blade comes out of the little-finger side
 ## of the fist (a reverse grip, `ready_reversed`). A swing starts from the
-## hold and eases back to it; a reverse grip turns over in the hand as it
-## goes. Two-handed weapons are carried across the body instead, all but
+## hold and eases back to it. Two-handed weapons are carried across the body instead, all but
 ## the katana (`Look.is_carried`)
 ## (`WeaponArm.carry_point`).
 var ready_holds := {
@@ -206,10 +205,10 @@ var _bind_fix := Vector3.ZERO
 ##             from over the head, and a heavy lunging thrust.
 ##   "chop"    a one-handed axe: raised high behind the shoulder and brought
 ##             down through a steep diagonal, the head leading.
-##   "knife"   a knife: it turns over out of its reverse-grip ready hold
-##             into a forward grip for short, quick slashes in front of the
-##             chest, and a guard held up by the face.
-##   "stab"    a knife's heavy: driven straight in at the ribs from the hip.
+##   "knife"   a knife in a reverse grip, the point out of the little
+##             finger's side: a hook with the blade hung under the fist, a
+##             backhand stab, a stab down, and a lunging one for the heavy.
+##   "stab"    any other one-handed thrust: straight in from the hip.
 ##   "chop2"   a two-handed hammer: hauled up over the shoulder with both
 ##             hands and brought down through the body.
 ##   "thrust2" a spear: rear hand at the hip driving the point straight
@@ -298,32 +297,38 @@ var techniques := {
 	"knife": {
 		"swings": {
 			D_RIGHT: [
-				[Vector3(0.0, 0.26, 0.08), Vector3(0.45, 0.55, 0.7)],
-				[Vector3(-0.24, 0.12, -0.32), Vector3(-0.55, 0.15, -0.82)],
-				[Vector3(-0.44, -0.04, -0.14), Vector3(-0.8, -0.3, 0.5)],
+				[Vector3(0.0, 0.26, 0.08), Vector3(0.5, -0.8, -0.3)],
+				[Vector3(-0.24, 0.12, -0.32), Vector3(0.25, -0.9, -0.35)],
+				[Vector3(-0.44, -0.04, -0.14), Vector3(0.3, -0.8, -0.5)],
 			],
 			D_LEFT: [
-				[Vector3(-0.4, 0.24, 0.02), Vector3(-0.5, 0.5, 0.7)],
-				[Vector3(-0.16, 0.12, -0.34), Vector3(0.55, 0.15, -0.82)],
-				[Vector3(0.08, -0.02, -0.16), Vector3(0.8, -0.3, 0.5)],
+				[Vector3(-0.4, 0.24, 0.02), Vector3(0.35, -0.3, -0.9)],
+				[Vector3(-0.16, 0.12, -0.34), Vector3(0.8, -0.25, -0.55)],
+				[Vector3(0.08, -0.02, -0.16), Vector3(0.9, -0.3, 0.3)],
 			],
 			D_OVERHEAD: [
-				[Vector3(-0.1, 0.4, 0.06), Vector3(0.05, 0.6, 0.8)],
-				[Vector3(-0.12, 0.14, -0.36), Vector3(0.0, 0.2, -0.98)],
-				[Vector3(-0.12, -0.06, -0.26), Vector3(0.0, -0.5, -0.87)],
+				[Vector3(-0.1, 0.4, 0.06), Vector3(0.05, -0.2, -0.98)],
+				[Vector3(-0.12, 0.14, -0.36), Vector3(0.0, -0.85, -0.5)],
+				[Vector3(-0.12, -0.06, -0.26), Vector3(0.0, -1.0, -0.05)],
+			],
+			"heavy": [
+				[Vector3(0.0, 0.3, 0.12), Vector3(0.1, -0.2, -0.97)],
+				[Vector3(-0.18, 0.2, -0.4), Vector3(0.0, -0.7, -0.7)],
+				[Vector3(-0.2, 0.02, -0.44), Vector3(0.0, -0.95, -0.3)],
 			],
 		},
 		"turns": {
 			D_RIGHT: [Vector2(-0.4, 0.0), Vector2(0.45, -0.14)],
 			D_LEFT: [Vector2(0.4, 0.0), Vector2(-0.45, -0.14)],
 			D_OVERHEAD: [Vector2(-0.15, 0.12), Vector2(0.1, -0.34)],
+			"heavy": [Vector2(-0.6, 0.08), Vector2(0.5, -0.24)],
 		},
 		"guards": {
-			# Short: the knife up in front of the face on that side, point
-			# up and out, to catch and turn a blow.
-			D_RIGHT: [Vector3(-0.12, 0.3, -0.22), Vector3(0.3, 0.9, -0.3), Vector3.RIGHT],
-			D_LEFT: [Vector3(-0.44, 0.3, -0.2), Vector3(-0.35, 0.88, -0.3), Vector3.LEFT],
-			D_OVERHEAD: [Vector3(-0.18, 0.48, -0.18), Vector3(-0.95, 0.2, -0.25), Vector3.UP],
+			# Short: the forearm stood up on that side in front of the face
+			# with the blade hung before it, to catch and turn a blow.
+			D_RIGHT: [Vector3(-0.12, 0.3, -0.22), Vector3(0.3, -0.85, -0.4), Vector3.RIGHT],
+			D_LEFT: [Vector3(-0.44, 0.3, -0.2), Vector3(-0.1, -0.85, -0.5), Vector3.LEFT],
+			D_OVERHEAD: [Vector3(-0.18, 0.48, -0.18), Vector3(0.85, -0.2, -0.45), Vector3.UP],
 		},
 	},
 	"stab": {
@@ -1761,11 +1766,11 @@ func ready_turn(melee: MeleeWeapon) -> Variant:
 	return Basis(Quaternion(Vector3.UP, points)) * Basis(Vector3.RIGHT, -MeleeWeapon.REST_POSE)
 
 
-## True while the blade is held reversed in the fist (`ready_holds`): from
-## halfway into the ready hold, so it turns over as an attack starts.
+## True for a blade held reversed in the fist (`ready_holds`), whatever is
+## done with it: a knife is never turned over in the hand.
 func ready_reversed(melee: MeleeWeapon) -> bool:
 	var hold := ready_hold(melee)
-	return not hold.is_empty() and hold[3] and held_ready > 0.5
+	return not hold.is_empty() and hold[3]
 
 
 ## What the off hand does in the ready hold: "guard" (up empty, low in
@@ -1913,7 +1918,7 @@ func technique(melee: MeleeWeapon) -> String:
 	if style == "cut":
 		return "cut"
 	if Look.ready_hold(melee) == "knife":
-		return "stab" if style == "thrust" else "knife"
+		return "knife"
 	if melee.is_two_handed():
 		return "thrust2" if style == "thrust" else "chop2"
 	if style == "thrust":

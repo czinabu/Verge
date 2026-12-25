@@ -247,7 +247,7 @@ var carried := false
 ## (`parry_stagger_now`).
 var parry_stagger := 0.7
 var parry_margin := 0.08
-var parry_stagger_most := 0.95
+var parry_stagger_most := 1.05
 ## A blow that lands on someone winding up or charging a swing cuts it off
 ## and holds them this long: the quicker blade wins a trade. A guard or a
 ## body at rest is never held, so a landed light never locks anyone up.
@@ -264,6 +264,8 @@ var feint_stamina := 12.0
 ## `combo_heavy_speed` of the time and from the side the next light would,
 ## so lights and a heavy flow as one string.
 var combo_heavy_speed := 0.8
+## Lights of a string that must connect before its finish (`next_ending`).
+var finish_hits := 2
 ## Combos with choices (Caleb's pick from the melee duel review): how a
 ## string of lights ends decides what the ending does, with the one button.
 ## `ending` names the blow under way, set as its windup begins:
@@ -517,12 +519,20 @@ var attack_dir := Dir.OVERHEAD
 ## The side the guard covers, as the defender sees it. Set when it is raised.
 var guard_dir := Dir.OVERHEAD
 
-var combo_step := 0
+var combo_step := 0:
+	set(step):
+		combo_step = step
+		if step == 0:
+			string_hits = 0
+## Lights of the running string that connected: struck or were blocked, never
+## a miss, a dodge, a clash or a parry (`next_ending`).
+var string_hits := 0
 ## Seconds the weapon has stood ready with the string still running, for a
 ## late cut (`late_after`).
 var _pause := 0.0
 ## The string as it was before the blow under way (`hold_swing`).
 var _string_was := 0
+var _hits_was := 0
 var _pause_was := 0.0
 ## The foe a slipping finish goes round, the way round (+1 or -1), how far
 ## round there is left (radians) and the seconds the whole slip takes.
@@ -815,6 +825,8 @@ func tick(delta: float) -> void:
 			combo_step = 0
 	if actor.stagger_left > 0.0:
 		# Being staggered cancels an attack in progress and drops the guard.
+		# And it breaks the string: a parry stops a combo.
+		combo_step = 0
 		_windup_left = 0.0
 		_windup_kind = ""
 		_blocking = false
@@ -1589,10 +1601,13 @@ func _light_attack(held: float) -> void:
 	if not actor.spend_stamina(light_stamina):
 		return
 	_string_was = combo_step
+	_hits_was = string_hits
 	_pause_was = _pause
 	# The time the button was held is part of the blow, not of the pause.
 	var late := combo_step in [1, 2] and _pause - held >= late_after
 	combo_step = combo_step % 3 + 1
+	if combo_step == 1:
+		string_hits = 0
 	var finisher := combo_step == 3
 	# The hold before the release was already part of the windup. A
 	# riposte drops the tell: the foe is reeling from the parry, so the
@@ -1657,6 +1672,7 @@ func _heavy_attack() -> void:
 	var ends := next_ending()
 	var windup := heavy_windup * float({"opener": opener_speed, "finish": combo_heavy_speed}.get(ends, 1.0))
 	_string_was = combo_step
+	_hits_was = string_hits
 	_pause_was = _pause
 	combo_step = 0
 	_cooldown = windup + heavy_recover
@@ -1698,12 +1714,15 @@ func _heavy_attack() -> void:
 
 
 ## Which ending a heavy thrown now would be (`ending`): "opener" after one
-## light of a running string, "finish" after two, "" otherwise (the third
-## light ends a string by itself).
+## light of a running string, "finish" once `finish_hits` of its lights have
+## connected (`string_hits`; Caleb's call: a finish is earned), "" otherwise
+## (a third that connects ends the string by itself).
 func next_ending() -> String:
 	if _combo_timer <= 0.0 or not actor.is_on_floor():
 		return ""
-	return {1: "opener", 2: "finish"}.get(combo_step, "")
+	if combo_step >= 2:
+		return "finish" if string_hits == finish_hits else ""
+	return "opener" if combo_step == 1 else ""
 
 
 ## The knife's finish: round `foe` to the side over the windup `time`,
@@ -1938,6 +1957,7 @@ func hold_swing() -> void:
 	actor.stamina = minf(actor.stamina + cost * actor.boosts.cost_mult(), actor.max_stamina)
 	if _windup_kind in ["light", "heavy"]:
 		combo_step = _string_was
+		string_hits = _hits_was
 		_pause = _pause_was
 	ending = ""
 	_windup_left = 0.0
@@ -1988,6 +2008,7 @@ func _strike(amount: float, kind: String) -> void:
 	var finishing := finish if ending == "finish" else ""
 	var half_arc := deg_to_rad(maxf(arc_deg, sweep_deg) if finishing == "sweep" else arc_deg) * 0.5
 	var met := false
+	var connected := false
 	var seen := Combat.positions_seen_by(actor)
 	if finishing == "slip" and is_instance_valid(_slip_foe):
 		# Struck at the foe it went round, wherever the view has got to.
@@ -2019,7 +2040,11 @@ func _strike(amount: float, kind: String) -> void:
 			hit *= backstab_mult
 		# A blow slipped by a dodge met nobody.
 		met = met or other.evade_left <= 0.0
-		_contact(other, at, kind == "heavy")
+		# (Guessed before the blow changes the guard it met, and the same on a
+		# client and the server: a parry the guess missed staggers, which
+		# breaks the string on both.)
+		if _contact(other, at, kind == "heavy") in ["hit", "block"] and other.evade_left <= 0.0:
+			connected = true
 		var info := DamageInfo.make(hit, actor, "melee", at)
 		info.direction = attack_dir
 		info.guard_mult = guard_crush
@@ -2048,6 +2073,8 @@ func _strike(amount: float, kind: String) -> void:
 			_late_hits.append([other, info, kind, forward, stagger, swinging, 0.0, wait])
 			continue
 		_land(other, info, kind, forward, stagger, swinging)
+	if connected and kind == "light":
+		string_hits += 1
 	if not met:
 		_missed()
 
@@ -2219,8 +2246,8 @@ static func is_stunned_by_lights(other: Actor) -> bool:
 
 
 ## The strike reached `other`: guess what their guard does with it, and let
-## the views answer now rather than after the server's word.
-func _contact(other: Actor, at: Vector3, heavy := false) -> void:
+## the views answer now rather than after the server's word. The guess.
+func _contact(other: Actor, at: Vector3, heavy := false) -> String:
 	var outcome := guess_outcome(other)
 	contact_weight = (TWO_HAND_HITSTOP if is_two_handed() else 1.0) if heavy else 0.0
 	_hitstop_left = hitstop * (HEAVY_HITSTOP if heavy else 1.0) * (TWO_HAND_HITSTOP if is_two_handed() else 1.0) \
@@ -2250,8 +2277,9 @@ func _contact(other: Actor, at: Vector3, heavy := false) -> void:
 			# A punch leaves no cut: a puff of dust where it lands.
 			Fx.burst(actor.get_parent(), at + Vector3(0.0, Actor.BODY_HEIGHT * 0.6, 0.0) - away.normalized() * 0.2,
 					0.18 + 0.1 * contact_weight, Color(0.75, 0.7, 0.62))
-			return
-		Fx.slash(actor.get_parent(), cut_point(other, at), cut_along(), away, Color(1.0, 0.55, 0.3), contact_weight)
+		else:
+			Fx.slash(actor.get_parent(), cut_point(other, at), cut_along(), away, Color(1.0, 0.55, 0.3), contact_weight)
+	return outcome
 
 
 ## The heavy low thump and snap of a combo's finisher, a heavy landing or
