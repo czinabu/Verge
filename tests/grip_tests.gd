@@ -75,7 +75,7 @@ static func run(t: Node) -> void:
 			var catch := func() -> void:
 				var wrist: Transform3D = skel.get_bone_global_pose(arm._wrist)
 				seen["fist"] = skel.global_transform * (wrist * (arm._hold_point as Vector3))
-				seen["fist_up"] = (skel.global_basis * (wrist.basis * arm._grip_axis)).normalized()
+				seen["fist_up"] = (skel.global_basis * (wrist.basis * arm.handle_axis())).normalized()
 				seen["grip"] = gun.visual.global_transform * at.origin
 				seen["grip_up"] = (gun.visual.global_basis * at.basis.y).normalized()
 				if arm._off_palm != null:
@@ -138,11 +138,13 @@ static func run(t: Node) -> void:
 		var seen := {}
 		var catch := func() -> void:
 			var wrist: Transform3D = skel.get_bone_global_pose(arm._wrist)
-			seen["fist"] = skel.global_transform * (wrist * (arm._ring_point as Vector3))
+			seen["fist"] = skel.global_transform * (wrist * (arm.handle_middle() as Vector3))
 			seen["handle"] = blade.visual.global_position
 			if arm._off_hold_point != null:
 				seen["off"] = skel.global_transform * (skel.get_bone_global_pose(arm._off_wrist) * (arm._off_hold_point as Vector3))
-			seen["off_handle"] = blade.visual.global_transform * Vector3(0.0, model.get_meta("off_grip", 0.0), 0.0)
+			# A clip says where the second hand is (`WeaponArm.clip_slide`).
+			var along: float = arm.clip_slide if arm._clip_both(blade) else model.get_meta("off_grip", 0.0)
+			seen["off_handle"] = blade.visual.global_transform * Vector3(0.0, along, 0.0)
 		skel.skeleton_updated.connect(catch)
 		await t.frames(3)
 		skel.skeleton_updated.disconnect(catch)

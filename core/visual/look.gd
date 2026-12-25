@@ -5647,7 +5647,9 @@ func _melee_model(weapon: Weapon) -> Node3D:
 	model.transform = Transform3D(turn, Vector3.ZERO) * model.transform
 	holder.position.y = -pick[3]
 	var key := "%s@%.2f" % [pick[1], pick[2]]
-	_fit_hands(holder, key, is_two_handed(weapon))
+	# A long haft swung with both hands is held up it where the table says, so
+	# there is room for the off hand under the weapon hand (a hammer).
+	_fit_hands(holder, key, is_two_handed(weapon), pick[3] if is_two_handed(weapon) and pick[3] > HAND_WIDTH * 2.0 else -1.0)
 	slim_handle(holder, key, path)
 	# The weapon hand closes round this handle with a grip fitted to it
 	# (`grip_clip`, `WeaponArm.use_grip`).
@@ -5693,6 +5695,9 @@ func _haft_fold(holder: Node3D, key: String, pick: Array) -> Dictionary:
 ## hand (`tools/blender/make_grips.py`). One file per body build, since a
 ## finger pose is turned from that body's own rest.
 const GRIPS := "res://assets/characters/humans/clips/verge_grips_%s.glb"
+## The end of the name of a grip fitted to a handle leaning across the palm,
+## as the hand-keyed clips hold it (`tools/blender/make_grips.py` `LEAN`).
+const LEAN_GRIP := "_Lean"
 ## Where the handle runs through each fitted grip, in the hand's own frame
 ## (`WeaponArm._hand_frame`), one file a build beside the clips.
 const GRIP_LINES := "res://assets/characters/humans/clips/verge_grips_%s.tres"
@@ -5875,7 +5880,7 @@ func melee_clips(set_name: String, build: String) -> Dictionary:
 			var marks: JSON = load(path + ".marks.json") if ResourceLoader.exists(path + ".marks.json") else null
 			if not anims.is_empty() and marks != null and marks.data is Dictionary:
 				found = {"anims": anims, "marks": marks.data.get("clips", {}), "fps": float(marks.data.get("fps", 30)),
-						"reach": marks.data.get("reach", {})}
+						"reach": marks.data.get("reach", {}), "slide": marks.data.get("slide", {})}
 		_melee_clips[key] = found
 	return _melee_clips[key]
 
