@@ -4,10 +4,11 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 **Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: stopped as of 2026-12-17; its work was handed to Claude (see below).
 
-**Last updated:** 2026-12-24. Keep it to about one page; one line per entry, newest first, dated.
+**Last updated:** 2026-12-25. Keep it to about one page; one line per entry, newest first, dated.
 
 ## In progress (Claude)
 
+- 2026-12-25: Fix enemies left invisible, and still shooting, after you die and respawn.
 - 2026-12-24: Swords against guns: a melee kill gives stamina back, and a sprinting heavy turns bullets aside (#790).
 - 2026-12-24: Melee rework, piece 4: footwork on the move, and strafing swings the way you go (#789).
 - 2026-12-24: Worn surfaces on armor plates.

@@ -73,10 +73,42 @@ static func run(t: Node) -> void:
 			"a head over low cover is seen, and the foe is drawn")
 	low.queue_free()
 
-	# A dead foe is never faded.
+	# A new life is a new controller (`Main._attach_player_view`): a foe the
+	# old one had hidden is drawn again, or it would shoot unseen for good.
 	var wall2 := _box(raid, Vector3(6, 4, 0.3), at + Vector3(0, 2, -6))
 	await t.frames(45)
 	t.check(fade.drawn(foe) < 0.05, "hidden again behind a wall")
+	raid.remove_child(controller)
+	controller.queue_free()
+	t.check(_pieces_drawn(foe), "the view gone (a death, a new life), the foe it hid is drawn again")
+	controller = PlayerController.new()
+	controller.setup(p)
+	raid.add_child(controller)
+	controller.set_physics_process(false)
+	controller.view_mode = PlayerController.ViewMode.FIRST
+	fade = controller.peek_fade
+	await t.frames(20)
+	t.check(_pieces_drawn(foe), "and drawn in the next life's first person")
+
+	# Dying shows the body from outside in first person too, and hides foes
+	# the fallen eyes cannot see: the same must hold after it.
+	p.is_dead = true
+	await t.frames(60)
+	t.check(fade.drawn(foe) < 0.05, "dead, the view from outside hides a foe behind the wall")
+	raid.remove_child(controller)
+	controller.queue_free()
+	p.is_dead = false
+	t.check(_pieces_drawn(foe), "and a respawn from first person draws it again")
+	controller = PlayerController.new()
+	controller.setup(p)
+	raid.add_child(controller)
+	controller.set_physics_process(false)
+	controller.view_mode = PlayerController.ViewMode.THIRD
+	fade = controller.peek_fade
+	await t.frames(60)
+
+	# A dead foe is never faded.
+	t.check(fade.drawn(foe) < 0.05, "the new life's third person hides it behind the wall")
 	foe.health.health = 0.0
 	foe.is_dead = true
 	await t.frames(30)
@@ -86,6 +118,11 @@ static func run(t: Node) -> void:
 	controller.queue_free()
 	raid.queue_free()
 	await t.frames(2)
+
+
+static func _pieces_drawn(foe: Actor) -> bool:
+	return foe.find_children("*", "GeometryInstance3D", true, false).all(
+			func(piece: GeometryInstance3D) -> bool: return piece.transparency == 0.0)
 
 
 static func _box(parent: Node, size: Vector3, at: Vector3) -> StaticBody3D:
