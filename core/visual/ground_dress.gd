@@ -232,22 +232,46 @@ static func _mark_vertex(p: Vector2, height_of: Callable, lift: float, verts: Pa
 ## MultiMesh a kind, scan and square; a piece is squashed where its scale
 ## would stand it taller than `DEBRIS_TALL`.
 static func debris(pieces: Array, looks: Dictionary) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Debris"
-	root.set_meta("walk_through", "debris smaller than a step")
+	return _debris_from(_debris_squares(pieces, _debris_heights(pieces)), looks)
+
+
+## `debris` laid on `art`, where it lies worked out on another thread while
+## decoration is spread over frames (`Look.off_thread`: Ashfront's thousands
+## of pieces were 37 ms). Awaited.
+static func lay_debris(art: Node3D, pieces: Array, looks: Dictionary) -> void:
+	var squares: Variant = await Look.off_thread(art, _debris_squares.bind(pieces, _debris_heights(pieces)))
+	if squares != null:
+		art.add_child(_debris_from(squares, looks))
+
+
+## How tall each kind in `pieces` is: kind -> a height a scan.
+static func _debris_heights(pieces: Array) -> Dictionary:
+	var out := {}
+	for piece: Array in pieces:
+		var kind: String = piece[0]
+		if out.has(kind):
+			continue
+		# The shared mesh, never a copy: Ashfront lays thousands, and a copy
+		# of a scan each was a 10 s frame on the way in.
+		var tall := PackedFloat64Array()
+		for variant in maxi(scans_of(kind).size(), 1):
+			tall.append(_debris_shared(kind, variant).get_aabb().size.y)
+		out[kind] = tall
+	return out
+
+
+## Each MultiMesh of a field and where its copies stand: [kind, scan,
+## `MeshArrays.places`]. Numbers only, so any thread may work it out.
+static func _debris_squares(pieces: Array, heights: Dictionary) -> Array:
 	var groups := {}
 	var turn := {}
 	for piece: Array in pieces:
 		var kind: String = piece[0]
 		var xf: Transform3D = piece[1]
-		var variant := 0
-		var count := scans_of(kind).size()
-		if count > 0:
-			variant = int(turn.get(kind, 0)) % count
-			turn[kind] = int(turn.get(kind, 0)) + 1
-		# The shared mesh, never a copy a piece: Ashfront lays thousands, and
-		# a copy of a scan each was a 10 s frame on the way in.
-		var tall := _debris_shared(kind, variant).get_aabb().size.y * xf.basis.get_scale().y
+		var scans: PackedFloat64Array = heights[kind]
+		var variant := int(turn.get(kind, 0)) % scans.size()
+		turn[kind] = variant + 1
+		var tall := scans[variant] * xf.basis.get_scale().y
 		if tall > DEBRIS_TALL:
 			xf.basis = xf.basis.scaled_local(Vector3(1.0, DEBRIS_TALL / tall, 1.0))
 		var cell := Vector2i(floori(xf.origin.x / DEBRIS_CELL), floori(xf.origin.z / DEBRIS_CELL))
@@ -255,23 +279,26 @@ static func debris(pieces: Array, looks: Dictionary) -> Node3D:
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(xf)
-	var tint: Color = looks.get("scan_tint", Color.WHITE)
+	var out := []
 	for key: Array in groups:
-		var kind: String = key[0]
-		var variant: int = key[1]
-		var list: Array = groups[key]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _debris_shared(kind, variant)
+		out.append([key[0], key[1], MeshArrays.places(groups[key])])
+	return out
+
+
+static func _debris_from(squares: Array, looks: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Debris"
+	root.set_meta("walk_through", "debris smaller than a step")
+	var tint: Color = looks.get("scan_tint", Color.WHITE)
+	for square: Array in squares:
+		var kind: String = square[0]
+		var variant: int = square[1]
 		var scans := scans_of(kind)
 		var look: Material = scan_material(scans[variant], tint) if not scans.is_empty() \
 				else looks.get(kind, looks.get("chunk"))
-		mm.instance_count = list.size()
-		for i in list.size():
-			mm.set_instance_transform(i, list[i])
 		var node := MultiMeshInstance3D.new()
 		node.name = "Debris_%s_%d" % [kind, variant]
-		node.multimesh = mm
+		node.multimesh = MeshArrays.many(_debris_shared(kind, variant), square[2])
 		# On the node, so every square shares the one mesh.
 		node.material_override = look
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

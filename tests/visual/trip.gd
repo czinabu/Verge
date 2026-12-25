@@ -544,7 +544,7 @@ class Marks extends RefCounted:
 	## `Look` built under the lane in the frame that has just begun.
 	func split(first: Stamp, last_stamp: Stamp, now: int) -> String:
 		var physics_ran := physics_began > post_draw
-		var text := "nodes' process %.0f ms, the rest of the frame %.0f ms" % [
+		var text := "awaited and deferred work %.0f ms, nodes' process %.0f ms, the rest of the frame %.0f ms" % [(first.at - first.began) / 1000.0,
 				(last_stamp.at - first.at) / 1000.0, (Look._frame_began - last_stamp.at) / 1000.0] if post_draw == 0 else ("awaited and deferred work %.0f ms, nodes' process %.0f ms, then before drawing %.0f ms, "
 				+ "drawing %.0f ms, after drawing %.0f ms, nodes' physics %.0f ms, then the engine's physics step and network messages (a world the server sends is built here) %.0f ms") % [
 				(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,

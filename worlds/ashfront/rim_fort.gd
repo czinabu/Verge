@@ -74,14 +74,19 @@ func _ready() -> void:
 		build()
 
 
-## Lays the line along all four sides and merges each side into one mesh.
+## Lays the line along all four sides and merges each side into one mesh: a
+## side at a time and off the frame while decoration is spread (`Look`).
 func build() -> void:
 	if not ground_at.is_valid():
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7151
 	for out: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1)]:
+		if not await Look.breathe(self):
+			return
 		_lay_side(out, rng)
+	if not await KitMesh.all_merged(self, _sides.values()):
+		return
 	var materials := KitMesh.trims(Color(0.74, 0.66, 0.58))
 	materials.merge({
 		"plate": Look.surface("metal", {"tint": Color(0.8, 0.73, 0.66), "grime": 1.0, "scale": 0.05}),
@@ -90,6 +95,8 @@ func build() -> void:
 		"beacon": Look.trim("beacon"),
 	})
 	for side: String in _sides:
+		if not await Look.breathe(self):
+			return
 		add_child((_sides[side] as KitMesh).node("Side_" + side, materials, KEYS))
 	_sides.clear()
 

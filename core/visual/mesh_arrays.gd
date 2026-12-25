@@ -123,6 +123,34 @@ static func built(drafts: Array) -> ArrayMesh:
 	return mesh
 
 
+## Copies of `mesh` drawn together, standing where `buffer` says (`places`).
+static func many(mesh: Mesh, buffer: PackedFloat32Array) -> MultiMesh:
+	var copies := MultiMesh.new()
+	copies.transform_format = MultiMesh.TRANSFORM_3D
+	copies.mesh = mesh
+	copies.instance_count = buffer.size() / 12
+	if not buffer.is_empty():
+		copies.buffer = buffer
+	return copies
+
+
+## Where copies stand (each a Transform3D), as a MultiMesh holds it: handed
+## to the renderer in one go instead of a call a copy (`many`). Numbers only,
+## so any thread may work it out.
+static func places(placed: Array) -> PackedFloat32Array:
+	var buffer := PackedFloat32Array()
+	buffer.resize(placed.size() * 12)
+	var k := 0
+	for at: Transform3D in placed:
+		for row in 3:
+			buffer[k] = at.basis.x[row]
+			buffer[k + 1] = at.basis.y[row]
+			buffer[k + 2] = at.basis.z[row]
+			buffer[k + 3] = at.origin[row]
+			k += 4
+	return buffer
+
+
 ## One surface's arrays from `parts`, each [a surface's arrays, where it
 ## sits]: corners moved, normals by the inverse transpose (so a stretched
 ## cylinder stays lit as it was) and tangents turned with the piece. Every

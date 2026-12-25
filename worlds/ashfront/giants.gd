@@ -110,6 +110,9 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	name = "Giants"
 	set_meta("walk_through", "scenery past the rim")
+	# They stand once their hulls are merged, off the frame while the
+	# scenery is spread over frames.
+	set_process(false)
 	_hull = Look.trim("distant_relief")
 	var hull := _hull
 	_rng.seed = 7171
@@ -117,7 +120,8 @@ func _ready() -> void:
 	_build_ship(hull)
 	for i in WING_SIZE.y:
 		_wing.append(_build_dropship(hull))
-	_merge_hulls()
+	if not await _merge_hulls():
+		return
 	# Every part is far off and drawn as far as the sky goes: small parts
 	# would otherwise be cut off close by (`Look._limit_draw_distance`).
 	for part in find_children("*", "MeshInstance3D", true, false):
@@ -129,6 +133,7 @@ func _ready() -> void:
 			_colossus_parts.append(part as GeometryInstance3D)
 	_build_lance()
 	_place(clock())
+	set_process(true)
 
 
 func _process(_delta: float) -> void:
@@ -522,7 +527,10 @@ func _kit(parent: Node3D) -> KitMesh:
 
 ## Turns each moving part's gathered hull pieces into one mesh under it:
 ## hull and kit pieces in the hull's shading, ports in the window glow.
-func _merge_hulls() -> void:
+## False if the giants went meanwhile.
+func _merge_hulls() -> bool:
+	if not await KitMesh.all_merged(self, _kits.values()):
+		return false
 	var window := Look.trim("distant_window")
 	var materials := {"window": window, "glow": window}
 	for key: String in ["hull", "t1", "t2", "t3", "dark", "crates", "props"]:
@@ -531,6 +539,7 @@ func _merge_hulls() -> void:
 		var hull := (_kits[parent] as KitMesh).node("Hull", materials, ["hull", "window"])
 		parent.add_child(hull)
 	_kits.clear()
+	return true
 
 
 ## A box of the hull, gathered into its part's one mesh; anything else

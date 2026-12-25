@@ -28,12 +28,13 @@ const KEYS_BY_NAME := [
 const SHEETS := {"t1": "Trim_01", "t2": "Trim_02", "t3": "Trim_03"}
 const PROP_SHEETS := {"crates": "Props_Crates", "props": "Props_Batch1"}
 
+## What was added and is not merged yet, in order: [key, a surface's arrays,
+## where it sits (null: its corners are placed already)].
+var _added: Array[Array] = []
 ## key -> [verts, normals, uvs, indices], in the order keys were first used.
 var _surfaces := {}
 ## Each model's drawable surfaces, read once a run: file -> [[mesh, surface, key, xform], ...].
 static var _parts := {}
-## Each mesh surface's arrays, read once a run: "<id>:<surface>" -> arrays.
-static var _arrays := {}
 
 
 ## Adds every drawable surface of kit model `file` at `xform`; returns the
@@ -57,39 +58,51 @@ func add_box(key: String, size: Vector3, xform: Transform3D) -> void:
 
 ## Adds one surface of `mesh` at `xform` to surface `key`.
 func add_mesh(key: String, mesh: Mesh, surface: int, xform: Transform3D) -> void:
-	var arrays := MeshArrays.of(mesh, surface)
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
-	if uvs.size() != verts.size():
-		uvs = PackedVector2Array()
-		uvs.resize(verts.size())
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-	var placed := PackedVector3Array()
-	var turned := PackedVector3Array()
-	placed.resize(verts.size())
-	turned.resize(verts.size())
-	var turn := xform.basis.inverse().transposed()
-	# A mirroring transform turns faces inside out: wind them the other way.
-	var flip := xform.basis.determinant() < 0.0
-	for k in verts.size():
-		placed[k] = xform * verts[k]
-		turned[k] = (turn * normals[k]).normalized() if k < normals.size() else Vector3.UP
-	if indices.is_empty():
-		indices.resize(verts.size())
-		for k in verts.size():
-			indices[k] = k
-	if flip:
-		indices = indices.duplicate()
-		for k in range(0, indices.size() - 2, 3):
-			var swap := indices[k + 1]
-			indices[k + 1] = indices[k + 2]
-			indices[k + 2] = swap
-	add_arrays(key, placed, turned, indices, uvs)
+	_added.append([key, MeshArrays.of(mesh, surface), xform])
 
 
 ## Adds ready-placed triangles to surface `key` (`uvs` left out: all zero).
+## They are kept as they are until merged: never change them afterwards.
 func add_arrays(key: String, verts: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array, uvs := PackedVector2Array()) -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	_added.append([key, arrays, null])
+
+
+func is_empty() -> bool:
+	return _added.is_empty() and _surfaces.is_empty()
+
+
+## Merges what was added. The long part of a kit: thousands of corners to
+## place and turn (Ashfront's wrecks, 60 ms). Numbers only, so any thread may.
+func merge() -> void:
+	for part: Array in _added:
+		_merge_in(part[0], part[1], part[2])
+	_added.clear()
+
+
+## `merge` on another thread while decoration is spread over frames
+## (`Look.off_thread`), so `build` has only the mesh to make. Awaited before
+## `build` or `node`; false if `art` went meanwhile. Add nothing until then.
+func merged(art: Node) -> bool:
+	return await all_merged(art, [self])
+
+
+## `merged` for several kits, in one job.
+static func all_merged(art: Node, kits: Array) -> bool:
+	# The job holds them: whoever waits may be gone before it is done.
+	var job := func() -> bool:
+		for kit: KitMesh in kits:
+			kit.merge()
+		return true
+	return await Look.off_thread(art, job) == true
+
+
+func _merge_in(key: String, arrays: Array, at: Variant) -> void:
 	if not _surfaces.has(key):
 		_surfaces[key] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedInt32Array()]
 	var into: Array = _surfaces[key]
@@ -98,29 +111,55 @@ func add_arrays(key: String, verts: PackedVector3Array, normals: PackedVector3Ar
 	var u_out: PackedVector2Array = into[2]
 	var i_out: PackedInt32Array = into[3]
 	var start := v_out.size()
-	v_out.append_array(verts)
-	n_out.append_array(normals)
-	if uvs.size() == verts.size():
-		u_out.append_array(uvs)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals := PackedVector3Array()
+	if arrays[Mesh.ARRAY_NORMAL] != null:
+		normals = arrays[Mesh.ARRAY_NORMAL]
+	# A mirroring transform turns faces inside out: wind them the other way.
+	var flip := false
+	if at == null:
+		v_out.append_array(verts)
+		n_out.append_array(normals)
 	else:
-		u_out.resize(start + verts.size())
+		var xform: Transform3D = at
+		var turn := xform.basis.inverse().transposed()
+		flip = xform.basis.determinant() < 0.0
+		v_out.append_array(xform * verts)
+		var turned := Transform3D(turn, Vector3.ZERO) * normals
+		for k in turned.size():
+			turned[k] = turned[k].normalized()
+		n_out.append_array(turned)
+	for k in range(n_out.size(), v_out.size()):
+		n_out.append(Vector3.UP)
+	if arrays[Mesh.ARRAY_TEX_UV] != null and (arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array).size() == verts.size():
+		u_out.append_array(arrays[Mesh.ARRAY_TEX_UV])
+	else:
+		u_out.resize(v_out.size())
 	var from := i_out.size()
+	var indices := PackedInt32Array()
+	if arrays[Mesh.ARRAY_INDEX] != null:
+		indices = arrays[Mesh.ARRAY_INDEX]
+	if indices.is_empty():
+		indices = PackedInt32Array(range(verts.size()))
 	i_out.resize(from + indices.size())
-	for k in indices.size():
-		i_out[from + k] = start + indices[k]
+	if flip:
+		for k in range(0, indices.size() - 2, 3):
+			i_out[from + k] = start + indices[k]
+			i_out[from + k + 1] = start + indices[k + 2]
+			i_out[from + k + 2] = start + indices[k + 1]
+	else:
+		for k in indices.size():
+			i_out[from + k] = start + indices[k]
 	into[0] = v_out
 	into[1] = n_out
 	into[2] = u_out
 	into[3] = i_out
 
 
-func is_empty() -> bool:
-	return _surfaces.is_empty()
-
-
 ## The merged mesh: one surface a key, in `order` (keys not in it follow),
 ## each with `materials[key]`. Clears what was added.
 func build(materials: Dictionary, order: Array = []) -> ArrayMesh:
+	merge()
 	var keys: Array = order.filter(func(k: Variant) -> bool: return _surfaces.has(k))
 	for key: String in _surfaces:
 		if not keys.has(key):

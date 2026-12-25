@@ -2431,9 +2431,7 @@ const RIDGE_REACH := THIN_ICE + 0.07
 
 
 func _dress_ice(art: Node3D) -> void:
-	var height := func(x: float, z: float) -> float: return terrain.height_at(x, z)
-	var sheets: Variant = await Look.off_thread(art, func() -> Array:
-		return [river_ice_arrays(height), lake_ice_arrays(height)])
+	var sheets: Variant = await Look.off_thread(art, _ice_arrays.bind(terrain.height_reader()))
 	if sheets == null:
 		return
 	var mat := Look.ice_sheet({"dust": 0.2, "lamps": ice_lamps()})
@@ -2506,6 +2504,12 @@ func _dress_ridges(art: Node3D) -> void:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visibility_range_end = 220.0
 			art.add_child(node)
+
+
+## Both sheets, the river's and the lake's (`_dress_ice`'s job on another
+## thread: numbers only, and nothing of the map itself).
+static func _ice_arrays(height: Callable) -> Array:
+	return [river_ice_arrays(height), lake_ice_arrays(height)]
 
 
 ## The river's ribbon: rows down the cut every `CELL`, columns a metre apart
@@ -3500,7 +3504,9 @@ func far_land() -> PlanetTerrain:
 	var recipe := planet.terrain.duplicate()
 	recipe["rim"] = FAR_RIM
 	var land := PlanetTerrain.new(recipe, LAYOUT_SEED)
-	land.meet(terrain.height_at, terrain.extent() * 0.5, FAR_BLEND)
+	# Its mesh is worked out on another thread (`Planet.horizon`), which may
+	# outlive the map.
+	land.meet(terrain.height_reader(), terrain.extent() * 0.5, FAR_BLEND)
 	return land
 
 

@@ -145,16 +145,43 @@ static func scan_material(type: PlanetType, rock: String) -> Material:
 ## apart. `peaks_kept(x, z)`, when given, is the share (0 to 1) of the far
 ## mountains raised at (x, z), so a map can keep ground it builds on out
 ## there (Ashfront's battle shelves) at its own height. Awaited: given
-## `art` (the map's `Dressing`, `Look.dressing`), it is built a slice at a
-## time (`Look.breathe`), and is null if `art` went meanwhile.
+## `art` (the map's `Dressing`, `Look.dressing`), it is worked out on another
+## thread while decoration is spread over frames (`Look.off_thread`), and is
+## null if `art` went meanwhile. `made` is its `horizon_arrays` from before.
 static func horizon(type: PlanetType, ground: PlanetTerrain, inner: float, smooth := 0.0,
-		peaks_kept := Callable(), art: Node = null) -> MeshInstance3D:
-	var reach := float(type.horizon.get("reach", 2600.0))
-	var peaks := float(type.horizon.get("peaks", 120.0))
+		peaks_kept := Callable(), art: Node = null, made: Array = []) -> MeshInstance3D:
+	if made.is_empty():
+		var job := horizon_arrays.bind(type.horizon, ground, inner, smooth, peaks_kept)
+		var out: Variant = null
+		if art == null:
+			out = job.call()
+		else:
+			out = await Look.off_thread(art, job)
+		if out == null:
+			return null
+		made = out
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
+	mesh.surface_set_material(0, ground_material(type))
+	var node := MeshInstance3D.new()
+	node.name = "Horizon"
+	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	node.extra_cull_margin = float(type.horizon.get("peaks", 120.0))
+	return node
+
+
+## `horizon`'s mesh arrays, for a type whose `horizon` is `shape`: half a
+## second of work and numbers only, so a map may have them ready before the
+## visit (`WorldDef.prepare_map`). `ground` and `peaks_kept` must then ask
+## nothing of the map's nodes (`Terrain.height_reader`).
+static func horizon_arrays(shape: Dictionary, ground: PlanetTerrain, inner: float, smooth := 0.0,
+		peaks_kept := Callable()) -> Array:
+	var reach := float(shape.get("reach", 2600.0))
+	var peaks := float(shape.get("peaks", 120.0))
 	var rings := 64
 	var spokes := 320
-	var verts := PackedVector3Array()
-	var indices := PackedInt32Array()
 	var ridge := FastNoiseLite.new()
 	ridge.seed = 91
 	ridge.frequency = 0.0016
@@ -163,9 +190,9 @@ static func horizon(type: PlanetType, ground: PlanetTerrain, inner: float, smoot
 	# Start inside the map's corners so there is never a gap at a diagonal,
 	# a little under the ground so the seam hides.
 	var start := inner * 0.92
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for ri in rings + 1:
-		if art != null and not await Look.breathe(art):
-			return null
 		var t := float(ri) / rings
 		var r := start * pow(reach / start, t)
 		# Half the gap to the next ring (about the gap between spokes too).
@@ -186,38 +213,17 @@ static func horizon(type: PlanetType, ground: PlanetTerrain, inner: float, smoot
 			# Inside the square map, sink the ring under its ground.
 			if maxf(absf(x), absf(z)) < inner:
 				h -= 12.0
-			verts.append(Vector3(x, h, z))
+			st.add_vertex(Vector3(x, h, z))
 	for ri in rings:
-		if art != null and ri % 8 == 0 and not await Look.breathe(art):
-			return null
 		for si in spokes:
 			var a := ri * spokes + si
 			var b := ri * spokes + (si + 1) % spokes
 			var c := a + spokes
 			var d := b + spokes
-			indices.append_array([a, c, b, b, c, d])
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for n in verts.size():
-		if art != null and n % 4096 == 0 and not await Look.breathe(art):
-			return null
-		st.add_vertex(verts[n])
-	for n in indices.size():
-		if art != null and n % 16384 == 0 and not await Look.breathe(art):
-			return null
-		st.add_index(indices[n])
-	if art != null and not await Look.breathe(art):
-		return null
+			for corner in [a, c, b, b, c, d]:
+				st.add_index(corner)
 	st.generate_normals()
-	var mesh := st.commit()
-	mesh.surface_set_material(0, ground_material(type))
-	var node := MeshInstance3D.new()
-	node.name = "Horizon"
-	node.mesh = mesh
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	node.extra_cull_margin = peaks
-	return node
+	return st.commit_to_arrays()
 
 
 ## What drifts in the air round the viewer: "embers", "ash", "snow" (the

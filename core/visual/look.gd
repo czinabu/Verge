@@ -1135,8 +1135,7 @@ func dressed(art: Node3D) -> void:
 	_dressing.erase(art.get_instance_id())
 	var map := art.get_parent() as Node3D
 	if map != null and map.is_in_group(GameSettings.DRAWN_MAP_GROUP):
-		_draw_bases(art)
-		fit_draw_distance(art)
+		_fit_added(art)
 
 
 ## A place built a step a frame (`breathe`) counts as decoration still
@@ -1151,8 +1150,21 @@ func built(place: Node) -> void:
 	# (`_limit_draw_distance`): what was built since gets its own now.
 	var map := place as Node3D
 	if map != null and map.is_in_group(GameSettings.DRAWN_MAP_GROUP):
-		_draw_bases(map)
-		fit_draw_distance(map)
+		_fit_added(map)
+
+
+## Gives what was built under `root` since its map's draw distances were set
+## (`_limit_draw_distance`) its own, a few at a time while decoration is
+## spread over frames: a field's thousands of pieces were 17 ms in one go.
+func _fit_added(root: Node3D) -> void:
+	var added := root.find_children("*", "GeometryInstance3D", true, false)
+	for i in added.size():
+		if i % 128 == 0 and not await breathe(root):
+			return
+		var shape: Variant = added[i]
+		if is_instance_valid(shape):
+			_draw_base(shape)
+			_fit_distance(shape)
 
 
 ## Whether `place` is still being built a step a frame (`building`).
@@ -1347,26 +1359,29 @@ func _limit_draw_distance(map: Node3D) -> void:
 ## size (`DRAW_BASE`), and takes the sun shadow off the smallest.
 func _draw_bases(root: Node3D) -> void:
 	for node in root.find_children("*", "GeometryInstance3D", true, false):
-		var shape := node as GeometryInstance3D
-		if not (shape is MeshInstance3D or shape is MultiMeshInstance3D) or shape.has_meta(DRAW_BASE) \
-				or shape.has_meta(OWN_LODS):
-			continue
-		var base := shape.visibility_range_end
-		if base <= 0.0:
-			var mesh := shape as MeshInstance3D
-			if mesh == null or mesh.mesh == null:
-				continue
-			var size := (mesh.global_transform * mesh.get_aabb()).size
-			# A prop smaller than `shadow_min_size` casts no sun shadow: a
-			# pebble's shadow is a few pixels, but it is drawn again in every
-			# shadow split (on Ashfront the sun's shadows were nine draws in
-			# ten).
-			if maxf(size.x, maxf(size.y, size.z)) < shadow_min_size \
-					and mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
-				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var reach := maxf(size.x, maxf(size.y, size.z)) * draw_distance_per_metre
-			base = maxf(reach, draw_distance_min) if reach < draw_distance_cap else 0.0
-		shape.set_meta(DRAW_BASE, base)
+		_draw_base(node as GeometryInstance3D)
+
+
+func _draw_base(shape: GeometryInstance3D) -> void:
+	if not (shape is MeshInstance3D or shape is MultiMeshInstance3D) or shape.has_meta(DRAW_BASE) \
+			or shape.has_meta(OWN_LODS):
+		return
+	var base := shape.visibility_range_end
+	if base <= 0.0:
+		var mesh := shape as MeshInstance3D
+		if mesh == null or mesh.mesh == null:
+			return
+		var size := (mesh.global_transform * mesh.get_aabb()).size
+		# A prop smaller than `shadow_min_size` casts no sun shadow: a
+		# pebble's shadow is a few pixels, but it is drawn again in every
+		# shadow split (on Ashfront the sun's shadows were nine draws in
+		# ten).
+		if maxf(size.x, maxf(size.y, size.z)) < shadow_min_size \
+				and mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var reach := maxf(size.x, maxf(size.y, size.z)) * draw_distance_per_metre
+		base = maxf(reach, draw_distance_min) if reach < draw_distance_cap else 0.0
+	shape.set_meta(DRAW_BASE, base)
 
 
 ## The meta `_limit_draw_distance` keeps a mesh's own draw distance in.
@@ -1411,20 +1426,22 @@ static func authored_lods(model: Node3D, switch: Array, reach := 0.0) -> void:
 func fit_draw_distance(map: Node3D) -> void:
 	if not is_instance_valid(map):
 		return
-	var detail := GameSettings.detail_reach()
-	var big := GameSettings.big_reach()
 	for node in map.find_children("*", "GeometryInstance3D", true, false):
-		var shape := node as GeometryInstance3D
-		if not shape.has_meta(DRAW_BASE):
-			continue
-		var base: float = shape.get_meta(DRAW_BASE)
-		var end := base * detail if base > 0.0 else big
-		if big > 0.0:
-			end = minf(end, big)
-		shape.visibility_range_end = end
-		shape.visibility_range_end_margin = end * 0.15
-		if end > 0.0:
-			shape.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		_fit_distance(node as GeometryInstance3D)
+
+
+func _fit_distance(shape: GeometryInstance3D) -> void:
+	if not shape.has_meta(DRAW_BASE):
+		return
+	var base: float = shape.get_meta(DRAW_BASE)
+	var big := GameSettings.big_reach()
+	var end := base * GameSettings.detail_reach() if base > 0.0 else big
+	if big > 0.0:
+		end = minf(end, big)
+	shape.visibility_range_end = end
+	shape.visibility_range_end_margin = end * 0.15
+	if end > 0.0:
+		shape.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 
 ## Merges the plain pieces standing right under `root` (a model built from
