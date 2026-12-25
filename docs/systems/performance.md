@@ -721,3 +721,13 @@ The view (each frame, on the main thread):
   because unpacking the compressed grain, free on a card, is done by the
   processor there. A frame's gear holds more corners (45k from 31k for the
   Trooper). Not timed on the reference PC.
+- Dec 2026, the Stilled Engine's inside rebuilt as a frozen furnace, in the
+  cloud, not the reference PC. Drawn alone (`--engine-look-only`), 18 views:
+  main 35 to 364 draws and 15,000 to 82,000 primitives, now 80 to 276 draws
+  and 88,000 to 268,000 primitives. Fewer draws, as each level is a few merged
+  chunks and only the levels in sight are shown. Even with a whole valley
+  view's 1,170 draws added it stays under Frostline's 2,500. The same battle
+  in the valley on both builds at the same moment, headless (`--world
+  frostline --bots 8 --look --seed 7`), two rounds: median 4.50 and 4.49 ms
+  on main, 4.79 and 4.28 with it; 1% worst 7.54 and 7.60, 7.52 and 7.46;
+  none over 50 ms. Not timed on the reference PC.
