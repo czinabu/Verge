@@ -1577,6 +1577,7 @@ static func yoke_finish(job: Dictionary) -> ArrayMesh:
 		mesh = ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts[0], [], {}, G.SURFACE_FORMAT)
 		mesh.surface_set_material(0, G.worn_surface())
+		MeshArrays.keep(mesh, 0, parts[0])
 	_yokes[job["key"]] = mesh
 	return mesh
 
@@ -2219,6 +2220,9 @@ static func conform_finish(job: Dictionary) -> ArrayMesh:
 				G.SURFACE_FORMAT if job["surfaces"][s][Mesh.ARRAY_CUSTOM1] != null \
 				else Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		out.surface_set_material(s, job["materials"][s])
+	# The body's shadow is made from them (`Look.shadow_body`).
+	for s in out.get_surface_count():
+		MeshArrays.keep(out, s, job["surfaces"][s])
 	_conformed[job["key"]] = out
 	return out
 

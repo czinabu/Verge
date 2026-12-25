@@ -9,7 +9,7 @@ extends RefCounted
 ## it is shared with every other caller, down to the packed arrays in it
 ## (`copy_of` gives one to change).
 ##
-## The built-in shapes (boxes, cylinders, spheres, rings, wedges) are never read:
+## The built-in shapes (boxes, cylinders, spheres, rings, wedges, flat cards) are never read:
 ## the engine keeps no copy of those either, so they are worked out here
 ## (`Shapes`), and a mesh built in code hands its arrays over (`keep`).
 ## `SurfaceTool.append_from` and `create_from` read back whatever they are
@@ -462,6 +462,8 @@ class Shapes:
 			key = [3, mesh.inner_radius, mesh.outer_radius, mesh.rings, mesh.ring_segments]
 		elif mesh is PrismMesh and mesh.subdivide_width + mesh.subdivide_height + mesh.subdivide_depth == 0:
 			key = [4, mesh.size, mesh.left_to_right]
+		elif mesh is PlaneMesh:
+			key = [5, mesh.size, mesh.subdivide_width, mesh.subdivide_depth, mesh.orientation, mesh.center_offset]
 		else:
 			return []
 		var arrays: Variant = _made.get(key)
@@ -480,6 +482,8 @@ class Shapes:
 					shape.torus(mesh)
 				4:
 					shape.prism(mesh.size, mesh.left_to_right)
+				5:
+					shape.plane(mesh)
 			arrays = shape.arrays()
 			_made[key] = arrays
 		return arrays
@@ -571,6 +575,29 @@ class Shapes:
 					point(Vector3(half.x * (i * 2 - 1), -half.y, half.z * (1 - j * 2)), Vector3.DOWN, Vector3.RIGHT,
 							Vector2((2 + i) / 3.0, 0.5 + j * 0.5))
 			square(16, 17, 18, 19)
+
+		## A flat card, a `QuadMesh` too, facing whichever way it is set to.
+		func plane(mesh: PlaneMesh) -> void:
+			var across := mesh.subdivide_width + 1
+			var down := mesh.subdivide_depth + 1
+			var row := across + 1
+			var facing := mesh.orientation
+			for j in down + 1:
+				var v := float(j) / down
+				for i in row:
+					var u := float(i) / across
+					var x := (u - 0.5) * mesh.size.x
+					var y := (v - 0.5) * mesh.size.y
+					match facing:
+						PlaneMesh.FACE_X:
+							point(Vector3(0.0, y, x) + mesh.center_offset, Vector3.RIGHT, Vector3.FORWARD, Vector2(1.0 - u, 1.0 - v))
+						PlaneMesh.FACE_Y:
+							point(Vector3(-x, 0.0, -y) + mesh.center_offset, Vector3.UP, Vector3.RIGHT, Vector2(1.0 - u, 1.0 - v))
+						PlaneMesh.FACE_Z:
+							point(Vector3(-x, y, 0.0) + mesh.center_offset, Vector3.BACK, Vector3.RIGHT, Vector2(1.0 - u, 1.0 - v))
+					if i > 0 and j > 0:
+						var here := j * row + i
+						square(here - row - 1, here - row, here - 1, here)
 
 		func cylinder(top: float, bottom: float, height: float, sides: int, rings: int, cap_top := true, cap_bottom := true) -> void:
 			var ways := around(sides)

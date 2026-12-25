@@ -44,3 +44,15 @@ void fragment() { ALBEDO = storm_rim * extend; }
 	t.check(mat.get_shader_parameter("extend") == 0.4, "changing the copy leaves the original")
 	shader.code = shader.code.replace("uniform int steps = 3;", "uniform int steps = 3;\nuniform float more = 1.0;")
 	t.check(Array(Look._uniform_names(shader)).has("more"), "a shader's changed code is read again")
+	# Every shader of the game's: what it includes may declare some too.
+	var missed := []
+	for file in DirAccess.get_files_at("res://assets/shaders"):
+		if not file.ends_with(".gdshader"):
+			continue
+		var made := load("res://assets/shaders/" + file) as Shader
+		var read := Look._uniform_names(made)
+		for uniform: Dictionary in made.get_shader_uniform_list():
+			if str(uniform["name"]) not in read:
+				missed.append("%s of %s" % [uniform["name"], file])
+	t.check(missed.is_empty() and Look._uniform_names(load("res://assets/shaders/armor_surface.gdshader")).has("grime"),
+			"read so, no shader misses one the renderer knows, those of included files too (%s)" % [missed])

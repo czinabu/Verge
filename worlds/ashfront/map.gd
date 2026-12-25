@@ -3320,8 +3320,9 @@ func _dress_drifts(art: Node3D) -> void:
 		return
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var ash := Planet.ground_material(planet).duplicate() as Material
+	var ash := Planet.ground_material(planet)
 	if ash is ShaderMaterial:
+		ash = Look.copy_shader_material(ash)
 		(ash as ShaderMaterial).set_shader_parameter("patch_amount", 2.0)
 	mesh.surface_set_material(0, ash)
 	var node := MeshInstance3D.new()

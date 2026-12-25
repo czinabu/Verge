@@ -190,6 +190,8 @@ static func _check_kit(t: Node) -> void:
 		actor.set_physics_process(false)
 		Loadout.equip(actor, kit)
 		Loadout.arrive_unarmed(actor)
+		# The same body both times: left to it, each has its own.
+		Look.set_appearance(actor, {"build": "rf"})
 		Look.dress_actor_now(actor)
 		var skin: Node = actor.get_node("Skin")
 		await t.get_tree().process_frame

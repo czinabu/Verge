@@ -5891,7 +5891,7 @@ func _lay_straps(paths: Array) -> void:
 	strap_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var node := MeshInstance3D.new()
 	node.name = "FitStraps"
-	node.mesh = st.commit()
+	node.mesh = MeshArrays.commit(st)
 	node.material_override = strap_mat
 	# Thin enough that its shadow is nothing; left out of the merged shadow body.
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

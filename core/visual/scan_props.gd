@@ -24,17 +24,16 @@ static func has(name: String) -> bool:
 	return ResourceLoader.exists(DIR + name + ".glb")
 
 
-## The scan's mesh, its own maps on it, worn in `tint`.
-static func mesh(name: String, tint := Color.WHITE) -> ArrayMesh:
-	var key := "%s:%s" % [name, tint.to_html()]
-	if not _meshes.has(key):
+## The scan's mesh as its file has it: whoever draws it puts its maps on
+## (`GroundDress.scan_material`) over it. A copy of it with them on would
+## read it back from the graphics card and wait for that.
+static func mesh(name: String) -> ArrayMesh:
+	if not _meshes.has(name):
 		var scene: Node = (load(DIR + name + ".glb") as PackedScene).instantiate()
 		var found := scene.find_children("*", "MeshInstance3D", true, false)
-		var m := ((found[0] as MeshInstance3D).mesh as ArrayMesh).duplicate() as ArrayMesh
+		_meshes[name] = (found[0] as MeshInstance3D).mesh as ArrayMesh
 		scene.free()
-		m.surface_set_material(0, GroundDress.scan_material(name, tint, DIR))
-		_meshes[key] = m
-	return _meshes[key]
+	return _meshes[name]
 
 
 ## `placed` as scans: each entry `[name, Transform3D]`, one MultiMesh a
@@ -56,8 +55,10 @@ static func draw(placed: Array, tint: Color, reach: float, sizes := {}, plain: M
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		var lift := Transform3D.IDENTITY
+		var maps: Material = null
 		if has(name):
-			mm.mesh = mesh(name, tint)
+			mm.mesh = mesh(name)
+			maps = GroundDress.scan_material(name, tint, DIR)
 		elif sizes.has(name):
 			var box := BoxMesh.new()
 			box.size = sizes[name]
@@ -72,6 +73,7 @@ static func draw(placed: Array, tint: Color, reach: float, sizes := {}, plain: M
 		var node := MultiMeshInstance3D.new()
 		node.name = "Scan_%s_%d_%d" % [name, key[1].x, key[1].y]
 		node.multimesh = mm
+		node.material_override = maps
 		node.visibility_range_end = reach + CELL * 0.7
 		root.add_child(node)
 	return root

@@ -2811,7 +2811,7 @@ func _building_looks(color: Color) -> Dictionary:
 				"rough_mult": 1.15})
 		# Homes lit softly, cream like the megacity's windows: at Ashfront's
 		# glow they read as white sheets against the dusk.
-		_rooms = (Look.building_material("glass_lit") as ShaderMaterial).duplicate()
+		_rooms = Look.copy_shader_material(Look.building_material("glass_lit") as ShaderMaterial)
 		_rooms.set_shader_parameter("lamp", Color(1.0, 0.84, 0.64))
 		_rooms.set_shader_parameter("glow", 1.2)
 	if not _cloth.has(color):

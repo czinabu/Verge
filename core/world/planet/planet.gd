@@ -119,7 +119,7 @@ static func scan_material(type: PlanetType, rock: String) -> Material:
 	var ground := ground_material(type)
 	var mat := ground
 	if ground is ShaderMaterial:
-		var sm: ShaderMaterial = ground.duplicate()
+		var sm: ShaderMaterial = Look.copy_shader_material(ground)
 		sm.set_shader_parameter("scan_on", 1.0)
 		var albedo := PlanetProps.ROCKS + rock + "_Color.jpg"
 		var normal := PlanetProps.ROCKS + rock + "_NormalGL.jpg"

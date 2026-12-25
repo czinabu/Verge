@@ -37,5 +37,7 @@
 	{"cull_mode":2,"roughness_texture_channel":1,"normal_enabled":true},
 	{"cull_mode":2,"emission_enabled":true},
 	{"transparency":4,"cull_mode":2},
-	{"vertex_color_use_as_albedo":true,"vertex_color_is_srgb":true}
+	{"vertex_color_use_as_albedo":true,"vertex_color_is_srgb":true},
+	{"cull_mode":2,"vertex_color_use_as_albedo":true,"vertex_color_is_srgb":true},
+	{"transparency":1,"blend_mode":1,"depth_draw_mode":2,"shading_mode":0,"vertex_color_use_as_albedo":true,"billboard_mode":1}
 ]

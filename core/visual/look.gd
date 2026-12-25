@@ -1921,13 +1921,8 @@ static func _bake_key(mat: Material) -> String:
 	if shader == null:
 		return _material_key(mat)
 	var set_to: Array = [shader.shader, shader.next_pass, shader.render_priority]
-	if shader.shader != null:
-		var id := shader.shader.get_instance_id()
-		if not _shader_settings.has(id):
-			_shader_settings[id] = shader.shader.get_shader_uniform_list().map(
-					func(uniform: Dictionary) -> StringName: return StringName(uniform["name"]))
-		for name: StringName in _shader_settings[id]:
-			set_to.append(shader.get_shader_parameter(name))
+	for name in _uniform_names(shader.shader):
+		set_to.append(shader.get_shader_parameter(name))
 	return "s%d" % _alike_number(set_to)
 
 
@@ -2286,11 +2281,9 @@ static func _material_key(mat: Material) -> String:
 	return "p%d" % _alike_number(set_to)
 
 
-## What a plain material can be set to, and a shader's parameters by its id:
-## asked once, since a merge compares every piece's material and Godot writes
-## the whole list out each time.
+## What a plain material can be set to: asked once, since a merge compares
+## every piece's material and Godot writes the whole list out each time.
 static var _plain_settings: Array[StringName] = []
-static var _shader_settings := {}
 ## Values -> the number they were given (`_alike_number`).
 static var _alike_numbers := {}
 
@@ -7299,6 +7292,7 @@ func _tech_material(source: BaseMaterial3D, glow: Color, strength: float, wear: 
 ## [code length, names].
 static var _uniforms := {}
 static var _uniform_regex: RegEx
+static var _include_regex: RegEx
 
 
 ## A copy of `mat` as `duplicate()` makes it (shader, priority, next pass,
@@ -7328,13 +7322,28 @@ static func _uniform_names(shader: Shader) -> PackedStringArray:
 	var known: Variant = _uniforms.get(shader.get_instance_id())
 	if known != null and int(known[0]) == code.length():
 		return known[1]
-	if _uniform_regex == null:
-		_uniform_regex = RegEx.create_from_string("(?m)^[ \\t]*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")
 	var names := PackedStringArray()
-	for found in _uniform_regex.search_all(code):
-		names.append(found.get_string(1))
+	_read_uniforms(code, names, PackedStringArray())
 	_uniforms[shader.get_instance_id()] = [code.length(), names]
 	return names
+
+
+## Adds the uniforms `code` declares to `names`, those of the files it
+## includes too (`read` are the ones gone through).
+static func _read_uniforms(code: String, names: PackedStringArray, read: PackedStringArray) -> void:
+	if _uniform_regex == null:
+		_uniform_regex = RegEx.create_from_string("(?m)^[ \\t]*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")
+		_include_regex = RegEx.create_from_string("(?m)^[ \\t]*#include\\s+\"([^\"]+)\"")
+	for found in _uniform_regex.search_all(code):
+		names.append(found.get_string(1))
+	for found in _include_regex.search_all(code):
+		var path := found.get_string(1)
+		if path in read:
+			continue
+		read.append(path)
+		var file := load(path) as ShaderInclude
+		if file != null:
+			_read_uniforms(file.code, names, read)
 
 
 ## The folded copy of the drawn-out material `full` (one marked "tech_fold"),

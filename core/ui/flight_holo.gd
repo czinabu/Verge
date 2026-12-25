@@ -97,7 +97,7 @@ func _ready() -> void:
 	_body_mat = ShaderMaterial.new()
 	_body_mat.shader = solid
 	_body_mat.render_priority = 1
-	_rig_mat = _body_mat.duplicate()
+	_rig_mat = Look.copy_shader_material(_body_mat)
 	_rig_mat.set_shader_parameter("pieced", true)
 	_places.resize(MOST_PIECES)
 	_places.fill(GONE)

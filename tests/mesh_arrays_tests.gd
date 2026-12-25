@@ -34,6 +34,10 @@ static func _shapes() -> Array[PrimitiveMesh]:
 		_shape(PrismMesh.new(), {}),
 		_shape(PrismMesh.new(), {"size": Vector3(2.0, 4.0, 6.0), "left_to_right": 0.0}),
 		_shape(PrismMesh.new(), {"size": Vector3(1.5, 0.4, 0.2), "left_to_right": 0.8}),
+		_shape(QuadMesh.new(), {}),
+		_shape(QuadMesh.new(), {"size": Vector2(0.3, 2.0), "center_offset": Vector3(0.1, -0.4, 0.7)}),
+		_shape(PlaneMesh.new(), {"size": Vector2(5.0, 0.6), "subdivide_width": 3, "subdivide_depth": 1}),
+		_shape(PlaneMesh.new(), {"size": Vector2(1.5, 0.4), "subdivide_depth": 2, "orientation": PlaneMesh.FACE_X}),
 	]
 
 

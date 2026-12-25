@@ -90,5 +90,8 @@
 	"res://assets/textures/stains/soot.png": false,
 	"res://assets/textures/stains/oil.png": false,
 	"res://assets/textures/stains/oil_orm.png": false,
-	"res://assets/textures/stains/rust.png": false
+	"res://assets/textures/stains/rust.png": false,
+	"res://assets/textures/gear/rustpaint/Color.png": false,
+	"res://assets/textures/gear/rustpaint/NormalGL.png": false,
+	"res://assets/textures/gear/rustpaint/ORM.png": false
 }

@@ -2249,9 +2249,9 @@ func _dress_walls(art: Node3D) -> void:
 	var placed := {}
 	var ice := {}
 	var mat := Planet.ground_material(planet)
-	_divide_rock = mat.duplicate() as ShaderMaterial
+	_divide_rock = Look.copy_shader_material(mat as ShaderMaterial)
 	# The basalt is the same ground with a greyer, plainer rock.
-	_basalt_rock = mat.duplicate() as ShaderMaterial
+	_basalt_rock = Look.copy_shader_material(mat as ShaderMaterial)
 	_basalt_rock.set_shader_parameter("rock_a", Color("586577"))
 	_basalt_rock.set_shader_parameter("rock_b", Color("3e4959"))
 	# No layers across the columns, and less of the scan's frost.
@@ -2259,7 +2259,7 @@ func _dress_walls(art: Node3D) -> void:
 	_basalt_rock.set_shader_parameter("photo_detail", 0.55)
 	_basalt_rock.set_shader_parameter("cap_on_slopes", 0.02)
 	var ice_mat := Look.surface("ice", {"grime": 0.0, "saturation": 0.75, "scale": 0.11})
-	_divide_falls = ice_mat.duplicate() as ShaderMaterial
+	_divide_falls = Look.copy_shader_material(ice_mat as ShaderMaterial)
 	for n in _band.size():
 		var piece := _band[n]
 		var body: Node3D = piece["body"]
