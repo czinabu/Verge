@@ -588,3 +588,31 @@ date in the same PR.
   `tools/online_playtest/run.sh <godot>` (its README lists the steps). Run
   it after a change to sign-in, travel, squads or the account service, and
   before a playtest on the official server.
+
+## The sparring ring
+
+Two people in a shared base can fight a bout (home-base.md "The ring"). This
+is the one exception to "anything that changes a result runs on the server":
+nothing simulates a base there, and a bout is worth nothing, so nothing said
+about one may ever pay, unlock, or go on a record. If bouts ever should, they
+belong in an arena session.
+
+- The server keeps the card (`NetSession._base_bouts`, `SparBout`): who holds
+  which corner, the round, the score. `_request_spar` takes "take", "leave",
+  "goal" and "beaten"; you can only ever say that you were beaten yourself,
+  in the round being fought, and never that you won. Whoever is gone from the
+  room gives up their corner.
+- Each fighter's game sends its inputs and its body's state 30 times a second
+  (`_request_spar_report`, each packet repeating the last few inputs), and
+  the other plays them on the guest's body (`SparFight.Echo`), so its blade
+  swings with the timing and warnings of anyone's. Ordinary base presence is
+  not sent meanwhile.
+- The defender's game settles every blow on its own player: a parry is what
+  you saw on your own screen. It tells the striker what came of it
+  (`_request_spar_hit`), for their hit marker and stagger.
+- The server passes on only checked packets (`SparFight.clean_report`,
+  `clean_hit`), only from the two in the bout, only within the room, under
+  the "spar" and "spar_report" request limits. Raise `SparFight.WIRE_SPAR`
+  when the packet's fields change.
+- A changed game could refuse to lose. That is accepted, since there is
+  nothing to win.
