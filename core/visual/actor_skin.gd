@@ -100,19 +100,33 @@ var cut_blend := 0.15
 var knock_fall_time := 0.6
 ## The most a dying body turns to fall away from the shot (`_death_fall`).
 var death_turn_most := deg_to_rad(75.0)
-## The share of a roll at its start spent turning the body to its way,
-## and at its end turning it back to the aim.
 ## How tall an obstacle the vault clip ("SafetyVault") clears, in metres,
 ## and the share of the mantle clip ("ClimbUp_1m") over which the body
 ## rises onto the top (see `_show_vault`).
 var vault_clip_height := 1.0
 var mantle_rise := Vector2(0.15, 0.7)
-var roll_turn_in := 0.1
-var roll_turn_out := 0.25
+## The ground roll (`_show_roll`). The share of it over which the body turns to
+## its way, as it goes down, and the share from which it turns back to the
+## aim, on its feet again.
+var roll_turn_in := 0.3
+var roll_turn_out := 0.62
 ## Into a roll the blend is over before the body is on its back: still
 ## blending from upright then, the whole body flipped the other way round.
-var roll_blend := 0.12
+var roll_blend := 0.08
+## Out of it the clip runs on for two low steps while the run (or the
+## stand) fades in over this long, its stride begun this long before the
+## clip's own next foot lands.
+var roll_out_blend := 0.2
+var roll_step_in := 0.05
+## A step back turns the body only this share of the way it goes off straight back.
+var step_turn := 0.5
+## How fast the body goes into a roll (m/s) for the short one out of a stand
+## and for the long dive out of a sprint; between them, a mix.
+var roll_dive := Vector2(1.5, 8.5)
+const ROLLS: Array[String] = ["roll", "roll_right", "backstep", "backstep_right"]
 var _roll_turn_was := 0.0
+var _roll_key := ""
+var _roll_left_was := 0.0
 var _death_key := ""
 var knock_rise_time := 0.7
 var knock_depth := 1.0
@@ -1017,7 +1031,7 @@ func _ready() -> void:
 			var found := _find_animation(def["anims"][key])
 			if found != "":
 				_anims[key] = found
-				if key not in ["death", "death_forward", "attack", "roll", "kick", "fist", "knock_fall", "knock_rise",
+				if key not in ["death", "death_forward", "attack", "roll", "roll_right", "backstep", "backstep_right", "kick", "fist", "knock_fall", "knock_rise",
 						"vault", "mantle"] \
 						and not key.begins_with("hit_") and not key.begins_with("pickup_") and not key.begins_with("jump_"):
 					_player.get_animation(found).loop_mode = Animation.LOOP_LINEAR
@@ -1368,6 +1382,8 @@ func _play(key: String, speed := 1.0, blend_in := -1.0) -> void:
 		# sped up again to the stand's, its legs kicked on through the stop.
 		if _current in GAITS:
 			_stand_pace = absf(was)
+		elif _current in ROLLS:
+			_stand_pace = 1.0
 		_player.speed_scale = _stand_pace
 	_current_sign = signf(speed) if speed != 0.0 else 1.0
 	if _current == key:
@@ -1382,13 +1398,75 @@ func _play(key: String, speed := 1.0, blend_in := -1.0) -> void:
 	var blend := gait_blend if phase >= 0.0 else cut_blend
 	if key in STANDS or previous in STANDS:
 		blend = start_blend if key in GAITS else stand_blend
+	if previous in ROLLS:
+		blend = roll_out_blend
 	if blend_in >= 0.0:
 		blend = blend_in
 	_player.play(_anims[key], blend)
 	if phase >= 0.0:
 		_player.seek((locomotion.matched_phase(previous, key, phase) if locomotion else phase) * _player.current_animation_length)
+	elif key in GAITS and previous in ROLLS:
+		# The run goes on from the foot the roll is stepping onto.
+		var length := _player.current_animation_length
+		_player.seek(fposmod((0.0 if previous in ["roll", "backstep"] else 0.5) * length - roll_step_in * absf(speed), length))
 	elif key in GAITS and previous in STANDS and locomotion:
 		_player.seek(locomotion.first_step(key, _player.current_animation_length) * _player.current_animation_length)
+
+
+## The ground dodge, the way the move keys sent it: a roll, a short one out of
+## a stand and a long dive out of a sprint (`roll_dive`), pushed off the foot
+## that is coming down, or going back a step off the front foot
+## (`Actor._steps_back`). As it leaves the ground the whole body turns to its way
+## (`Locomotion.roll_turn`) and it turns back to the aim once it is on its feet.
+func _show_roll() -> void:
+	var heading := actor.roll_heading()
+	if not _current in ROLLS or actor.dodge_left > _roll_left_was:
+		var left := _foot_ahead(heading) > 0.0
+		if actor.dodge_shown == "backstep":
+			_roll_key = "backstep" if left else "backstep_right"
+		else:
+			_roll_key = "roll" if left else "roll_right"
+			var library := _player.get_animation_library("")
+			var clip := "Roll" if left else "Roll_Right"
+			if library != null and library.has_animation(clip):
+				_anims[_roll_key] = Look.mixed_clip(library, clip, "Dive" if left else "Dive_Right",
+						inverse_lerp(roll_dive.x, roll_dive.y, actor.dodge_entry))
+		if not _anims.has(_roll_key):
+			_roll_key = "roll"
+		# Straight out of another roll the same clip starts over.
+		_current = "" if _current == _roll_key else _current
+		_play(_roll_key, 1.0, roll_blend)
+		_player.seek(0.0, true)
+		_roll_turn_was = _roll_turn(heading)
+	_roll_left_was = actor.dodge_left
+	# Kept on the side it began, so it never flips round the other way as the
+	# aim wavers.
+	var turn := _roll_turn_was + angle_difference(_roll_turn_was, _roll_turn(heading))
+	_roll_turn_was = turn
+	var done := 1.0 - actor.dodge_left / maxf(actor.dodge_time, 0.001)
+	locomotion.roll_turn = turn * smoothstep(0.0, roll_turn_in, done) * (1.0 - smoothstep(roll_turn_out, 1.0, done))
+
+
+## How far a dodge toward `heading` (radians, positive to the left) turns the body.
+func _roll_turn(heading: float) -> float:
+	return heading if actor.dodge_shown != "backstep" else wrapf(heading - PI, -PI, PI) * step_turn
+
+
+## Which foot a dodge toward `heading` pushes off, 1 the left and -1 the right:
+## the one further along its way, about to come down under the body (stepping
+## back, the front one). From a stand, a roll to a side goes over that shoulder.
+func _foot_ahead(heading: float) -> float:
+	var back := actor.dodge_shown == "backstep"
+	if _skeleton == null or (not back and actor.dodge_entry < actor.turn_in_from and absf(heading) > 0.35):
+		return 1.0 if heading >= 0.0 else -1.0
+	var left := _skeleton.find_bone("Foot.L")
+	var right := _skeleton.find_bone("Foot.R")
+	if left < 0 or right < 0:
+		return 1.0
+	# (The model faces its own +Z, its left at +X.)
+	var way := Vector3.BACK if back else Vector3(sin(heading), 0.0, cos(heading))
+	var by := _skeleton.get_bone_global_pose(left).origin - _skeleton.get_bone_global_pose(right).origin
+	return 1.0 if by.dot(way) >= 0.0 else -1.0
 
 
 func _process(delta: float) -> void:
@@ -1846,23 +1924,8 @@ func _update(delta: float) -> void:
 	if actor.knocked_left > 0.0 and _anims.has("death"):
 		_show_knocked_down()
 		return
-	if actor.dodge_left > 0.0 and actor.dodge_shown == "roll" and _anims.has("roll"):
-		# The ground dodge: a roll the way the move keys sent it, the clip
-		# timed to it. The whole body turns to that way, even straight back
-		# (`Locomotion.roll_turn`), rolls forward over it, and turns to the
-		# aim again as it comes up (cleaner than the clip run backward).
-		if _current != "roll":
-			var length := _player.get_animation(_anims["roll"]).length
-			_play("roll", length / maxf(actor.roll_time, 0.05), roll_blend)
-			_player.seek(0.0, true)
-			_roll_turn_was = actor.roll_heading()
-		# Kept on the side it began, so a roll straight back never flips
-		# round the other way as the aim wavers past the half turn.
-		var turn := _roll_turn_was + angle_difference(_roll_turn_was, actor.roll_heading())
-		_roll_turn_was = turn
-		var done := 1.0 - actor.dodge_left / maxf(actor.roll_time, 0.001)
-		locomotion.roll_turn = turn * smoothstep(0.0, roll_turn_in, done) \
-				* (1.0 - smoothstep(1.0 - roll_turn_out, 1.0, done))
+	if actor.dodge_left > 0.0 and actor.dodge_shown in ["roll", "backstep"] and _anims.has("roll"):
+		_show_roll()
 		return
 	if actor.vault_left > 0.0 and _anims.has(actor.vault_kind):
 		_show_vault()

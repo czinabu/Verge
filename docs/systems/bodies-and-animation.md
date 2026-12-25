@@ -1334,6 +1334,45 @@ roll. Tests: `tests/vault_tests.gd`; renders: `visual_check.tscn -- <dir>
 - Bots go through the same command, so a bot stuck at a lip that presses
   jump while pushing on (`BotBrain._climb_out`) vaults or mantles it too.
 
+## The roll
+
+The ground roll (`tools/blender/clips/roll.py`, `verge_roll_*`) is a
+dive into a parkour shoulder roll: the knees load, one leg drives the body
+out long and low with a hand reaching for the ground, then a diagonal over one shoulder to the
+opposite hip, chin tucked to the other side, the feet landing one at a time
+so the body comes up into a stride.
+
+- Two rolls, each over the left shoulder and over the right (legs and trunk
+  mirrored, the weapon hand always the right one): `Verge_Roll`, a tuck out
+  of a stand, and `Verge_Dive`, long and flat out of a sprint. They share
+  their times and everything after the shoulder touches, so
+  `Look.mixed_clip` makes the ones between, by how fast the body goes in
+  (`ActorSkin.roll_dive`). A new clip that must follow a speed can do the
+  same: key the two ends on the same times and mix them.
+- The foot further along the way, about to come down, pushes off
+  (`_foot_ahead`), and the shoulder on that side goes over. The dive has no
+  squat before it: a squat in the middle of a stride read as a stumble.
+- Back from the aim it is `Verge_Backstep`: the front foot shoves off, the
+  back one catches the body, the chest and the weapon's own hold stay to
+  the foe. It turns the body only `step_turn` of the way it goes off
+  straight back.
+- The clip builder solves the hips' height from the lowest point of the
+  body's own mesh, so shoulder, back and foot touch the floor in turn on all
+  four builds. In the leap (`air` in the spec) they rise in an arc between
+  where the foot leaves the ground and where the shoulder meets it. Never key the hips' height by hand: the old clip dived at
+  waist height and came down on the crown of the head.
+- In it blends fast (`roll_blend`), since an evade has to answer at once;
+  out of it slower (`roll_out_blend`), and the gait starts on the foot the
+  roll came up on, at full stride (`_stand_pace`), or the body glides
+  upright for a moment before the run starts again.
+- One clip drives both views. In first person the eyes duck and go ahead of
+  the body while it is over (`PlayerController.roll_eyes_*`,
+  `docs/systems/camera-and-views.md`).
+- Judge a change by tracing each tick, not by stills: how far a planted
+  foot slides and the sharpest turn of a leg or arm in a tick.
+  `tests/ground_roll_tests.gd` holds the slide, how high the body gets and the
+  crown clear of the floor.
+
 ## Momentum
 
 A body's flat velocity is put together in one place each tick

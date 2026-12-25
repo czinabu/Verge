@@ -32,7 +32,6 @@ const CLIP_SLACK := {
 	"Run_Shoot": [29, 0.05],
 	"Run_Left": [8, 0.04],
 	"Run_Right": [8, 0.04],
-	"Roll": [37, 0.17],
 	"SafetyVault": [28, 0.02],
 	"ClimbUp_1m": [18, 0.04],
 	"Kick_Right": [26, 0.23],
@@ -261,9 +260,9 @@ static func _check_clips(t: Node) -> void:
 	var clips := {}
 	for key: String in Look.HUMAN_ANIMS:
 		clips[Look.HUMAN_ANIMS[key]] = true
-	# The walk, the slow run and the jump last, as the game plays them (`Look.use_gait`),
+	# The walk, the slow run the jump and the rolls last, as the game plays them (`Look.use_gait`),
 	# the rest as they come with the body.
-	var own := ["Walk", "Walk_Gun", "Jog", "Jog_Gun", "Run_Back", "Run_Back_Gun", "Jog_Back", "Jog_Back_Gun"] + Look.JUMP_CLIPS.keys()
+	var own := ["Walk", "Walk_Gun", "Jog", "Jog_Gun", "Run_Back", "Run_Back_Gun", "Jog_Back", "Jog_Back_Gun"] + Look.JUMP_CLIPS.keys() + Look.ROLL_CLIPS.keys()
 	for clip: String in own:
 		clips.erase(clip)
 	for clip: String in clips.keys() + own:
