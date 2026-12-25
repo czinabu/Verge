@@ -217,7 +217,7 @@ func _ready() -> void:
 			{"light_damage": 49.0, "heavy_damage": 99.0, "light_windup": 0.26, "light_recover": 0.48,
 			"heavy_windup": 0.7, "heavy_recover": 0.75, "heavy_track": 0.6, "light_stamina": 18.0, "heavy_stamina": 40.0, "reach": 3.2,
 			"block_stamina_per_damage": 0.36, "bullet_block_fraction": 0.7, "arc_deg": 140.0, "swing_style": "chop", "swing_voice": "swing_hammer", "slam_damage": 95.0, "slam_radius": 6.5, "finish": "down",
-			"ability": "ground_pound"},
+			"ability": "ground_pound", "ability_windup": 0.75},
 			"Slow and brutal, the hardest hits of any weapon and the stoutest guard, wide open when a swing misses. Its wide swings catch a crowd and its dive slam hits a wide area. Its ground pound knocks everyone near off their feet.")
 	register("knife_gutter", "Gutter Knife", Rarity.COMMON, 250, ["weapon", "melee", "one_handed", "knife", "vendor"],
 			{"light_damage": 19.0, "heavy_damage": 40.0, "reach": 2.1, "arc_deg": 90.0,
