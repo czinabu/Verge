@@ -501,11 +501,11 @@ func _ready() -> void:
 	nav_region.name = "Geometry"
 	add_child(nav_region)
 	_plan()
-	# A client arriving under the lane between worlds builds the field a
-	# step a frame (`_pause`), counted as building (`Look.building`) so the
-	# lane holds and `Raid._setup` waits for it: built in one go it was the
-	# trip's one long frame (1.8 s on Caleb's PC). Every step runs in the
-	# same order, so the layout's random numbers come out the same.
+	# Going up under the lane between worlds (`Raid.going_up`) the field is
+	# built a step a frame (`_pause`), counted as building (`Look.building`)
+	# so the lane holds and `Raid._setup` waits for it: built in one go it
+	# was the trip's one long frame (1.8 s on Caleb's PC). Every step runs in
+	# the same order, so the layout's random numbers come out the same.
 	_spread = Look.spread_dressing and get_parent() is Raid and (get_parent() as Raid).going_up
 	if _spread:
 		Look.building(self)

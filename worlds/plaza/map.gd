@@ -383,8 +383,8 @@ func _ready() -> void:
 	nav_region = NavigationRegion3D.new()
 	nav_region.name = "Geometry"
 	add_child(nav_region)
-	# A client arriving under the lane between worlds builds the place a
-	# little a frame (`_pause`), the lane held up until it stands
+	# Going up under the lane between worlds (`Raid.going_up`) the place is
+	# built a little a frame (`_pause`), the lane held up until it stands
 	# (`Look.building`): built in one go it was the one long frame of the
 	# trip (Caleb's 1.6 s).
 	_spread = Look.spread_dressing and get_parent() is Raid and (get_parent() as Raid).going_up

@@ -467,10 +467,10 @@ func _ready() -> void:
 	nav_region = NavigationRegion3D.new()
 	nav_region.name = "Geometry"
 	add_child(nav_region)
-	# A client arriving under the lane between worlds builds the valley a
-	# step a frame (`_pause`), counted as building (`Look.building`) so the
-	# lane holds and `Raid._setup` waits for it. Every step runs in the same
-	# order, so the layout's random numbers come out the same.
+	# Going up under the lane between worlds (`Raid.going_up`) the valley is
+	# built a step a frame (`_pause`), counted as building (`Look.building`)
+	# so the lane holds and `Raid._setup` waits for it. Every step runs in
+	# the same order, so the layout's random numbers come out the same.
 	_spread = Look.spread_dressing and get_parent() is Raid and (get_parent() as Raid).going_up
 	if _spread:
 		Look.building(self)

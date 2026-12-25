@@ -74,7 +74,10 @@ static func _sweep_world(t: Node, main: Node, world_id: String) -> void:
 	if raid == null or raid.player == null or main.controller == null:
 		await _leave(t, main)
 		return
-	await _paths_joined(t, raid)
+	# Godot joins its walking map together on other threads, and says so if
+	# something in it is odd (the Dune Sea's has an edge three pieces share).
+	# That is the map's, and no screen's: let it be said first.
+	await _until(t, NavTiles.landed.bind(raid.get_world_3d().navigation_map))
 	var errors := ErrorSpamTests.watch()
 	for view in 2:
 		await t.frames(30)
@@ -93,20 +96,6 @@ static func _leave(t: Node, main: Node) -> void:
 		main._show_hub({})
 		await _until(t, func() -> bool: return main.base != null and not main._travelling)
 	await t.frames(5)
-
-
-## Godot joins a world's walking map together on other threads, some frames
-## after the world stands, and says so if an edge of it is odd (the Dune
-## Sea's has one). That is the map's, no screen's, so it is let finish first.
-static func _paths_joined(t: Node, raid: Raid) -> void:
-	var map := raid.get_world_3d().navigation_map
-	var built := NavigationServer3D.map_get_iteration_id(map)
-	var since := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - since < 400:
-		await t.frames(1)
-		if NavigationServer3D.map_get_iteration_id(map) != built:
-			built = NavigationServer3D.map_get_iteration_id(map)
-			since = Time.get_ticks_msec()
 
 
 static func _until(t: Node, done: Callable) -> void:

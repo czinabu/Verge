@@ -33,7 +33,9 @@ extends RefCounted
 ##   - optionally a `convoy_routes()` method: an Array of routes, each an
 ##     Array of Vector3 points on the ground a convoy drives through in
 ##     order (`WorldDef.convoy_vehicles`).
-##   - optionally a `bake_navigation()` method for bot pathfinding
+##   - optionally a `bake_navigation()` method for bot pathfinding, which
+##     the Raid awaits: it bakes with `NavTiles.bake`, so a solo world going
+##     up under the lane is baked on another thread
 ##   - optionally a `ground_height(x, z)` method, on a map with open ground
 ##     that is not level (see `core/world/terrain.gd`). The Raid stands
 ##     players and bots on it when they spawn. Flight rig ceilings are
