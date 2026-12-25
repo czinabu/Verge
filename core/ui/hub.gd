@@ -111,10 +111,11 @@ var _kept: Control
 var _close_button: Button
 ## The frame a station's screen wears: its rail, its pages, its way out.
 var console: ConsoleScreen
-## True while the station pages are out of date: a refresh that comes
-## between places (`show_travel`, the account a server sends as you sign
-## in) is not built then, where nobody sees it and its thousands of nodes
-## froze the passage for half a second, but the next time a station opens.
+## True while the station pages are out of date: a refresh that comes with
+## no station open (stepping into a portal, the account a server sends as
+## you sign in) is not built then, where nobody sees it and its thousands of
+## nodes froze the passage for half a second, but the next time a station
+## opens. A headless game, which draws nothing, builds them at once.
 var pages_stale := false
 
 
@@ -361,8 +362,8 @@ func current_loadout() -> Dictionary:
 func _refresh_gear() -> void:
 	if not in_lobby():
 		Profile.validate_loadout()
-	# Between places the pages wait for the next station opened.
-	if visible and _travel.visible and station == "":
+	# With no station open the pages wait for the next one that is.
+	if station == "" and (Look.enabled or (visible and _travel.visible)):
 		pages_stale = true
 	else:
 		_refresh_pages()
@@ -372,10 +373,19 @@ func _refresh_gear() -> void:
 	character.saved = Profile.saved_looks.duplicate(true)
 
 
-## Rebuilds every station page from the stash and account on show.
+## Builds the pages that wait, if any do: under the lane on the way home, a
+## page a step, so the first station opened there opens at once.
+func freshen() -> void:
+	if pages_stale:
+		_refresh_pages()
+
+
+## Rebuilds every station page from the stash and account on show: at once,
+## except under the lane (`Look.breathe`).
 func _refresh_pages() -> void:
 	pages_stale = false
 	_refresh_loadout()
+	await Look.breathe(self)
 	var record: Variant = account if in_lobby() else Profile
 	var lifetime := int(record.get("renown")) if record.get("renown") != null else 0
 	var offline_line := ""
@@ -387,8 +397,11 @@ func _refresh_pages() -> void:
 		record.get("raids_played"), record.get("raids_extracted"), record.get("kills"),
 		renown_text(lifetime) + BeaconRun.record_text(int(record.get("deepest_run") if record.get("deepest_run") != null else 0)), offline_line]
 	_stash_page.refresh()
+	await Look.breathe(self)
 	_shop.refresh()
+	await Look.breathe(self)
 	_craft.refresh()
+	await Look.breathe(self)
 	_insure.refresh()
 	_refresh_jobs()
 

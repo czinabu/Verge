@@ -747,6 +747,17 @@ func prepare_map() -> void:
 	pass
 
 
+## The files this world is dressed from, first needed first: the
+## `art_files.json` beside its `world.gd`, written by the trip bench
+## (`--write-files`, docs/systems/online.md). The game loads them ahead of a
+## trip (`Look.load_ahead`). Empty for a world with no list: its files then
+## load as it is dressed.
+func art_files() -> PackedStringArray:
+	var path := (get_script() as Script).resource_path.get_base_dir().path_join("art_files.json")
+	var list := load(path) as JSON if ResourceLoader.exists(path) else null
+	return PackedStringArray(list.data) if list != null and list.data is Array else PackedStringArray()
+
+
 ## The node that runs this world: a plain `Raid` for every world. A venue with
 ## its own rules (the arena) returns its own `Raid` subclass. Called on servers,
 ## clients and solo alike, so the same class runs everywhere.

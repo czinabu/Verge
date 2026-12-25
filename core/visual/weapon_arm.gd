@@ -2712,8 +2712,10 @@ func off_hand_on_handle() -> bool:
 
 
 ## Puts the actor's hand node, which carries the weapon, on the model's hand.
+## A body taken out of the world is updated once more on its way out
+## (`Main._take_down`), with nowhere to stand by then.
 func hold_weapon() -> void:
-	if grip_bone < 0 or actor.is_dead:
+	if grip_bone < 0 or actor.is_dead or not skeleton.is_inside_tree():
 		return
 	var grip: Vector3 = skeleton.global_transform * skeleton.get_bone_global_pose(grip_bone).origin
 	var gun := actor.get_active_weapon() as Gun

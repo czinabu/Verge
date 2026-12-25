@@ -100,6 +100,8 @@ signal target_hit
 signal spar_asked(op: String, value: int)
 signal spar_reported(packet: PackedByteArray, state: Array)
 signal spar_struck(hit: Array)
+## The base stands: emitted by one that was raised a step a frame (`rising`).
+signal raised
 
 const StashRules := preload("res://core/account/stash_rules.gd")
 const Economy := preload("res://core/economy/economy.gd")
@@ -976,16 +978,43 @@ class Door:
 func _ready() -> void:
 	# Home plays the plaza's track, like the start screen (view only).
 	Sfx.music("plaza")
+	rising = Look.enabled and Look.spread_dressing
+	if rising:
+		# Nothing in it ticks before it all stands.
+		set_physics_process(false)
+		Look.building(self)
+		await _step()
 	_apply_shape()
 	_display_root.name = "Displays"
 	add_child(_display_root)
 	_build_wall_mirror()
-	_build_static()
-	_build_upgrades()
+	await _build_static()
+	await _build_upgrades()
 	_spawn_player()
-	_rebuild()
+	await _step()
+	await _rebuild()
 	# Your own base: you stand in it wearing your loadout.
 	suit_up()
+	if rising:
+		rising = false
+		set_physics_process(true)
+		Look.built(self)
+		raised.emit()
+
+
+## True while the base goes up a step a frame, as it does when it enters the
+## tree under the lane between worlds (`Look.spread_dressing`): over a second
+## of a small computer's work, seen as the lane running on instead of one
+## frozen frame. `raised` says it stands. Anywhere else, and for whatever is
+## built again later (`show_gear`), it is all built at once.
+var rising := false
+
+
+## Awaited between the pieces of a base being raised: the frames go on
+## (`Look.breathe`). Carries straight on in any other.
+func _step() -> void:
+	if rising:
+		await Look.breathe(self)
 
 
 ## Shows this stash and loadout, in a base with these upgrades (ids from
@@ -1052,12 +1081,17 @@ func _build_static() -> void:
 		before[child] = true
 	_finish = area_finish(BasePlan.HUB)
 	_build_room()
+	await _step()
 	_build_range()
+	await _step()
 	spar = SparRoom.new()
 	spar.setup(self)
+	await _step()
 	_build_course()
+	await _step()
 	_build_door()
-	_merge_static(before)
+	await _merge_static(before)
+	await _step()
 	for child in get_children():
 		if not before.has(child):
 			SurfaceDetail.mark(child)
@@ -1080,12 +1114,18 @@ func _merge_static(before: Dictionary) -> void:
 		return
 	var shell := Node3D.new()
 	shell.name = "ShellPieces"
+	var moved := 0
 	for child in get_children():
 		if not before.has(child) and child is MeshInstance3D and str(child.name).begins_with("@"):
 			remove_child(child)
 			shell.add_child(child)
+			moved += 1
+			if moved % 200 == 0:
+				await _step()
+	await _step()
+	# Merged before it joins the base: only the few meshes left enter the tree.
+	await Look.merge_spread(shell, false, true)
 	add_child(shell)
-	Look.merge_pieces(shell, false, true)
 
 
 ## After the rooms are built again: a player left standing where no room is
@@ -2930,6 +2970,7 @@ func _name_plate(text: String, where: Transform3D, color: Color, high: float) ->
 ## whenever the plan or the upgrades change.
 func _build_rooms() -> void:
 	for socket: String in BasePlan.SOCKETS:
+		await _step()
 		var room: String = base_plan[socket]
 		var node := Node3D.new()
 		node.name = "Room_%s" % socket
@@ -2947,6 +2988,7 @@ func _build_rooms() -> void:
 			_finish = area_finish(BasePlan.HUB)
 			continue
 		_build_shell(room)
+		await _step()
 		match room_style(room):
 			"rack":
 				_furnish_armory()
@@ -2960,9 +3002,10 @@ func _build_rooms() -> void:
 				_furnish_ops()
 			var style:
 				_furnish_style(room, style)
+		await _step()
 		if Look.enabled:
 			# The shell's seams, ribs, beams and lines: one draw a material.
-			Look.merge_pieces(node, true, true)
+			await Look.merge_spread(node, true, true)
 		if room == "garage" and room_open(room):
 			_stain_garage(node)
 		SurfaceDetail.mark(node)
@@ -5958,12 +6001,16 @@ func _build_upgrades() -> void:
 	bulkheads.clear()
 	lane_targets.clear()
 	lane_board = null
-	_build_rooms()
+	await _build_rooms()
 	_seal_corridor()
 	_build_bench()
+	await _step()
 	_build_stations()
+	await _step()
 	_build_plan_table()
+	await _step()
 	_build_gates()
+	await _step()
 
 
 ## Closes what the back rooms leave open behind the hub. In the hall and the
@@ -6264,10 +6311,13 @@ func _rebuild() -> void:
 		_fill(display)
 		_display_root.add_child(display)
 		displays.append(display)
+		await _step()
 	if not keep_bench:
 		_build_bench_gun()
+		await _step()
 	if _display_root.get_node_or_null("LoadoutGuns") == null:
 		_build_loadout_guns()
+		await _step()
 	_build_empty_places(plan)
 	gear_shown.emit()
 

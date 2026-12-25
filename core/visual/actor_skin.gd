@@ -2207,6 +2207,8 @@ signal head_posed(by: Vector3)
 ## Keeps the head bone as posed, which is only final inside the skeleton's
 ## update (see `eye_point`).
 func _note_head() -> void:
+	if not is_inside_tree():
+		return
 	if _head_bone == -2:
 		_head_bone = _skeleton.find_bone("Head") if _skeleton else -1
 	if _head_bone >= 0:

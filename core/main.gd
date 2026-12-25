@@ -144,6 +144,10 @@ var _wardrobe_glass: Node3D
 var wardrobe_turn := 0.2
 ## The home base while the player is walking around it, else null.
 var base: HomeBase
+## A base still going up a step a frame under the lane (`_open_base`): it is
+## `base` once it stands. Whether its gear changed meanwhile (`_refresh_base`).
+var _raising: HomeBase
+var _raising_stale := false
 var base_hud: CanvasLayer
 ## The view at the gunsmith bench while the player works it, else null.
 var bench_view: Node3D
@@ -543,6 +547,8 @@ func _cap_catch_up() -> void:
 ## test that made one and freed it must not leave the next with it).
 func _exit_tree() -> void:
 	Engine.max_physics_steps_per_frame = ENGINE_CATCH_UP
+	while not _left_over.is_empty():
+		_free_left_over()
 
 
 ## The start screen's flare, left up over the change of scene
@@ -902,17 +908,19 @@ func _solo_life_at_stake() -> bool:
 ## Takes you home: your own base, showing the stash the hub keeps on show
 ## (the local profile's, or the server's while in a lobby). Already there, it
 ## just shows the gear again. `result` is how the last life ended, if any.
+## Under the lane the base goes up over some frames (`_open_base`), so await
+## this before using `base`.
 func go_home(result := {}) -> void:
 	if raid != null:
 		return
 	# DEV MODE: refill the dev stash after a run (or swap saves if it changed).
 	Profile.apply_dev_mode()
-	hub.close()
 	if base != null and base.read_only:
 		leave_base()
 	if base == null:
-		_open_base(hub.stash_items(), hub.current_loadout(), "", hub.base_upgrades(), hub.base_plan())
+		await _open_base(hub.stash_items(), hub.current_loadout(), "", hub.base_upgrades(), hub.base_plan())
 	else:
+		hub.close()
 		_refresh_base()
 		# Signed in with the base already open: others may now see you in it.
 		_join_base_room()
@@ -933,46 +941,58 @@ func enter_base() -> void:
 ## `stash`, `loadout` and `upgrades` (their base's upgrades, so you see the
 ## base they have built) are that player's, as their server reports them.
 func visit_base(owner_name: String, stash: Array, loadout: Dictionary, upgrades: Array = [], plan := {}) -> void:
-	_open_base(stash, loadout, owner_name if owner_name != "" else "Raider", upgrades, plan)
+	await _open_base(stash, loadout, owner_name if owner_name != "" else "Raider", upgrades, plan)
 	_update_door()
 
 
+## Opens a base. Under the lane between worlds it goes up a step a frame
+## (`HomeBase.rising`), the lane staying over it, and is `base` only once it
+## stands: built whole it froze the first frame of the way home for a second.
 func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades: Array = [], plan := {}) -> void:
 	if base != null or raid != null:
 		return
-	hub.close()
-	base = HomeBase.new()
-	base.name = "HomeBase"
-	base.owner_name = owner_name
-	base.read_only = owner_name != ""
-	if base.read_only:
+	if _raising != null:
+		leave_base()
+	var fresh := HomeBase.new()
+	fresh.name = "HomeBase"
+	fresh.owner_name = owner_name
+	fresh.read_only = owner_name != ""
+	if fresh.read_only:
 		# A visitor wears their own loadout, as their friends see them, and
 		# online may change it at the locker by the door (the guest locker).
-		base.wear = hub.current_loadout()
-		base.guest_locker = net != null and is_instance_valid(net) and hub.in_lobby()
-	if not base.read_only:
-		base.paints = _my_look().get("paints", {})
-		base.trail = RigTrail.clean(_my_look().get("trail", ""))
-	base.show_gear(stash, loadout, upgrades, plan)
+		fresh.wear = hub.current_loadout()
+		fresh.guest_locker = net != null and is_instance_valid(net) and hub.in_lobby()
+	if not fresh.read_only:
+		fresh.paints = _my_look().get("paints", {})
+		fresh.trail = RigTrail.clean(_my_look().get("trail", ""))
+	fresh.show_gear(stash, loadout, upgrades, plan)
 	if net != null and is_instance_valid(net) and not net.account.is_empty():
-		base.my_id = str(net.account.get("account_id", ""))
-		base.spar_online = true
-	base.spar_asked.connect(func(op: String, value: int) -> void:
+		fresh.my_id = str(net.account.get("account_id", ""))
+		fresh.spar_online = true
+	fresh.spar_asked.connect(func(op: String, value: int) -> void:
 		if net != null and is_instance_valid(net):
 			net.spar(op, value))
-	base.spar_reported.connect(func(packet: PackedByteArray, state: Array) -> void:
+	fresh.spar_reported.connect(func(packet: PackedByteArray, state: Array) -> void:
 		if net != null and is_instance_valid(net):
 			net.send_spar_report(packet, state))
-	base.spar_struck.connect(func(hit: Array) -> void:
+	fresh.spar_struck.connect(func(hit: Array) -> void:
 		if net != null and is_instance_valid(net):
 			net.send_spar_hit(hit))
-	if not base.read_only:
-		base.set_scrip(hub.scrip())
+	if not fresh.read_only:
+		fresh.set_scrip(hub.scrip())
 	if net != null and is_instance_valid(net):
 		# The briefing room's world board reads the server's news of its
 		# worlds: the session's own dictionary, so it stays current.
-		base.world_status = net.world_status
-	add_child(base)
+		fresh.world_status = net.world_status
+	add_child(fresh)
+	if fresh.rising:
+		_raising = fresh
+		_raising_stale = false
+		hub.freshen()
+		await fresh.raised
+		_raising = null
+	hub.close()
+	base = fresh
 	base.equip_requested.connect(_on_base_equip)
 	base.upgrade_requested.connect(_on_base_upgrade)
 	base.room_placed.connect(_on_base_room_placed)
@@ -996,6 +1016,10 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 	base_hud.contracts = _held_contracts()
 	base.add_child(base_hud)
 	_apply_settings()
+	if _raising_stale:
+		_raising_stale = false
+		_refresh_base()
+	_load_ahead(Worlds.social_world())
 	_tour_check()
 	_tour_show()
 	_tour_remind()
@@ -1155,15 +1179,19 @@ func _attach_base_view() -> void:
 	controller.view_mode = PlayerController.ViewMode.THIRD if view_third else PlayerController.ViewMode.FIRST
 
 
-## Closes the base, whatever comes next.
+## Closes the base, whatever comes next, one still going up under the lane
+## (`_open_base`) included.
 func leave_base() -> void:
+	if _raising != null:
+		_take_down(_raising, BASE_PIECES)
+		_raising = null
 	if base == null:
 		return
 	if net != null and is_instance_valid(net):
 		net.close_base_room()
 	hub.close()
 	_unmount_station_screen()
-	base.queue_free()
+	_take_down(base, BASE_PIECES)
 	base = null
 	base_hud = null
 	bench_view = null
@@ -1233,7 +1261,7 @@ func head_out() -> void:
 		# It never got going (no server could start): back to the base, with
 		# the reason on the travel line.
 		var reason := hub.online_status()
-		go_home()
+		await go_home()
 		if base_hud and reason != "":
 			base_hud.show_notice(reason)
 
@@ -1423,6 +1451,8 @@ func _show_travel(text: String, to: WorldDef = null) -> void:
 	# frame, and Ashfront built at once was a frozen frame of seconds.
 	if Look.enabled and _cover != null:
 		Look.spread_dressing = true
+	Look.awaited_place = to.id if to != null else ""
+	_load_ahead(to)
 	if _travelling and _lane != null:
 		# Already between places, and the trip goes on somewhere else: the
 		# lane turns toward it.
@@ -1430,6 +1460,15 @@ func _show_travel(text: String, to: WorldDef = null) -> void:
 	leave_base()
 	hub.set_online_status(text)
 	hub.show_travel()
+
+
+## Has the files a place is dressed from loaded on other threads before you
+## are there (`Look.load_ahead`): the Concourse's as soon as you are home, a
+## world's as you near a gate to it or open a portal there. The Concourse's
+## are kept, since every trip leads back to it.
+func _load_ahead(world: WorldDef) -> void:
+	if world != null and Look.enabled:
+		Look.load_ahead(world.id, world.art_files(), world.safe_zone)
 
 
 ## A trip whose place is built here in the game (a solo world, home to your
@@ -1548,6 +1587,8 @@ func _on_base_trail(trail: String) -> void:
 
 ## Shows the base whatever the hub would show now.
 func _refresh_base() -> void:
+	# One still going up shows what changed once it stands (`_open_base`).
+	_raising_stale = _raising != null
 	if base and base.read_only:
 		# A visitor changed their loadout at the guest locker: they wear it.
 		base.wear = hub.current_loadout()
@@ -1830,7 +1871,7 @@ func _take_landing(destination: String) -> String:
 
 ## Home with a life's result, and on at once through a portal to `door`.
 func _home_then_portal(result: Dictionary, door: String) -> void:
-	go_home(result)
+	await go_home(result)
 	go_through_portal(door)
 
 
@@ -1992,6 +2033,7 @@ func _on_portal_requested(destination: String) -> void:
 	var why := ""
 	if _tour_refuses(Worlds.get_world(destination)):
 		return
+	_load_ahead(Worlds.get_world(destination))
 	if raid == null and base != null:
 		why = base.open_portal(destination)
 		if why == "" and destination != Portal.PLAZA and net != null and is_instance_valid(net) and base.portal != null:
@@ -2278,12 +2320,76 @@ func _leave_raid() -> void:
 	scoreboard = null
 	quick_chat = null
 	if net:
-		net.queue_free()
+		_take_down(net, RAID_PIECES + 1)
 		net = null
 		raid = null
 	elif raid:
-		raid.queue_free()
+		_take_down(raid, RAID_PIECES)
 		raid = null
+
+
+## How far down a raid and a base are taken apart (`_take_down`): a crowd's
+## people and a map's buildings stand three levels under their raid, a base's
+## furniture two under it.
+const RAID_PIECES := 3
+const BASE_PIECES := 2
+## Milliseconds a step of clearing away what is left of them takes.
+var clear_ms := 1.5
+var _left_over: Array[Node] = []
+
+
+## Takes down a place you have gone from. The Concourse is over ten thousand
+## nodes, and freeing them in one go held the first frame of the lane for
+## about 150 ms. So it leaves the world whole, and what runs it goes at once,
+## while the people and pieces standing `deep` levels down are freed a few at
+## a time between the next place's building steps (`Look.breathe`). With no
+## art (headless) it all just goes.
+func _take_down(place: Node, deep: int) -> void:
+	if not Look.enabled or _cover == null:
+		place.queue_free()
+		return
+	# Once whatever is running now, maybe a signal of its own, is done.
+	_come_apart.call_deferred(place.get_instance_id(), deep)
+
+
+func _come_apart(id: int, deep: int) -> void:
+	var place := instance_from_id(id) as Node
+	if place == null:
+		return
+	if place.get_parent() != null:
+		place.get_parent().remove_child(place)
+	var clearing := not _left_over.is_empty()
+	_shed(place, deep)
+	place.free()
+	if not clearing:
+		_clear_left_over()
+
+
+## Hands every node down to `deep` levels under `node` over to be freed on
+## its own.
+func _shed(node: Node, deep: int) -> void:
+	for i in range(node.get_child_count() - 1, -1, -1):
+		var child := node.get_child(i)
+		if deep > 1:
+			_shed(child, deep - 1)
+		node.remove_child(child)
+		_left_over.append(child)
+
+
+func _clear_left_over() -> void:
+	while not _left_over.is_empty():
+		if not await Look.breathe(self):
+			return
+		var until := Time.get_ticks_usec() + int(clear_ms * 1000.0)
+		while not _left_over.is_empty() and Time.get_ticks_usec() < until:
+			_free_left_over()
+
+
+func _free_left_over() -> void:
+	# Some go with another piece whose script looks after them.
+	var piece: Variant = _left_over.pop_back()
+	if is_instance_valid(piece):
+		(piece as Node).free()
 
 
 # ----------------------------------------------------------------- phone ----
@@ -3655,7 +3761,7 @@ func _try_join() -> void:
 			# The gate could not drop you in: wait in that world's lobby.
 			_gate_deploy = false
 			_portal_deploy = false
-			go_home()
+			await go_home()
 		if base_hud:
 			base_hud.show_notice(reason)
 		if shop_view != null and is_instance_valid(shop_view) and shop_view.panel.has_method("show_message"):
@@ -3815,6 +3921,7 @@ func _connect_ahead(host: String, port: int, world_id := "") -> void:
 	if world != null and not _prepared.has(world_id):
 		_prepared[world_id] = true
 		WorkerThreadPool.add_task(world.prepare_map, false, "Preparing %s" % world_id)
+	_load_ahead(world)
 	var key := "%s:%d" % [host, port]
 	if Time.get_ticks_msec() < int(_ahead_retry.get(key, 0)):
 		return
@@ -3948,7 +4055,7 @@ func _on_online_signed_in(account: Dictionary) -> void:
 		_portal_deploy = false
 		_expect_arrival()
 		return
-	go_home()
+	await go_home()
 	if _pending_visit != "":
 		# Here to drop in on a squadmate's base: ask again, on this program.
 		net.visit_base(_pending_visit)
@@ -4406,7 +4513,7 @@ func _on_online_failed(reason: String) -> void:
 	# Back home on the local stash, with a word on what went wrong. A base
 	# open on the server's stash falls back to the local one.
 	if raid == null:
-		go_home()
+		await go_home()
 		_refresh_base()
 		_update_door()
 	if base_hud:
@@ -4457,7 +4564,7 @@ func _end_reconnect(reason: String) -> void:
 	hub.leave_lobby()
 	hub.refresh({})
 	hub.set_online_status(reason)
-	go_home()
+	await go_home()
 	if base_hud:
 		base_hud.show_notice(reason, 8.0)
 
@@ -4571,6 +4678,10 @@ func leave_server() -> void:
 	_plaza_port = -1
 	_drop_ahead()
 	_stop_local_server()
+	if base == null and Look.enabled and _cover != null:
+		# From out in a place, down the lane like any other way home.
+		_lane_trip("Going home...", null, go_home)
+		return
 	hub.set_online_status("")
 	go_home()
 

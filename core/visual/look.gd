@@ -757,6 +757,8 @@ var _slice_ends := 0
 ## jobs still on a worker (`off_thread`).
 var _turns: Array[Turn] = []
 var _off_frame := 0
+## How many of those jobs go ahead of the slow lane just now.
+var _jobs_ahead := 0
 
 
 ## One wait for room in a frame.
@@ -788,39 +790,120 @@ func _ready() -> void:
 		warm_people()
 
 
-## People's bodies and the hero models loaded on a thread, ahead of anyone being dressed: the
-## first person a place stands up otherwise loads each body file in the
-## frame it is dressed in, the longest frame of an arrival in a crowded
-## place. Kept here once loaded, so the first dressing finds them cached.
-var _warm: Array[Resource] = []
-var _warming: Array[String] = []
+## Files wanted soon, first wanted first: [path, the place they are for].
+var _files_due: Array = []
+## Those on their way in on other threads: path -> the places they are for.
+var _files_coming := {}
+## What has come, held so that what is built of it finds it in memory:
+## place -> the files. Some are held for good (`load_ahead`'s `keep`).
+var _files_held := {}
+var _files_kept: Array[String] = []
+var _fetching := false
+## When the last file came, and how long a place waits for the next
+## (`_awaits_files`): one that never comes holds nothing up for long.
+var _file_came := 0
+var file_patience_ms := 1500
+## The place the lane is taking you to (a world's id, "" for home): nothing
+## is built under the lane until its files are in.
+var awaited_place := ""
+## The files loading at once. No more than the engine loads side by side (its
+## slow lane, three threads in ten): one asked for in the frame that needs it
+## is waited for, and so are all those ahead of it.
+var files_at_once := maxi(1, int(OS.get_processor_count() * 0.3))
+## Whether files are loaded ahead at all. Never without a display: the
+## engine's stand-in for the renderer breaks when two threads make a mesh. A
+## bench that turns it on there gets them on the game's own thread instead.
+var files_ahead := DisplayServer.get_name() != "headless"
 
 
-func warm_people() -> void:
-	if not enabled or not _warming.is_empty() or not _warm.is_empty():
+## Loads `files` on other threads, a few at a time, for a place about to be
+## seen (`place`, a world's id), and holds them until the next place is asked
+## for (`keep`: for good). A place dressed with its files on disk loads each
+## in the frame that needs it, a third of what kept the frames under the
+## lane late. The place asked for last goes first.
+func load_ahead(place: String, files: PackedStringArray, keep := false) -> void:
+	if not enabled or not files_ahead or files.is_empty():
 		return
+	if keep and place not in _files_kept:
+		_files_kept.append(place)
+	for other: String in _files_held.keys():
+		if other != place and other not in _files_kept:
+			_files_held.erase(other)
+	var due: Array = []
+	if _files_held.has(place):
+		due = _files_due.filter(func(entry: Array) -> bool: return entry[1] == place)
+		_files_due = _files_due.filter(func(entry: Array) -> bool: return entry[1] != place)
+	else:
+		_files_held[place] = []
+		for path in files:
+			due.append([path, place])
+	_files_due = due + _files_due
+	_file_came = Time.get_ticks_msec()
+	if not _fetching:
+		_fetch()
+
+
+## Whether files asked for ahead for `place` (any, when "") are still to come.
+func is_loading(place := "") -> bool:
+	if place == "":
+		return _fetching
+	return _files_due.any(func(entry: Array) -> bool: return entry[1] == place) \
+			or _files_coming.values().any(func(places: Array) -> bool: return place in places)
+
+
+func _awaits_files() -> bool:
+	return awaited_place != "" and is_loading(awaited_place) and Time.get_ticks_msec() - _file_came < file_patience_ms
+
+
+func _fetch() -> void:
+	_fetching = true
+	while not (_files_due.is_empty() and _files_coming.is_empty()):
+		for path: String in _files_coming.keys():
+			var status := ResourceLoader.load_threaded_get_status(path)
+			if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				continue
+			var places: Array = _files_coming[path]
+			_files_coming.erase(path)
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				_hold(ResourceLoader.load_threaded_get(path), places)
+		while _files_coming.size() < files_at_once and not _files_due.is_empty():
+			var next: Array = _files_due.pop_front()
+			var path: String = next[0]
+			if not _files_held.has(next[1]) or not ResourceLoader.exists(path):
+				continue
+			if _files_coming.has(path):
+				(_files_coming[path] as Array).append(next[1])
+			elif ResourceLoader.has_cached(path) or DisplayServer.get_name() == "headless":
+				_hold(load(path), [next[1]])
+				if not has_room():
+					break
+			elif ResourceLoader.load_threaded_request(path) == OK:
+				_files_coming[path] = [next[1]]
+		await get_tree().process_frame
+	_fetching = false
+
+
+func _hold(file: Resource, places: Array) -> void:
+	_file_came = Time.get_ticks_msec()
+	for place: String in places:
+		if _files_held.has(place):
+			(_files_held[place] as Array).append(file)
+
+
+## People's bodies and the hero models, loaded ahead of anyone being dressed:
+## the first person a place stands up otherwise loads each body file in the
+## frame it is dressed in, the longest frame of an arrival in a crowded
+## place. Held for good.
+func warm_people() -> void:
+	var files := PackedStringArray()
 	for build: String in Human.BUILDS:
-		var paths: Array[String] = [Human.rig_path(build)]
+		files.append(Human.rig_path(build))
 		for part: String in SuitShape.CUT_PARTS:
-			paths.append(SuitShape.baked_path(build, part))
-		for path in paths:
-			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
-				_warming.append(path)
+			files.append(SuitShape.baked_path(build, part))
 	# The Scrapper's enduro model too: painted PBR textures, which the
 	# first showroom that shows it otherwise loads in its frame.
-	var heroes: Array[String] = [OWN_VEHICLES + "Verge_Scrapper.glb"]  # `VehicleModel.ENDURO`
-	for path in heroes:
-		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
-			_warming.append(path)
-	while not _warming.is_empty():
-		await get_tree().process_frame
-		for path: String in _warming.duplicate():
-			var status := ResourceLoader.load_threaded_get_status(path)
-			if status == ResourceLoader.THREAD_LOAD_LOADED:
-				_warm.append(ResourceLoader.load_threaded_get(path))
-				_warming.erase(path)
-			elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-				_warming.erase(path)
+	files.append(OWN_VEHICLES + "Verge_Scrapper.glb")  # `VehicleModel.ENDURO`
+	load_ahead("people", files, true)
 
 
 ## A frame begins with the ticks it catches up on, when it has any.
@@ -844,6 +927,8 @@ func _on_frame() -> void:
 ## is used up. One step always goes: however late the frame is, something
 ## gets built.
 func _give_turns() -> void:
+	if _awaits_files():
+		return
 	var given := 0
 	while not _turns.is_empty() and (given == 0 or has_room()):
 		given += 1
@@ -858,7 +943,7 @@ func has_room() -> bool:
 ## Awaited before a step of building: goes on at once while the frame has
 ## room and nobody is waiting, else when its turn comes.
 func _turn() -> void:
-	if _turns.is_empty() and has_room():
+	if _turns.is_empty() and has_room() and not _awaits_files():
 		return
 	var turn := Turn.new()
 	_turns.append(turn)
@@ -965,10 +1050,18 @@ func is_dressing() -> bool:
 ## `art` went meanwhile (the map was freed), and the loop must stop.
 func breathe(art: Node) -> bool:
 	_report_slow("a build step", _since_breath)
+	var placed := art.is_inside_tree()
 	if spread_dressing:
 		await _turn()
 	_since_breath = Time.get_ticks_usec()
-	return is_instance_valid(art)
+	return _still_there(art, placed)
+
+
+## Whether `node` is still there after a wait. A place being left comes out
+## of the tree whole and is freed a piece at a time (`Main._take_down`), so
+## one that was in the tree (`placed`) and no longer is has gone too.
+static func _still_there(node: Variant, placed: bool) -> bool:
+	return is_instance_valid(node) and (not placed or (node as Node).is_inside_tree())
 
 
 ## Works `job` out and returns what it gives: on another thread while
@@ -980,17 +1073,26 @@ func breathe(art: Node) -> bool:
 func off_thread(art: Node, job: Callable, spread := spread_dressing) -> Variant:
 	if not spread:
 		return job.call()
+	var placed := art.is_inside_tree()
 	var out := []
-	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), false, "Dressing off the frame")
+	# A few go ahead of the pool's slow lane, where files load and worn
+	# surfaces are worked out: behind those, a job of 5 ms waited half a
+	# second. Never enough of them to hold the threads the frame itself needs.
+	var ahead := _jobs_ahead < maxi(1, OS.get_processor_count() / 2)
+	if ahead:
+		_jobs_ahead += 1
+	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), ahead, "Dressing off the frame")
 	_off_frame += 1
 	while not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(task)
 	_off_frame -= 1
+	if ahead:
+		_jobs_ahead -= 1
 	# What is made of it is a step like any other.
 	await _turn()
 	_since_breath = Time.get_ticks_usec()
-	if not is_instance_valid(art) or out.is_empty():
+	if not _still_there(art, placed) or out.is_empty():
 		return null
 	return out[0]
 
@@ -1069,8 +1171,8 @@ func _dress_when_ready(dress: Callable, id: int) -> void:
 	var spread := spread_dressing
 	if spread:
 		await _turn()
-	var node := instance_from_id(id)
-	if node != null:
+	var node := instance_from_id(id) as Node
+	if node != null and node.is_inside_tree():
 		var began := Time.get_ticks_usec()
 		if spread and node.has_meta("display_item"):
 			node.set_meta("dress_spread", true)
@@ -1198,6 +1300,34 @@ func fit_draw_distance(map: Node3D) -> void:
 static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods := false) -> void:
 	if root == null:
 		return
+	for group: Array in _merge_groups(root, keep_named, alike):
+		var mesh := _merged_mesh(group[1], _piece_material(group[1][0]))
+		if mesh != null:
+			_put_merged(root, group, _with_lods(mesh) if lods else mesh)
+
+
+## `merge_pieces` for a place going up under the lane: the merging itself
+## runs on another thread and each merged mesh goes in on a step of its own
+## (`breathe`). Anywhere else it is `merge_pieces`. Awaited; `root` may still
+## be out of the tree, which spares its pieces the way in and out of it.
+func merge_spread(root: Node3D, keep_named := false, alike := false) -> void:
+	if not spread_dressing:
+		merge_pieces(root, keep_named, alike)
+		return
+	var groups := _merge_groups(root, keep_named, alike)
+	var parts := groups.map(func(group: Array) -> Array: return _merge_parts(group[1]))
+	var joined: Variant = await off_thread(root, func() -> Array: return parts.map(_joined))
+	if joined == null:
+		return
+	for i in groups.size():
+		_put_merged(root, groups[i], _mesh_of(joined[i], _piece_material(groups[i][1][0])))
+		if not await breathe(root):
+			return
+
+
+## The pieces right under `root` that `merge_pieces` draws as one mesh:
+## [the mesh's number, its pieces] each.
+static func _merge_groups(root: Node3D, keep_named: bool, alike: bool) -> Array:
 	var groups := {}
 	var order: Array[String] = []
 	for child in root.get_children():
@@ -1215,24 +1345,22 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 			groups[key] = []
 			order.append(key)
 		(groups[key] as Array).append(piece)
-	for key in order:
-		var pieces: Array = groups[key]
-		if pieces.size() < 2:
-			continue
-		var first: MeshInstance3D = pieces[0]
-		var mesh := _merged_mesh(pieces, _piece_material(first))
-		if mesh == null:
-			continue
-		if lods:
-			mesh = _with_lods(mesh)
-		var merged := MeshInstance3D.new()
-		merged.name = "Merged%d" % order.find(key)
-		merged.mesh = mesh
-		merged.cast_shadow = first.cast_shadow
-		root.add_child(merged)
-		for piece: MeshInstance3D in pieces:
-			root.remove_child(piece)
-			piece.free()
+	var out := []
+	for i in order.size():
+		if (groups[order[i]] as Array).size() >= 2:
+			out.append([i, groups[order[i]]])
+	return out
+
+
+static func _put_merged(root: Node3D, group: Array, mesh: ArrayMesh) -> void:
+	var merged := MeshInstance3D.new()
+	merged.name = "Merged%d" % group[0]
+	merged.mesh = mesh
+	merged.cast_shadow = (group[1][0] as MeshInstance3D).cast_shadow
+	root.add_child(merged)
+	for piece: MeshInstance3D in group[1]:
+		root.remove_child(piece)
+		piece.free()
 
 
 ## A thing on show that never moves (a gun on a shop's rack, a machine in
@@ -1786,10 +1914,11 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 ## inverse transpose (so a stretched cylinder stays lit as it was) and
 ## tangents turned with the piece.
 static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
-	var parts: Array = []
-	for piece: MeshInstance3D in pieces:
-		parts.append([MeshArrays.of(piece.mesh, 0), piece.transform])
-	return _joined_mesh(parts, mat)
+	return _joined_mesh(_merge_parts(pieces), mat)
+
+
+static func _merge_parts(pieces: Array) -> Array:
+	return pieces.map(func(piece: MeshInstance3D) -> Array: return [MeshArrays.of(piece.mesh, 0), piece.transform])
 
 
 ## One mesh in `mat` from `parts`, each [a surface's arrays, where it sits].
@@ -7321,19 +7450,21 @@ func _dress_forms() -> void:
 ## surfaces under `model` (`GearShapes.Unfinished`); then for its turn. False
 ## if it went meanwhile.
 func _worn_ready(model: Variant) -> bool:
+	var placed := (model as Node).is_inside_tree()
 	_off_frame += 1
 	while is_instance_valid(model) and not GearShapes.ready(model):
 		await get_tree().process_frame
 	_off_frame -= 1
 	await _turn()
-	return is_instance_valid(model)
+	return _still_there(model, placed)
 
 
 ## Waits its turn (`_turn`) if `spread`; false if `node` went meanwhile.
 func _rest(node: Variant, spread: bool) -> bool:
+	var placed := (node as Node).is_inside_tree()
 	if spread:
 		await _turn()
-	return is_instance_valid(node)
+	return _still_there(node, placed)
 
 
 func _dress_shown(display: Node3D, spread: bool) -> void:

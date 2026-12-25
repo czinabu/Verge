@@ -30,6 +30,11 @@ extends RefCounted
 ## nothing is drawn, so a frame is the script's and the engine's own work
 ## (no graphics driver, no shader compiled). Frames follow one another there
 ## as fast as they are done.
+## With the engine's `--verbose` it counts the files each trip loaded on the
+## game's own thread: next to none, once they are loaded ahead
+## (`Look.load_ahead`; `--no-files` turns that off). `--write-files` instead
+## adds them to the list each world visited keeps (`WorldDef.art_files`):
+##   godot --headless --verbose --path . res://tests/visual_check.tscn -- <dir> --trip-only --look --write-files --route plaza,<world>
 ## `--dev-kit` fills the stash and the base as dev mode does, the fullest
 ## base there is. `--slow <ms>` names build steps over that (`Look.slow_ms`).
 ## Run by `tools/profile/profile.gd --scene res://tests/visual_check.tscn`,
@@ -52,9 +57,13 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	# Long build steps and dressings name themselves (`Look.report_slow`).
 	Look.report_slow = true
 	Look.slow_ms = float(_arg(args, "--slow", str(Look.slow_ms)))
+	Look.files_ahead = "--no-files" not in args and "--write-files" not in args
 	if "--look" in args and not Look.enabled:
 		Look.enabled = true
 		Look.warm_people()
+	var loads: Loads = Loads.new() if OS.is_stdout_verbose() else null
+	if loads != null:
+		OS.add_logger(loads)
 	var trips := maxi(int(_arg(args, "--trips", "1")), 1)
 	var to_world := _arg(args, "--to", "")
 	var route := _arg(args, "--route", "plaza" if to_world == "" else "plaza," + to_world).split(",", false)
@@ -101,7 +110,15 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 			break
 		if n + 1 == profiled and EngineDebugger.is_active():
 			EngineDebugger.send_message("ares_bench:measure", [])
+		if loads != null:
+			loads.take()
 		var result := await watch.leg(label, to, go)
+		if loads != null:
+			var files := loads.take()
+			print("%s: %d files loaded on the game's own thread" % [label, files.size()])
+			result["loaded"] = files
+			if "--write-files" in args and to != "home":
+				_write_files(Worlds.social_world() if to == "plaza" else Worlds.get_world(to), files)
 		if n + 1 == profiled and EngineDebugger.is_active():
 			EngineDebugger.send_message("ares_bench:done", [])
 		out[label] = result
@@ -113,6 +130,22 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	main.queue_free()
 	for i in 10:
 		await tree.process_frame
+	if loads != null:
+		OS.remove_logger(loads)
+
+
+## Writes a world's `art_files.json` (`WorldDef.art_files`): what it had
+## already, then what this trip there loaded besides.
+static func _write_files(world: WorldDef, files: PackedStringArray) -> void:
+	var list: Array = Array(world.art_files()).filter(func(path: String) -> bool: return ResourceLoader.exists(path))
+	for path in files:
+		if path not in list:
+			list.append(path)
+	var at := (world.get_script() as Script).resource_path.get_base_dir().path_join("art_files.json")
+	var file := FileAccess.open(at, FileAccess.WRITE)
+	file.store_string(JSON.stringify(list, "\t") + "\n")
+	file.close()
+	print("%s: %d files" % [at, list.size()])
 
 
 ## The world a route visits from the plaza (the one its server must run), ""
@@ -208,6 +241,34 @@ static func _wipe(dir: String) -> void:
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
+
+
+## Hears of every file the game loads on its own thread (with the engine's
+## `--verbose`).
+class Loads extends Logger:
+	const SAYS := "Loading resource: "
+	var _files := PackedStringArray()
+	var _lock := Mutex.new()
+
+	func _log_message(message: String, _error: bool) -> void:
+		if not message.begins_with(SAYS) or OS.get_thread_caller_id() != OS.get_main_thread_id():
+			return
+		var path := message.trim_prefix(SAYS).get_slice(" remapped:", 0).strip_edges()
+		# What a model or a picture was imported as comes with it.
+		if path.begins_with("res://.godot/") or path.get_extension() in ["gd", "tscn", "json"]:
+			return
+		_lock.lock()
+		if path not in _files:
+			_files.append(path)
+		_lock.unlock()
+
+	## The files heard of since the last time.
+	func take() -> PackedStringArray:
+		_lock.lock()
+		var out := _files.duplicate()
+		_files.clear()
+		_lock.unlock()
+		return out
 
 
 ## Times the legs of a trip frame by frame.
@@ -446,7 +507,9 @@ class Marks extends RefCounted:
 	## (`NetSession` builds the world the server sends in one of them).
 	func split(first: Stamp, last_stamp: Stamp) -> String:
 		var physics_ran := physics_began > post_draw
-		var text := ("awaited and deferred work %.0f ms, nodes' process %.0f ms, then before drawing %.0f ms, "
+		var text := "awaited and deferred work %.0f ms, nodes' process %.0f ms, the rest %.0f ms" % [
+				(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,
+				(Look._frame_began - last_stamp.at) / 1000.0] if post_draw == 0 else ("awaited and deferred work %.0f ms, nodes' process %.0f ms, then before drawing %.0f ms, "
 				+ "drawing %.0f ms, after drawing %.0f ms, nodes' physics %.0f ms, then the engine's physics step and network messages (a world the server sends is built here) %.0f ms") % [
 				(first.at - first.began) / 1000.0, (last_stamp.at - first.at) / 1000.0,
 				(pre_draw - last_stamp.at) / 1000.0, (post_draw - pre_draw) / 1000.0,
