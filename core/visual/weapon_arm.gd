@@ -646,6 +646,11 @@ var clear_swivel_margin := 0.01
 var clear_margin := 0.01
 var clear_swivel_back_rate := 3.0
 var clear_swivel_gain := 0.004
+## Held, only once it has been clear this long, seconds: longer than half a
+## stride, or an arm swinging with the run let go on the clear half and was
+## in the chest's side again for a frame on the other.
+var clear_swivel_wait := 0.4
+var _swivel_free: Array[float] = [0.0, 0.0]
 ## How fast a weapon in both hands takes up (and lets go of) the chest's
 ## lean through a kick (`_keep_clear`), per second.
 var kick_ride_rate := 6.0
@@ -2934,6 +2939,8 @@ func _swivel_clear() -> void:
 			want = now
 			var here := _posed_depth(s, turned, w, chest) if fine else 0.0
 			still_in = here > 0.0
+			if still_in:
+				_swivel_free[which] = 0.0
 			if not fine:
 				pass
 			elif here > 0.0:
@@ -2942,7 +2949,9 @@ func _swivel_clear() -> void:
 				# else the clearest of those. In a fight all the way round:
 				# a swing wound up at the start of a cut held the arm in the
 				# armor on the way out of it, the clear side out of reach.
-				var side := signf(now) if now != 0.0 else 1.0
+				# (From rest it tries out from the body first: the right elbow
+				# swung in across the chest's side before it came back out.)
+				var side := signf(now) if now != 0.0 else (-1.0 if which == 0 else 1.0)
 				var best := here
 				var reach := mini(ceili(clear_swivel_rate * dt / clear_swivel_step), 10)
 				if _quick():
@@ -2963,8 +2972,13 @@ func _swivel_clear() -> void:
 			elif now != 0.0:
 				# Clear: back toward none a step at a time while it stays so.
 				var back := move_toward(now, 0.0, clear_swivel_step)
-				if _posed_depth(s, s + (e - s).rotated(line, back), w, chest) <= -clear_swivel_margin * _unit():
+				_swivel_free[which] += dt
+				if not _quick() and _swivel_free[which] < clear_swivel_wait:
+					pass
+				elif _posed_depth(s, s + (e - s).rotated(line, back), w, chest) <= -clear_swivel_margin * _unit():
 					want = back
+				else:
+					_swivel_free[which] = 0.0
 		# Back toward none slowly once clear; but while still in the trunk
 		# and turning back is what clears it (an elbow left raised from a
 		# crouch, then stood up to aim), at the clearing pace.

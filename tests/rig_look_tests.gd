@@ -188,22 +188,35 @@ static func run(t: Node) -> void:
 	await t.get_tree().create_timer(0.5).timeout
 	t.check(String(skin._current) in skin.GAITS, "on the ground, moving plays a run or walk")
 	var foot_bone: int = skin._glide_legs[0][2] if not skin._glide_legs.is_empty() and not skin._glide_legs[0].is_empty() else -1
-	var foot_height := func() -> float:
-		skin._pose_glide()
-		return p.to_local(skeleton.to_global(skeleton.get_bone_global_pose(foot_bone).origin)).y
+	# Read inside the skeleton's update: the jump's pose is laid by a modifier,
+	# and modifier poses last only for it.
+	var seen := {"foot": 0.0, "either": 0.0, "lean": 0.0}
+	var read_pose := func() -> void:
+		var feet_up: Array[float] = []
+		for leg in 2:
+			feet_up.append(p.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(skin._glide_legs[leg][2]).origin).y)
+		seen["foot"] = feet_up[0]
+		seen["either"] = maxf(feet_up[0], feet_up[1])
+		var trunk := p.global_basis.inverse() * (skeleton.global_basis * (skeleton.get_bone_global_pose(skeleton.find_bone("Head")).origin
+				- skeleton.get_bone_global_pose(skeleton.find_bone("Hips")).origin))
+		seen["lean"] = maxf(seen["lean"], atan2(-trunk.z, trunk.y))
+	if foot_bone >= 0:
+		skeleton.skeleton_updated.connect(read_pose)
 	p.airborne_time = 1.0
 	p.velocity = -p.global_basis.z * 7.0 + Vector3(0, 5, 0)
-	await t.get_tree().create_timer(0.5).timeout
+	# The lead knee is up on the way to the top; from there the foot reaches
+	# for the ground, and either leg may lead (the one that did not push off).
+	await t.get_tree().create_timer(0.3).timeout
 	t.check(skin.is_airborne() and not (String(skin._current) in skin.GAITS), "in the air, moving never plays the run")
 	if foot_bone >= 0:
-		var leaping: float = foot_height.call()
+		var leaping: float = seen["either"]
 		t.check(leaping > 0.12, "a jump lifts the lead knee (foot %.2f m up)" % leaping)
 		p.flight.is_hovering = true
 		p.velocity = -p.global_basis.z * 7.0
 		# The jets catching the rise swing the legs up for a moment
 		# (`ActorSkin.sway_legs`); they hang once that settles.
 		await t.get_tree().create_timer(1.2).timeout
-		var hanging: float = foot_height.call()
+		var hanging: float = seen["foot"]
 		t.check(not (String(skin._current) in skin.GAITS) and hanging < leaping,
 				"hovering, the legs hang loose instead of running (foot %.2f m up)" % hanging)
 		p.flight.is_hovering = false
@@ -220,13 +233,17 @@ static func run(t: Node) -> void:
 	# several physics steps in a row and no pose between them, so this waits
 	# on drawn frames, not `t.frames`.
 	var pushed := 0.0
+	seen["lean"] = 0.0
 	for i in 4:
 		await t.get_tree().process_frame
 		pushed = maxf(pushed, skin._air_push)
 	t.check(pushed > 0.5, "leaving the ground starts with a push-off (%.2f)" % pushed)
 	await t.get_tree().create_timer(0.4).timeout
 	t.check(skin._air_push < 0.01, "the push-off is over in a moment")
-	var running_lean: float = skin._tilt.length()
+	# The lean is in the leap's own pose: the trunk goes forward over the hips.
+	var running_lean: float = seen["lean"]
+	if foot_bone >= 0:
+		skeleton.skeleton_updated.disconnect(read_pose)
 	t.check(running_lean > 0.15, "a running takeoff leans into the jump (%.2f rad)" % running_lean)
 	p.airborne_time = 0.0
 	p.landed.emit(10.0)

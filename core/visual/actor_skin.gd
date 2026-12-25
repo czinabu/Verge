@@ -188,6 +188,9 @@ var backstroke_look := -0.7
 ## (`hover_arm`): a little out from the sides and back, steadying the body
 ## like a suit flier's palms, never hanging loose.
 var air_grace := 0.12
+## Rising faster than this (m/s) is a jump, shown at once instead of after
+## `air_grace`.
+var leapt_from := 3.0
 var air_blend := 6.0
 var air_toes := 0.9
 var leap_legs := [Vector3(0.05, -1.0, -0.75), Vector3(0.0, -1.0, 0.7), Vector3(0.05, -1.0, 0.3), Vector3(0.0, -1.0, 0.55)]
@@ -213,7 +216,11 @@ var leap_lean_speed := 8.0
 ## touchdown worth showing), let out over `land_time` seconds.
 var land_full_speed := 14.0
 var land_min := 0.3
-var land_time := 0.4
+## A step down takes `land_light_time`, a jump on the spot `land_time` and the
+## hardest `land_hard_time`.
+var land_light_time := 0.4
+var land_time := 0.5
+var land_hard_time := 0.85
 ## Touching down out of a glide (or a boost) at speed is a run-out, not a
 ## crash: the body leans back against the skid by up to `run_out_lean`
 ## radians while it is still going faster than `run_out_speed` m/s, and the
@@ -887,6 +894,9 @@ var _body_turn := Basis.IDENTITY
 ## 1 at the moment of takeoff, running down to 0 over `takeoff_time`.
 var _air_push := 0.0
 var _was_airborne := false
+## Off the ground by a jump (or a throw), not a step down or a ledge: shown at
+## once instead of after `air_grace`.
+var _leapt := false
 ## How deep the landing squat was, and how much of it is left (1..0).
 var _land_depth := 0.0
 var _land_left := 0.0
@@ -1874,7 +1884,14 @@ func _update(delta: float) -> void:
 		_current = ""
 		_play("kick", _player.get_animation(_anims["kick"]).length / maxf(kick_time, 0.05))
 		_player.seek(0.0, true)
+	if actor.airborne_time <= 0.0:
+		_leapt = false
+	elif actor.velocity.y > leapt_from:
+		_leapt = true
 	var airborne := is_airborne()
+	if airborne and not _was_airborne:
+		locomotion.leave_ground(_player.current_animation_position / _player.current_animation_length \
+				if _current in GAITS and _player.current_animation_length > 0.0 else -1.0)
 	var moving_horiz := Vector2(actor.velocity.x, actor.velocity.z).length()
 	var standing_lunge := melee != null and melee.is_lunging() and melee.lunge_walk < 0.6
 	var moving_attack := not standing_lunge and moving_horiz > 0.6
@@ -1933,8 +1950,12 @@ func _update(delta: float) -> void:
 		# No ground under the feet: never a run cycle. A stand plays under
 		# the air pose, so the arms keep their hold on the weapon.
 		_play("idle_melee" if melee and _anims.has("idle_melee") else stand_key(weapon))
-		locomotion.stand_legs = _current in LEGS_FROM_STAND
+		# (Not the stand's legs under the jump's own: they were still fading
+		# out as the body came down into its stride.)
+		locomotion.stand_legs = _current in LEGS_FROM_STAND and not (locomotion.knows_jump() and _rig_share() < 0.01)
 		locomotion.air_legs = true
+		if locomotion.air_leap > 0.0:
+			locomotion.twist_target = clampf(Locomotion.heading(locomotion.velocity), -locomotion.leap_side, locomotion.leap_side) * locomotion.air_leap
 	elif actor.is_sliding():
 		# The slide pose bends whatever plays under it; the arms keep their
 		# hold: a gun carried, or raised to shoot out of the slide.
@@ -2008,7 +2029,12 @@ func _update_carry(weapon: Weapon, gait: Dictionary, airborne: bool) -> void:
 	# Forward only: a strafe or a backpedal keeps the low ready.
 	var ahead := clampf(-flat.z / maxf(flat.length(), 0.001), 0.0, 1.0)
 	var sprinting := not airborne and not actor.is_sliding() and not gait.is_empty()
-	pose.sprint_wanted = smoothstep(sprint_from.x, sprint_from.y, ratio) * smoothstep(0.6, 0.9, ahead) if sprinting else 0.0
+	if sprinting:
+		pose.sprint_wanted = smoothstep(sprint_from.x, sprint_from.y, ratio) * smoothstep(0.6, 0.9, ahead)
+	elif not (airborne and moving and pose.carry_wanted and _rig_share() < 0.01):
+		# A leap out of a sprint keeps the carry it took off with, or the gun
+		# came up to the low ready and back down in every jump.
+		pose.sprint_wanted = 0.0
 	if not gait.is_empty() and _player and _player.current_animation_length > 0.0:
 		pose.stride_phase = _player.current_animation_position / _player.current_animation_length
 		pose.stride_amount = clampf(ratio / sprint_from.y, 0.0, 1.0)
@@ -2293,7 +2319,7 @@ func _dress_phone_screen() -> void:
 ## Read from the actor's own timer, which a client keeps for remote players
 ## too (it simulates them from their commands).
 func is_airborne() -> bool:
-	return not actor.is_dead and actor.vehicle == null and actor.airborne_time > air_grace
+	return not actor.is_dead and actor.vehicle == null and actor.airborne_time > (0.0 if _leapt else air_grace)
 
 
 ## A touchdown: starts the landing squat. Called for remote players too,
@@ -2391,6 +2417,13 @@ func _on_landed(impact_speed: float) -> void:
 	_run_out_left = run_out_time
 	if _run_out:
 		_land_depth = minf(_land_depth, run_out_squat)
+	if locomotion != null:
+		locomotion.touch_down(impact_speed / land_full_speed)
+
+
+## Seconds the landing being played out takes, by its depth.
+func _land_length() -> float:
+	return lerpf(lerpf(land_light_time, land_time, smoothstep(land_min, 0.5, _land_depth)), land_hard_time, smoothstep(0.5, 1.0, _land_depth))
 
 
 ## Eases the air pose in and out and between its shapes, and plays out the
@@ -2407,15 +2440,19 @@ func _update_air(delta: float, airborne: bool) -> void:
 		_air_push = move_toward(_air_push, 0.0, delta / takeoff_time)
 	_was_airborne = airborne
 	_update_takeoff(delta)
-	_land_left = move_toward(_land_left, 0.0, delta / land_time)
+	_land_left = move_toward(_land_left, 0.0, delta / _land_length())
 	if locomotion:
 		# Down fast, up slow: sin over the squat's life, peaking early.
 		var life := 1.0 - _land_left
 		var squatting := _land_left > 0.0 and not actor.is_sliding() and actor.vehicle == null
 		locomotion.squat = _land_depth * sin(PI * pow(life, 0.55)) if squatting else 0.0
-		# The pack's landing over the squat, but not a glide's run-out skid.
+		# The landing's own pose instead of the squat, but not a glide's
+		# run-out skid.
+		locomotion.land_depth = _land_depth
 		locomotion.landing = life if squatting and not _run_out and not airborne else -1.0
 	if not airborne:
+		if _air <= 0.0:
+			_air_hang = 0.0
 		return
 	var follow := 1.0 - exp(-attitude_follow * delta)
 	var jets := actor.flight.is_hovering or actor.flight.is_thrusting or actor.flight.is_skimming
@@ -7389,7 +7426,8 @@ func _update_glide(delta: float) -> void:
 			tilt = _boot_tilt() * smoothstep(0.0, 1.0, _boot_w)
 		elif alive and _air > 0.0 and is_airborne():
 			# A running jump leans into it, and rights itself for the landing.
-			tilt = dir * leap_lean * clampf(speed / leap_lean_speed, 0.0, 1.0) * (1.0 - _air_fall)
+			# (A person's leap has its lean in its pose, `Locomotion._air_pose`.)
+			tilt = Vector3.ZERO if locomotion != null and locomotion.knows_jump() else dir * leap_lean * clampf(speed / leap_lean_speed, 0.0, 1.0) * (1.0 - _air_fall)
 	_run_out_left = maxf(0.0, _run_out_left - delta)
 	var running_on := actor.cmd.move.length() > 0.1 and speed <= actor.sprint_speed + 0.5
 	_run_out = _run_out and alive and speed > run_out_speed * 0.5 and actor.is_on_floor() \
@@ -8226,12 +8264,24 @@ func _limb_glide() -> float:
 	return _glide * (1.0 - 0.85 * smoothstep(0.0, 1.0, _flare))
 
 
+## How much of the body in the air a flight rig has (0 to 1): hanging on its
+## jets, on boots, or lying out in a glide.
+func _rig_share() -> float:
+	return 1.0 - (1.0 - smoothstep(0.0, 1.0, _air_hang)) * (1.0 - smoothstep(0.0, 1.0, _boot_w)) \
+			* (1.0 - smoothstep(0.0, 1.0, _limb_glide()))
+
+
 ## Bends the legs into the air pose. The flat flying pose, applied after,
 ## takes over as the body lies out.
 func _pose_air() -> void:
 	var w := smoothstep(0.0, 1.0, _air) * (1.0 - smoothstep(0.0, 1.0, _limb_glide()))
+	if locomotion != null:
+		locomotion.air_share = 1.0 - _rig_share()
 	if w <= 0.0:
 		return
+	# A person's own jump and fall are `Locomotion`'s: only what a rig
+	# does with the legs is posed here.
+	var legs_w := w * (_rig_share() if locomotion != null and locomotion.knows_jump() else 1.0)
 	var to_skeleton := _skeleton.basis.orthonormalized().inverse() * _model_basis_inverse() * Basis(Vector3.UP, PI)
 	var right := (to_skeleton * Vector3.RIGHT).normalized()
 	for i in _glide_legs.size():
@@ -8254,7 +8304,7 @@ func _pose_air() -> void:
 			shin = shin.lerp(legs[1], bw)
 			toes = lerpf(toes, boot_toes, bw)
 		var swing := _limb_sway(sway_legs) + _leg_lead() + flight_body.leg_offset(i)
-		_pose_leg(limb, to_skeleton * (Vector3(thigh.x * limb[3], thigh.y, thigh.z) + swing), right, w,
+		_pose_leg(limb, to_skeleton * (Vector3(thigh.x * limb[3], thigh.y, thigh.z) + swing), right, legs_w,
 				to_skeleton * (Vector3(shin.x * limb[3], shin.y, shin.z) + swing), toes)
 	var hero := smoothstep(0.0, 1.0, _boot_w) * _boot_hero
 	var arm_w := w * maxf(hero, smoothstep(0.0, 1.0, _air_hang)) * (1.0 - smoothstep(0.0, 1.0, _flight_hold))

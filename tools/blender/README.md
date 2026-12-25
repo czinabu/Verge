@@ -26,6 +26,8 @@ source, and every clip file is rebuilt from it.
 - `clips/keyposes.py`: builds a walking or running cycle from a few key poses given as joint
   angles, with the planted foot solved to the ground at the clip's speed. The
   walk, the slow run, the run, the runs back and the sprint in `clips/gait.py` are made with it, and the crouched walks and the slide in `clips/crouch.py`; make the next movement cycles so too.
+  `clips/jump.py` writes the jump, the fall and the landings in the same joint
+  angles, over the share of the rise and fall rather than a pace.
 - `mocap/`: motion capture into a spec (plain Python, no Blender): `bvh.py`
   reads a BVH, `gait_cycle.py` turns runs into one even, mirrored, looping cycle
   table in `clips/mocap/` that `clips/gait.py` keys from
