@@ -93,5 +93,13 @@
 	"res://assets/textures/stains/rust.png": false,
 	"res://assets/textures/gear/rustpaint/Color.png": false,
 	"res://assets/textures/gear/rustpaint/NormalGL.png": false,
-	"res://assets/textures/gear/rustpaint/ORM.png": false
+	"res://assets/textures/gear/rustpaint/ORM.png": false,
+	"res://assets/textures/Metal021/Color.jpg": false,
+	"res://assets/textures/Metal021/NormalGL.jpg": false,
+	"res://assets/textures/Metal021/Roughness.jpg": false,
+	"res://assets/props/ice/engine/engine_hall.glb": false,
+	"res://assets/props/ice/engine/engine_shaft.glb": false,
+	"res://assets/props/ice/engine/engine_galleries.glb": false,
+	"res://assets/props/ice/engine/engine_descent.glb": false,
+	"res://assets/props/ice/engine/engine_heart.glb": false
 }

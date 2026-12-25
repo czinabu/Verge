@@ -6,6 +6,7 @@ extends RefCounted
 ## the base. `-- --groups place_spread` runs just these.
 
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
+const GearShapes := preload("res://core/visual/gear_shapes.gd")
 
 ## What keeps time by the wall clock (Ashfront's giants, its drifting
 ## shafts of sun): only counted, whatever it is doing.
@@ -44,12 +45,13 @@ static func _compare(t: Node, title: String, start: Callable, make: Callable) ->
 		var place: Node = start.call(root)
 		t.check(Look.is_building(place) == spread, "%s is %s" % [title, "raised a little a frame under the lane" if spread else "built at once anywhere else"])
 		# In real time: other cores take as long as they take. What enters
-		# with the last step asks for its dressing a frame later.
+		# with the last step asks for its dressing a frame later, and gear
+		# built at once is a sketch until a worker has its worn surface.
 		var quiet := 0
 		var give_up := Time.get_ticks_msec() + 90000
 		while quiet < 5 and Time.get_ticks_msec() < give_up:
 			await t.get_tree().process_frame
-			quiet = 0 if Look.is_dressing() else quiet + 1
+			quiet = 0 if Look.is_dressing() or not GearShapes.ready(place) else quiet + 1
 		Look.spread_dressing = false
 		built.append(_census(place))
 		root.queue_free()

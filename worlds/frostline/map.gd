@@ -785,9 +785,11 @@ func _build_ground() -> void:
 	terrain.heights = _ground_shared["heights"]
 	_ground_lock.unlock()
 	nav_region.add_child(terrain)
-	terrain.build_drawn(Planet.ground_material(planet), tiles)
-	if not await _pause():
-		return
+	var ground := Planet.ground_material(planet)
+	for tile: Array in tiles:
+		terrain.build_drawn(ground, [tile])
+		if not await _pause():
+			return
 	solid = terrain.build_solid(collision, solid)
 	_ground_lock.lock()
 	_ground_shared["solid"] = solid
@@ -1319,20 +1321,16 @@ func _build_engine() -> void:
 	engine.collision_layer = Actor.LAYER_WORLD
 	engine.collision_mask = 0
 	engine.transform = frame
-	_build_hull(engine)
-	_flush_parts(engine)
-	_build_hall(engine)
-	_build_lift_top(engine)
-	_build_shaft(engine)
-	_flush_parts(engine)
 	# Each level is its own mesh, so the lamps of one light it alone (a
-	# mesh takes only so many lights).
-	_build_galleries(engine)
-	_flush_parts(engine)
-	_build_descent(engine)
-	_flush_parts(engine)
-	_build_heart(engine)
-	_flush_parts(engine)
+	# mesh takes only so many lights), and a step of its own (`_pause`).
+	for level: Array in [[_build_hull], [_build_hall, _build_lift_top, _build_shaft], [_build_galleries],
+			[_build_descent], [_build_heart]]:
+		for rooms: Callable in level:
+			rooms.call(engine)
+		_flush_parts(engine)
+		if not await _pause():
+			engine.free()
+			return
 	# In once it is whole: the physics engine fits a body in the world
 	# together again for every shape it is given, and this one has hundreds
 	# (100 ms of a trip in, against 6).

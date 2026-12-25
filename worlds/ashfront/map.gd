@@ -968,9 +968,11 @@ func _build_ground() -> void:
 	terrain.heights = _ground_shared["heights"]
 	_ground_lock.unlock()
 	nav_region.add_child(terrain)
-	terrain.build_drawn(Planet.ground_material(planet), tiles)
-	if not await _pause():
-		return
+	var ground := Planet.ground_material(planet)
+	for tile: Array in tiles:
+		terrain.build_drawn(ground, [tile])
+		if not await _pause():
+			return
 	solid = terrain.build_solid(collision, solid)
 	_ground_lock.lock()
 	_ground_shared["solid"] = solid
