@@ -111,10 +111,12 @@ var phone_zoom := 0.6
 var phone_zoom_most := 0.88
 ## How much of the view's half height and width the phone may reach out to.
 var phone_zoom_edge := 0.94
-## The eyes drop to the phone in the hand while it is out (radians of view
-## pitch), in first person, the same way the model's head bows to it. Only the
-## view moves: `pitch`, and so the aim, is left where it was.
-var phone_view_pitch := -0.68
+## The eyes turn to the phone in the hand while it is out (radians of view
+## pitch, and of yaw from the way you face), in first person, the same way the
+## model's head does. Only the view moves: `pitch` and `yaw`, and so the aim,
+## are left where they were.
+var phone_view_pitch := -0.58
+var phone_view_yaw := -0.8
 ## How far out the phone is (`ActionPose.phone`) as they start down.
 var phone_look_from := 0.2
 ## With the Mirror app's mirror up (first person) the view frames your
@@ -2027,7 +2029,7 @@ func _process(delta: float) -> void:
 	_phone_look = move_toward(_phone_look, 1.0 if phone_out and not phone_preview and not actor.is_dead \
 			and ActionPose.of(actor).phone > phone_look_from and not _wants_third_person() else 0.0, phone_read_rate * delta)
 	var view_pitch := lerpf(pitch, phone_view_pitch, smoothstep(0.0, 1.0, _phone_look))
-	var view_yaw := yaw
+	var view_yaw := yaw + phone_view_yaw * smoothstep(0.0, 1.0, _phone_look)
 	_mirror_focus_now = move_toward(_mirror_focus_now, mirror_focus, mirror_focus_rate * delta)
 	var framing := mirror_in_view() and not actor.is_dead and not _wants_third_person()
 	if framing:

@@ -288,7 +288,7 @@ var sign_out_combat_time := -1.0
 ## map contract above), how long one takes to power up, and how much each
 ## other player at the same beacon speeds it. Off by default.
 var sign_out_at_beacons := false
-var beacon_sign_out_time := 20.0
+var beacon_sign_out_time := 10.0
 var beacon_join_bonus := 0.5
 var beacon_join_cap := 2.0
 ## Beacon runs (`BeaconRun`): what each leg from one beacon to the next asks

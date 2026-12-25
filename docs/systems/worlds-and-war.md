@@ -164,7 +164,8 @@ date in the same PR.
   rectangles of it open (`Terrain.holes`, on the sample lines, set before
   `collision_data` and `build`): no ground is drawn or stood on there,
   while `height_at` still answers as if it were whole (the marsh's
-  Rootways go down through them). Ashfront's map
+  Rootways go down through them). A map that cuts its collision itself (NaN
+  heights) gets those cells left undrawn as well. Ashfront's map
   (`worlds/ashfront/map.gd`) works its ground and navigation mesh out once
   per run and shares them between copies (`_shared`), so a new copy is cheap.
 - Ground dressing (`core/visual/ground_dress.gd`, `GroundDress`, view

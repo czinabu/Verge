@@ -1,7 +1,7 @@
 extends RefCounted
 ## Taking the phone out, holding it and putting it away
 ## (`Locomotion.phone_pose`, `ActionPose.phone`): out of the thigh pocket,
-## in the palm with the fingers round it, read at the chest, and back.
+## in the palm with the fingers round it, held out to the right, and back.
 ## `-- --groups phone_hold` runs just these; by eye,
 ## `visual_check.tscn -- <dir> --phone-hold-only`.
 
@@ -89,7 +89,10 @@ static func _hold(t: Node, p: Actor, skin: SkinScript) -> void:
 		return
 	var eyes: Vector3 = p.get_eye_position()
 	var middle := phone.global_position
-	t.check(middle.y < eyes.y - 0.12 and middle.y > p.global_position.y + 1.1, "held at the chest, below the face")
+	t.check(middle.y < eyes.y - 0.12 and middle.y > p.global_position.y + 1.1, "held at chest height, below the face")
+	var from_body := p.global_transform.affine_inverse() * middle
+	t.check(from_body.x > 0.28 and from_body.z < -0.2,
+			"out to the right past the shoulder, so the back never hides it from behind (%s)" % from_body)
 	var facing := phone.global_basis.z.normalized().dot((eyes - middle).normalized())
 	t.check(facing > 0.94, "its screen turned to the eyes (%.2f)" % facing)
 	t.check(phone.global_basis.y.normalized().dot(Vector3.UP) > 0.5, "the right way up")

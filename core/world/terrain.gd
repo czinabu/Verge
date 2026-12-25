@@ -82,7 +82,8 @@ func slope_at(x: float, z: float) -> float:
 
 ## Creates the collision and the mesh from `heights`. `collision` is the
 ## heightmap from an earlier build of the same grid (see `collision_data`),
-## which saves working it out again.
+## which saves working it out again. A cell whose middle is a hole in it (a
+## NaN height) is not drawn either, whoever cut it.
 func build(material: Material, collision: PackedFloat32Array = PackedFloat32Array()) -> void:
 	collision_layer = Actor.LAYER_WORLD
 	collision_mask = 0
@@ -100,7 +101,7 @@ func build(material: Material, collision: PackedFloat32Array = PackedFloat32Arra
 		for x0 in range(0, cells, step):
 			var tile := MeshInstance3D.new()
 			tile.name = "Tile_%d_%d" % [x0 / step, z0 / step]
-			tile.mesh = _mesh(material, x0, z0, mini(step, cells - x0), mini(step, cells - z0))
+			tile.mesh = _mesh(material, x0, z0, mini(step, cells - x0), mini(step, cells - z0), field.map_data)
 			add_child(tile)
 			tiles.append(tile)
 
@@ -125,8 +126,9 @@ func collision_data() -> PackedFloat32Array:
 
 ## The mesh of one tile: `count_x` by `count_z` cells from cell (x0, z0).
 ## Neighbouring tiles share their edge samples and normals, so no seam shows.
-func _mesh(material: Material, x0: int, z0: int, count_x: int, count_z: int) -> ArrayMesh:
+func _mesh(material: Material, x0: int, z0: int, count_x: int, count_z: int, collision: PackedFloat32Array) -> ArrayMesh:
 	var half := extent() * 0.5
+	var width := int(extent()) + 1
 	var row := count_x + 1
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -153,6 +155,8 @@ func _mesh(material: Material, x0: int, z0: int, count_x: int, count_z: int) -> 
 		for tx in count_x:
 			var i := tz * row + tx
 			if not holes.is_empty() and in_hole((x0 + tx + 0.5) * cell - half, (z0 + tz + 0.5) * cell - half):
+				continue
+			if is_nan(collision[int((z0 + tz + 0.5) * cell) * width + int((x0 + tx + 0.5) * cell)]):
 				continue
 			indices[n] = i
 			indices[n + 1] = i + 1

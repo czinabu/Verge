@@ -52,7 +52,7 @@ date in the same PR.
   one: a rugged slab (`core/phone/handheld.gd`, its origin its middle) that
   lies in the palm of the character's own right hand, the fingers round its
   far edge and the thumb up its near one. The hand goes to the pocket on the
-  front of the right thigh, draws it out, swings it up to the chest and puts
+  front of the right thigh, draws it out, swings it up and out to the right and puts
   it back the same way (`Locomotion.phone_pose`, timed by
   `ActionPose.phone`: `phone_out_time`, `phone_away_time`), driven by
   `ActorCommand.phone`, a held flag, so everyone sees it. The phone hangs on
@@ -66,10 +66,13 @@ date in the same PR.
   phone puts its screen, a `SubViewport` drawn with the device's frame and
   chin keys, on that handheld's face (`Phone.set_holder`,
   `ActorSkin.set_phone_screen`) and clicks are cast onto it; other players'
-  show lit glass. It is held at the chest, a forearm out and right of the
-  middle, below the face (`Locomotion.phone_from_neck`), so others and a mirror
-  see a person reading a phone, the same hold in both views. First person
-  reads and clicks the handheld's own face: the eyes drop to it and the view
+  show lit glass. It is held at chest height out to the right, past the
+  shoulder and below the face (`Locomotion.phone_from_neck`), the head turned
+  to it (`phone_look_aside`), the same hold in both views. Caleb's call: held
+  in front of the chest, the back hid the phone and its light from the
+  third-person camera. First person
+  reads and clicks the handheld's own face: the eyes turn and drop to it
+  (`PlayerController.phone_view_yaw`, `phone_view_pitch`) and the view
   zooms in until it stands `PlayerController.phone_zoom` of the view's
   height (`phone_zoomed`, `phone_fit_fov`). Third person never moves the
   camera for the phone (Caleb's call, replacing the old reading view and
@@ -85,8 +88,9 @@ date in the same PR.
   on solid dark glass (`backing` 1, `TINT`): at 0.75 a base's bright
   lights showed through its words (Caleb's shots), so nothing behind it
   shows now; it still reads as a hologram by its light, scan lines and the
-  beam. Where it stands follows Caleb's sketch: just right of
-  the crosshair, its middle a little over the view's (`across`, `lift`), and
+  beam. Where it stands follows Caleb's sketch: right of
+  the crosshair, far enough past the hand to show the light between them,
+  its middle a little over the view's (`across`, `lift`), and
   the light runs from the device into its near edge like a projector's cone
   (`beam_reach`); clicks are cast onto it (`HoloScreen.card_point`)
   instead of the device. Its text stays sharp drawn smaller than its
