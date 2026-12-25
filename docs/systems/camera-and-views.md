@@ -164,7 +164,10 @@ date in the same PR.
   corner from over the shoulder gives nothing first person lacks. View only;
   squadmates and the dead are never faded. A body that stays hidden keeps
   the list of its drawn pieces between checks; a node added under it
-  (`node_added`) has it found again, so nothing hung on it shows.
+  (`node_added`) has it found again, so nothing hung on it shows. A view
+  that ends (every life makes a new controller, and a death is seen from
+  outside even from first person) draws again whoever it had hidden
+  (`PeekFade.release`), or they would go on shooting unseen.
   Both look at the one real body, posed by the same code and holding the
   same weapon in the same hand: first person puts the camera at the eyes
   (`ActorSkin.eye_point`, pulled back level by `GameSettings.eye_pullback`,
