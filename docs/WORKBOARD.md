@@ -9,6 +9,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 ## In progress (Claude)
 
 - 2026-12-25: The phone drawn from a thigh pocket and held in the palm.
+- 2026-12-25: More to practise in the base's flight hall: four more drills, a ring run, landings and air targets.
 - 2026-12-25: Melee rework, piece 3: the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword.
 - 2026-12-24: Worn surfaces on armor plates.
 - 2026-12-24: Ground and surface detail.

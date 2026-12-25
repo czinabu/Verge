@@ -3916,13 +3916,18 @@ toggle turns it off. The visor's BURN NOW, KICK NOW, PULL NOW and TURN NOW
 stay.
 
 **Flight drills: a ghost to chase (built, unplaytested).** Down the left
-side of the base's flight hall is one short run for each rig's signature
-move: the late burn from 24 m up, the slope kick down a 9 m slope, the clean
-pull-out from 30 m.
+side of the base's flight hall is a short run for each move worth learning:
+
+- **Jetpack:** the late burn, and the double burn (dive, burn, dive, burn).
+- **Boots:** the slope kick down a 9 m slope, the flip turn out past two
+  posts and back, and the wall chain up an alley and over the wall at its end.
+- **Wings:** the clean pull-out from 30 m, and the wingover out past the
+  posts and back.
 
 - A lift by the start line carries you up. The panel on it names the drill
   for the rig you wear, how the move is done in your own keys, and the ghost's
-  time. The clock starts as you leave the edge and stops 78 m on.
+  time; the plate under it goes on to the rig's next drill. The clock starts
+  as you leave the edge and stops at the drill's finish.
 - You chase the coach, a Mk1 flown well. Once a clean run of yours is
   quicker, the ghost is your own best. A run without the move does not count.
 - The ghost is a faint body holding the pose the move needs, blinking amber
@@ -3931,7 +3936,24 @@ pull-out from 30 m.
 - Practice pays nothing, and your bests stay on your own PC.
 
 The coach against the same run without the move, by the tests' pilot: 3.3 s
-against 3.8 (jetpack), 3.6 against 3.8 (boots), 3.4 against 3.7 (wings).
+against 3.8 (late burn), 5.0 against 5.9 (double burn), 3.6 against 3.8
+(slope kick), 4.7 against 5.2 (flip turn), 3.4 against 3.7 (clean pull-out).
+The wall chain (5.5 s) and wingover (4.9 s) are not finished without the move.
+
+**Flight practice runs (built, unplaytested).** Caleb asked (25 December
+2026) for more ways to practise in the base's flight hall. Three panels
+inside its door each start one, on any rig, against your own best:
+
+- **Ring run:** a weaving line of rings the length of the hall, laid out for
+  the rig you wear, to practise steering.
+- **Landings:** touch down on the lit pad, tower to pillar to floor. Every
+  metre off the middle adds half a second.
+- **Air targets:** twelve drones, three at a time. Only shots fired from the
+  air count, and the board says how many of them hit.
+
+The clock runs from the first ring, pad or drone to the last. The next marks
+are lit only during a run, results are on the boards in the hall, and
+practice pays nothing.
 
 ### Cruising (Caleb's call)
 

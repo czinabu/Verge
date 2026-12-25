@@ -34,7 +34,7 @@ func _ready() -> void:
 
 
 func _record(kind: String, at: Vector3, out: Dictionary, left: Array) -> void:
-	var base: HomeBase = await Pilot.ready_up(self, Pilot.RIGS[kind], at)
+	var base: HomeBase = await Pilot.ready_up(self, Pilot.RIGS[kind], at, {}, kind)
 	var run: Dictionary = await Pilot.fly(base, kind, true)
 	print("%s: %s" % [kind, run])
 	if run.get("clean", false):
