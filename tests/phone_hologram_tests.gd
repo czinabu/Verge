@@ -45,7 +45,7 @@ static func run(t: Node) -> void:
 	skin.held = Handheld.build()
 	raid.player.add_child(skin)
 	raid.player.add_child(skin.held)
-	skin.held.position = Vector3(0.15, 1.4, -0.4)
+	skin.held.position = Vector3(0.36, 1.3, -0.38)
 	phone.set_holder(raid.player)
 	var projection: Node3D = phone.projection
 	t.check(projection != null and not projection.showing(), "the phone has a hologram, down while it is away")
@@ -61,7 +61,9 @@ static func run(t: Node) -> void:
 	var shown: Vector2 = cam.get_viewport().get_visible_rect().size
 	var rect: Rect2 = projection.on_screen(cam)
 	t.check(rect.size.y / shown.y > 0.39, "it stands a big share of the view tall, so its text reads (%.2f)" % (rect.size.y / shown.y))
-	t.check(rect.position.x < shown.x * 0.56, "close beside the character, just right of the crosshair (Caleb's sketch)")
+	t.check(rect.position.x < shown.x * 0.56, "close beside the character, right of the crosshair (Caleb's sketch)")
+	t.check(rect.position.x - cam.unproject_position(skin.held.global_position).x > shown.x * 0.04,
+			"and clear of the device, so the light between them shows")
 	t.check(rect.position.x > shown.x * 0.5 and rect.end.x <= shown.x + 1.0 and rect.position.y >= -1.0
 			and rect.end.y <= shown.y + 1.0, "right of the crosshair and all of it in frame")
 	var card: MeshInstance3D = projection.get_node("Card")
