@@ -217,9 +217,9 @@ background as a thing enters the world, drawn or not, so once the place is
 whole they are there.
 
 - Nothing built under the lane may wait for the view to have drawn it: a
-  `GPUParticles3D` runs, a room's reflections are taken and a
-  `VisibleOnScreenNotifier3D` answers only once the place is drawn. A
-  `SubViewport` draws as ever.
+  `GPUParticles3D` runs, a room's reflections are taken (once and for good, so
+  sooner they would be of a room half built) and a `VisibleOnScreenNotifier3D`
+  answers only once the place is drawn. A `SubViewport` draws as ever.
 - Smoke or flakes that were in the air before you came have `preprocess`, or,
   where they come and go with a storm or the war, are let go as the place is
   first drawn (`Look.fill_air`), or you arrive in a storm with an empty sky.
