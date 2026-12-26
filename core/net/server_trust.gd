@@ -238,6 +238,20 @@ static func note_local(host: String, port: int, pem: String) -> void:
 		_local_met["%s:%d" % [host, port]] = pem
 
 
+## A server this game started for itself keeps its certificate in `dir`, on
+## this same computer: it is known from there on each of `ports`, where it
+## would otherwise be asked for it first ("first"). It is still checked
+## against it ("met"), so another server there is found out.
+static func meet_own(dir: String, ports: Array) -> void:
+	var cert := X509Certificate.new()
+	var path := dir.path_join(CERT_FILE)
+	if not FileAccess.file_exists(path) or cert.load(path) != OK:
+		return
+	var pem := pem_of(cert)
+	for port: int in ports:
+		note_local("127.0.0.1", port, pem)
+
+
 ## The realm of the server that holds the certificate `pem`, or "".
 static func realm_of(pem: String) -> String:
 	var id := _cert_id(pem)

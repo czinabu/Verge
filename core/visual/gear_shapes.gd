@@ -5,15 +5,24 @@ extends RefCounted
 ## one worn surface (`surface`), so a dressed body costs a few draw calls.
 ## View only, like everything `Look` builds. Front is -Z.
 ##
+## A shape is a surface's arrays, plain numbers, and stays that until its
+## piece is merged: nothing reaches the renderer before, so a worker can
+## build a whole piece (`prepare`) and only its mesh is left to make.
+##
 ## Load with `const GearShapes := preload("res://core/visual/gear_shapes.gd")`.
+
+const LongJobs := preload("res://core/visual/long_jobs.gd")
 
 ## Materials shared by every piece built with the same finish, so many
 ## bodies in the same gear draw from the same few materials.
 static var _mats := {}
+## Held while the materials' tables are read or added to: pieces are built on
+## several threads at once.
+static var _mats_lock := Mutex.new()
 
 
 ## A box `size` with its edges cut at `r` (a chamfer, flat shaded).
-static func rbox(size: Vector3, r: float) -> ArrayMesh:
+static func rbox(size: Vector3, r: float) -> Array:
 	var h := size * 0.5
 	r = minf(r, minf(h.x, minf(h.y, h.z)) * 0.95)
 	var st := SurfaceTool.new()
@@ -60,7 +69,7 @@ static func rbox(size: Vector3, r: float) -> ArrayMesh:
 						st.add_vertex(p)
 	st.index()
 	st.generate_normals()
-	return st.commit()
+	return st.commit_to_arrays()
 
 
 ## A shell cut from the ellipsoid of radii `r`, from polar angle `top(az)`
@@ -69,7 +78,7 @@ static func rbox(size: Vector3, r: float) -> ArrayMesh:
 ## the radius there (a brow, a crest, a prow); `power` over 2 squares the
 ## ellipsoid off (a superellipsoid), and `flat` shades it in facets.
 static func cap(r: Vector3, top: Callable, bot: Callable, from: float, to: float, thick: float,
-		az_steps := 24, pol_steps := 10, flat := false, push := Callable(), power := 2.0) -> ArrayMesh:
+		az_steps := 24, pol_steps := 10, flat := false, push := Callable(), power := 2.0) -> Array:
 	var full := absf(to - from - TAU) < 0.001
 	var outer := []
 	var inner := []
@@ -112,7 +121,7 @@ static func cap(r: Vector3, top: Callable, bot: Callable, from: float, to: float
 	if flat:
 		st.index()
 	st.generate_normals()
-	return st.commit()
+	return st.commit_to_arrays()
 
 
 ## A curved band round an upright elliptical cylinder of radii `rx` and
@@ -120,7 +129,7 @@ static func cap(r: Vector3, top: Callable, bot: Callable, from: float, to: float
 ## `thick` thick and thinning to a bevel at its edges. `bulge` swells its
 ## middle, `flare` widens its top (negative narrows it).
 static func band(rx: float, rz: float, from: float, to: float, low: float, high: float, thick: float,
-		bulge := 0.0, flare := 0.0) -> ArrayMesh:
+		bulge := 0.0, flare := 0.0) -> Array:
 	var cols := maxi(4, ceili((to - from) / 0.12))
 	var rows := 5
 	var bevel := minf(0.022, 0.3 * minf(high - low, (to - from) * rx))
@@ -166,7 +175,7 @@ static func band(rx: float, rz: float, from: float, to: float, low: float, high:
 			var side: Vector3 = (inner[j][mini(i + 1, cols)] - inner[j][maxi(i - 1, 0)]).normalized() \
 					* (1.0 if i == cols else -1.0)
 			quad.call([inner[j][i], inner[j + 1][i], outer[j + 1][i], outer[j][i]], [side, side, side, side], 1.0)
-	return st.commit()
+	return st.commit_to_arrays()
 
 
 ## A plate laid over any surface: `point(u, v)` (u and v from 0 to 1) is
@@ -179,7 +188,7 @@ static func band(rx: float, rz: float, from: float, to: float, low: float, high:
 ## however few faces the plate has. `tuck` brings the plate in by that much
 ## at its edges, eased over `TUCK_REACH`, so it closes down onto the body
 ## instead of ending in mid-air.
-static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel := 0.018, tuck := 0.0) -> ArrayMesh:
+static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel := 0.018, tuck := 0.0) -> Array:
 	# Rough lengths across and up, for the bevel.
 	var lu := 0.0
 	var lv := 0.0
@@ -253,7 +262,7 @@ static func sheet(point: Callable, thick: float, cols := 16, rows := 8, bevel :=
 		for i: int in [0, cols]:
 			var d: Vector3 = (inner[j + 1][i] - inner[j][i]).cross(normals[j][i]).normalized() * (-1.0 if i == 0 else 1.0)
 			quad.call([inner[j][i], inner[j + 1][i], outer[j + 1][i], outer[j][i]], [d, d, d, d], 1.0)
-	return st.commit()
+	return st.commit_to_arrays()
 
 
 ## How far in from its edges a plate's `tuck` is eased (`sheet`), metres.
@@ -292,7 +301,7 @@ const FLATNESS := 0.7
 ## `grow` pushes the whole outline out by that much: the same plate again,
 ## bigger and lower, is the backing it is mounted on. `fine` is how far
 ## a facet may cut the corner of a curve it bends round, metres.
-static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foot := -0.012, grow := 0.0, fine := 0.0016) -> ArrayMesh:
+static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foot := -0.012, grow := 0.0, fine := 0.0016) -> Array:
 	# Triangles of corners, and which edges are on the outline.
 	var tris := []
 	var uses := {}
@@ -427,7 +436,7 @@ static func panel(point: Callable, pts: Array, faces: Array, bevel := 0.004, foo
 				emit.call([r0[0], r1[1], r0[1]], [slant0, slant1, slant0])
 				emit.call([r0[1], r1[1], r1[2]], [r0[4], r1[4], r1[4]])
 				emit.call([r0[1], r1[2], r0[2]], [r0[4], r1[4], r0[4]])
-	return st.commit()
+	return st.commit_to_arrays()
 
 
 ## The corners and facets of a plate that is the same on both sides, from
@@ -458,7 +467,7 @@ static func mirrored(pts: Array, faces: Array) -> Array:
 ## A raised bead `wide` across and `high`, laid along `points` on a surface
 ## whose ways out are `ways`: the metal edging round a plate, a cord, a
 ## painted line. Two faces a step, open underneath, so many cost little.
-static func bead(points: PackedVector3Array, ways: PackedVector3Array, wide: float, high: float, closed := false) -> ArrayMesh:
+static func bead(points: PackedVector3Array, ways: PackedVector3Array, wide: float, high: float, closed := false) -> Array:
 	var n := points.size()
 	var rows := []
 	for i in n:
@@ -482,7 +491,7 @@ static func bead(points: PackedVector3Array, ways: PackedVector3Array, wide: flo
 				for k: int in ([0, 2, 1] if turn.dot(t[3] + t[4] + t[5]) > 0.0 else [0, 1, 2]):
 					st.set_normal(t[3 + k])
 					st.add_vertex(t[k])
-	return st.commit()
+	return st.commit_to_arrays()
 
 
 ## The polar angle at height `y` (a share of the radius, 1 the top).
@@ -503,17 +512,19 @@ static func const_of(v: float) -> Callable:
 ## wears as that finish does once it is hit.
 static func mat(color: Color, rough := 0.8, metal := 0.0, finish := "", sleek := false) -> StandardMaterial3D:
 	var key := "m%s/%.2f/%.2f/%s%s" % [color.to_html(), rough, metal, finish, "/sleek" if sleek else ""]
-	if _mats.has(key):
-		return _mats[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
-	m.metallic = metal
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if finish != "":
-		m.set_meta("finish", [finish, color, rough, metal, sleek])
-		dress_finish(m)
-	_mats[key] = m
+	_mats_lock.lock()
+	var m: StandardMaterial3D = _mats.get(key)
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = rough
+		m.metallic = metal
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if finish != "":
+			m.set_meta("finish", [finish, color, rough, metal, sleek])
+			dress_finish(m)
+		_mats[key] = m
+	_mats_lock.unlock()
 	return m
 
 
@@ -610,10 +621,12 @@ static func dress_finish(m: StandardMaterial3D) -> void:
 static func set_detail(on: bool) -> void:
 	if on == detail:
 		return
+	_mats_lock.lock()
 	detail = on
 	for m: Variant in _mats.values():
 		if m is StandardMaterial3D and (m as StandardMaterial3D).has_meta("finish"):
 			dress_finish(m)
+	_mats_lock.unlock()
 
 
 ## ---------------------------------------------------------------- wear
@@ -657,15 +670,18 @@ static func hit_surface() -> ShaderMaterial:
 
 
 static func _surface_mat(key: String, shader: String) -> ShaderMaterial:
-	if not _mats.has(key):
-		var m := ShaderMaterial.new()
+	_mats_lock.lock()
+	var m: ShaderMaterial = _mats.get(key)
+	if m == null:
+		m = ShaderMaterial.new()
 		# What reads colours off a body goes by the name (`PoseBaker`).
 		m.resource_name = "WornGear"
 		m.shader = load(shader) as Shader
 		if drawn and ResourceLoader.exists(DETAIL_MAP):
 			m.set_shader_parameter("detail_map", load(DETAIL_MAP))
 		_mats[key] = m
-	return _mats[key]
+	_mats_lock.unlock()
+	return m
 
 
 ## Which of `KINDS` a material asked for with `mat` or `glow` is, or -1 for
@@ -808,8 +824,9 @@ class Unfinished:
 static var _unfinished: Array[Unfinished] = []
 
 
-## Gives `mesh` its worn surface now if a worker still has it: for what reads
-## a mesh's corners once and keeps them (`MeshArrays`).
+## Gives `mesh` its worn surface now, even if a worker still has it: for what
+## reads a mesh's corners once and keeps them (`MeshArrays`), which finds them
+## there. The frame waits for it: whoever can wait instead asks `ready`.
 static func settle(mesh: Mesh) -> void:
 	if not mesh.has_meta("unfinished"):
 		return
@@ -825,6 +842,16 @@ static func settle(mesh: Mesh) -> void:
 	piece.surface_set_material(0, worn_surface())
 	piece.set_block_signals(false)
 	piece.set_meta("groups", made[1])
+	MeshArrays.keep(piece, 0, made[0])
+
+
+## Whether every merged piece under `root` has its worn surface.
+static func ready(root: Node) -> bool:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (node as MeshInstance3D).mesh
+		if mesh != null and mesh.has_meta("unfinished"):
+			return false
+	return true
 
 
 static func _finish(job: Unfinished) -> void:
@@ -842,6 +869,69 @@ static func release() -> void:
 	for job in _unfinished:
 		WorkerThreadPool.wait_for_task_completion(job.task)
 	_unfinished.clear()
+	for key: String in _coming.keys():
+		var coming: Coming = _coming[key]
+		LongJobs.finish(coming.job)
+		if coming.root != null:
+			coming.root.free()
+	_coming.clear()
+
+
+## A piece being built on a worker (`prepare`).
+class Coming:
+	var job: LongJobs.Job
+	var root: Node3D
+
+
+## Pieces being built on workers, or built there and not asked for yet, by
+## key.
+static var _coming := {}
+
+
+## Has a worker build the piece `cached` will be asked for with `key` and
+## `make`, so all that is left then is to make its mesh. True once it is
+## there; ask again every frame until it is, since only so many are built
+## side by side (`LongJobs`). `make` must touch nothing but numbers and nodes of its own
+## (`add`): no files, no mesh, nothing in the tree.
+static func prepare(key: String, make: Callable) -> bool:
+	if _built.has(key):
+		return true
+	var coming: Coming = _coming.get(key)
+	if coming == null:
+		if not LongJobs.has_room():
+			return false
+		if drawn and detail and not _finishes_in:
+			_load_finishes()
+		coming = Coming.new()
+		coming.job = LongJobs.start(func() -> void: coming.root = make.call())
+		_coming[key] = coming
+	return LongJobs.is_done(coming.job)
+
+
+## The finishes worn gear is made in, and whether their maps are in memory.
+const WORN_FINISHES: Array[String] = ["plate", "fabric", "webbing", "rubber"]
+static var _finishes_in := false
+
+
+## Loads those maps on the game's own thread before a worker builds anything
+## of them. A worker would load them holding the materials, and whoever asks
+## for one of those meanwhile would wait for the disk with it.
+static func _load_finishes() -> void:
+	_finishes_in = true
+	_mats_lock.lock()
+	for finish in WORN_FINISHES:
+		_finish_ready(finish)
+	_mats_lock.unlock()
+
+
+## The piece a worker has built for `key`, or null. One still being built is
+## not waited for: the worker may be waiting for this thread itself.
+static func _come(key: String) -> Node3D:
+	var coming: Coming = _coming.get(key)
+	if coming == null or not LongJobs.is_done(coming.job):
+		return null
+	_coming.erase(key)
+	return _hang(coming.root)
 
 
 ## Runs `job` for each of `count` parts, side by side on the workers, so a
@@ -1041,12 +1131,13 @@ static func _open(shape: TriangleMesh, at: Vector3, normal: Vector3) -> float:
 ## A finish's maps by name ("Color", "NormalGL", "ORM", and "Mask" for
 ## one with chips), or empty when they are missing or nothing is drawn.
 static func finish_maps(finish: String) -> Dictionary:
-	if not drawn or not FINISHES.has(finish) or not _finish_ready(finish):
-		return {}
 	var maps := {}
-	for map: String in ["Color", "NormalGL", "ORM", "Mask"]:
-		if _finish_tex.has(finish + "/" + map):
-			maps[map] = _finish_tex[finish + "/" + map]
+	_mats_lock.lock()
+	if drawn and FINISHES.has(finish) and _finish_ready(finish):
+		for map: String in ["Color", "NormalGL", "ORM", "Mask"]:
+			if _finish_tex.has(finish + "/" + map):
+				maps[map] = _finish_tex[finish + "/" + map]
+	_mats_lock.unlock()
 	return maps
 
 
@@ -1090,16 +1181,18 @@ static func _chip_texture(strength: float) -> Texture2D:
 ## A lit part: an accent, a seam, a gauge.
 static func glow(color: Color, energy := 2.0) -> StandardMaterial3D:
 	var key := "g%s/%.2f" % [color.to_html(), energy]
-	if _mats.has(key):
-		return _mats[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color.darkened(0.3)
-	m.roughness = 0.3
-	m.emission_enabled = true
-	m.emission = color
-	m.emission_energy_multiplier = energy
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mats[key] = m
+	_mats_lock.lock()
+	var m: StandardMaterial3D = _mats.get(key)
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.albedo_color = color.darkened(0.3)
+		m.roughness = 0.3
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = energy
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mats[key] = m
+	_mats_lock.unlock()
 	return m
 
 
@@ -1111,49 +1204,53 @@ static func glass(color: Color) -> StandardMaterial3D:
 
 ## A faint highlight across glass.
 static func glint() -> StandardMaterial3D:
-	if _mats.has("glint"):
-		return _mats["glint"]
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.8, 0.88, 1.0, 0.35)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.emission_enabled = true
-	m.emission = Color(0.8, 0.88, 1.0)
-	m.emission_energy_multiplier = 0.18
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mats["glint"] = m
+	_mats_lock.lock()
+	var m: StandardMaterial3D = _mats.get("glint")
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.albedo_color = Color(0.8, 0.88, 1.0, 0.35)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.emission_enabled = true
+		m.emission = Color(0.8, 0.88, 1.0)
+		m.emission_energy_multiplier = 0.18
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mats["glint"] = m
+	_mats_lock.unlock()
 	return m
 
 
 ## ---------------------------------------------------------------- building
 
-## Adds `mesh` in `material` to `root` under the name `part`. Names say what
-## a piece is (tests look for them); `merge` keeps them in the "parts" meta.
-static func add(root: Node3D, part: String, mesh: Mesh, material: Material, at := Vector3.ZERO,
-		basis := Basis.IDENTITY) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.name = part
-	mi.set_meta("part", part)
-	mi.mesh = mesh
-	mi.material_override = material
-	mi.transform = Transform3D(basis, at)
-	root.add_child(mi)
-	return mi
+## Adds `shape` in `material` to `root` under the name `part`: a plain node
+## that carries the two until its piece is merged. Names say what a piece is
+## (tests look for them); `merge` keeps them in the "parts" meta.
+static func add(root: Node3D, part: String, shape: Array, material: Material, at := Vector3.ZERO,
+		basis := Basis.IDENTITY) -> Node3D:
+	var node := Node3D.new()
+	node.name = part
+	node.set_meta("part", part)
+	node.set_meta("shape", shape)
+	node.set_meta("paint", material)
+	node.transform = Transform3D(basis, at)
+	root.add_child(node)
+	return node
 
 
 static func box(root: Node3D, part: String, size: Vector3, material: Material, at: Vector3, r := 0.004,
-		basis := Basis.IDENTITY) -> MeshInstance3D:
+		basis := Basis.IDENTITY) -> Node3D:
 	return add(root, part, rbox(size, r), material, at, basis)
 
 
 static func cyl(root: Node3D, part: String, radius: float, height: float, material: Material, at: Vector3,
-		basis := Basis.IDENTITY, sides := 12) -> MeshInstance3D:
-	var m := CylinderMesh.new()
-	m.top_radius = radius
-	m.bottom_radius = radius
-	m.height = height
-	m.radial_segments = sides
-	m.rings = 1
-	return add(root, part, m, material, at, basis)
+		basis := Basis.IDENTITY, sides := 12) -> Node3D:
+	var shape := MeshArrays.Shapes.Shape.new()
+	shape.cylinder(radius, radius, height, sides, 1)
+	return add(root, part, shape.arrays(), material, at, basis)
+
+
+## The parts added under `root` (`add`), in the order they went in.
+static func _parts(root: Node3D) -> Array[Node]:
+	return root.find_children("*", "Node3D", true, false).filter(func(node: Node) -> bool: return node.has_meta("shape"))
 
 
 ## Leaves every part a node of its own instead of merging (a tool that
@@ -1192,104 +1289,208 @@ static func solids(mesh: Mesh) -> Dictionary:
 	return out
 
 
-## Bakes every mesh under `root` into one mesh in one worn surface
+## A merged piece as numbers, which any thread may work out: `_hang` makes its
+## meshes of them, on the game's own thread.
+class Merged:
+	## What goes in the one worn surface, [arrays, material] each, and that
+	## surface as far as it has been worked out: [arrays, groups] (`surface`).
+	var parts := []
+	var worn := []
+	## Whether `worn` is only the sketch of it (`_sketch`).
+	var sketched := false
+	var wear := WEAR_USUAL
+	var soil := 0.0
+	## What keeps a material of its own, and the glass: [arrays, material].
+	var plain := []
+	var clear := []
+	## What a round can meet, by what it is made of (`solids`).
+	var corners := {}
+
+
+## Bakes every part under `root` into one mesh in one worn surface
 ## (`surface`, which says what `wear` and `soil` are), named "Gear", and lists
 ## the parts it was made of in the "parts" meta. Glass casts no shadow, so it
 ## goes in a mesh of its own ("Glass"). `solid_shapes` keeps what rays need of
-## it too (`solids`).
+## it too (`solids`). On a worker it stops short of the meshes (`prepare`).
 static func merge(root: Node3D, solid_shapes := false, wear := WEAR_USUAL, soil := 0.0) -> Node3D:
 	if keep_parts:
-		return root
+		return _apart(root)
 	var groups := {}
 	var order: Array[Material] = []
 	var names := PackedStringArray()
-	for node in root.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		var part: String = mi.get_meta("part", str(mi.name))
-		if not part in names:
-			names.append(part)
-		var xform := root.global_transform.affine_inverse() * mi.global_transform if root.is_inside_tree() \
-				else _to_root(root, mi)
-		var material: Material = mi.material_override
+	for part: Node3D in _parts(root):
+		var called: String = part.get_meta("part")
+		if not called in names:
+			names.append(called)
+		var material: Material = part.get_meta("paint")
 		if not groups.has(material):
 			groups[material] = []
 			order.append(material)
-		(groups[material] as Array).append([mi.mesh, xform])
+		(groups[material] as Array).append([part.get_meta("shape"), _to_root(root, part)])
 	for child in root.get_children():
 		root.remove_child(child)
 		child.free()
-	var solid := ArrayMesh.new()
-	var clear := ArrayMesh.new()
-	var corners := {}
-	var parts := []
+	var piece := Merged.new()
+	piece.wear = wear
+	piece.soil = soil
 	for material in order:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for item: Array in groups[material]:
-			var mesh: Mesh = item[0]
-			for s in mesh.get_surface_count():
-				# Every piece goes in unindexed: appended after an indexed
-				# one, an unindexed piece would lose its triangles.
-				var one := SurfaceTool.new()
-				one.create_from(mesh, s)
-				one.deindex()
-				st.append_from(one.commit(), 0, item[1])
-		var other := material as StandardMaterial3D
 		if kind_of(material) >= 0:
-			parts.append([st.commit_to_arrays(), material])
+			piece.parts.append([_soup(groups[material], false), material])
 			continue
+		var st := SurfaceTool.new()
+		st.create_from_arrays(_soup(groups[material], true))
 		st.index()
-		st.set_material(material)
-		st.commit(clear if other != null and _glassy(other) else solid)
-	if not parts.is_empty():
+		var glassy := material is StandardMaterial3D and _glassy(material as StandardMaterial3D)
+		(piece.clear if glassy else piece.plain).append([st.commit_to_arrays(), material])
+	var on_worker := OS.get_thread_caller_id() != OS.get_main_thread_id()
+	if not piece.parts.is_empty():
 		# A piece with a material of its own beside the worn one is rare, and
 		# is worked out at once.
-		var alone := solid.get_surface_count() == 0
-		var made := _sketch(parts, wear, soil) if alone else surface(parts, wear, soil)
-		var arrays: Array = made[0]
-		var rest := solid
-		solid = ArrayMesh.new()
-		solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, SURFACE_FORMAT)
-		solid.surface_set_material(0, worn_surface())
-		solid.set_meta("groups", made[1])
-		for s in rest.get_surface_count():
-			solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rest.surface_get_arrays(s))
-			solid.surface_set_material(s + 1, rest.surface_get_material(s))
-		if alone:
-			var job := Unfinished.new()
-			job.work = surface.bind(parts, wear, soil)
-			job.mesh = weakref(solid)
-			solid.set_meta("unfinished", job)
-			_unfinished.append(job)
-			job.task = WorkerThreadPool.add_task(func() -> void:
-				job.made()
-				_finish.call_deferred(job), false, "worn surface")
+		piece.sketched = piece.plain.is_empty() and not on_worker
+		piece.worn = _sketch(piece.parts, wear, soil) if piece.sketched else surface(piece.parts, wear, soil)
 		if solid_shapes:
-			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var verts: PackedVector3Array = piece.worn[0][Mesh.ARRAY_VERTEX]
+			var index: PackedInt32Array = piece.worn[0][Mesh.ARRAY_INDEX]
 			var at := 0
-			for group: Array in made[1]:
+			for group: Array in piece.worn[1]:
 				var end := at
 				while end < index.size() and index[end] < int(group[0]) + int(group[1]):
 					end += 1
-				(corners.get_or_add(stuff(group[3]), []) as Array).append([verts, index.slice(at, end)])
+				(piece.corners.get_or_add(stuff(group[3]), []) as Array).append([verts, index.slice(at, end)])
 				at = end
-	if not corners.is_empty():
-		solid.set_meta("corners", corners)
-	for pair: Array in [["Gear", solid], ["Glass", clear]]:
-		var mesh: ArrayMesh = pair[1]
+	root.set_meta("parts", names)
+	root.set_meta("merged", piece)
+	return root if on_worker else _hang(root)
+
+
+## Gives a merged piece its meshes.
+static func _hang(root: Node3D) -> Node3D:
+	var piece: Merged = root.get_meta("merged")
+	root.remove_meta("merged")
+	var solid := ArrayMesh.new()
+	if not piece.worn.is_empty():
+		solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, piece.worn[0], [], {}, SURFACE_FORMAT)
+		solid.surface_set_material(0, worn_surface())
+		solid.set_meta("groups", piece.worn[1])
+	if piece.sketched:
+		var job := Unfinished.new()
+		job.work = surface.bind(piece.parts, piece.wear, piece.soil)
+		job.mesh = weakref(solid)
+		solid.set_meta("unfinished", job)
+		_unfinished.append(job)
+		job.task = WorkerThreadPool.add_task(func() -> void:
+			job.made()
+			_finish.call_deferred(job), false, "worn surface")
+	for own: Array in piece.plain:
+		solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, own[0])
+		solid.surface_set_material(solid.get_surface_count() - 1, own[1])
+	if not piece.corners.is_empty():
+		solid.set_meta("corners", piece.corners)
+	var clear := ArrayMesh.new()
+	for own: Array in piece.clear:
+		clear.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, own[0])
+		clear.surface_set_material(clear.get_surface_count() - 1, own[1])
+	var worn := [] if piece.sketched or piece.worn.is_empty() else [piece.worn]
+	for each: Array in [["Gear", solid, worn + piece.plain], ["Glass", clear, piece.clear]]:
+		var mesh: ArrayMesh = each[1]
 		if mesh.get_surface_count() == 0:
 			continue
+		for s in (each[2] as Array).size():
+			MeshArrays.keep(mesh, s, each[2][s][0])
 		var mi := MeshInstance3D.new()
-		mi.name = pair[0]
+		mi.name = each[0]
 		mi.mesh = mesh
-		if pair[0] == "Glass":
+		if each[0] == "Glass":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
-	root.set_meta("parts", names)
 	return root
+
+
+## `root` with a mesh of its own for each part (`keep_parts`).
+static func _apart(root: Node3D) -> Node3D:
+	for part: Node3D in _parts(root):
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part.get_meta("shape"))
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = part.get_meta("paint")
+		mi.transform = part.transform
+		mi.set_meta("part", part.get_meta("part"))
+		mi.set_meta("sheet", part.get_meta("sheet", false))
+		part.replace_by(mi)
+		part.free()
+	return root
+
+
+## Every triangle of `items` ([shape, where it sits] each) placed, corner after
+## corner: their points and normals, and with `all` what else a material of
+## its own may read (UVs, tangents, colours; none where a piece has none).
+static func _soup(items: Array, all: bool) -> Array:
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var kinds := [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]
+	if all:
+		kinds += [Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR]
+	var count := 0
+	for item: Array in items:
+		var source: Array = item[0]
+		var at: Transform3D = item[1]
+		var turn := Transform3D(at.basis, Vector3.ZERO)
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		for kind: int in kinds:
+			arrays[kind] = source[kind]
+		var index: Variant = source[Mesh.ARRAY_INDEX]
+		if index != null and not (index as PackedInt32Array).is_empty():
+			arrays[Mesh.ARRAY_INDEX] = index
+			var one := SurfaceTool.new()
+			one.create_from_arrays(arrays)
+			one.deindex()
+			arrays = one.commit_to_arrays()
+		var size := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		for kind: int in kinds:
+			var per := 4 if kind == Mesh.ARRAY_TANGENT else 1
+			if arrays[kind] == null:
+				if out[kind] != null:
+					out[kind].resize((count + size) * per)
+				continue
+			if out[kind] == null:
+				out[kind] = arrays[kind].duplicate()
+				out[kind].clear()
+				out[kind].resize(count * per)
+			match kind:
+				Mesh.ARRAY_VERTEX:
+					out[kind].append_array(at * (arrays[kind] as PackedVector3Array))
+				Mesh.ARRAY_NORMAL:
+					out[kind].append_array(turn * (arrays[kind] as PackedVector3Array))
+				Mesh.ARRAY_TANGENT:
+					out[kind].append_array(_turned(arrays[kind], at.basis))
+				_:
+					out[kind].append_array(arrays[kind])
+		count += size
+	out[Mesh.ARRAY_NORMAL] = _rounded(out[Mesh.ARRAY_NORMAL])
+	return out
+
+
+## Normals rounded off at the third digit: corners that share a spot and a
+## normal but for the noise in its last digits then count as one
+## (`SurfaceTool.index`), a tenth fewer to draw.
+static func _rounded(normals: PackedVector3Array) -> PackedVector3Array:
+	var image := Image.create_from_data(normals.size(), 1, false, Image.FORMAT_RGBF, normals.to_byte_array())
+	image.convert(Image.FORMAT_RGBH)
+	image.convert(Image.FORMAT_RGBF)
+	return image.get_data().to_vector3_array()
+
+
+## Tangents (four numbers each) turned with their piece.
+static func _turned(tangents: PackedFloat32Array, by: Basis) -> PackedFloat32Array:
+	var out := tangents.duplicate()
+	for i in range(0, out.size(), 4):
+		var way := by * Vector3(out[i], out[i + 1], out[i + 2])
+		out[i] = way.x
+		out[i + 1] = way.y
+		out[i + 2] = way.z
+	return out
 
 
 ## Where `node` sits in `root`'s space, out of the tree.
@@ -1313,17 +1514,36 @@ static func has_part(root: Node, part: String) -> bool:
 static var _built := {}
 
 
+## Whether the piece for `key` has its meshes, so `cached` only copies it.
+static func is_made(key: String) -> bool:
+	return _built.has(key)
+
+
+## Makes the meshes of the piece a worker has built for `key` (`prepare`), a
+## millisecond or so each: whoever puts on many has them made a few a frame.
+static func take_in(key: String) -> void:
+	if not _built.has(key):
+		var made := _come(key)
+		if made != null:
+			_take(key, made)
+
+
+## Keeps the meshes and parts of `made` for `key`.
+static func _take(key: String, made: Node3D) -> void:
+	var meshes := []
+	for child in made.get_children():
+		if child is MeshInstance3D:
+			meshes.append([child.name, (child as MeshInstance3D).mesh, (child as MeshInstance3D).cast_shadow])
+	_built[key] = {"name": made.name, "scale": made.scale, "meshes": meshes, "parts": made.get_meta("parts", PackedStringArray())}
+	made.free()
+
+
 ## The piece `make` builds (a merged root), built once per `key` and after
 ## that copied, sharing its meshes and materials.
 static func cached(key: String, make: Callable) -> Node3D:
+	take_in(key)
 	if not _built.has(key):
-		var made: Node3D = make.call()
-		var meshes := []
-		for child in made.get_children():
-			if child is MeshInstance3D:
-				meshes.append([child.name, (child as MeshInstance3D).mesh, (child as MeshInstance3D).cast_shadow])
-		_built[key] = {"name": made.name, "scale": made.scale, "meshes": meshes, "parts": made.get_meta("parts", PackedStringArray())}
-		made.free()
+		_take(key, make.call())
 	var entry: Dictionary = _built[key]
 	var root := Node3D.new()
 	root.name = entry["name"]

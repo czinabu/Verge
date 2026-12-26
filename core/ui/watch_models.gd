@@ -60,10 +60,8 @@ func _init() -> void:
 	transparent_bg = true
 	msaa_3d = Viewport.MSAA_4X
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
-	var shader := Shader.new()
-	shader.code = MODEL_SHADER
 	_material = ShaderMaterial.new()
-	_material.shader = shader
+	_material.shader = Look.MaterialKinds.written(MODEL_SHADER)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = size.y / PER_METRE

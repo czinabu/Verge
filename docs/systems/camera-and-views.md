@@ -367,7 +367,8 @@ date in the same PR.
   waiting 2 s after each change (it rebuilds the view's buffers); with no
   timing from the card (the OpenGL fallback) it stays on 67%. It reads the
   card's time one frame in `AutoScale.SAMPLE_EVERY`, since each read
-  waits on the render thread (below). The glow
+  waits on the render thread (below). While the view draws no world (under
+  the lane between places, `Main._draw_place`) it judges nothing. The glow
   around bright things (`bloom`, the atmosphere's glow) is a row of its
   own, off on Low and Lowest: about a seventh of a laptop-class frame.
   "Far battle scenery" (`war_scenery`, `WAR_SCENERY`) is one too: how

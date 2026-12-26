@@ -50,7 +50,7 @@ const HEAD := 3.9
 const MAX_STRIPS := 16
 
 ## Built once and kept for the next visit.
-static var _fits := {}
+static var _fits := MeshArrays.Kept.new()
 static var _materials := {}
 static var _glass: StandardMaterial3D
 
@@ -295,6 +295,7 @@ class Fit:
 		arrays[Mesh.ARRAY_NORMAL] = pane_norms
 		var out := ArrayMesh.new()
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		MeshArrays.keep(out, 0, arrays)
 		return out
 
 
@@ -302,15 +303,25 @@ static func has(id: String) -> bool:
 	return id in FITTED
 
 
+## A shop's fit-out, worked out the first time it is asked for: up to 100 ms
+## each, so ahead of the visit and on another thread where it can be
+## (`map.gd` `prepare_shared`, `_build_market_row`). Any thread may ask.
 static func fit(id: String, accent: Color) -> Fit:
-	if not _fits.has(id):
-		var f := Fit.new()
-		if id == "armory":
-			_armory(f, accent)
-		else:
-			(load(SHOPS % id) as GDScript).build(f, accent)
-		_fits[id] = f
-	return _fits[id]
+	return _fits.of(id, _drawn_up.bind(id, accent))
+
+
+static func _drawn_up(id: String, accent: Color) -> Fit:
+	var f := Fit.new()
+	if id == "armory":
+		_armory(f, accent)
+	else:
+		(load(SHOPS % id) as GDScript).build(f, accent)
+	return f
+
+
+## Whether `fit` would answer at once.
+static func ready(id: String) -> bool:
+	return _fits.has(id)
 
 
 ## The room's one material, its lights set for this shop.

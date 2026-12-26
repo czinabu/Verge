@@ -50,7 +50,7 @@ static func build_giants(map: Node3D, art: Node3D, height_of: Callable, seed: in
 	flesh_mat.shader = shader
 	flesh_mat.set_shader_parameter("haze", haze)
 	flesh_mat.set_shader_parameter("shade", haze.darkened(0.72))
-	var gill_mat := flesh_mat.duplicate() as ShaderMaterial
+	var gill_mat := Look.copy_shader_material(flesh_mat)
 	gill_mat.set_shader_parameter("gills", 1.0)
 	flesh.generate_normals()
 	gills.generate_normals()

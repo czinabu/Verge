@@ -63,10 +63,8 @@ func _init(cell: Vector2i, columns: int, room: int) -> void:
 	_sheet.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
 	_sheet.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_sheet)
-	var shader := Shader.new()
-	shader.code = PRINT_SHADER
 	var ink := ShaderMaterial.new()
-	ink.shader = shader
+	ink.shader = Look.MaterialKinds.written(PRINT_SHADER)
 	_print = TextureRect.new()
 	_print.size = cell
 	_print.material = ink

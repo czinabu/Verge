@@ -1575,13 +1575,15 @@ third person bend the same.
   run by `PoseBaker` (`core/visual/pose_baker.gd`, shared with Ashfront's
   scenery army): a stand-in made the way a client makes the same bot
   (`Raid.spawn_bot`: the world's `equip_bot` with the bot's seed, or its
-  raider kit, a warlord made one) is posed off in a world of its own, and
+  raider kit, a warlord made one) is posed off in a world of its own (kept
+  for the next bake, since a new `SubViewport` waits on the renderer), and
   each pose merged into one mesh coloured per vertex and simplified to
-  `FarBodies.triangles` on a worker thread. The main thread only catches
+  `FarBodies.triangles` on a thread of the art's own (`LongJobs`,
+  `smooth-trips.md`). The main thread only catches
   a pose (`PoseBaker.snapshot`: each skinned part's bind transforms,
   worked out from its skeleton as `Skeleton3D` works them out, its place
   in the body and its colours); posing the parts, merging and simplifying
-  (`build`, `simplified`) run on the worker, which poses a skinned part
+  (`build`, `simplified`) run on that thread, which poses a skinned part
   exactly as `bake_mesh_from_current_skeleton_pose` does. The pose is
   caught in the skeleton's `skeleton_updated` (`PoseBaker._grab`): only
   then do its bones hold the modifiers' work (`WeaponArm.Hook`), which
@@ -1673,3 +1675,10 @@ third person bend the same.
   hidden (signals mark it), and every `SHADOW_RECHECK` frames for anything
   else, such as a swapped mesh. The worn-gear fit (`_fit_worn`) compares
   its inputs as integers (`_fit_quick`) before it builds its key.
+- What a body stands up with is shared, or a crowd arriving costs a frame
+  each: a person plays from one small library a skin, holding only the clips
+  a person uses (meta `clips_by_skin`), so never write to a clip in it (every
+  body playing from it goes through all its clips again); what a build
+  measures of itself is learned once, off the frame (`Look.learn_build`,
+  `JointLimits.rig_key`); and its files stay in memory once a person has
+  been seen (`Look.warm_people`). `smooth-trips.md` has why.

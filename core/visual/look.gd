@@ -13,6 +13,7 @@ extends Node
 ##   - an atmosphere described by a dictionary, see `atmosphere`
 
 const GearShapes := preload("res://core/visual/gear_shapes.gd")
+const MaterialKinds := preload("res://core/visual/material_kinds.gd")
 const SURFACE_SHADER := preload("res://assets/shaders/surface.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
 const CITY_SKY_SHADER := preload("res://assets/shaders/city_sky.gdshader")
@@ -22,6 +23,7 @@ const GUN_SHADER := preload("res://assets/shaders/gun_surface.gdshader")
 const MELEE_SHADER := preload("res://assets/shaders/melee.gdshader")
 const ActorSkin := preload("res://core/visual/actor_skin.gd")
 const Human := preload("res://core/visual/human.gd")
+const WornFit := preload("res://core/visual/worn_fit.gd")
 const SuitShape := preload("res://core/visual/suit_shape.gd")
 const CHARACTER_SHADER := preload("res://assets/shaders/character.gdshader")
 const EDGE_INK_SHADER := preload("res://assets/shaders/edge_ink.gdshader")
@@ -39,8 +41,10 @@ const PortalVeil := preload("res://core/visual/portal_veil.gd")
 const PortalOpening := preload("res://core/visual/portal_opening.gd")
 const RigModel := preload("res://core/visual/rig_model.gd")
 const ShowForm := preload("res://core/visual/show_form.gd")
+const MeleeClips := preload("res://core/visual/melee_clips.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
 const UiTheme := preload("res://core/visual/ui_theme.gd")
+const LongJobs := preload("res://core/visual/long_jobs.gd")
 const VEHICLE_SCRIPT := "res://core/vehicle/vehicle.gd"
 
 const TEXTURES := "res://assets/textures/"
@@ -701,7 +705,9 @@ var skyline_foot_distance := 700.0
 var skyline_foot_max := 0.92
 
 var _materials := {}
-var _noise: NoiseTexture2D
+var _noise: Texture2D
+## Every picture and block of noise made so far, by title (`noise_picture`).
+var _noise_kept := {}
 var _gear_materials := {}
 ## Mesh surface and placement -> how far up the model it runs (`_surface_span`).
 var _spans := {}
@@ -738,82 +744,427 @@ var iron_sight_reach := 15.0
 ## A world's decoration (the `Dressing` under its map) can be built a slice
 ## at a time, so standing a world up is never one long frame: while
 ## `spread_dressing` is on (`Main` turns it on while the lane between worlds
-## covers the view), `breathe` waits for the next frame once this one has run
-## `dress_slice_ms`, counted from the frame's start. Off, it never waits and
-## a map is dressed as it is built.
+## covers the view), whatever builds takes turns (`_turn`), one step each,
+## until the frame has had its slice, `dress_slice_ms` from its start. Off,
+## nothing waits and a map is dressed as it is built.
 var spread_dressing := false
+## On while the game is played in a window (`Main`, once the opening is over):
+## slow art for a body already in view (armor nobody wore before, how its gear
+## sits, its shadow) is left to the workers with no lane up as well, and the
+## frames go on (`on_workers`). Off, it is made at once: a test, a picture or
+## the opening's still curtain then has the whole body in its first frame.
+var in_play := false
 ## Hologram labels (`HoloText`) whose plates are refitted in turn, and how
 ## many are looked at a frame.
 var holo_refits_per_frame := 6
 var _holo_labels: Array[int] = []
 var _holo_cursor := -1
-var dress_slice_ms := 12.0
+## Half of a frame at 60 a second: the rest is the game's own tick and the
+## drawing, which go on while the lane runs.
+var dress_slice_ms := 8.0
+## A frame that began late (a tick caught up on) still builds for this long,
+## so a slow computer gets there.
+var dress_least_ms := 3.0
 var _frame_began := 0
-## Nodes dressed at the end of their frame (`_dress_when_ready`) this frame.
-var _dressed_in_frame := 0
-## While spreading, how many may be dressed a frame: one shop's display
-## model is over a hundred nodes, and a few at once were a long frame.
-var dress_per_frame := 1
+var _ticked := false
+var _slice_ends := 0
+## Those waiting to build a step (`_turn`), first come first served, and the
+## jobs still on a worker (`off_thread`).
+var _turns: Array[Turn] = []
+var _off_frame := 0
+var _jobs: Array[LongJobs.Job] = []
+
+
+## One wait for room in a frame. `who` waited (`report_slow`).
+class Turn extends RefCounted:
+	signal come
+	var who := ""
+
+
 ## The decoration nodes still being built (`dressing`, `dressed`), by id.
 var _dressing := {}
 
 
-## Leaving at quit: empties the armor's mesh caches before the renderer
-## shuts down (`ArmorModel.release`, `GearShapes.release`).
+## Leaving at quit: empties the armor's mesh caches and lets go of the workers
+## before the renderer shuts down (`ArmorModel.release`,
+## `GearShapes.release`, `HeadShape.release`, files still loading).
 func _exit_tree() -> void:
 	# Asked by path: `ArmorModel` names `Look`, so naming it here would be a cycle.
+	LongJobs.release()
 	(load("res://core/visual/armor_model.gd") as Script).call("release")
 	(load("res://core/visual/gear_shapes.gd") as Script).call("release")
+	Human.HeadShape.release()
+	MaterialKinds.let_go()
+	PoseBaker.let_go()
+	for job: Learning in _learning.values():
+		if job.work != null:
+			LongJobs.finish(job.work)
+		job.rig.free()
+	_learning.clear()
+	finish_jobs()
+	_files_due.clear()
+	for job: ComingFile in _files_coming.values():
+		if job.task < 0:
+			continue
+		# It may be waiting for this very thread to draw.
+		while not WorkerThreadPool.is_task_completed(job.task):
+			RenderingServer.force_sync()
+			OS.delay_msec(1)
+		WorkerThreadPool.wait_for_task_completion(job.task)
+	_files_coming.clear()
+
+
+## Waits for whatever is being worked out on other threads (`prepare_ahead`,
+## `off_thread`). At quit a worker still at it when the game's scripts are let
+## go hangs the game or takes it down.
+func finish_jobs() -> void:
+	for job: LongJobs.Job in _maps_due.values() + _jobs:
+		LongJobs.finish(job)
+	_maps_due.clear()
+	_jobs.clear()
 
 
 func _ready() -> void:
 	_add_storm_globals()
 	get_tree().node_added.connect(_on_node_added)
+	get_tree().physics_frame.connect(_on_tick)
 	get_tree().process_frame.connect(_on_frame)
 	if enabled:
 		UiTheme.apply()
 		warm_people()
 
 
-## People's bodies and the hero models loaded on a thread, ahead of anyone being dressed: the
-## first person a place stands up otherwise loads each body file in the
-## frame it is dressed in, the longest frame of an arrival in a crowded
-## place. Kept here once loaded, so the first dressing finds them cached.
-var _warm: Array[Resource] = []
-var _warming: Array[String] = []
+## Files wanted soon, first wanted first: [path, the place they are for,
+## whether its meshes are read back too].
+var _files_due: Array = []
+## Those on their way in on other threads, by path.
+var _files_coming := {}
+## What has come, held so that what is built of it finds it in memory:
+## place -> the files. Some are held for good (`load_ahead`'s `keep`).
+var _files_held := {}
+var _files_kept: Array[String] = []
+var _fetching := false
+## When the last file came, and how long a place waits for the next
+## (`_awaits_place`): one that never comes holds nothing up for long.
+var _file_came := 0
+var file_patience_ms := 1500
+## The place the lane is taking you to (a world's id, "" for home): nothing
+## is built under the lane until its files are in and its map worked out.
+var awaited_place := ""
+## Maps being worked out ahead (`WorldDef.prepare_map`): place -> its job. A
+## build that came to one before it was done would stop on it.
+var _maps_due := {}
+## The builds of the people in the places asked for, to be learned
+## (`learn_build`) once the files are in.
+var _builds_due: Array[String] = []
+## The gun models that came in, to be measured (`_learn_gun`).
+var _guns_due: Array[String] = []
+## The files loading at once. No more than the engine runs side by side in
+## its slow lane (three threads in ten): one asked for in the frame that
+## needs it is waited for, and so are all those ahead of it.
+var files_at_once := maxi(1, int(OS.get_processor_count() * 0.3))
+## Whether files are loaded ahead at all. Never without a display: the
+## engine's stand-in for the renderer breaks when two threads make a mesh. A
+## bench that turns it on there gets them on the game's own thread instead.
+var files_ahead := DisplayServer.get_name() != "headless"
 
 
-func warm_people() -> void:
-	if not enabled or not _warming.is_empty() or not _warm.is_empty():
+## A file on its way in, the places it is for, and once it is here its
+## meshes' arrays if they were asked for: [mesh, surface, arrays] each.
+class ComingFile:
+	var path: String
+	var places: Array = []
+	var read := false
+	var file: Resource
+	var arrays: Array = []
+	## The worker reading its meshes back.
+	var task := -1
+
+
+## Loads `files` on other threads, a few at a time, for a place about to be
+## seen (`place`, a world's id), and holds them until the next place is asked
+## for (`keep`: for good). A place dressed with its files on disk loads each
+## in the frame that needs it, a third of what kept the frames under the
+## lane late. `files` is path -> whether what is built of it reads its
+## meshes' arrays (`MeshArrays`): those are read back from the graphics card
+## there and then too, or each would stop the frame that asks. The place
+## asked for last goes first.
+func load_ahead(place: String, files: Dictionary, keep := false) -> void:
+	if not enabled or not files_ahead or files.is_empty():
 		return
+	if keep and place not in _files_kept:
+		_files_kept.append(place)
+	for other: String in _files_held.keys():
+		if other != place and other not in _files_kept:
+			_files_held.erase(other)
+	var due: Array = []
+	if _files_held.has(place):
+		due = _files_due.filter(func(entry: Array) -> bool: return entry[1] == place)
+		_files_due = _files_due.filter(func(entry: Array) -> bool: return entry[1] != place)
+	else:
+		_files_held[place] = []
+		for path: String in files:
+			due.append([path, place, files[path]])
+	_files_due = due + _files_due
+	_file_came = Time.get_ticks_msec()
+	if place != PEOPLE:
+		for build: String in Human.BUILDS:
+			if files.has(Human.rig_path(build)) and build not in _builds_due:
+				_builds_due.append(build)
+	if not _fetching:
+		_fetch()
+
+
+## Whether files asked for ahead for `place` (any, when "") are still to come.
+func is_loading(place := "") -> bool:
+	if place == "":
+		return _fetching
+	return _files_due.any(func(entry: Array) -> bool: return entry[1] == place) \
+			or _files_coming.values().any(func(job: ComingFile) -> bool: return place in job.places)
+
+
+## Kinds of material still to be made ahead (`make_kinds`), and how long (ms)
+## one waits after another while you are somewhere to be seen: each takes the
+## renderer most of a frame. Under the lane there is one a frame.
+var _kinds_due: Array = []
+var _making_kinds := false
+var kind_gap_ms := 120
+
+
+## Makes the shaders of a place never visited yet ahead of the trip, one kind
+## of material (`WorldDef.art_kinds`) at a time: a body or a building with
+## five new ones is a frame that waits for all five. Those of a place left
+## are kept (`MaterialKinds.keep`), so this is asked once for each.
+func make_kinds(kinds: Array) -> void:
+	if not enabled:
+		return
+	_kinds_due = kinds.duplicate() + _kinds_due
+	if _making_kinds:
+		return
+	_making_kinds = true
+	while not _kinds_due.is_empty():
+		if not MaterialKinds.make(_kinds_due.pop_front()):
+			continue
+		if spread_dressing:
+			await get_tree().process_frame
+		else:
+			await get_tree().create_timer(kind_gap_ms / 1000.0).timeout
+	_making_kinds = false
+
+
+## Works `place`'s map out ahead on another thread (`WorldDef.prepare_map`).
+## Building it under the lane waits for that.
+func prepare_ahead(place: String, work: Callable) -> void:
+	_maps_due[place] = LongJobs.start(work, true)
+
+
+## Whether the place the lane is taking you to is not ready to be built.
+func _awaits_place() -> bool:
+	if awaited_place == "":
+		return false
+	if _maps_due.has(awaited_place):
+		if not LongJobs.is_done(_maps_due[awaited_place]):
+			return true
+		_maps_due.erase(awaited_place)
+	return is_loading(awaited_place) and Time.get_ticks_msec() - _file_came < file_patience_ms
+
+
+func _fetch() -> void:
+	_fetching = true
+	while not (_files_due.is_empty() and _files_coming.is_empty()):
+		for path: String in _files_coming.keys():
+			if _has_come(_files_coming[path]):
+				_hold(_files_coming[path])
+				_files_coming.erase(path)
+		while _files_coming.size() < files_at_once and not _files_due.is_empty():
+			var next: Array = _files_due.pop_front()
+			var path: String = next[0]
+			if not _files_held.has(next[1]) or not ResourceLoader.exists(path):
+				continue
+			if _files_coming.has(path):
+				(_files_coming[path] as ComingFile).places.append(next[1])
+				continue
+			var job := ComingFile.new()
+			job.path = path
+			job.places = [next[1]]
+			# One in memory already has most likely had its meshes read too.
+			job.read = bool(next[2]) and not (ResourceLoader.has_cached(path) and _is_read(load(path)))
+			if DisplayServer.get_name() == "headless" or (ResourceLoader.has_cached(path) and not job.read):
+				job.file = load(path)
+				if job.read:
+					_read_back(job)
+				_hold(job)
+				if not has_room():
+					break
+			elif ResourceLoader.load_threaded_request(path) == OK:
+				_files_coming[path] = job
+		await get_tree().process_frame
+	_fetching = false
+	# Then the people it has: what the bodies of a build share.
+	while not _fetching and not _builds_due.is_empty():
+		if learn_build(_builds_due[0]):
+			_builds_due.pop_front()
+		await get_tree().process_frame
+	# And the guns: where hands and attachments go on each.
+	while not _fetching and not _guns_due.is_empty():
+		_learn_gun(_guns_due.pop_front())
+		await get_tree().process_frame
+
+
+## Whether a file is in, its meshes read back too if they will be wanted. The
+## engine loads it (`load_threaded_request`), never a plain `load` on a
+## worker: one of those may wait for the main thread to end its frame, and
+## the main thread, waiting for it in turn, never would.
+func _has_come(job: ComingFile) -> bool:
+	if job.task < 0:
+		if ResourceLoader.load_threaded_get_status(job.path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return false
+		job.file = ResourceLoader.load_threaded_get(job.path)
+		if job.file == null or not job.read:
+			return true
+		job.task = WorkerThreadPool.add_task(_read_back.bind(job), false, "Reading ahead")
+	if not WorkerThreadPool.is_task_completed(job.task):
+		return false
+	WorkerThreadPool.wait_for_task_completion(job.task)
+	return true
+
+
+static func _read_back(job: ComingFile) -> void:
+	for mesh in _meshes_in(job.file):
+		for s in mesh.get_surface_count():
+			job.arrays.append([mesh, s, mesh.surface_get_arrays(s)])
+
+
+func _hold(job: ComingFile) -> void:
+	_file_came = Time.get_ticks_msec()
+	for entry: Array in job.arrays:
+		if not MeshArrays.has(entry[0], entry[1]):
+			MeshArrays.keep(entry[0], entry[1], entry[2])
+	for place: String in job.places:
+		if job.file != null and _files_held.has(place):
+			(_files_held[place] as Array).append(job.file)
+	if job.path.ends_with(".glb") and (job.path.begins_with(OWN_GUNS) or job.path.begins_with(WEAPONS)) \
+			and job.path.get_file() not in _guns_due:
+		_guns_due.append(job.path.get_file())
+
+
+## Measures the gun whose model is `file` on another thread (`_mounts_of`),
+## before anyone carries it: 25 ms of the frame the first of them is dressed
+## in, otherwise.
+func _learn_gun(file: String) -> void:
+	var gun := Gun.new()
+	if file != DEFAULT_GUN:
+		for id: String in ItemDB.all_ids():
+			if ItemDB.has_tag(id, "firearm") and not ItemDB.has_tag(id, "power") and _gun_entry(id)[1] == file:
+				gun.item_id = id
+				break
+	var model := weapon_model(gun) if gun.item_id != "" or file == DEFAULT_GUN else null
+	gun.free()
+	if model == null:
+		return
+	var key := _mounts_key(model)
+	if not _gun_mounts.has(key):
+		var mounts: Variant = await off_thread(self, _mounts_of.bind(_read_gun(model), GUN_MOUNTS.get(file, GUN_MOUNTS[DEFAULT_GUN])), true)
+		if mounts != null and not _gun_mounts.has(key):
+			_gun_mounts[key] = mounts
+	model.free()
+
+
+## The meshes a model's file holds.
+static func _meshes_in(file: Resource) -> Array[Mesh]:
+	var out: Array[Mesh] = []
+	if file is Mesh:
+		out.append(file)
+	elif file is PackedScene:
+		var state := (file as PackedScene).get_state()
+		for node in state.get_node_count():
+			for p in state.get_node_property_count(node):
+				var value: Variant = state.get_node_property_value(node, p)
+				if value is Mesh and value not in out:
+					out.append(value)
+	return out
+
+
+static func _is_read(file: Resource) -> bool:
+	return _meshes_in(file).all(func(mesh: Mesh) -> bool:
+		return range(mesh.get_surface_count()).all(func(s: int) -> bool: return MeshArrays.has(mesh, s)))
+
+
+## The "place" everyone's bodies are loaded ahead for (`warm_people`).
+const PEOPLE := "people"
+
+
+## People's bodies and the hero models, loaded ahead of anyone being dressed:
+## the first person a place stands up otherwise loads each body file in the
+## frame it is dressed in, the longest frame of an arrival in a crowded
+## place. Held for good.
+func warm_people() -> void:
+	var files := {}
 	for build: String in Human.BUILDS:
-		var paths: Array[String] = [Human.rig_path(build)]
+		files[Human.rig_path(build)] = true
 		for part: String in SuitShape.CUT_PARTS:
-			paths.append(SuitShape.baked_path(build, part))
-		for path in paths:
-			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
-				_warming.append(path)
+			files[SuitShape.baked_path(build, part)] = true
 	# The Scrapper's enduro model too: painted PBR textures, which the
 	# first showroom that shows it otherwise loads in its frame.
-	var heroes: Array[String] = [OWN_VEHICLES + "Verge_Scrapper.glb"]  # `VehicleModel.ENDURO`
-	for path in heroes:
-		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
-			_warming.append(path)
-	while not _warming.is_empty():
-		await get_tree().process_frame
-		for path: String in _warming.duplicate():
-			var status := ResourceLoader.load_threaded_get_status(path)
-			if status == ResourceLoader.THREAD_LOAD_LOADED:
-				_warm.append(ResourceLoader.load_threaded_get(path))
-				_warming.erase(path)
-			elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-				_warming.erase(path)
+	files[OWN_VEHICLES + "Verge_Scrapper.glb"] = true  # `VehicleModel.ENDURO`
+	load_ahead(PEOPLE, files, true)
+
+
+## A frame begins with the ticks it catches up on, when it has any.
+func _on_tick() -> void:
+	if not _ticked:
+		_ticked = true
+		_frame_began = Time.get_ticks_usec()
 
 
 func _on_frame() -> void:
-	_frame_began = Time.get_ticks_usec()
-	_dressed_in_frame = 0
+	var now := Time.get_ticks_usec()
+	if not _ticked:
+		_frame_began = now
+	_ticked = false
+	_slice_ends = maxi(_frame_began + int(dress_slice_ms * 1000.0), now + int(minf(dress_least_ms, dress_slice_ms) * 1000.0))
 	_refit_holo_labels()
+	_give_turns()
+
+
+## Lets those waiting build, one step each in turn, until the frame's slice
+## is used up. One step always goes: however late the frame is, something
+## gets built.
+func _give_turns() -> void:
+	if _awaits_place():
+		return
+	var given := 0
+	turns_built.clear()
+	while not _turns.is_empty() and (given == 0 or has_room()):
+		given += 1
+		var turn: Turn = _turns.pop_front()
+		var began := Time.get_ticks_usec()
+		turn.come.emit()
+		if report_slow:
+			turns_built.append([(Time.get_ticks_usec() - began) / 1000.0, turn.who])
+
+
+## Whether slow art for a body in view is the workers' to make now
+## (`in_play`), not this frame's.
+func on_workers() -> bool:
+	return spread_dressing or in_play
+
+
+## Whether this frame has time left to build in.
+func has_room() -> bool:
+	return Time.get_ticks_usec() < _slice_ends
+
+
+## Awaited before a step of building: goes on at once while the frame has
+## room and nobody is waiting, else when its turn comes.
+func _turn() -> void:
+	if _turns.is_empty() and has_room() and not _awaits_place():
+		return
+	var turn := Turn.new()
+	if report_slow:
+		turn.who = _waiter()
+	_turns.append(turn)
+	await turn.come
 
 
 ## Every piece of floating world text gets the one hologram look
@@ -827,6 +1178,24 @@ func _dress_label(label: Label3D) -> void:
 	HoloText.dress(label, label.get_meta("holo_plate", floating))
 	if label.has_node(HoloText.PLATE_NAME):
 		_holo_labels.append(label.get_instance_id())
+
+
+## Dresses a label that is all set (its text, size and colour) in the step
+## that made it, so its words are drawn once, in the look they keep. Left to
+## the end of the frame they are drawn plain first, letters and all.
+func dress_label_now(label: Label3D) -> void:
+	if enabled:
+		_dress_label(label)
+
+
+## Awaited before a sign goes up: has the letters of `text` drawn at
+## `font_size` off the frame while decoration is spread. A big letter takes a
+## millisecond the first time, its outline another, and the Concourse's signs
+## held a frame for 15. False if `art` went meanwhile.
+func letters(art: Node, text: String, font_size: int) -> bool:
+	if not enabled or not spread_dressing or HoloText.font() == null:
+		return true
+	return await off_thread(art, HoloText.draw_letters.bind(HoloText.font().get_rids(), text, font_size)) != null
 
 
 ## A plate follows its words when they change (a countdown, a board of
@@ -876,8 +1245,7 @@ func dressed(art: Node3D) -> void:
 	_dressing.erase(art.get_instance_id())
 	var map := art.get_parent() as Node3D
 	if map != null and map.is_in_group(GameSettings.DRAWN_MAP_GROUP):
-		_draw_bases(art)
-		fit_draw_distance(art)
+		_fit_added(art)
 
 
 ## A place built a step a frame (`breathe`) counts as decoration still
@@ -892,8 +1260,21 @@ func built(place: Node) -> void:
 	# (`_limit_draw_distance`): what was built since gets its own now.
 	var map := place as Node3D
 	if map != null and map.is_in_group(GameSettings.DRAWN_MAP_GROUP):
-		_draw_bases(map)
-		fit_draw_distance(map)
+		_fit_added(map)
+
+
+## Gives what was built under `root` since its map's draw distances were set
+## (`_limit_draw_distance`) its own, a few at a time while decoration is
+## spread over frames: a field's thousands of pieces were 17 ms in one go.
+func _fit_added(root: Node3D) -> void:
+	var added := root.find_children("*", "GeometryInstance3D", true, false)
+	for i in added.size():
+		if i % 128 == 0 and not await breathe(root):
+			return
+		var shape: Variant = added[i]
+		if is_instance_valid(shape):
+			_draw_base(shape)
+			_fit_distance(shape)
 
 
 ## Whether `place` is still being built a step a frame (`building`).
@@ -901,26 +1282,41 @@ func is_building(place: Node) -> bool:
 	return place != null and _dressing.has(place.get_instance_id())
 
 
-## True while some map's decoration is still being built.
+## True while some map's decoration is still being built, or anything else
+## (a shop's display, a body) is waiting its turn or on a worker.
 func is_dressing() -> bool:
 	for id: int in _dressing.keys():
 		if not is_instance_valid(instance_from_id(id)):
 			_dressing.erase(id)
-	return not _dressing.is_empty()
+	return not _dressing.is_empty() or not _turns.is_empty() or _off_frame > 0
 
 
 ## Called in a decoration's loops, and awaited: carries on at once, unless
 ## decoration is spread (`spread_dressing`) and this frame has had its
-## slice, then it waits for the next frame. False if `art` went meanwhile
-## (the map was freed), and the loop must stop.
+## slice or others are waiting, then it waits its turn (`_turn`). False if
+## `art` went meanwhile (the map was freed), and the loop must stop.
 func breathe(art: Node) -> bool:
 	_report_slow("a build step", _since_breath)
-	if not spread_dressing or Time.get_ticks_usec() - _frame_began < int(dress_slice_ms * 1000.0):
-		_since_breath = Time.get_ticks_usec()
-		return is_instance_valid(art)
-	await get_tree().process_frame
+	var placed := _placed(art)
+	if spread_dressing:
+		await _turn()
 	_since_breath = Time.get_ticks_usec()
-	return is_instance_valid(art)
+	return _still_there(art, placed)
+
+
+## Whether `node` is somewhere, so that out of the tree means gone
+## (`_still_there`): it is in the tree now, or it was as its building began
+## (`building`, `dressing`). A step told that its place went ends, and the
+## next one, asking only then, must be told so too.
+func _placed(node: Node) -> bool:
+	return node.is_inside_tree() or _dressing.has(node.get_instance_id())
+
+
+## Whether `node` is still there after a wait. A place being left comes out
+## of the tree whole and is freed a piece at a time (`Main._take_down`), so
+## one that had its place (`_placed`) and is no longer in the tree is gone.
+static func _still_there(node: Variant, placed: bool) -> bool:
+	return is_instance_valid(node) and (not placed or (node as Node).is_inside_tree())
 
 
 ## Works `job` out and returns what it gives: on another thread while
@@ -928,17 +1324,26 @@ func breathe(art: Node) -> bool:
 ## on meanwhile, else at once. For plain data only (mesh arrays, numbers):
 ## `job` may read the map but never touch the scene tree. Null if `art` went
 ## meanwhile, and the caller must stop. `spread` is for work that began while
-## decoration was spread and goes on after it (`_dress_display`).
-func off_thread(art: Node, job: Callable, spread := spread_dressing) -> Variant:
+## decoration was spread and goes on after it (`_dress_display`). `first`: the
+## rest of the place waits for this one, so it goes ahead of everything else
+## (the Concourse's corners, 14 ms of work, once waited half a second behind
+## the shops' displays).
+func off_thread(art: Node, job: Callable, spread := spread_dressing, first := false) -> Variant:
 	if not spread:
 		return job.call()
+	var placed := _placed(art)
 	var out := []
-	var task := WorkerThreadPool.add_task(func() -> void: out.append(job.call()), false, "Dressing off the frame")
-	while not WorkerThreadPool.is_task_completed(task):
+	var work := LongJobs.start(func() -> void: out.append(job.call()), first)
+	_jobs.append(work)
+	_off_frame += 1
+	while not LongJobs.is_done(work):
 		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	_jobs.erase(work)
+	_off_frame -= 1
+	# What is made of it is a step like any other.
+	await _turn()
 	_since_breath = Time.get_ticks_usec()
-	if not is_instance_valid(art) or out.is_empty():
+	if not _still_there(art, placed) or out.is_empty():
 		return null
 	return out[0]
 
@@ -950,6 +1355,27 @@ func off_thread(art: Node, job: Callable, spread := spread_dressing) -> Variant:
 var report_slow := false
 var slow_ms := 40.0
 var _since_breath := 0
+## What this frame's turns built: [milliseconds, who was waiting] each.
+var turns_built := []
+## The functions a build step waits in (`_waiter`): not what it builds.
+const WAITS: Array[StringName] = [&"_waiter", &"_turn", &"rest", &"_worn_ready", &"gear_ready", &"breathe", &"off_thread", &"_pause",
+		&"_give_turns", &"_on_frame"]
+
+
+## Who called, the nearest first, from `skip` calls up.
+static func _stack(skip: int) -> String:
+	return " < ".join(get_stack().slice(skip + 1, skip + 5).map(_call_named))
+
+
+## The build step that waits its turn: the first caller that is not itself a
+## way of waiting, and the one it was called by.
+static func _waiter() -> String:
+	var calls := get_stack().filter(func(frame: Dictionary) -> bool: return frame.get("function", "") not in WAITS)
+	return " < ".join(calls.slice(0, 2).map(_call_named))
+
+
+static func _call_named(frame: Dictionary) -> String:
+	return "%s:%d %s" % [str(frame.get("source", "")).get_file(), int(frame.get("line", 0)), frame.get("function", "")]
 
 
 func _report_slow(what: String, since: int) -> void:
@@ -959,10 +1385,7 @@ func _report_slow(what: String, since: int) -> void:
 	var ms := (Time.get_ticks_usec() - since) / 1000.0
 	if ms < slow_ms:
 		return
-	var where: Array = []
-	for frame: Dictionary in get_stack().slice(2, 6):
-		where.append("%s:%d %s" % [str(frame.get("source", "")).get_file(), int(frame.get("line", 0)), frame.get("function", "")])
-	print("  slow: %s %.0f ms, ending at %s" % [what, ms, " < ".join(where)])
+	print("  slow: %s %.0f ms, ending at %s" % [what, ms, _stack(2)])
 
 
 ## A dark backdrop with a warm glow low in the frame, for menu screens.
@@ -1014,15 +1437,13 @@ func _dress_when_ready(dress: Callable, id: int) -> void:
 	# A place built a slice at a time (`spread_dressing`) dresses its bodies,
 	# displays and props within the frame's slice too: a plaza's shop
 	# displays all dressed on its first frame were a long one.
-	# What began to wait goes on waiting its turn once the spreading ends, or
-	# all that was left of it would land in that one frame.
 	var spread := spread_dressing
-	while spread and (Time.get_ticks_usec() - _frame_began >= int(dress_slice_ms * 1000.0)
-			or _dressed_in_frame >= dress_per_frame):
-		await get_tree().process_frame
-	_dressed_in_frame += 1
-	var node := instance_from_id(id)
-	if node != null:
+	if on_workers():
+		await _face_ready(instance_from_id(id) as Actor)
+	if spread:
+		await _turn()
+	var node := instance_from_id(id) as Node
+	if enabled and node != null and node.is_inside_tree():
 		var began := Time.get_ticks_usec()
 		if spread and node.has_meta("display_item"):
 			node.set_meta("dress_spread", true)
@@ -1051,26 +1472,29 @@ func _limit_draw_distance(map: Node3D) -> void:
 ## size (`DRAW_BASE`), and takes the sun shadow off the smallest.
 func _draw_bases(root: Node3D) -> void:
 	for node in root.find_children("*", "GeometryInstance3D", true, false):
-		var shape := node as GeometryInstance3D
-		if not (shape is MeshInstance3D or shape is MultiMeshInstance3D) or shape.has_meta(DRAW_BASE) \
-				or shape.has_meta(OWN_LODS):
-			continue
-		var base := shape.visibility_range_end
-		if base <= 0.0:
-			var mesh := shape as MeshInstance3D
-			if mesh == null or mesh.mesh == null:
-				continue
-			var size := (mesh.global_transform * mesh.get_aabb()).size
-			# A prop smaller than `shadow_min_size` casts no sun shadow: a
-			# pebble's shadow is a few pixels, but it is drawn again in every
-			# shadow split (on Ashfront the sun's shadows were nine draws in
-			# ten).
-			if maxf(size.x, maxf(size.y, size.z)) < shadow_min_size \
-					and mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
-				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var reach := maxf(size.x, maxf(size.y, size.z)) * draw_distance_per_metre
-			base = maxf(reach, draw_distance_min) if reach < draw_distance_cap else 0.0
-		shape.set_meta(DRAW_BASE, base)
+		_draw_base(node as GeometryInstance3D)
+
+
+func _draw_base(shape: GeometryInstance3D) -> void:
+	if not (shape is MeshInstance3D or shape is MultiMeshInstance3D) or shape.has_meta(DRAW_BASE) \
+			or shape.has_meta(OWN_LODS):
+		return
+	var base := shape.visibility_range_end
+	if base <= 0.0:
+		var mesh := shape as MeshInstance3D
+		if mesh == null or mesh.mesh == null:
+			return
+		var size := (mesh.global_transform * mesh.get_aabb()).size
+		# A prop smaller than `shadow_min_size` casts no sun shadow: a
+		# pebble's shadow is a few pixels, but it is drawn again in every
+		# shadow split (on Ashfront the sun's shadows were nine draws in
+		# ten).
+		if maxf(size.x, maxf(size.y, size.z)) < shadow_min_size \
+				and mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var reach := maxf(size.x, maxf(size.y, size.z)) * draw_distance_per_metre
+		base = maxf(reach, draw_distance_min) if reach < draw_distance_cap else 0.0
+	shape.set_meta(DRAW_BASE, base)
 
 
 ## The meta `_limit_draw_distance` keeps a mesh's own draw distance in.
@@ -1115,20 +1539,22 @@ static func authored_lods(model: Node3D, switch: Array, reach := 0.0) -> void:
 func fit_draw_distance(map: Node3D) -> void:
 	if not is_instance_valid(map):
 		return
-	var detail := GameSettings.detail_reach()
-	var big := GameSettings.big_reach()
 	for node in map.find_children("*", "GeometryInstance3D", true, false):
-		var shape := node as GeometryInstance3D
-		if not shape.has_meta(DRAW_BASE):
-			continue
-		var base: float = shape.get_meta(DRAW_BASE)
-		var end := base * detail if base > 0.0 else big
-		if big > 0.0:
-			end = minf(end, big)
-		shape.visibility_range_end = end
-		shape.visibility_range_end_margin = end * 0.15
-		if end > 0.0:
-			shape.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		_fit_distance(node as GeometryInstance3D)
+
+
+func _fit_distance(shape: GeometryInstance3D) -> void:
+	if not shape.has_meta(DRAW_BASE):
+		return
+	var base: float = shape.get_meta(DRAW_BASE)
+	var big := GameSettings.big_reach()
+	var end := base * GameSettings.detail_reach() if base > 0.0 else big
+	if big > 0.0:
+		end = minf(end, big)
+	shape.visibility_range_end = end
+	shape.visibility_range_end_margin = end * 0.15
+	if end > 0.0:
+		shape.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 
 ## Merges the plain pieces standing right under `root` (a model built from
@@ -1150,41 +1576,88 @@ func fit_draw_distance(map: Node3D) -> void:
 static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods := false) -> void:
 	if root == null:
 		return
-	var groups := {}
-	var order: Array[String] = []
+	var found := {}
 	for child in root.get_children():
-		var piece := child as MeshInstance3D
-		if piece == null or not _mergeable(piece):
-			continue
-		if keep_named and not str(piece.name).begins_with("@"):
-			continue
-		var mat := _piece_material(piece)
-		var layout := _layout(MeshArrays.of(piece.mesh, 0))
-		if mat == null or layout == "":
-			continue
-		var key := "%s:%d:%s" % [_material_key(mat) if alike else str(mat.get_instance_id()), piece.cast_shadow, layout]
-		if not groups.has(key):
-			groups[key] = []
-			order.append(key)
-		(groups[key] as Array).append(piece)
-	for key in order:
-		var pieces: Array = groups[key]
-		if pieces.size() < 2:
-			continue
-		var first: MeshInstance3D = pieces[0]
-		var mesh := _merged_mesh(pieces, _piece_material(first))
-		if mesh == null:
-			continue
-		if lods:
-			mesh = _with_lods(mesh)
-		var merged := MeshInstance3D.new()
-		merged.name = "Merged%d" % order.find(key)
-		merged.mesh = mesh
-		merged.cast_shadow = first.cast_shadow
-		root.add_child(merged)
-		for piece: MeshInstance3D in pieces:
-			root.remove_child(piece)
-			piece.free()
+		_sort_piece(child as MeshInstance3D, found, keep_named, alike)
+	for group: Array in _merge_groups(found):
+		var mesh := _merged_mesh(group[1], _piece_material(group[1][0]))
+		if mesh != null:
+			_put_merged(root, group, _with_lods(mesh) if lods else mesh)
+
+
+## `merge_pieces` for a place going up under the lane: the merging itself
+## runs on another thread and each merged mesh goes in on a step of its own
+## (`breathe`). Anywhere else it is `merge_pieces`. Awaited, by whoever goes on
+## to use the merged meshes; `root` may still be out of the tree, which spares
+## its pieces the way in and out of it.
+func merge_spread(root: Node3D, keep_named := false, alike := false, lods := false) -> void:
+	if not spread_dressing:
+		merge_pieces(root, keep_named, alike, lods)
+		return
+	if not await breathe(root):
+		return
+	var found := {}
+	var pieces := root.get_children()
+	for i in pieces.size():
+		_sort_piece(pieces[i] as MeshInstance3D, found, keep_named, alike)
+		if i % 10 == 9 and not await breathe(root):
+			return
+	var groups := _merge_groups(found)
+	var parts := []
+	for group in groups:
+		parts.append(_merge_parts(group[1]))
+		if not await breathe(root):
+			return
+	var joined: Variant = await off_thread(root, func() -> Array: return parts.map(MeshArrays.joined))
+	if joined == null:
+		return
+	var meshes: Array[ArrayMesh] = []
+	for i in groups.size():
+		meshes.append(_mesh_of(joined[i], _piece_material(groups[i][1][0])))
+	if lods and not await _give_lods(root, meshes):
+		return
+	for i in groups.size():
+		_put_merged(root, groups[i], meshes[i])
+		if not await breathe(root):
+			return
+
+
+## Puts a piece `merge_pieces` may take with those it can share a mesh with:
+## their key -> the pieces.
+static func _sort_piece(piece: MeshInstance3D, into: Dictionary, keep_named: bool, alike: bool) -> void:
+	if piece == null or not _mergeable(piece) or keep_named and not str(piece.name).begins_with("@"):
+		return
+	var mat := _piece_material(piece)
+	var layout := _layout(MeshArrays.of(piece.mesh, 0))
+	if mat == null or layout == "":
+		return
+	var key := "%s:%d:%s" % [_material_key(mat) if alike else str(mat.get_instance_id()), piece.cast_shadow, layout]
+	if not into.has(key):
+		into[key] = []
+	(into[key] as Array).append(piece)
+
+
+## The meshes to make of the pieces `sorted` (`_sort_piece`), those of one
+## piece left out: [the mesh's number, its pieces] each.
+static func _merge_groups(sorted: Dictionary) -> Array:
+	var out := []
+	var number := 0
+	for key: String in sorted:
+		if (sorted[key] as Array).size() >= 2:
+			out.append([number, sorted[key]])
+		number += 1
+	return out
+
+
+static func _put_merged(root: Node3D, group: Array, mesh: ArrayMesh) -> void:
+	var merged := MeshInstance3D.new()
+	merged.name = "Merged%d" % group[0]
+	merged.mesh = mesh
+	merged.cast_shadow = (group[1][0] as MeshInstance3D).cast_shadow
+	root.add_child(merged)
+	for piece: MeshInstance3D in group[1]:
+		root.remove_child(piece)
+		piece.free()
 
 
 ## A thing on show that never moves (a gun on a shop's rack, a machine in
@@ -1203,6 +1676,14 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 static func bake_still(root: Node3D, reach := 0.0, shadows := false) -> void:
 	if root == null:
 		return
+	var plan := _still_plan(root, shadows)
+	_put_still(root, plan, _still_arrays(plan), reach, shadows)
+
+
+## The first third of `bake_still`: what is baked with what, [[material,
+## [[a surface's arrays, where it sits], ...]] a group, the pieces taken].
+## The middle one (`_still_arrays`) runs on any thread.
+static func _still_plan(root: Node3D, shadows: bool) -> Array:
 	var groups := {}
 	var order: Array[String] = []
 	var taken: Array[MeshInstance3D] = []
@@ -1242,11 +1723,19 @@ static func bake_still(root: Node3D, reach := 0.0, shadows := false) -> void:
 				order.append(key)
 			(groups[key][1] as Array).append([surface[2], place])
 		taken.append(piece)
-	for key in order:
-		var group: Array = groups[key]
+	return [order.map(func(key: String) -> Array: return groups[key]), taken]
+
+
+## Each group's one surface (`MeshArrays.joined`).
+static func _still_arrays(plan: Array) -> Array:
+	return (plan[0] as Array).map(func(group: Array) -> Array: return MeshArrays.joined(group[1]))
+
+
+static func _put_still(root: Node3D, plan: Array, joined: Array, reach: float, shadows: bool) -> void:
+	for i in joined.size():
 		var merged := MeshInstance3D.new()
-		merged.name = "Still%d" % order.find(key)
-		merged.mesh = _joined_mesh(group[1], group[0])
+		merged.name = "Still%d" % i
+		merged.mesh = _mesh_of(joined[i], plan[0][i][0])
 		merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows \
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if reach > 0.0:
@@ -1256,7 +1745,10 @@ static func bake_still(root: Node3D, reach := 0.0, shadows := false) -> void:
 		root.add_child(merged)
 	# A piece holding others (a gun's body with its sights under it) only
 	# stops drawing; a bare one goes.
-	for piece: MeshInstance3D in taken:
+	for held: Variant in plan[1]:
+		if not is_instance_valid(held):
+			continue
+		var piece := held as MeshInstance3D
 		if piece.get_child_count() > 0:
 			piece.mesh = null
 		else:
@@ -1451,14 +1943,10 @@ static func _bake_key(mat: Material) -> String:
 	var shader := mat as ShaderMaterial
 	if shader == null:
 		return _material_key(mat)
-	var parts := PackedStringArray([str(shader.shader.get_instance_id()) if shader.shader else "-",
-			str(shader.next_pass.get_instance_id()) if shader.next_pass else "-", str(shader.render_priority)])
-	for prop: Dictionary in shader.get_property_list():
-		var name := str(prop["name"])
-		if name.begins_with("shader_parameter/"):
-			var value: Variant = shader.get(name)
-			parts.append(name + "=" + (str(value.get_instance_id()) if value is Object else var_to_str(value)))
-	return "|".join(parts)
+	var set_to: Array = [shader.shader, shader.next_pass, shader.render_priority]
+	for name in _uniform_names(shader.shader):
+		set_to.append(shader.get_shader_parameter(name))
+	return "s%d" % _alike_number(set_to)
 
 
 static func _still_piece(piece: MeshInstance3D, root: Node3D) -> bool:
@@ -1533,9 +2021,9 @@ static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = [])
 	var binds := {}
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
-	var bones := PackedInt32Array()
-	var weights := PackedFloat32Array()
 	var indices := PackedInt32Array()
+	# The bind of each surface taken, and how many corners it has.
+	var bound: Array[Vector2i] = []
 	for node: Variant in attaches:
 		var attach := node as BoneAttachment3D
 		if attach == null or attach.get_parent() != skeleton or attach.use_external_skeleton:
@@ -1554,23 +2042,25 @@ static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = [])
 			while at != attach:
 				place = (at as Node3D).transform * place
 				at = at.get_parent()
-			var turn := place.basis.inverse().transposed()
+			# A stretched piece's normals come out longer or shorter, which the
+			# mesh does not keep.
+			var turn := Transform3D(place.basis.inverse().transposed(), Vector3.ZERO)
 			if not binds.has(bone):
 				binds[bone] = skin.get_bind_count()
 				skin.add_bind(bone, Transform3D.IDENTITY)
-			var bind: int = binds[bone]
 			for s in piece.mesh.get_surface_count():
-				var arrays: Array = (piece.mesh as PrimitiveMesh).get_mesh_arrays() if piece.mesh is PrimitiveMesh \
-						else MeshArrays.of(piece.mesh, s)
+				var arrays := MeshArrays.of(piece.mesh, s)
 				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-				var own_normals: Variant = arrays[Mesh.ARRAY_NORMAL]
-				var has_normals := own_normals is PackedVector3Array and (own_normals as PackedVector3Array).size() == points.size()
 				var base := verts.size()
-				for v in points.size():
-					verts.append(place * points[v])
-					normals.append((turn * (own_normals as PackedVector3Array)[v]).normalized() if has_normals else Vector3.UP)
-					bones.append_array([bind, 0, 0, 0])
-					weights.append_array([1.0, 0.0, 0.0, 0.0])
+				verts.append_array(place * points)
+				bound.append(Vector2i(binds[bone], points.size()))
+				var own_normals: Variant = arrays[Mesh.ARRAY_NORMAL]
+				if own_normals is PackedVector3Array and (own_normals as PackedVector3Array).size() == points.size():
+					normals.append_array(turn * (own_normals as PackedVector3Array))
+				else:
+					normals.resize(verts.size())
+					for v in range(base, verts.size()):
+						normals[v] = Vector3.UP
 				var own_index: Variant = arrays[Mesh.ARRAY_INDEX]
 				if own_index is PackedInt32Array and not (own_index as PackedInt32Array).is_empty():
 					for v: int in own_index:
@@ -1581,6 +2071,19 @@ static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = [])
 			used.append(piece)
 	if used.size() < 2:
 		return []
+	# Four bones a corner, of which only the first holds it.
+	var bones := PackedInt32Array()
+	bones.resize(verts.size() * 4)
+	bones.fill(0)
+	var weights := PackedFloat32Array()
+	weights.resize(verts.size() * 4)
+	weights.fill(0.0)
+	var slot := 0
+	for surface in bound:
+		for v in surface.y:
+			bones[slot] = surface.x
+			weights[slot] = 1.0
+			slot += 4
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = verts
@@ -1618,7 +2121,12 @@ static func _hung_casts(piece: MeshInstance3D, attach: Node) -> bool:
 ## used], or [] when fewer than two surfaces would be saved. Only positions,
 ## normals, bones and weights are kept: a shadow needs nothing else. Made
 ## once for each set of part meshes and shared by every body wearing them.
+## Awaited: with a picture to draw the corners are gone through on another
+## thread, frames going on meanwhile (a crowd's were over a second of the
+## Concourse's arrival).
 var _shadow_bodies := {}
+## The ones being made on another thread: anyone dressed alike waits for it.
+var _shadows_due := {}
 
 
 func shadow_body(parts: Array[MeshInstance3D]) -> Array:
@@ -1633,73 +2141,104 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 	var skeleton := used[0].get_node_or_null(used[0].skeleton) as Skeleton3D
 	if skeleton == null:
 		return []
-	var key := []
+	var ids := []
 	for part in used:
-		key.append_array([part.mesh.get_rid().get_id(), part.skin.get_instance_id()])
-	key.append(skeleton.get_bone_count())
-	var cached: Variant = _shadow_bodies.get(hash(key))
+		ids.append_array([part.mesh.get_rid().get_id(), part.skin.get_instance_id()])
+	ids.append(skeleton.get_bone_count())
+	var key := hash(ids)
+	while _shadows_due.has(key):
+		await get_tree().process_frame
+	var cached: Variant = _shadow_bodies.get(key)
 	if cached != null:
 		return [cached[0], cached[1], used]
-	var skin := Skin.new()
-	var binds := {}
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var bones := PackedInt32Array()
-	var weights := PackedFloat32Array()
-	var indices := PackedInt32Array()
 	var eight := false
+	var pieces := []
 	for part in used:
 		for i in part.mesh.get_surface_count():
 			if part.mesh.surface_get_format(i) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS:
 				eight = true
-	var per := 8 if eight else 4
-	for part in used:
-		var own := part.skin
+			var arrays := MeshArrays.of(part.mesh, i)
+			if arrays[Mesh.ARRAY_BONES] != null and arrays[Mesh.ARRAY_WEIGHTS] != null \
+					and not (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+				pieces.append([arrays, part.skin])
+	if pieces.is_empty():
+		return []
+	_shadows_due[key] = true
+	var out: Variant = await off_thread(used[0], _shadow_arrays.bind(pieces, 8 if eight else 4), on_workers())
+	_shadows_due.erase(key)
+	if out == null:
+		return []
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out[0], [], {},
+			Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if eight else 0)
+	_shadow_bodies[key] = [mesh, out[1]]
+	return [mesh, out[1], used]
+
+
+## `shadow_body`'s one surface and its skin, [arrays, skin], from `pieces`,
+## each [a surface's arrays, the skin it hangs by], `per` bones a corner.
+## Runs on any thread.
+static func _shadow_arrays(pieces: Array, per: int) -> Array:
+	var skin := Skin.new()
+	# Each skin's binds -> where they are in the shared one. Parts from one
+	# body file have the same bones in the same rest, so most are shared.
+	var remaps := {}
+	var binds := {}
+	for piece: Array in pieces:
+		var own: Skin = piece[1]
+		if remaps.has(own):
+			continue
 		var remap := PackedInt32Array()
 		for b in own.get_bind_count():
 			var bind_name := own.get_bind_name(b)
 			var bone := own.get_bind_bone(b)
 			var pose := own.get_bind_pose(b)
-			var bind_key := "%s|%d|%s" % [bind_name, bone, pose]
-			if not binds.has(bind_key):
-				binds[bind_key] = skin.get_bind_count()
+			# To a tenth of a millimetre: the same bone's rest differs by a
+			# hair from one body file to the next.
+			var bind := [bind_name, bone, pose.basis.x.snappedf(0.0001), pose.basis.y.snappedf(0.0001),
+					pose.basis.z.snappedf(0.0001), pose.origin.snappedf(0.0001)]
+			if not binds.has(bind):
+				binds[bind] = skin.get_bind_count()
 				if bind_name != &"":
 					skin.add_named_bind(bind_name, pose)
 				else:
 					skin.add_bind(bone, pose)
-			remap.append(binds[bind_key])
-		for i in part.mesh.get_surface_count():
-			var arrays := MeshArrays.of(part.mesh, i)
-			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_WEIGHTS] == null or points.is_empty():
-				continue
-			var base := verts.size()
-			verts.append_array(points)
-			if arrays[Mesh.ARRAY_NORMAL] != null:
-				normals.append_array(arrays[Mesh.ARRAY_NORMAL])
-			else:
-				normals.resize(verts.size())
-			var own_bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-			var own_weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
-			var own_per := own_bones.size() / points.size()
+			remap.append(binds[bind])
+		remaps[own] = remap
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	for piece: Array in pieces:
+		var arrays: Array = piece[0]
+		var remap: PackedInt32Array = remaps[piece[1]]
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var base := verts.size()
+		verts.append_array(points)
+		if arrays[Mesh.ARRAY_NORMAL] != null:
+			normals.append_array(arrays[Mesh.ARRAY_NORMAL])
+		else:
+			normals.resize(verts.size())
+		var own_bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var own_weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var own_per := own_bones.size() / points.size()
+		for v in points.size():
+			for k in per:
+				if k < own_per:
+					var bind := own_bones[v * own_per + k]
+					bones.append(remap[bind] if bind < remap.size() else 0)
+					weights.append(own_weights[v * own_per + k])
+				else:
+					bones.append(0)
+					weights.append(0.0)
+		var own_index: Variant = arrays[Mesh.ARRAY_INDEX]
+		if own_index == null:
 			for v in points.size():
-				for k in per:
-					if k < own_per:
-						var bind := own_bones[v * own_per + k]
-						bones.append(remap[bind] if bind < remap.size() else 0)
-						weights.append(own_weights[v * own_per + k])
-					else:
-						bones.append(0)
-						weights.append(0.0)
-			var own_index: Variant = arrays[Mesh.ARRAY_INDEX]
-			if own_index == null:
-				for v in points.size():
-					indices.append(base + v)
-			else:
-				for v: int in own_index:
-					indices.append(base + v)
-	if verts.is_empty():
-		return []
+				indices.append(base + v)
+		else:
+			for v: int in own_index:
+				indices.append(base + v)
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = verts
@@ -1707,11 +2246,7 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 	out[Mesh.ARRAY_BONES] = bones
 	out[Mesh.ARRAY_WEIGHTS] = weights
 	out[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {},
-			Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if eight else 0)
-	_shadow_bodies[hash(key)] = [mesh, skin]
-	return [mesh, skin, used]
+	return [out, skin]
 
 
 ## One mesh of `pieces` (one surface each, the same format), each placed by
@@ -1719,87 +2254,22 @@ func shadow_body(parts: Array[MeshInstance3D]) -> Array:
 ## inverse transpose (so a stretched cylinder stays lit as it was) and
 ## tangents turned with the piece.
 static func _merged_mesh(pieces: Array, mat: Material) -> ArrayMesh:
-	var parts: Array = []
-	for piece: MeshInstance3D in pieces:
-		parts.append([MeshArrays.of(piece.mesh, 0), piece.transform])
-	return _joined_mesh(parts, mat)
+	return _joined_mesh(_merge_parts(pieces), mat)
+
+
+static func _merge_parts(pieces: Array) -> Array:
+	return pieces.map(func(piece: MeshInstance3D) -> Array: return [MeshArrays.of(piece.mesh, 0), piece.transform])
 
 
 ## One mesh in `mat` from `parts`, each [a surface's arrays, where it sits].
 ## Every part must carry the same arrays (`_layout`).
 static func _joined_mesh(parts: Array, mat: Material) -> ArrayMesh:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var tangents := PackedFloat32Array()
-	var uvs := PackedVector2Array()
-	var uv2s := PackedVector2Array()
-	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-	var first: Array = parts[0][0]
-	var has_normal: bool = first[Mesh.ARRAY_NORMAL] != null
-	var has_tangent: bool = first[Mesh.ARRAY_TANGENT] != null
-	var has_uv: bool = first[Mesh.ARRAY_TEX_UV] != null
-	var has_uv2: bool = first[Mesh.ARRAY_TEX_UV2] != null
-	var has_color: bool = first[Mesh.ARRAY_COLOR] != null
-	var worn := _is_worn(first)
-	var rests := PackedFloat32Array()
-	var abouts := PackedByteArray()
-	var creases := PackedFloat32Array()
-	for part: Array in parts:
-		var arrays: Array = part[0]
-		if worn:
-			rests.append_array(arrays[Mesh.ARRAY_CUSTOM0])
-			abouts.append_array(arrays[Mesh.ARRAY_CUSTOM1])
-			creases.append_array(arrays[Mesh.ARRAY_CUSTOM2])
-		var xform: Transform3D = part[1]
-		var turn := xform.basis.inverse().transposed()
-		var base := verts.size()
-		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for v in points:
-			verts.append(xform * v)
-		if has_normal:
-			for n: Vector3 in arrays[Mesh.ARRAY_NORMAL]:
-				normals.append((turn * n).normalized())
-		if has_tangent:
-			var t: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
-			for i in range(0, t.size(), 4):
-				var along := (xform.basis * Vector3(t[i], t[i + 1], t[i + 2])).normalized()
-				tangents.append_array(PackedFloat32Array([along.x, along.y, along.z, t[i + 3]]))
-		if has_uv:
-			uvs.append_array(arrays[Mesh.ARRAY_TEX_UV])
-		if has_uv2:
-			uv2s.append_array(arrays[Mesh.ARRAY_TEX_UV2])
-		if has_color:
-			colors.append_array(arrays[Mesh.ARRAY_COLOR])
-		var own: Variant = arrays[Mesh.ARRAY_INDEX]
-		if own == null:
-			for i in points.size():
-				indices.append(base + i)
-		else:
-			for i: int in own:
-				indices.append(base + i)
-	var out := []
-	out.resize(Mesh.ARRAY_MAX)
-	out[Mesh.ARRAY_VERTEX] = verts
-	out[Mesh.ARRAY_INDEX] = indices
-	if has_normal:
-		out[Mesh.ARRAY_NORMAL] = normals
-	if has_tangent:
-		out[Mesh.ARRAY_TANGENT] = tangents
-	if has_uv:
-		out[Mesh.ARRAY_TEX_UV] = uvs
-	if has_uv2:
-		out[Mesh.ARRAY_TEX_UV2] = uv2s
-	if has_color:
-		out[Mesh.ARRAY_COLOR] = colors
-	if worn:
-		out[Mesh.ARRAY_CUSTOM0] = rests
-		out[Mesh.ARRAY_CUSTOM1] = abouts
-		out[Mesh.ARRAY_CUSTOM2] = creases
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, GearShapes.SURFACE_FORMAT if worn else 0)
-	MeshArrays.keep(mesh, 0, out)
-	mesh.surface_set_material(0, mat)
+	return _mesh_of(MeshArrays.joined(parts), mat)
+
+
+static func _mesh_of(arrays: Array, mat: Material) -> ArrayMesh:
+	var mesh := MeshArrays.mesh_of(arrays, mat, GearShapes.SURFACE_FORMAT if _is_worn(arrays) else 0)
+	MeshArrays.keep(mesh, 0, arrays)
 	return mesh
 
 
@@ -1816,20 +2286,51 @@ static var _lod_meshes := {}
 ## makes them, or `mesh` itself when it is small. The same shape is made
 ## once (`_lod_meshes`).
 static func _with_lods(mesh: ArrayMesh) -> ArrayMesh:
-	var arrays := mesh.surface_get_arrays(0)
+	var key := _lod_key(mesh)
+	if key < 0:
+		return mesh
+	if not _lod_meshes.has(key):
+		_lod_meshes[key] = _levels_of(MeshArrays.of(mesh, 0), mesh.surface_get_material(0), mesh.surface_get_format(0)).get_mesh()
+	return _lod_meshes[key]
+
+
+## `mesh` in `_lod_meshes`: its points and its material. -1 for a small one.
+static func _lod_key(mesh: ArrayMesh) -> int:
+	var arrays := MeshArrays.of(mesh, 0)
 	var index: Variant = arrays[Mesh.ARRAY_INDEX]
 	if index == null or (index as PackedInt32Array).size() / 3 <= LOD_FROM:
-		return mesh
+		return -1
 	var mat := mesh.surface_get_material(0)
-	var key := hash([arrays[Mesh.ARRAY_VERTEX], index, mat.get_instance_id() if mat != null else 0])
-	if _lod_meshes.has(key):
-		return _lod_meshes[key]
+	return hash([arrays[Mesh.ARRAY_VERTEX], index, mat.get_instance_id() if mat != null else 0])
+
+
+## The levels worked out, on any thread; `get_mesh` is the main thread's.
+static func _levels_of(arrays: Array, mat: Material, format: int) -> ImporterMesh:
 	var made := ImporterMesh.new()
-	made.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mat, "", mesh.surface_get_format(0))
+	made.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mat, "", format)
 	made.generate_lods(25.0, 0.0, [])
-	var out := made.get_mesh()
-	_lod_meshes[key] = out
-	return out
+	return made
+
+
+## `_with_lods` for each of `meshes`, in place, the levels nobody has made yet
+## worked out on another thread. Awaited; false if `root` went meanwhile.
+func _give_lods(root: Node, meshes: Array[ArrayMesh]) -> bool:
+	var due := {}
+	for mesh in meshes:
+		var key := _lod_key(mesh)
+		if key >= 0 and not _lod_meshes.has(key):
+			due[key] = _levels_of.bind(MeshArrays.of(mesh, 0), mesh.surface_get_material(0), mesh.surface_get_format(0))
+	if not due.is_empty():
+		var made: Variant = await off_thread(root, func() -> Array: return due.values().map(func(work: Callable) -> ImporterMesh: return work.call()))
+		if made == null:
+			return false
+		for i in due.size():
+			# The same shape may have been made for another meanwhile.
+			if not _lod_meshes.has(due.keys()[i]):
+				_lod_meshes[due.keys()[i]] = (made[i] as ImporterMesh).get_mesh()
+	for i in meshes.size():
+		meshes[i] = _with_lods(meshes[i])
+	return true
 
 
 ## A plain material by what it is set to (every stored property), so two
@@ -1837,11 +2338,31 @@ static func _with_lods(mesh: ArrayMesh) -> ArrayMesh:
 static func _material_key(mat: Material) -> String:
 	if not mat is StandardMaterial3D:
 		return str(mat.get_instance_id())
-	var parts := PackedStringArray()
-	for prop: Dictionary in mat.get_property_list():
-		if int(prop["usage"]) & PROPERTY_USAGE_STORAGE and prop["name"] != "resource_name":
-			parts.append(var_to_str(mat.get(prop["name"])))
-	return "|".join(parts)
+	if _plain_settings.is_empty():
+		for prop: Dictionary in ClassDB.class_get_property_list("StandardMaterial3D"):
+			# (Its emission intensity can only be asked for with physical
+			# light units, which the game does not use.)
+			if int(prop["usage"]) & PROPERTY_USAGE_STORAGE and prop["name"] not in ["resource_name", "emission_intensity"]:
+				_plain_settings.append(StringName(prop["name"]))
+	var set_to := []
+	for name in _plain_settings:
+		set_to.append(mat.get(name))
+	return "p%d" % _alike_number(set_to)
+
+
+## What a plain material can be set to: asked once, since a merge compares
+## every piece's material and Godot writes the whole list out each time.
+static var _plain_settings: Array[StringName] = []
+## Values -> the number they were given (`_alike_number`).
+static var _alike_numbers := {}
+
+
+## The same number for the same values, objects by which one they are.
+static func _alike_number(values: Array) -> int:
+	var written := var_to_bytes(values)
+	if not _alike_numbers.has(written):
+		_alike_numbers[written] = _alike_numbers.size()
+	return _alike_numbers[written]
 
 
 static func _piece_material(piece: MeshInstance3D) -> Material:
@@ -2002,18 +2523,54 @@ func _set_textures(mat: ShaderMaterial, prefix: String, tex: String) -> void:
 		mat.set_shader_parameter("rough_tex", load(dir + "Roughness.jpg"))
 
 
-func _noise_texture() -> NoiseTexture2D:
+func _noise_texture() -> Texture2D:
 	if _noise == null:
 		var noise := FastNoiseLite.new()
 		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		noise.frequency = 0.012
 		noise.fractal_octaves = 4
-		_noise = NoiseTexture2D.new()
-		_noise.width = 512
-		_noise.height = 512
-		_noise.seamless = true
-		_noise.noise = noise
+		_noise = noise_picture("wear", 512, noise)
 	return _noise
+
+
+## A picture of `noise` that tiles, `across` pixels a side, for shaders to
+## read, kept for good by its `title` (so a title always comes with the same
+## noise). In place of a `NoiseTexture2D`, which works its first picture out
+## on the game's own thread whatever its settings say: a storm's was 74 ms of
+## one frame in every trip to its world. This one is worked out on another
+## thread while decoration is spread under the lane (`off_thread`), blank
+## until it is done.
+func noise_picture(title: String, across: int, noise: FastNoiseLite) -> ImageTexture:
+	if _noise_kept.has(title):
+		return _noise_kept[title]
+	var picture := ImageTexture.new()
+	_noise_kept[title] = picture
+	var job := func() -> Image:
+		var image := noise.get_seamless_image(across, across)
+		image.generate_mipmaps()
+		return image
+	_draw_noise(job, picture.set_image)
+	return picture
+
+
+## The same as a block of `size` pixels, for fog: in place of a
+## `NoiseTexture3D`.
+func noise_block(title: String, size: Vector3i, noise: FastNoiseLite) -> ImageTexture3D:
+	if _noise_kept.has(title):
+		return _noise_kept[title]
+	var block := ImageTexture3D.new()
+	_noise_kept[title] = block
+	var job := func() -> Array[Image]: return noise.get_seamless_image_3d(size.x, size.y, size.z)
+	var show := func(slices: Array[Image]) -> void:
+		block.create(slices[0].get_format(), size.x, size.y, size.z, false, slices)
+	_draw_noise(job, show)
+	return block
+
+
+func _draw_noise(job: Callable, show: Callable) -> void:
+	var drawn: Variant = await off_thread(self, job)
+	if drawn != null:
+		show.call(drawn)
 
 
 # --- Atmosphere ---------------------------------------------------------------
@@ -2486,6 +3043,16 @@ func _clear_storm_fog() -> void:
 		RenderingServer.global_shader_parameter_set("storm_haze_rim", 0.0)
 
 
+## Smoke and flakes only fly while the view draws them, which under the lane
+## between places it does not (`Main._draw_place`). Air that comes and goes
+## with the storm or the war has no head start of its own (`preprocess`), so
+## what was in it before you came is let go at once, as the place is first
+## drawn: `particles` gets a whole life's worth.
+static func fill_air(particles: GPUParticles3D) -> void:
+	if particles.emitting:
+		particles.request_particles_process(particles.lifetime)
+
+
 ## Smoke, ash and red light standing over the heaviest fighting.
 func _war_column() -> Node3D:
 	var column := Node3D.new()
@@ -2511,20 +3078,9 @@ func _war_column() -> Node3D:
 	mat.turbulence_noise_scale = 3.0
 	mat.turbulence_influence_min = 0.02
 	mat.turbulence_influence_max = 0.08
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.35))
-	grow.add_point(Vector2(1.0, 1.0))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
-	fade.set_color(0, Color(0.55, 0.22, 0.08, 0.0))
-	fade.add_point(0.12, Color(0.42, 0.18, 0.08, 0.22))
-	fade.add_point(0.5, Color(0.2, 0.12, 0.09, 0.16))
-	fade.set_color(fade.get_point_count() - 1, Color(0.07, 0.04, 0.03, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.scale_curve = life_curve([Vector2(0.0, 0.35), Vector2(1.0, 1.0)])
+	mat.color_ramp = life_ramp([0.0, 0.12, 0.5, 1.0], [Color(0.55, 0.22, 0.08, 0.0),
+			Color(0.42, 0.18, 0.08, 0.22), Color(0.2, 0.12, 0.09, 0.16), Color(0.07, 0.04, 0.03, 0.0)])
 	var quad := QuadMesh.new()
 	quad.size = Vector2(column_card, column_card)
 	var draw := ShaderMaterial.new()
@@ -2579,6 +3135,8 @@ class WarMood:
 	## How far into a storm the view is shown to be, 0 to 1.
 	var storm_shown := 0.0
 	var _ink_strength := -1.0
+	## Whether the view drew the place last frame (`Look.fill_air`).
+	var _drawn := false
 	## The (war, storm, close air) shown when the mood was last written.
 	var _applied := Vector3(-1.0, -1.0, -1.0)
 	## The smallest change in the mood worth redrawing the sky for: a blend
@@ -2600,10 +3158,14 @@ class WarMood:
 		# reached where it was going): any write to the sky's material, even
 		# of the same value, has the renderer redraw the sky's light map
 		# (radiance) that frame, a real cost on built-in graphics.
-		if not mood_moved(_applied, Vector3(shown, storm_shown, close_shown)):
+		if mood_moved(_applied, Vector3(shown, storm_shown, close_shown)):
+			show_intensity(shown, centre)
+		else:
 			_move_column(shown, centre)
-			return
-		show_intensity(shown, centre)
+		var drawn := not get_viewport().disable_3d
+		if drawn and not _drawn and column != null:
+			Look.fill_air(column.get_node("Smoke") as GPUParticles3D)
+		_drawn = drawn
 
 	## Whether a mood shown at `now` (war, storm, close air) is worth writing
 	## over the one written at `was`: a step of `MOOD_STEP` or more on any of
@@ -2884,6 +3446,39 @@ func smoke_puff() -> GradientTexture2D:
 	return _puff
 
 
+## The pictures Godot reads a particle's size and colour over its life from,
+## one for each set of points however many effects ask for it. Making one
+## copies it to the card there and then, and a card with a single queue has
+## to finish what it is drawing first: every plume over Ashfront did that
+## twice. They are shared, so give an effect another one, never change one.
+var _life_pictures := {}
+
+
+## A particle's size over its life, through `points` (when, how big).
+func life_curve(points: PackedVector2Array) -> CurveTexture:
+	if not _life_pictures.has(points):
+		var curve := Curve.new()
+		for point in points:
+			curve.add_point(point)
+		var picture := CurveTexture.new()
+		picture.curve = curve
+		_life_pictures[points] = picture
+	return _life_pictures[points]
+
+
+## A particle's colour over its life: `colours` at the moments in `whens`.
+func life_ramp(whens: PackedFloat32Array, colours: PackedColorArray) -> GradientTexture1D:
+	var key := [whens, colours]
+	if not _life_pictures.has(key):
+		var ramp := Gradient.new()
+		ramp.offsets = whens
+		ramp.colors = colours
+		var picture := GradientTexture1D.new()
+		picture.gradient = ramp
+		_life_pictures[key] = picture
+	return _life_pictures[key]
+
+
 ## The material for a smoke card a particle system draws: unshaded, soft,
 ## and its colour ramp read as sRGB, the colours written. Read as linear
 ## (the default) a dark smoke ramp drew pale grey-peach over the haze
@@ -2926,20 +3521,9 @@ func rising_air(tall: float, wide: float, color: Color) -> GPUParticles3D:
 	mat.initial_velocity_min = 3.4
 	mat.initial_velocity_max = 4.4
 	mat.gravity = Vector3.ZERO
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.35))
-	grow.add_point(Vector2(1.0, 1.0))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
-	fade.set_color(0, Color(color, 0.0))
-	fade.add_point(0.15, color)
-	fade.add_point(0.6, Color(color, color.a * 0.6))
-	fade.set_color(fade.get_point_count() - 1, Color(color, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.scale_curve = life_curve([Vector2(0.0, 0.35), Vector2(1.0, 1.0)])
+	mat.color_ramp = life_ramp([0.0, 0.15, 0.6, 1.0], [Color(color, 0.0), color,
+			Color(color, color.a * 0.6), Color(color, 0.0)])
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * (3.0 + wide * 1.3)
 	quad.material = smoke_card(4.0, 14.0)
@@ -3239,7 +3823,7 @@ func _baked_still(root: Node3D) -> ArrayMesh:
 			if not parts.has(material):
 				parts[material] = [PackedVector3Array(), PackedVector3Array(), PackedFloat32Array(), PackedVector2Array(), PackedInt32Array()]
 			var into: Array = parts[material]
-			var arrays := piece.mesh.surface_get_arrays(i)
+			var arrays := MeshArrays.of(piece.mesh, i)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var normals: Variant = arrays[Mesh.ARRAY_NORMAL]
 			var tangents: Variant = arrays[Mesh.ARRAY_TANGENT]
@@ -3410,7 +3994,7 @@ func light_lamp(lamp: Node3D, color: Color, energy := 6.0, reach := 22.0) -> voi
 				continue
 			mi.set_surface_override_material(i, lens)
 			var box := AABB()
-			var verts: PackedVector3Array = mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+			var verts: PackedVector3Array = MeshArrays.of(mi.mesh, i)[Mesh.ARRAY_VERTEX]
 			if verts.is_empty():
 				continue
 			var to_lamp := lamp.global_transform.affine_inverse() * mi.global_transform \
@@ -3987,12 +4571,27 @@ const LAMP_BEAM := 0.16
 var _lamp_glow := 1.0
 
 
+## The model files opened so far, whose kinds of material are kept.
+var _files_opened := {}
+
+## A model from its file, as it is in there.
 func _instance(path: String) -> Node3D:
 	var scene := load(path) as PackedScene
 	if scene == null:
 		push_warning("Look: missing model %s" % path)
 		return null
-	return scene.instantiate() as Node3D
+	var made := scene.instantiate() as Node3D
+	if made != null:
+		# It holds the file it came from: the next copy is made of what is in
+		# memory, clips and materials included, not read from disk again
+		# (9 ms a person, over 100 with every clip).
+		made.set_meta("file", scene)
+		if not _files_opened.has(path):
+			# What a model wears in its file is often painted over at once, so
+			# nobody would find its kind of material when the model goes.
+			_files_opened[path] = true
+			MaterialKinds.keep(made, {})
+	return made
 
 
 ## Scales `model` so it measures `target` meters (tallest side if `by_height`,
@@ -4107,6 +4706,39 @@ func dress_actor_now(actor: Actor) -> void:
 		_dress_actor(actor)
 
 
+## Has workers make what is slow about a person's look, and what their build
+## shares, before they are dressed in it (`Human.prepare`): ask for a whole
+## crowd ahead, then again before dressing each. True when they can be dressed
+## without a wait.
+func prepare_person(appearance: Dictionary) -> bool:
+	return not enabled or Human.prepare(self, appearance)
+
+
+## Waits, the frames going on, until other threads have shaped the face and hair
+## of whoever `body` is to be drawn as (`prepare_person`): up to 50 ms for each
+## soldier with ones nobody wore before. The plain shape it stands in for the
+## body with is not drawn meanwhile. For a body that is no person, or one with
+## nothing left to make, there is no wait.
+func _face_ready(body: Actor) -> void:
+	if body == null or body.has_node("Skin"):
+		return
+	var who := _person(SKINS.get(body.get_meta("look", DEFAULT_SKIN), SKINS[DEFAULT_SKIN]), body.get_meta("appearance", {}),
+			String(body.name), body.get_meta("uniform", {}))
+	if who.is_empty():
+		return
+	# Even asking for a face takes up to 8 ms the first time, and an army asks
+	# in one frame.
+	if spread_dressing:
+		await _turn()
+	if not is_instance_valid(body) or prepare_person(who):
+		return
+	ActorSkin.take_plain(body)
+	_off_frame += 1
+	while is_instance_valid(body) and on_workers() and not prepare_person(who):
+		await get_tree().process_frame
+	_off_frame -= 1
+
+
 func _dress_actor(actor: Actor) -> void:
 	if not is_instance_valid(actor) or actor.has_node("Skin"):
 		return
@@ -4139,24 +4771,32 @@ func set_appearance(actor: Actor, appearance: Variant) -> void:
 	_dress_actor(actor)
 
 
+## The person a skin of people (`def`, its entry in `SKINS`) is drawn as: the
+## `appearance` chosen, or for anyone who has chosen none a steady random look
+## picked by `who`, in `uniform` when one is given ("top" and "bottom"
+## `Human.CLOTH_COLORS` indices, an army's). {} for a skin that is no person.
+static func _person(def: Dictionary, appearance: Dictionary, who: String, uniform: Dictionary) -> Dictionary:
+	if not def.has("people"):
+		return {}
+	if not appearance.is_empty():
+		return Human.sanitize(appearance)
+	var chosen := Human.for_name(who, def["people"])
+	if uniform.is_empty():
+		return chosen
+	chosen.merge(uniform, true)
+	return Human.sanitize(chosen)
+
+
 ## The model a skin wears, with its materials made: {"model": Node3D,
 ## "materials": Array[ShaderMaterial], "chosen": the person's appearance (empty
 ## for a skin that is not a person)}, or {} when the art is missing.
-## `appearance` only matters for skins of people; `who` picks a steady random
-## look for anyone who has not chosen one, dressed in `uniform` ("top" and
-## "bottom" `Human.CLOTH_COLORS` indices, an army's) when one is given.
+## `appearance` and `uniform` only matter for skins of people (`_person`);
+## `who` picks their look, or which of its models another skin wears.
 func character(skin_name: String, appearance: Dictionary = {}, who := "", uniform: Dictionary = {}) -> Dictionary:
 	var def: Dictionary = SKINS.get(skin_name, SKINS[DEFAULT_SKIN])
 	var model: Node3D
-	var chosen := {}
-	if def.has("people"):
-		if not appearance.is_empty():
-			chosen = Human.sanitize(appearance)
-		else:
-			chosen = Human.for_name(who, def["people"])
-			if not uniform.is_empty():
-				chosen.merge(uniform, true)
-				chosen = Human.sanitize(chosen)
+	var chosen := _person(def, appearance, who, uniform)
+	if not chosen.is_empty():
 		model = Human.build(self, chosen)
 	else:
 		var scenes: Array = def["scenes"]
@@ -4673,7 +5313,7 @@ func weapon_files(id: String) -> Array[String]:
 		var pick := _melee_pick(blade)
 		blade.free()
 		if pick[1] != "":
-			out.append(melee_path(pick[1]))
+			out.append_array([melee_path(pick[1]), melee_path(pick[1]).get_basename() + "_Wear.png"])
 	elif ItemDB.has_tag(id, "firearm") and not ItemDB.has_tag(id, "power"):
 		var file: String = _gun_entry(id)[1]
 		var own := OWN_GUNS + file
@@ -4682,6 +5322,17 @@ func weapon_files(id: String) -> Array[String]:
 		else:
 			out.append(WEAPONS + file)
 	return out.filter(func(path: String) -> bool: return ResourceLoader.exists(path))
+
+
+## The files gear `id` is held or worn as, a weapon's or a helmet's, each
+## with whether its meshes are read back (as in `WorldDef.art_files`).
+func gear_files(id: String) -> Dictionary:
+	var out := {}
+	for path in weapon_files(id):
+		out[path] = path.ends_with(".glb")
+	if ItemDB.has_tag(id, "helmet"):
+		out[ActorSkin.HelmetModel.MODELS[ActorSkin.helmet_design(id, str(ItemDB.item_stats(id).get("mode", "")))]] = true
+	return out
 
 
 ## How worn each of our own guns is (`gun_surface.gdshader` "wear", 0 as
@@ -4754,8 +5405,10 @@ func _clear_sight(model: Node3D, bore: Array) -> void:
 
 func _cut_bore(mesh: ArrayMesh, from: Vector3, to: Vector3, radius: float) -> ArrayMesh:
 	var out := ArrayMesh.new()
+	var cut := []
 	for i in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(i)
+		var arrays := MeshArrays.copy_of(mesh, i)
+		cut.append(arrays)
 		var mat := mesh.surface_get_material(i)
 		var glass := mat != null and mat.resource_name.to_lower().contains("glass")
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -4779,6 +5432,8 @@ func _cut_bore(mesh: ArrayMesh, from: Vector3, to: Vector3, radius: float) -> Ar
 			mat = clear
 		out.surface_set_material(i, mat)
 		out.surface_set_name(i, mesh.surface_get_name(i))
+	for i in cut.size():
+		MeshArrays.keep(out, i, cut[i])
 	return out
 
 
@@ -4797,6 +5452,12 @@ func _sight_dot(visual: Node3D, shown: bool, at: Vector3) -> void:
 	visual.add_child(dot)
 
 
+## What a gun model's mounts are kept by (`_gun_mounts`): one model is used at
+## more than one size (two pistols), so it is measured once per size.
+static func _mounts_key(model: Node3D) -> String:
+	return "%s@%.3f" % [model.get_meta("gun_file"), float(model.get_meta("gun_length", GUN_LENGTH))]
+
+
 ## Moves a gun's attachments (the "Attachments" child of `visual`, see
 ## `Gun.build_attachment`) from the greybox mounts onto its real model (the
 ## "Model" child that `weapon_model` built). Safe to call more than once.
@@ -4806,9 +5467,7 @@ func mount_attachments(visual: Node3D) -> void:
 	if model == null or not model.has_meta("gun_file"):
 		return
 	var file: String = model.get_meta("gun_file")
-	# One model is used at more than one size (two pistols), so it is
-	# measured once per size.
-	var key := "%s@%.3f" % [file, float(model.get_meta("gun_length", GUN_LENGTH))]
+	var key := _mounts_key(model)
 	if not _gun_mounts.has(key):
 		_gun_mounts[key] = _measure_mounts(model, GUN_MOUNTS.get(file, GUN_MOUNTS[DEFAULT_GUN]))
 	var mounts: Dictionary = _gun_mounts[key]
@@ -4872,6 +5531,7 @@ func dress_attachment(part: Node3D) -> void:
 	if scene == null:
 		return
 	part.set_meta("dressed", true)
+	part.set_meta("file", scene)  # See `_instance`.
 	var model := scene.instantiate() as Node3D
 	_paint_gun(model, path)
 	var lens := part.get_node_or_null("Lens") as MeshInstance3D
@@ -5076,19 +5736,47 @@ func _marker(visual: Node3D, marker_name: String) -> Marker3D:
 
 ## Finds the attachment mounts on a gun model, in the space of its parent.
 func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
-	var points := PackedVector3Array()
-	for node in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh_node := node as MeshInstance3D
-		if mesh_node.mesh == null or mesh_node.get_parent().name == "Kit":
-			continue
-		var xform := mesh_node.transform
-		var up := mesh_node.get_parent()
+	return _mounts_of(_read_gun(model), along)
+
+
+## The named markers on one of our own guns (`_read_markers`).
+const GUN_MARKERS: Array[String] = ["Grip", "Trigger", "Optic", "Muzzle", "Underbarrel", "Mag", "MagWell", "ForeGrip", "Sight"]
+
+
+## What a gun model is measured by (`_mounts_of`), read off it on the game's
+## own thread: "meshes" ([each surface's arrays, where the mesh is]), "file"
+## (its file's space) and "markers" (`GUN_MARKERS`), all in the space of its
+## parent.
+static func _read_gun(model: Node3D) -> Dictionary:
+	var to_visual := func(node: Node3D) -> Transform3D:
+		var xform := node.transform
+		var up := node.get_parent()
 		while up != null and up != model.get_parent():
 			if up is Node3D:
 				xform = (up as Node3D).transform * xform
 			up = up.get_parent()
-		for v in mesh_node.mesh.get_faces():
-			points.append(xform * v)
+		return xform
+	var meshes := []
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null or mesh_node.get_parent().name == "Kit":
+			continue
+		meshes.append([MeshArrays.triangles(mesh_node.mesh), to_visual.call(mesh_node)])
+	var markers := {}
+	for title in GUN_MARKERS:
+		var marker := model.find_child(title, true, false) as Node3D
+		if marker != null:
+			markers[title] = to_visual.call(marker)
+	var file := model.get_child(0) as Node3D if model.get_child_count() > 0 else null
+	return {"meshes": meshes, "markers": markers, "file": model.transform * file.transform if file != null else model.transform}
+
+
+## `_measure_mounts` from what `_read_gun` read. Numbers only: any thread.
+static func _mounts_of(read: Dictionary, along: Dictionary) -> Dictionary:
+	var points := PackedVector3Array()
+	for entry: Array in read["meshes"]:
+		for arrays: Array in entry[0]:
+			points.append_array((entry[1] as Transform3D) * MeshArrays.corners_of(arrays))
 	if points.is_empty():
 		return {}
 	var low := points[0]
@@ -5123,8 +5811,7 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 	if along.has("scope"):
 		# Read through the model's own placing (`_fit`), the file's space
 		# to the gun's visual.
-		var glb := model.get_child(0) as Node3D
-		var to_visual := model.transform * glb.transform
+		var to_visual: Transform3D = read["file"]
 		var scope: Array = along["scope"]
 		out["scope"] = to_visual * (scope[0] as Vector3)
 		out["scope_radius"] = float(scope[1]) * to_visual.basis.get_scale().x
@@ -5165,7 +5852,7 @@ func _measure_mounts(model: Node3D, along: Dictionary) -> Dictionary:
 		out["hold_up"] = Vector3(0.0, 1.0, float(hold[5])).normalized()
 		out["trigger"] = at.call(float(hold[1]), float(hold[2]))
 		out["fore"] = at.call(float(hold[3]), float(hold[4]))
-	_read_markers(model, out)
+	_read_markers(read["markers"], out)
 	return out
 
 
@@ -5190,48 +5877,36 @@ func _fold_own_parts(model: Node3D, fitted: Node3D) -> void:
 ## The fist closes on the "Grip" marker, the off hand's fist sits
 ## `FORE_CUP` under the "ForeGrip" palm, the eye looks along "Sight", and
 ## the attachments go on "Optic", "Muzzle", "Underbarrel" and "Mag".
-func _read_markers(model: Node3D, out: Dictionary) -> void:
-	var grip := model.find_child("Grip", true, false) as Node3D
-	if grip == null:
+static func _read_markers(markers: Dictionary, out: Dictionary) -> void:
+	if not markers.has("Grip"):
 		return
-	var to_visual := func(node: Node3D) -> Transform3D:
-		var xform := node.transform
-		var up := node.get_parent()
-		while up != null and up != model.get_parent():
-			if up is Node3D:
-				xform = (up as Node3D).transform * xform
-			up = up.get_parent()
-		return xform
-	var spot := func(name: String) -> Variant:
-		var node := model.find_child(name, true, false) as Node3D
-		return null if node == null else (to_visual.call(node) as Transform3D)
-	var g: Transform3D = to_visual.call(grip)
+	var g: Transform3D = markers["Grip"]
 	out["hold"] = g.origin
 	out["hold_up"] = g.basis.y.normalized()
 	out["marked"] = true
 	for pair: Array in [["Trigger", "trigger"], ["Optic", "optic"], ["Muzzle", "muzzle"], ["Underbarrel", "grip"],
 			["Mag", "magazine"]]:
-		var at: Variant = spot.call(pair[0])
+		var at: Variant = markers.get(pair[0])
 		if at != null:
 			out[pair[1]] = (at as Transform3D).origin
 	# A gun of ours with no "Mag" marker takes no box magazine (the pump
 	# shotgun feeds from its tube): a fitted one still counts, unseen.
-	if spot.call("Mag") == null:
+	if not markers.has("Mag"):
 		out.erase("magazine")
 		out["no_magazine"] = true
 	# A magazine hangs the way the gun's own goes in, raked like it (a
 	# grip magazine down the grip).
-	var well: Variant = spot.call("MagWell")
+	var well: Variant = markers.get("MagWell")
 	if well != null and out.has("magazine"):
 		out["magazine_up"] = (well as Transform3D).basis.y.normalized()
-	var fore: Variant = spot.call("ForeGrip")
+	var fore: Variant = markers.get("ForeGrip")
 	if fore != null:
 		var f: Transform3D = fore
 		out["fore"] = f.origin - f.basis.y.normalized() * FORE_CUP * f.basis.get_scale().y
-	var optic: Variant = spot.call("Optic")
+	var optic: Variant = markers.get("Optic")
 	if optic != null:
 		out["rail"] = (optic as Transform3D).origin.y
-	var sight: Variant = spot.call("Sight")
+	var sight: Variant = markers.get("Sight")
 	if sight != null:
 		out["sight"] = (sight as Transform3D).origin
 		out["irons"] = false
@@ -5251,7 +5926,7 @@ const FORE_REACH := 0.26
 const FORE_CUP := 0.015
 
 
-func _measure_hold(points: PackedVector3Array, low: Vector3, high: Vector3, out: Dictionary) -> void:
+static func _measure_hold(points: PackedVector3Array, low: Vector3, high: Vector3, out: Dictionary) -> void:
 	var size_cell := maxf((high.z - low.z) / 160.0, 0.0015)
 	var nz := int((high.z - low.z) / size_cell) + 2
 	var ny := int((high.y - low.y) / size_cell) + 2
@@ -5337,7 +6012,7 @@ func _measure_hold(points: PackedVector3Array, low: Vector3, high: Vector3, out:
 ## the solid behind the guard runs on back (a stock's wrist, as on a pump
 ## gun), the hand closes just behind the guard and the grip leans back
 ## along the wrist's underside.
-func _trace_grip(solid: PackedByteArray, guard: Dictionary, nz: int, ny: int, cells: Callable) -> Dictionary:
+static func _trace_grip(solid: PackedByteArray, guard: Dictionary, nz: int, ny: int, cells: Callable) -> Dictionary:
 	var mids := PackedVector2Array()
 	var unders := PackedVector2Array()
 	var widest: int = cells.call(0.055)
@@ -5392,7 +6067,7 @@ func _trace_grip(solid: PackedByteArray, guard: Dictionary, nz: int, ny: int, ce
 
 ## Fills the connected empty cells from `todo` with `id` and returns the
 ## region's extent in cells.
-func _flood(solid: PackedByteArray, mark: PackedInt32Array, todo: Array, nz: int, ny: int, id: int) -> Dictionary:
+static func _flood(solid: PackedByteArray, mark: PackedInt32Array, todo: Array, nz: int, ny: int, id: int) -> Dictionary:
 	var region := {"front": nz, "back": -1, "top": -1, "bottom": ny, "cells": 0}
 	while not todo.is_empty():
 		var at: int = todo.pop_back()
@@ -5514,7 +6189,7 @@ func _gun_outline(model: Node3D, key: String) -> Array:
 			if up is Node3D:
 				xform = (up as Node3D).transform * xform
 			up = up.get_parent()
-		var faces := mesh_node.mesh.get_faces()
+		var faces := MeshArrays.corners(mesh_node.mesh)
 		for f in range(0, faces.size(), 3):
 			var a := xform * faces[f]
 			var b := xform * faces[f + 1]
@@ -5786,7 +6461,7 @@ func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: flo
 		if mesh == null:
 			continue
 		# Along every edge, since a low-poly haft has corners only at its ends.
-		var faces := mesh.get_faces()
+		var faces := MeshArrays.corners(mesh)
 		for f in range(0, faces.size() - 2, 3):
 			for e in 3:
 				var a := xforms[i] * faces[f + e]
@@ -5811,8 +6486,10 @@ func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: flo
 		var inverse := xforms[i].affine_inverse()
 		var made := ArrayMesh.new()
 		var touched := false
+		var slim := []
 		for surface in mesh.get_surface_count():
-			var arrays := mesh.surface_get_arrays(surface)
+			var arrays := MeshArrays.copy_of(mesh, surface)
+			slim.append(arrays)
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			for k in points.size():
 				var q := xforms[i] * points[k]
@@ -5826,6 +6503,8 @@ func _slimmed(holder: Node3D, meshes: Array[Node], handle: Dictionary, grip: flo
 			made.add_surface_from_arrays(mesh.surface_get_primitive_type(surface), arrays)
 		if touched:
 			out[i] = made
+			for surface in slim.size():
+				MeshArrays.keep(made, surface, slim[surface])
 	return out
 
 
@@ -5862,31 +6541,149 @@ const MELEE_CLIPS := "res://assets/characters/humans/clips/verge_%s_%s.glb"
 ## "set@build" -> {"anims": {clip name -> Animation}, "marks": {clip name ->
 ## {mark -> frame}}, "fps": frames a second}, loaded the first time asked.
 var _melee_clips := {}
+## What a body of a build reads of those sets, worked out for the first one
+## (`MeleeClips._book`).
+var melee_books := {}
 
 
 ## The clip set `set` (as "sword") made for a body of `build`, as
 ## {"anims", "marks", "fps"}, or {} when there is none (another body).
 func melee_clips(set_name: String, build: String) -> Dictionary:
+	know_build(build)
 	var key := set_name + "@" + build
 	if not _melee_clips.has(key):
-		var found := {}
-		var path := MELEE_CLIPS % [set_name, build]
-		if ResourceLoader.exists(path):
-			var scene := load(path) as PackedScene
-			var root: Node = scene.instantiate() if scene != null else null
-			var player: AnimationPlayer = root.find_child("AnimationPlayer", true, false) if root != null else null
-			var anims := {}
-			if player != null:
-				for clip: StringName in player.get_animation_list():
-					anims[String(clip)] = player.get_animation(clip)
-			if root != null:
-				root.free()
-			var marks: JSON = load(path + ".marks.json") if ResourceLoader.exists(path + ".marks.json") else null
-			if not anims.is_empty() and marks != null and marks.data is Dictionary:
-				found = {"anims": anims, "marks": marks.data.get("clips", {}), "fps": float(marks.data.get("fps", 30)),
-						"reach": marks.data.get("reach", {}), "slide": marks.data.get("slide", {})}
-		_melee_clips[key] = found
+		_melee_clips[key] = _clips_in(Array(_clip_files(set_name, build)).map(func(path: String) -> Resource: return load(path)))
 	return _melee_clips[key]
+
+
+## The files a set of clips is in, the clips and their marks, or none.
+static func _clip_files(set_name: String, build: String) -> PackedStringArray:
+	var path := MELEE_CLIPS % [set_name, build]
+	return [path, path + ".marks.json"] if ResourceLoader.exists(path) and ResourceLoader.exists(path + ".marks.json") else []
+
+
+## `melee_clips` out of its two files. Any thread.
+static func _clips_in(files: Array) -> Dictionary:
+	if files.size() < 2 or files[0] == null or files[1] == null or not (files[1] as JSON).data is Dictionary:
+		return {}
+	var root := (files[0] as PackedScene).instantiate()
+	var player := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var anims := {}
+	if player != null:
+		for clip: StringName in player.get_animation_list():
+			anims[String(clip)] = player.get_animation(clip)
+	root.free()
+	var marks: Dictionary = (files[1] as JSON).data
+	return {"anims": anims, "marks": marks.get("clips", {}), "fps": float(marks.get("fps", 30)),
+			"reach": marks.get("reach", {}), "slide": marks.get("slide", {})} if not anims.is_empty() else {}
+
+
+## What every body of a build shares, learned by a worker before the first of
+## them is dressed (`learn_build`): 50 ms and more, all in one frame, when
+## that body has to work it out itself.
+class Learning extends RefCounted:
+	## Each set of clips' files (`_clip_files`), and those that are in by path.
+	var paths := {}
+	var files := {}
+	## A body of the build, never in the tree, for the worker to read.
+	var rig: Node3D
+	var skeleton: Skeleton3D
+	## Every set of clips by name (`melee_clips`), what the body's library
+	## takes from them (`_body_clips_of`) and how melee reads them
+	## (`MeleeClips.make_book`).
+	var sets := {}
+	var clips := {}
+	var book := {}
+	## Its boots (`BootShape`), null when they are made already.
+	var boots: MeshArrays.Draft
+	var work: LongJobs.Job
+
+
+## The builds being learned, and those there is nothing left to learn ahead of.
+var _learning := {}
+var _builds_known := {}
+
+
+## Has other threads learn what the bodies of `build` share. True once it is
+## known: ask again every frame until it is.
+func learn_build(build: String) -> bool:
+	if _builds_known.has(build):
+		return true
+	var job: Learning = _learning.get(build)
+	if job == null:
+		job = Learning.new()
+		job.rig = _instance(Human.rig_path(build))
+		job.skeleton = job.rig.find_child("Skeleton3D", true, false) as Skeleton3D if job.rig != null else null
+		if job.skeleton == null:
+			_builds_known[build] = true
+			return true
+		SuitShape.apply(job.rig, build)
+		Human.HeadShape.learn(job.skeleton, build)
+		job.boots = Human.BootShape.ask(job.rig, build)
+		for set_name: String in MeleeClips.SETS.keys() + BODY_SETS.keys():
+			job.paths[set_name] = _clip_files(set_name, build)
+			for path: String in job.paths[set_name]:
+				ResourceLoader.load_threaded_request(path)
+		_learning[build] = job
+	if job.work == null:
+		if not _clips_are_in(job, false):
+			return false
+		job.work = LongJobs.start(_learn.bind(job))
+	if not LongJobs.is_done(job.work):
+		return false
+	know_build(build)
+	# And the body worn gear is fitted over, which nobody waits for here.
+	off_thread(self, WornFit.body.bind(build), true)
+	return true
+
+
+## Takes in the clips that have been loaded; with `wait`, all of them.
+static func _clips_are_in(job: Learning, wait: bool) -> bool:
+	for paths: PackedStringArray in job.paths.values():
+		for path in paths:
+			if job.files.has(path):
+				continue
+			if not wait and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				return false
+			job.files[path] = ResourceLoader.load_threaded_get(path)
+	return true
+
+
+## What there is to learn of a build. Touches nothing but the job and the
+## clips it was given, loads nothing: the main thread may have to wait for it.
+static func _learn(job: Learning) -> void:
+	for set_name: String in job.paths:
+		job.sets[set_name] = _clips_in(Array(job.paths[set_name]).map(func(path: String) -> Resource: return job.files[path]))
+	job.clips = _body_clips_of(job.sets)
+	job.book = MeleeClips.make_book(job.sets, job.skeleton)
+	if job.boots != null:
+		Human.BootShape.shape(job.boots)
+
+
+## Takes over what is learned of `build`, waiting for a worker still at it:
+## it changes the very clips it reads, so nobody else may touch them till
+## then. From here on whatever is missing is worked out as it is asked for.
+func know_build(build: String) -> void:
+	if _builds_known.has(build):
+		return
+	_builds_known[build] = true
+	var job: Learning = _learning.get(build)
+	if job == null:
+		return
+	_learning.erase(build)
+	if job.work != null:
+		LongJobs.finish(job.work)
+	else:
+		_clips_are_in(job, true)
+		_learn(job)
+	for set_name: String in job.sets:
+		_melee_clips[set_name + "@" + build] = job.sets[set_name]
+	_body_clips[build] = job.clips
+	melee_books[MeleeClips.book_key(build, job.skeleton)] = job.book
+	if job.boots != null:
+		Human.BootShape.take(build, job.boots)
+	use_gait(job.rig, build)
+	job.rig.free()
 
 
 ## The walk and run cycles keyed in Blender (`tools/blender/clips/gait.py`, the
@@ -5923,30 +6720,36 @@ const JUMP_CLIPS := {"Jump": "Verge_Jump", "Leap_L": "Verge_Leap_L", "Leap_R": "
 const STANCE_CLIPS := {"Idle_Stand": "Verge_Idle"}
 
 
+## The sets a body's own library takes clips from (`use_gait`): set -> the
+## library's name for each clip -> its name in the set.
+const BODY_SETS := {"stance": STANCE_CLIPS, "gait": GAIT_CLIPS, "crouch": CROUCH_CLIPS, "jump": JUMP_CLIPS, "roll": ROLL_CLIPS}
+## build -> what its bodies' library takes from them (`_body_clips_of`).
+var _body_clips := {}
+
+
 ## Puts the Blender walk and run cycles and the breathing stand (`STANCE_CLIPS`) in
 ## place of the library's in `rig`'s AnimationPlayer, a body of `build`. The library is the body file's own,
 ## shared by every body of that build, so this swaps it once; the rest of
 ## the game (`Locomotion` measuring the stride, `ActorSkin` looping it)
 ## reads "Run", "Sprint" and the strafes as before.
 func use_gait(rig: Node, build: String) -> void:
+	know_build(build)
 	var player := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if player == null or not player.has_animation_library(""):
 		return
+	if not _body_clips.has(build):
+		var sets := {}
+		for set_name: String in BODY_SETS:
+			sets[set_name] = melee_clips(set_name, build)
+		_body_clips[build] = _body_clips_of(sets)
 	var library := player.get_animation_library("")
-	var stance := melee_clips("stance", build)
-	if not stance.is_empty():
-		for clip: String in STANCE_CLIPS:
-			var idle: Animation = stance["anims"].get(STANCE_CLIPS[clip])
-			if idle == null or (library.has_animation(clip) and library.get_animation(clip) == idle):
+	var clips: Dictionary = _body_clips[build]
+	for clip: String in clips:
+		if library.has_animation(clip):
+			if library.get_animation(clip) == clips[clip]:
 				continue
-			_trim_clip(idle)
-			if library.has_animation(clip):
-				library.remove_animation(clip)
-			library.add_animation(clip, idle)
-	_use_clips(library, "gait", GAIT_CLIPS, build)
-	_use_clips(library, "crouch", CROUCH_CLIPS, build)
-	_use_clips(library, "jump", JUMP_CLIPS, build)
-	_use_clips(library, "roll", ROLL_CLIPS, build)
+			library.remove_animation(clip)
+		library.add_animation(clip, clips[clip])
 
 
 ## The name of a clip `share` of the way from `a` to `b`, two clips in
@@ -5989,31 +6792,35 @@ static func mixed_clip(library: AnimationLibrary, a: String, b: String, share: f
 	return made
 
 
-## Puts the clips of the set `set_name` in a body's library, by `clips`: the
-## library's name for each -> its name in the set.
-func _use_clips(library: AnimationLibrary, set_name: String, clips: Dictionary, build: String) -> void:
-	var found := melee_clips(set_name, build)
-	if found.is_empty():
-		return
-	for clip: String in clips:
-		var anim: Animation = found["anims"].get(clips[clip])
-		if anim == null or (library.has_animation(clip) and library.get_animation(clip) == anim):
+## The clips a body's library takes from `sets` (name -> `melee_clips`), by its own
+## name for each, made ready to play there. Any thread.
+static func _body_clips_of(sets: Dictionary) -> Dictionary:
+	var out := {}
+	for set_name: String in BODY_SETS:
+		var found: Dictionary = sets[set_name]
+		if found.is_empty():
 			continue
-		_trim_clip(anim)
-		# Grounded as keyed: `Locomotion`'s settle leaves it whole.
-		anim.set_meta("grounded", true)
-		# Keyed at the speed the game plays it (`gait.py`'s `pace`, m/s, in
-		# the clip's marks): `Locomotion` plays it by that.
-		var marks: Variant = found["marks"].get(clips[clip])
-		if marks is Dictionary and float((marks as Dictionary).get("pace", 0.0)) > 0.0:
-			anim.set_meta("pace", float((marks as Dictionary)["pace"]))
-			# A strafe's way and which way its legs face (radians to the left).
-			anim.set_meta("heading", float((marks as Dictionary).get("heading", 0.0)))
-			anim.set_meta("legs_yaw", float((marks as Dictionary).get("legs_yaw", 0.0)))
-			_speed_up(anim, float((marks as Dictionary).get("rate", 1.0)))
-		if library.has_animation(clip):
-			library.remove_animation(clip)
-		library.add_animation(clip, anim)
+		for clip: String in BODY_SETS[set_name]:
+			var named: String = BODY_SETS[set_name][clip]
+			var anim: Animation = found["anims"].get(named)
+			if anim == null:
+				continue
+			_trim_clip(anim)
+			out[clip] = anim
+			if set_name == "stance":
+				continue
+			# Grounded as keyed: `Locomotion`'s settle leaves it whole.
+			anim.set_meta("grounded", true)
+			# Keyed at the speed the game plays it (`gait.py`'s `pace`, m/s, in
+			# the clip's marks): `Locomotion` plays it by that.
+			var marks: Variant = found["marks"].get(named)
+			if marks is Dictionary and float((marks as Dictionary).get("pace", 0.0)) > 0.0:
+				anim.set_meta("pace", float((marks as Dictionary)["pace"]))
+				# A strafe's way and which way its legs face (radians to the left).
+				anim.set_meta("heading", float((marks as Dictionary).get("heading", 0.0)))
+				anim.set_meta("legs_yaw", float((marks as Dictionary).get("legs_yaw", 0.0)))
+				_speed_up(anim, float((marks as Dictionary).get("rate", 1.0)))
+	return out
 
 
 ## Plays `anim` `rate` times faster, for a clip keyed that much more finely
@@ -6254,7 +7061,7 @@ func _measure_handle(holder: Node3D) -> Dictionary:
 			if up is Node3D:
 				xform = (up as Node3D).transform * xform
 			up = up.get_parent()
-		for v in mesh_node.mesh.get_faces():
+		for v in MeshArrays.corners(mesh_node.mesh):
 			points.append(xform * v)
 	if points.size() < 3:
 		return {}
@@ -6270,15 +7077,15 @@ func _measure_handle(holder: Node3D) -> Dictionary:
 	for i in count:
 		lows.append(Vector3.INF)
 		highs.append(-Vector3.INF)
-	# Every triangle, sampled finer than a slice, so long faces count too.
+	# Every triangle's sides, sampled finer than a slice, so long faces count
+	# too: what a slice cuts from a face is widest on its sides.
 	for i in range(0, points.size() - 2, 3):
-		var a := points[i]
-		var b := points[i + 1]
-		var c := points[i + 2]
-		var steps := mini(int(maxf(absf(a.y - b.y), maxf(absf(b.y - c.y), absf(a.y - c.y))) / (slice * 0.5)) + 1, 400)
-		for u in steps + 1:
-			for v in steps + 1 - u:
-				var q := a + (b - a) * (float(u) / steps) + (c - a) * (float(v) / steps)
+		for side in 3:
+			var a := points[i + side]
+			var b := points[i + (side + 1) % 3]
+			var steps := mini(int(absf(a.y - b.y) / (slice * 0.5)) + 1, 400)
+			for step in steps:
+				var q := a.lerp(b, float(step) / steps)
 				var row := clampi(int((q.y - low.y) / slice), 0, count - 1)
 				lows[row] = lows[row].min(q)
 				highs[row] = highs[row].max(q)
@@ -6429,7 +7236,7 @@ func _top_of(mesh: Mesh, surface: int, xform: Transform3D) -> Vector3:
 	var key := "top/%d/%d/%s" % [mesh.get_instance_id(), surface, xform]
 	if not _spans.has(key):
 		var top := Vector3(0.0, -INF, 0.0)
-		for v: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+		for v: Vector3 in MeshArrays.of(mesh, surface)[Mesh.ARRAY_VERTEX]:
 			var at := xform * v
 			if at.y > top.y:
 				top = at
@@ -6474,7 +7281,7 @@ func _surface_span(mesh: Mesh, surface: int, xform: Transform3D) -> Vector2:
 	if _spans.has(key):
 		return _spans[key]
 	var span := Vector2(INF, -INF)
-	var verts: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+	var verts: PackedVector3Array = MeshArrays.of(mesh, surface)[Mesh.ARRAY_VERTEX]
 	for v in verts:
 		var y := (xform * v).y
 		span = Vector2(minf(span.x, y), maxf(span.y, y))
@@ -6586,7 +7393,7 @@ func _surface_box(mesh: Mesh, surface: int) -> AABB:
 	var key := "box/%d/%d" % [mesh.get_instance_id(), surface]
 	if _spans.has(key):
 		return _spans[key]
-	var verts: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+	var verts: PackedVector3Array = MeshArrays.of(mesh, surface)[Mesh.ARRAY_VERTEX]
 	var box := AABB(verts[0], Vector3.ZERO) if not verts.is_empty() else mesh.get_aabb()
 	for v in verts:
 		box = box.expand(v)
@@ -6636,6 +7443,7 @@ func _tech_material(source: BaseMaterial3D, glow: Color, strength: float, wear: 
 ## [code length, names].
 static var _uniforms := {}
 static var _uniform_regex: RegEx
+static var _include_regex: RegEx
 
 
 ## A copy of `mat` as `duplicate()` makes it (shader, priority, next pass,
@@ -6665,13 +7473,28 @@ static func _uniform_names(shader: Shader) -> PackedStringArray:
 	var known: Variant = _uniforms.get(shader.get_instance_id())
 	if known != null and int(known[0]) == code.length():
 		return known[1]
-	if _uniform_regex == null:
-		_uniform_regex = RegEx.create_from_string("(?m)^[ \\t]*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")
 	var names := PackedStringArray()
-	for found in _uniform_regex.search_all(code):
-		names.append(found.get_string(1))
+	_read_uniforms(code, names, PackedStringArray())
 	_uniforms[shader.get_instance_id()] = [code.length(), names]
 	return names
+
+
+## Adds the uniforms `code` declares to `names`, those of the files it
+## includes too (`read` are the ones gone through).
+static func _read_uniforms(code: String, names: PackedStringArray, read: PackedStringArray) -> void:
+	if _uniform_regex == null:
+		_uniform_regex = RegEx.create_from_string("(?m)^[ \\t]*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")
+		_include_regex = RegEx.create_from_string("(?m)^[ \\t]*#include\\s+\"([^\"]+)\"")
+	for found in _uniform_regex.search_all(code):
+		names.append(found.get_string(1))
+	for found in _include_regex.search_all(code):
+		var path := found.get_string(1)
+		if path in read:
+			continue
+		read.append(path)
+		var file := load(path) as ShaderInclude
+		if file != null:
+			_read_uniforms(file.code, names, read)
 
 
 ## The folded copy of the drawn-out material `full` (one marked "tech_fold"),
@@ -7165,44 +7988,70 @@ func _dress_depot(zone: Depot) -> void:
 ## a dummy dressed in it instead of the item, and a "piece" ([file,
 ## surfaces], `base_kit`) one of the base kit's models.
 ##
-## While decoration is spread (`spread_dressing`) the heavy half (merging and
-## simplifying, plain arrays) runs off the frame, and dummies, the dearest
-## of them, are dressed one after another, a piece a frame, never holding up
-## an arrival. Else it is all done at once.
+## While decoration is spread (`spread_dressing`) the heavy half (building what
+## a dummy wears, posing, merging and simplifying: plain arrays) runs off the
+## frame, several displays side by side, and what is made of it waits its
+## turn like any step. The lane waits for them. Else it is all done at once.
 func _dress_display(display: Node3D) -> void:
 	if not is_instance_valid(display):
 		return
 	var spread := spread_dressing or display.has_meta("dress_spread")
-	if spread and display.has_meta("form"):
-		_forms_waiting.append(display.get_instance_id())
-		if not _forming:
-			_dress_forms()
+	if not display.has_meta("form"):
+		_dress_shown(display, spread)
 		return
-	_dress_shown(display, spread)
+	_forming += 1
+	await _dress_shown(display, spread)
+	_forming -= 1
+	if _forming == 0:
+		ShowForm.let_go()
 
 
-## Dummies still to dress (`_dress_display`), by id, and whether one is
-## being dressed.
-var _forms_waiting: Array[int] = []
-var _forming := false
+## How many dummies are being dressed just now: the bodies they are made from
+## are let go with the last of them (`ShowForm.let_go`).
+var _forming := 0
 
 
-func _dress_forms() -> void:
-	_forming = true
-	while not _forms_waiting.is_empty():
+## Waits, the frames going on, until the workers are done with the worn
+## surfaces under `model` (`GearShapes.Unfinished`); then for its turn. False
+## if it went meanwhile.
+func _worn_ready(model: Variant) -> bool:
+	var placed := _placed(model)
+	_off_frame += 1
+	while is_instance_valid(model) and not GearShapes.ready(model):
 		await get_tree().process_frame
-		var display := instance_from_id(_forms_waiting.pop_front()) as Node3D
-		if display != null:
-			await _dress_shown(display, true)
-	ShowForm.let_go()
-	_forming = false
+	_off_frame -= 1
+	await _turn()
+	return _still_there(model, placed)
 
 
-## Waits a frame if `spread`; false if `node` went meanwhile.
-func _rest(node: Variant, spread: bool) -> bool:
+## Has the workers build the worn gear `recipes` name ([key, what builds it]
+## each: `ActorSkin.frame_recipes` and its like) and waits until it is all
+## there to be hung up, the frames going on; then for its turn. At once if not
+## `spread`: each piece is then built as it is asked for. False if `node` went
+## meanwhile.
+func gear_ready(node: Variant, recipes: Array, spread := spread_dressing) -> bool:
+	if not spread:
+		return true
+	var placed := _placed(node)
+	_off_frame += 1
+	while is_instance_valid(node):
+		var there := true
+		for recipe: Array in recipes:
+			there = GearShapes.prepare(recipe[0], recipe[1]) and there
+		if there:
+			break
+		await get_tree().process_frame
+	_off_frame -= 1
+	await _turn()
+	return _still_there(node, placed)
+
+
+## Waits its turn (`_turn`) if `spread`; false if `node` went meanwhile.
+func rest(node: Variant, spread: bool) -> bool:
+	var placed := _placed(node)
 	if spread:
-		await get_tree().process_frame
-	return is_instance_valid(node)
+		await _turn()
+	return _still_there(node, placed)
 
 
 func _dress_shown(display: Node3D, spread: bool) -> void:
@@ -7210,13 +8059,22 @@ func _dress_shown(display: Node3D, spread: bool) -> void:
 	if not is_instance_valid(display) or not display.has_meta("still"):
 		return
 	var model := display.get_node_or_null("Model") as Node3D
-	if display.has_meta("form") and not await _rest(display, spread):
+	if model == null:
 		return
-	bake_still(model, float(display.get_meta("still")), bool(display.get_meta("still_shadow", false)))
+	var reach := float(display.get_meta("still"))
+	var shadows := bool(display.get_meta("still_shadow", false))
+	# Worn gear's surface is on a worker still: baking it now would wait.
+	if spread and not await _worn_ready(model):
+		return
+	var plan := _still_plan(model, shadows)
+	var joined: Variant = await off_thread(model, _still_arrays.bind(plan), spread)
+	if joined == null:
+		return
+	_put_still(model, plan, joined, reach, shadows)
 	if display.has_meta("still_near"):
-		if display.has_meta("form") and not await _rest(display, spread):
+		if not await rest(model, spread):
 			return
-		await _far_still(model, float(display.get_meta("still_near")), float(display.get_meta("still")),
+		await _far_still(model, float(display.get_meta("still_near")), reach,
 				float(display.get_meta("still_detail", FAR_STILL_DETAIL)), spread)
 	if is_instance_valid(display) and display.has_meta("copies"):
 		_copy_still(model, display.get_meta("copies"))
@@ -7270,17 +8128,26 @@ func _far_still(model: Node3D, near: float, reach: float, detail := FAR_STILL_DE
 		var place := _relative(model, piece)
 		for s in piece.mesh.get_surface_count():
 			var mat := piece.get_active_material(s)
+			var painted_with: Texture2D = null
 			if mat is BaseMaterial3D:
-				baker._image((mat as BaseMaterial3D).albedo_texture)
+				painted_with = (mat as BaseMaterial3D).albedo_texture
 			elif mat is ShaderMaterial:
-				baker._image((mat as ShaderMaterial).get_shader_parameter("base_tex") as Texture2D)
+				painted_with = (mat as ShaderMaterial).get_shader_parameter("base_tex") as Texture2D
+			# One with a file is read from that, on the other thread.
+			if not painted_with is CompressedTexture2D:
+				PoseBaker._image(painted_with)
 			parts.append([MeshArrays.of(piece.mesh, s), null, place, null])
 			painted.append(mat)
 	var most := int(clampf(box.get_longest_axis_size() * detail, FAR_STILL_LIMITS.x, FAR_STILL_LIMITS.y * detail / FAR_STILL_DETAIL))
 	var made: Variant = await off_thread(model, func() -> Array:
-		for i in parts.size():
-			parts[i][3] = baker._colours(painted[i], parts[i][0])
-		return [_light_arrays(PoseBaker.build(parts), most), plans.map(_steps)], spread)
+		var key := [most, _painted_alike(baker, parts, painted)]
+		var light: Variant = _simplified.known(key)
+		if light == null:
+			for i in parts.size():
+				parts[i][3] = baker._colours(painted[i], parts[i][0])
+			light = _light_arrays(PoseBaker.build(parts), most)
+			_simplified.keep(key, light)
+		return [light, plans.map(_steps)], spread)
 	baker.free()
 	if made == null:
 		return
@@ -7309,6 +8176,26 @@ func _far_still(model: Node3D, near: float, reach: float, detail := FAR_STILL_DE
 	far.custom_aabb = box
 
 
+## What goods on show were simplified to (`_far_still`, `_steps`), by what
+## went in: a place shows the same ones every visit, and simplifying the
+## Concourse's again held the lane for a second. Their far copies are kept
+## and which triangles each step leaves, some 10 MB: no mesh and no picture.
+static var _simplified := MeshArrays.Kept.new()
+
+
+## The same for `parts` (`PoseBaker.build`) of the same shapes, placed alike
+## and `painted` alike, going by the colours of a few points of each. Runs on
+## any thread.
+static func _painted_alike(baker: PoseBaker, parts: Array, painted: Array[Material]) -> Array:
+	var out := []
+	for i in parts.size():
+		var arrays: Array = parts[i][0]
+		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var some := PackedInt32Array(range(0, count, maxi(1, count / 32)))
+		out.append([MeshArrays.alike(arrays), parts[i][2], hash(baker._colours(painted[i], MeshArrays.picked(arrays, some)))])
+	return out
+
+
 ## What `_steps` needs of a baked piece's mesh, a surface at a time: its
 ## arrays, material and format. Empty for one too light to need steps.
 static func _step_plan(mesh: ArrayMesh) -> Array:
@@ -7335,10 +8222,20 @@ static func _step_plan(mesh: ArrayMesh) -> Array:
 static func _steps(plan: Array) -> ImporterMesh:
 	if plan.is_empty():
 		return null
+	var keys := plan.map(func(surface: Array) -> Array: return MeshArrays.alike(surface[0]))
+	var known := keys.map(func(key: Array) -> Variant: return _simplified.known(key))
+	var fresh := known.has(null)
 	var importer := ImporterMesh.new()
-	for surface: Array in plan:
-		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, surface[0], [], {}, surface[1], "", surface[2])
-	importer.generate_lods(60.0, 25.0, [])
+	for s in plan.size():
+		var surface: Array = plan[s]
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, surface[0], [], {} if fresh else known[s], surface[1], "", surface[2])
+	if fresh:
+		importer.generate_lods(60.0, 25.0, [])
+		for s in plan.size():
+			var steps := {}
+			for l in importer.get_surface_lod_count(s):
+				steps[importer.get_surface_lod_size(s, l)] = importer.get_surface_lod_indices(s, l)
+			_simplified.keep(keys[s], steps)
 	return importer
 
 
@@ -7373,8 +8270,8 @@ static func _light_mesh(light: Array) -> ArrayMesh:
 		_far_still_mat.metallic = 0.1
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, light)
-	MeshArrays.keep(mesh, 0, light)
 	mesh.surface_set_material(0, _far_still_mat)
+	MeshArrays.keep(mesh, 0, light)
 	return mesh
 
 
@@ -7447,12 +8344,7 @@ func _dress_display_model(display: Node3D, spread := false) -> void:
 			child.free()
 		var made: Node3D = null
 		if display.has_meta("form"):
-			made = await ShowForm.build(self, display.get_meta("form"), _rest.bind(spread))
-			if not spread:
-				ShowForm.let_go()
-			if not is_instance_valid(display):
-				made.free()
-				return
+			made = await ShowForm.build(self, display.get_meta("form"), display, spread)
 		else:
 			var piece: Array = display.get_meta("piece")
 			made = base_kit(piece[0], piece[1])
@@ -7462,8 +8354,13 @@ func _dress_display_model(display: Node3D, spread := false) -> void:
 	if display.has_meta("still") and (ItemDB.has_tag(id, "helmet") or ItemDB.has_tag(id, "backpack")):
 		# On a shop's shelf or hook, front to the room.
 		model.set_meta("dressed", true)
-		var gear: Node3D = ShowForm.helmet_model(id, ShowForm.HELMET_SIZE * 1.15) if ItemDB.has_tag(id, "helmet") \
-				else PackModel.display(int(ItemDB.item_stats(id).get("pack_size", 1)), ActorSkin.FRAME_STYLES["trooper"])
+		var helmet := ItemDB.has_tag(id, "helmet")
+		var size := int(ItemDB.item_stats(id).get("pack_size", 1))
+		var style: Dictionary = ActorSkin.FRAME_STYLES["trooper"]
+		if not await gear_ready(display, [ShowForm.helmet_recipe(id, ShowForm.HELMET_SIZE * 1.15)] if helmet
+				else PackModel.recipes(size, "", style).values(), spread):
+			return
+		var gear: Node3D = ShowForm.helmet_model(id, ShowForm.HELMET_SIZE * 1.15) if helmet else PackModel.display(size, style)
 		gear.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO) * gear.transform
 		model.add_child(gear)
 		return
@@ -7614,14 +8511,18 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 		else:
 			mesh_node.material_override = _worn(source, wear, 0.7, vehicle_finish(source),
 					absf(_relative(model, mesh_node).basis.get_scale().x))
+	# One on show for good is baked whole instead, now it is dressed
+	# (`_dress_shown`).
+	if vehicle.has_meta("still"):
+		return
 	# A parked vehicle was a draw for every panel, strut and bolt (about fifty
 	# a bike): its still pieces are one mesh per material now. Named pieces
 	# (thrusters, engines, the canopy) and anything under a moving part (a
 	# walker's legs, an airship's weak spots) stay as they are.
-	merge_pieces(model, true, false, true)
+	merge_spread(model, true, false, true)
 	# A wheel or a steering pivot turns as one: its own pieces are merged
 	# among themselves ("merge", `VehicleModel._wheel_set`, `_pivot`).
 	var turning := model.find_children("*", "Node3D", true, false).filter(
 			func(part: Node) -> bool: return part.get_meta("merge", false))
 	for part: Node3D in turning:
-		merge_pieces(part, true, false, true)
+		merge_spread(part, true, false, true)

@@ -389,8 +389,9 @@ static var _shared := {}
 ## The ground may be worked out on another thread ahead of a visit
 ## (`prepare_shared`); whoever comes second waits for the first.
 static var _ground_lock := Mutex.new()
-## The shared ground, { heights, collision }, kept apart from `_shared` so
-## only this is ever touched from two threads, and only under the lock.
+## The shared ground, { heights, collision, tiles, solid, far_land }, kept
+## apart from `_shared` so only this is ever touched from two threads, and
+## only under the lock.
 static var _ground_shared := {}
 
 var nav_region: NavigationRegion3D
@@ -458,34 +459,46 @@ var ROCK: Material
 
 
 func _ready() -> void:
+	set_process(false)
 	if planet == null:
 		planet = PlanetTypes.get_type("glacier")
 	ROCK = Planet.ground_material(planet)
 	_seed_layout()
-	_build_environment()
 	nav_region = NavigationRegion3D.new()
 	nav_region.name = "Geometry"
 	add_child(nav_region)
-	_build_ground()
-	_build_walls()
-	_build_crest()
-	_build_talus()
-	_build_mouth()
-	_build_posts()
-	_build_huts()
-	_build_ruins()
-	_build_listening_posts()
-	_build_floor()
-	_build_engine()
-	_build_vents()
-	_build_beacons()
-	_build_deep_beacon()
-	_place_bot_spots()
-	_place_lore()
+	# Going up under the lane between worlds (`Raid.going_up`) the valley is
+	# built a step a frame (`_pause`), counted as building (`Look.building`)
+	# so the lane holds and `Raid._setup` waits for it. Every step runs in
+	# the same order, so the layout's random numbers come out the same.
+	_spread = Look.spread_dressing and get_parent() is Raid and (get_parent() as Raid).going_up
+	if _spread:
+		Look.building(self)
+	for step: Callable in [_build_environment, _build_ground, _build_walls, _build_crest, _build_talus, _build_mouth,
+			_build_posts, _build_huts, _build_ruins, _build_listening_posts, _build_floor, _build_engine, _build_vents,
+			_build_beacons, _build_deep_beacon, _place_bot_spots, _place_lore]:
+		if not await _pause():
+			return
+		await step.call()
+	if _spread:
+		Look.built(self)
+		_spread = false
 	_dress()
 	if Look.enabled:
 		add_child(make_soundscape())
 	set_process(Look.enabled)
+
+
+## Whether this copy is built a step a frame (`_ready`).
+var _spread := false
+
+
+## Between two steps of a build spread over frames: carries on at once
+## while the frame has room (`Look.breathe`). False if the map went.
+func _pause() -> bool:
+	if not _spread:
+		return true
+	return await Look.breathe(self)
 
 
 ## The valley's sound (`docs/systems/audio.md`): a cold wind always blowing, the
@@ -513,21 +526,37 @@ func _seed_layout() -> void:
 	_noise.frequency = 0.02
 
 
-## Works out the ground every copy of this map shares, on a map that is
-## never added to the tree (`WorldDef.prepare_map`, off the main thread).
+## Works out the ground every copy of this map shares, and the far land's
+## mesh, on a map that is never added to the tree (`WorldDef.prepare_map`, off
+## the main thread).
 func prepare_shared() -> void:
+	terrain = Terrain.new()
+	terrain.cell = CELL
+	terrain.side = SIDE
 	_ground_lock.lock()
 	if not _ground_shared.has("heights"):
 		_seed_layout()
-		terrain = Terrain.new()
-		terrain.cell = CELL
-		terrain.side = SIDE
-		terrain.shape(_height)
-		_ground_shared["collision"] = _cut_holes(terrain.collision_data(), int(terrain.extent()) + 1)
-		_ground_shared["heights"] = terrain.heights
-		terrain.free()
-		terrain = null
+		_share_ground()
+	terrain.heights = _ground_shared["heights"]
 	_ground_lock.unlock()
+	if Look.enabled:
+		_ground_lock.lock()
+		if not _ground_shared.has("far_land"):
+			planet = PlanetTypes.get_type("glacier")
+			_ground_shared["far_land"] = Planet.horizon_arrays(planet.horizon, far_land(), terrain.extent() * 0.5)
+		_ground_lock.unlock()
+	terrain.free()
+	terrain = null
+
+
+## Shapes the ground and keeps it for every copy of this map
+## (`_ground_shared`, its lock held).
+func _share_ground() -> void:
+	terrain.shape(_height)
+	var collision := _cut_holes(terrain.collision_data(), int(terrain.extent()) + 1)
+	_ground_shared["collision"] = collision
+	_ground_shared["tiles"] = terrain.tile_arrays(collision)
+	_ground_shared["heights"] = terrain.heights
 
 
 func bake_navigation() -> void:
@@ -541,8 +570,8 @@ func bake_navigation() -> void:
 		navmesh.agent_height = 1.75
 		navmesh.agent_max_climb = 0.5
 		navmesh.agent_max_slope = 42.0
-		nav_region.navigation_mesh = navmesh
-		nav_region.bake_navigation_mesh(false)
+		if not await NavTiles.bake(nav_region, navmesh):
+			return
 		_shared["navmesh"] = navmesh
 	nav_region.navigation_mesh = _shared["navmesh"]
 
@@ -749,14 +778,24 @@ func _build_ground() -> void:
 	terrain.side = SIDE
 	_ground_lock.lock()
 	if not _ground_shared.has("heights"):
-		terrain.shape(_height)
-		_ground_shared["collision"] = _cut_holes(terrain.collision_data(), int(terrain.extent()) + 1)
-		_ground_shared["heights"] = terrain.heights
+		_share_ground()
 	var collision: PackedFloat32Array = _ground_shared["collision"]
+	var tiles: Array = _ground_shared["tiles"]
+	var solid: HeightMapShape3D = _ground_shared.get("solid")
 	terrain.heights = _ground_shared["heights"]
 	_ground_lock.unlock()
-	terrain.build(Planet.ground_material(planet), collision)
 	nav_region.add_child(terrain)
+	var ground := Planet.ground_material(planet)
+	for tile: Array in tiles:
+		terrain.build_drawn(ground, [tile])
+		if not await _pause():
+			return
+	solid = terrain.build_solid(collision, solid)
+	_ground_lock.lock()
+	_ground_shared["solid"] = solid
+	_ground_lock.unlock()
+	if not await _pause():
+		return
 	# Nobody leaves over the mountains.
 	var edge := terrain.extent() * 0.5 - 6.0
 	for side: Vector3 in [Vector3(0, 0, -edge), Vector3(0, 0, edge), Vector3(-edge, 0, 0), Vector3(edge, 0, 0)]:
@@ -775,9 +814,9 @@ func _build_ground() -> void:
 
 ## Cuts the collision ground away over `ENGINE_HOLE` (a heightfield's hole
 ## is a NaN height), so the way on from the Shaft's foot to the galleries
-## passes the edge of the ground dropped under the Shaft. `Terrain.build`
-## leaves the same cells undrawn, or that edge hangs across the way like a
-## wall of ice you can walk through.
+## passes the edge of the ground dropped under the Shaft.
+## `Terrain.tile_arrays`, given this, leaves the same cells undrawn, or that
+## edge hangs across the way like a wall of ice you can walk through.
 static func _cut_holes(collision: PackedFloat32Array, width: int) -> PackedFloat32Array:
 	var half := (width - 1) * 0.5
 	var hole: Array = ENGINE_HOLE
@@ -1283,21 +1322,20 @@ func _build_engine() -> void:
 	engine.collision_layer = Actor.LAYER_WORLD
 	engine.collision_mask = 0
 	engine.transform = frame
-	nav_region.add_child(engine)
-	_build_hull(engine)
-	_flush_parts(engine)
-	_build_hall(engine)
-	_build_lift_top(engine)
-	_build_shaft(engine)
-	_flush_parts(engine)
 	# Each level is its own mesh, so the lamps of one light it alone (a
-	# mesh takes only so many lights).
-	_build_galleries(engine)
-	_flush_parts(engine)
-	_build_descent(engine)
-	_flush_parts(engine)
-	_build_heart(engine)
-	_flush_parts(engine)
+	# mesh takes only so many lights), and a step of its own (`_pause`).
+	for level: Array in [[_build_hull], [_build_hall, _build_lift_top, _build_shaft], [_build_galleries],
+			[_build_descent], [_build_heart]]:
+		for rooms: Callable in level:
+			rooms.call(engine)
+		_flush_parts(engine)
+		if not await _pause():
+			engine.free()
+			return
+	# In once it is whole: the physics engine fits a body in the world
+	# together again for every shape it is given, and this one has hundreds
+	# (100 ms of a trip in, against 6).
+	nav_region.add_child(engine)
 	# The intake rings at its east end and the cooling fins along its back.
 	for k in 3:
 		_cylinder(engine, ENGINE_RADIUS - 4.0 - k * 5.0, 1.2, Vector3(0, 0, ENGINE_LENGTH * 0.5 + 0.4 + k * 0.4),
@@ -1336,25 +1374,21 @@ func _part(body: StaticBody3D, size: Vector3, at: Vector3, material: Material, b
 	body.add_child(col)
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	_batch(material).append_from(mesh, 0, Transform3D(basis, at))
+	_batch(material).append([MeshArrays.of(mesh, 0), Transform3D(basis, at)])
 
 
-## Material -> SurfaceTool, filled by `_part` and `_tank`.
+## Material -> its pieces for `MeshArrays.joined`, filled by `_part` and `_tank`.
 var _batches := {}
 
 
-func _batch(material: Material) -> SurfaceTool:
-	if not _batches.has(material):
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_batches[material] = tool
-	return _batches[material]
+func _batch(material: Material) -> Array:
+	return _batches.get_or_add(material, [])
 
 
 ## Turns every batch into one mesh on `body`.
 func _flush_parts(body: Node3D) -> void:
 	for material: Material in _batches:
-		var mesh := (_batches[material] as SurfaceTool).commit()
+		var mesh := MeshArrays.mesh_of(MeshArrays.joined(_batches[material]))
 		mesh.surface_set_material(0, material)
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
@@ -1547,7 +1581,7 @@ func _tank(engine: StaticBody3D, at: Vector3, radius := 1.6, height := 5.0, mate
 	mesh.bottom_radius = radius
 	mesh.height = height
 	mesh.radial_segments = 14
-	_batch(material if material != null else HULL_DARK).append_from(mesh, 0, col.transform)
+	_batch(material if material != null else HULL_DARK).append([MeshArrays.of(mesh, 0), col.transform])
 
 
 ## The Shaft: walls down to its floor, a railing round its lip, the first
@@ -2290,7 +2324,16 @@ func _dress_frost(art: Node3D) -> void:
 		marks.append({"at": at, "radius": rng.randf_range(2.5, 6.5), "stretch": Vector2(rng.randf_range(1.2, 2.2), 1.0),
 				"turn": rng.randf_range(1.3, 1.8), "color": Color(grey * 0.86, grey * 0.94, grey * 1.04),
 				"kind": GroundDress.GLAZED, "strength": rng.randf_range(0.35, 0.55), "lift": 0.09})
-	art.add_child(GroundDress.marks(marks, func(x: float, zz: float) -> float: return terrain.height_at(x, zz), "Snow008A", 0.7))
+	await _lay_snow(art, marks)
+
+
+## Snow laid on the ground: `GroundDress.marks` in the valley's snow, its
+## thousands of corners (a quarter of a second) worked out off the frame
+## while decoration is spread.
+func _lay_snow(art: Node3D, marks: Array) -> void:
+	var arrays: Variant = await Look.off_thread(art, GroundDress.mark_arrays.bind(marks, terrain.height_reader()))
+	if arrays != null:
+		art.add_child(GroundDress.marks_from(arrays, "Snow008A", 0.7))
 
 
 ## The cliff band drawn: each piece's model, one MultiMesh a variant and
@@ -2307,9 +2350,9 @@ func _dress_walls(art: Node3D) -> void:
 	var placed := {}
 	var ice := {}
 	var mat := Planet.ground_material(planet)
-	_divide_rock = mat.duplicate() as ShaderMaterial
+	_divide_rock = Look.copy_shader_material(mat as ShaderMaterial)
 	# The basalt is the same ground with a greyer, plainer rock.
-	_basalt_rock = mat.duplicate() as ShaderMaterial
+	_basalt_rock = Look.copy_shader_material(mat as ShaderMaterial)
 	_basalt_rock.set_shader_parameter("rock_a", Color("586577"))
 	_basalt_rock.set_shader_parameter("rock_b", Color("3e4959"))
 	# No layers across the columns, and less of the scan's frost.
@@ -2317,7 +2360,7 @@ func _dress_walls(art: Node3D) -> void:
 	_basalt_rock.set_shader_parameter("photo_detail", 0.55)
 	_basalt_rock.set_shader_parameter("cap_on_slopes", 0.02)
 	var ice_mat := Look.surface("ice", {"grime": 0.0, "saturation": 0.75, "scale": 0.11})
-	_divide_falls = ice_mat.duplicate() as ShaderMaterial
+	_divide_falls = Look.copy_shader_material(ice_mat as ShaderMaterial)
 	for n in _band.size():
 		var piece := _band[n]
 		var body: Node3D = piece["body"]
@@ -2446,7 +2489,7 @@ func _dress_scree(art: Node3D) -> void:
 			node.set_meta("walk_through", "stones no higher than a step")
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		art.add_child(node)
-	art.add_child(GroundDress.marks(marks, func(x: float, zz: float) -> float: return terrain.height_at(x, zz), "Snow008A", 0.7))
+	await _lay_snow(art, marks)
 
 
 ## Whether litter may lie at `at`: not on a landing spot, a depot's pad, the
@@ -2534,9 +2577,7 @@ const RIDGE_REACH := THIN_ICE + 0.07
 
 
 func _dress_ice(art: Node3D) -> void:
-	var height := func(x: float, z: float) -> float: return terrain.height_at(x, z)
-	var sheets: Variant = await Look.off_thread(art, func() -> Array:
-		return [river_ice_arrays(height), lake_ice_arrays(height)])
+	var sheets: Variant = await Look.off_thread(art, _ice_arrays.bind(terrain.height_reader()))
 	if sheets == null:
 		return
 	var mat := Look.ice_sheet({"dust": 0.2, "lamps": ice_lamps()})
@@ -2609,6 +2650,12 @@ func _dress_ridges(art: Node3D) -> void:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visibility_range_end = 220.0
 			art.add_child(node)
+
+
+## Both sheets, the river's and the lake's (`_dress_ice`'s job on another
+## thread: numbers only, and nothing of the map itself).
+static func _ice_arrays(height: Callable) -> Array:
+	return [river_ice_arrays(height), lake_ice_arrays(height)]
 
 
 ## The river's ribbon: rows down the cut every `CELL`, columns a metre apart
@@ -3372,7 +3419,7 @@ var _deco_batches := {}
 func _deco(size: Vector3, at: Vector3, material: Material, basis := Basis.IDENTITY) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	_deco_batch(material).append_from(mesh, 0, Transform3D(basis, at))
+	_deco_batch(material).append([MeshArrays.of(mesh, 0), Transform3D(basis, at)])
 
 
 ## A cylinder standing on `at` (its axis up, or turned by `basis`).
@@ -3383,21 +3430,17 @@ func _deco_cyl(radius: float, height: float, at: Vector3, material: Material, ba
 	mesh.height = height
 	mesh.radial_segments = 12
 	mesh.rings = 1
-	_deco_batch(material).append_from(mesh, 0, Transform3D(basis, at + basis.y * height * 0.5))
+	_deco_batch(material).append([MeshArrays.of(mesh, 0), Transform3D(basis, at + basis.y * height * 0.5)])
 
 
-func _deco_batch(material: Material) -> SurfaceTool:
-	if not _deco_batches.has(material):
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_deco_batches[material] = tool
-	return _deco_batches[material]
+func _deco_batch(material: Material) -> Array:
+	return _deco_batches.get_or_add(material, [])
 
 
 func _flush_deco(art: Node3D, frame: Transform3D) -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
 	for material: Material in _deco_batches:
-		var mesh := (_deco_batches[material] as SurfaceTool).commit()
+		var mesh := MeshArrays.mesh_of(MeshArrays.joined(_deco_batches[material]))
 		mesh.surface_set_material(0, material)
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
@@ -3416,7 +3459,9 @@ func far_land() -> PlanetTerrain:
 	var recipe := planet.terrain.duplicate()
 	recipe["rim"] = FAR_RIM
 	var land := PlanetTerrain.new(recipe, LAYOUT_SEED)
-	land.meet(terrain.height_at, terrain.extent() * 0.5, FAR_BLEND)
+	# Its mesh is worked out on another thread (`Planet.horizon`), which may
+	# outlive the map.
+	land.meet(terrain.height_reader(), terrain.extent() * 0.5, FAR_BLEND)
 	return land
 
 
@@ -3427,7 +3472,10 @@ func far_land() -> PlanetTerrain:
 func _dress_horizon(art: Node3D) -> void:
 	var land := far_land()
 	var half := terrain.extent() * 0.5
-	var ring := await Planet.horizon(planet, land, half, 0.0, Callable(), art)
+	_ground_lock.lock()
+	var made: Array = _ground_shared.get("far_land", [])
+	_ground_lock.unlock()
+	var ring := await Planet.horizon(planet, land, half, 0.0, Callable(), art, made)
 	if ring == null:
 		return
 	art.add_child(ring)

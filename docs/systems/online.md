@@ -333,11 +333,20 @@ date in the same PR.
   `warm_world`, once a second checking you are in your base, not read-only,
   with a door that leads to no other server, `Profile.door_server`; it stops once you are let in anywhere else), so heading out joins a server that
   is already up (`_join_local_server`) instead of waiting `server_boot`
-  seconds for one. Before every join the client writes your profile again
+  seconds for one. It stays up when you come home from it, its worlds going
+  on (`Main._keeps_server`, unless dev mode was switched since), and stops
+  as before when a trip fails or a reconnect gives up, so no body is ever left
+  standing in it while its gear is at home with you. Before every join the client writes your profile again
   (`_hand_over_profile`, `HOST_PROFILE`), and a server kept running reads
   it once at your sign-in (`StashService.host_profile_file`,
   `_adopt_host_profile`: your own name and secret only, then the file is
-  deleted), so gear changed at home since it started goes out with you. Anyone else's server keeps a
+  deleted), so gear changed at home since it started goes out with you.
+  It reads it only at a sign-in with your pass, never at one with the token
+  of your last trip, so that token is dropped first; and it is never written
+  with no sign-in to follow, or a later one would put you back to it. While
+  you are home nothing on that server may change your account: at launch
+  nothing can (the player market would, and is held back; see
+  `economy-and-progression.md`). Anyone else's server keeps a
   stash of its own. The hub shows the server's account snapshot while
   in a lobby (`Hub.enter_lobby`). Stash rules live once, in `core/account/stash_rules.gd`,
   shared by `Profile` and the service.
@@ -367,7 +376,13 @@ date in the same PR.
   signs in ahead with a second `NetSession` (`ahead`, `Main._tick_ahead`,
   `_trip_ahead` says where a doorway, an open portal or a sign-out leads;
   a sign-out through a portal out of a world leads where that portal does)
-  and the trip adopts it (`Main._take_ahead` in `_try_join`). One that has
+  and the trip adopts it (`Main._take_ahead` in `_try_join`). Out through
+  your own base's door it connects as you are carried through
+  (`Main._reach_out`), never sooner: your own server takes your profile on
+  at that sign-in. The connection's handshake alone is half a second, and a
+  server never met costs two (the first only asks for its certificate), so
+  your own is met from its folder on this computer (`ServerTrust.meet_own`,
+  `Main._meet_own_server`). One that has
   not connected within `ahead_give_up` seconds is dropped like a failed one
   (`Main._give_up_ahead`): on Windows a server that is not there is never
   refused, and ENet would wait out its own long timeout. A session
@@ -408,113 +423,25 @@ date in the same PR.
   a portal that goes on, home from a visited base) rides it too
   (`Main._lane_trip`): the lane runs `quick_trip` seconds, then the place is
   built under it. A trip that goes on while the lane runs turns it toward
-  the new place. A world built under the lane is never one long frame: its
-  decoration (a map's `Dressing`, `Look.dressing`) is built a slice a frame
-  while the lane covers the view (`Look.spread_dressing`, each loop calling
-  `await Look.breathe(art)`, `dress_slice_ms` a frame), and the lane runs
-  on, cruising, until it is done (`Main._still_dressing`; `dress_wait`,
-  30 s, is only a safety for a build that never ends) and then until the
-  place draws smoothly under it (Caleb: "the teleporting screen should
-  take as long as it needs to smoothly load up the next world"):
-  `Main._settled` waits for `settle_frames` frames in a row each under
-  `settle_ms`, or all within `settle_spread` of each other (a slower
+  the new place. The lane runs on,
+  cruising, until the place under it stands and is dressed
+  (`Main._still_dressing`; `dress_wait`, 30 s, is only a safety for a build
+  that never ends), the view not drawing it before then
+  (`Main._draw_place`), and then until it draws smoothly (Caleb: "the teleporting
+  screen should take as long as it needs to smoothly load up the next
+  world"): `Main._settled` waits for `settle_frames` frames in a row each
+  under `settle_ms`, or all within `settle_spread` of each other (a slower
   computer's steady frame), at most `settle_wait` seconds, so the first
   draws of the new place's materials land under the lane, not in view.
-  Headless nothing waits on drawing. Spreading ends with the
-  decoration, not the lane: past `dress_wait` the lane clears and the rest
-  goes on a slice a frame in view, never in one long frame. Nothing built
-  between places that nobody sees is built then: the hub console's
-  station pages, rebuilt when a server sends your account as you sign in
-  (thousands of nodes, 450 to 630 ms on Caleb's PC), wait for the next
-  station opened (`Hub.pages_stale`). The passage's own look (the lane
-  aimed at a world, `gate_transit`, a portal's way in and out) is drawn
-  once in a small viewport of its own soon after the game opens
+  Headless nothing waits on drawing. Past `dress_wait` the lane clears and
+  what is left goes on a step a frame in view, never in one long frame.
+  How a place is made ready before you leave, built under the lane without a
+  long frame, and the old one cleared away, and how to time a trip, is in
+  `smooth-trips.md`: read it before adding to any of that. The passage's own
+  look (the lane aimed at a world, `gate_transit`, a portal's way in and out)
+  is drawn once in a small viewport of its own soon after the game opens
   (`Main._warm_passage`), so the first step into a portal compiles none of
-  its shaders. A map's last batches go in a frame at a time too (the
-  Concourse's `_flush_seams`, a 770 ms frame) and Ashfront's scenery past
-  the rim (`_build_scenery`, a 750 ms frame) is added a piece a frame as
-  decoration. Every step is awaited in order, so a map's `_art_rng` gives the
-  same decoration either way, and nothing that runs per frame may draw on
-  it (Ashfront's far flashes have their own). Nothing solid goes in a
-  decoration (Meridian's spectacle is solid, so it is built at once).
-  The Concourse a client builds from the server's word (`Raid.start_client`
-  inside `NetSession._welcome`, one network message) was the trip's one
-  long frame (Caleb's 1.6 s, 3,300 nodes): under the lane its map builds
-  its deck at once and the rest a little a frame (`_pause`, through
-  `Look.breathe`): a step, a shop or an avenue at a time, each step's
-  collision as a body of its own (`_seal_solids`), and each machine on
-  show on a frame of its own once the place stands (`_vehicle_shows`). It
-  counts as being dressed until it stands (`Look.building`, `Look.built`,
-  `Look.is_building`), and `PlazaView` then sets up the crowd, the War
-  Room and the gates' signs a frame apart. A server's copy, and any copy
-  built off the lane, is built at once. While spreading, the end-of-frame
-  dressing (`Look._dress_when_ready`) dresses at most `dress_per_frame`
-  nodes a frame: one shop display's model is over a hundred nodes. The
-  trip bench names where each long frame's nodes went (`N under <path>`),
-  and turns on `Look.report_slow`: a build step between two `breathe`s, or
-  an end-of-frame dressing, that runs past `slow_ms` prints what it was and
-  where it was called from. A map built a little a frame gets its draw
-  distances once it stands (`Look.built`), not only as it joins the world.
-  A safe zone's people count as its decoration: each local is a dressed
-  body, so `PlazaLocals._populate` stands them up one at a time, dressing
-  each at once (`Look.dress_actor_now`, never the end-of-frame dressing
-  that built them all in one frame, the Concourse's 2.4 s stall) and
-  breathing between them, and holding still (not processed) until the last
-  is up, so the frames do not grow with the crowd, then waking them
-  `wake_per_frame` a frame, two (a body's first pose costs far more than the
-  rest: the whole crowd woken at once was a 1.2 s frame); the Concourse's
-  megacity is spread the same way (`Megacity.build` with its `art`, its
-  mesh building breathing every few dozen boxes). A crowd anything spawns
-  under the lane does the same. While spreading, the end-of-frame dressing
-  of bodies, shop displays and other pieces (`Look._dress_when_ready`)
-  also waits for a frame with room left in its slice (the Concourse's
-  displays, all dressed on its first frame, were 170 ms). People's body files, and the hero
-  model (the Scrapper bike), load on a thread when
-  the game starts (`Look.warm_people`), so the first body, rack or showroom
-  dressed never loads them in its frame (a body was the longest frame of
-  an arrival in the Concourse and Frostline; a bought-in gun on a shop rack was
-  1.2 s, the Scrapper on show 1 s). A map that collects many collision shapes in
-  one body adds the body once they are all in (the Concourse's
-  `_solid_body`): shapes added one by one to a body already in the world
-  cost the build a long frame.
-  Spreading starts the moment a trip is shown (`Main._show_travel` sets
-  `Look.spread_dressing`), not when the lane's next step brings it up: a
-  trip whose connection was made ahead is welcomed into the world in the
-  same frame, and Ashfront built at once was a 15 s frozen frame on
-  Caleb's PC. Anything a map lays by the thousand shares its meshes and
-  looks things up once (`GroundDress.debris` lays one shared mesh a piece
-  with the look on the node, `scans_of` asks the disk once a kind: a copy
-  of a scan and a disk check each piece were 10 s of that frame), and a
-  grid worked out over the whole field asks each thing only of the cells
-  near it, the parts that never change worked out once in `prepare_map`
-  (Ashfront's `cover_gaps`, `_fixed_open`). A world map may build its
-  gameplay layout a step a frame on a client under the lane, like the
-  Concourse (Ashfront's `_pause` between its build steps and every 20
-  approach-cover pieces, `Look.building`/`Look.built`): `Raid._setup`
-  then waits for the map to stand before reading its markers, and the raid
-  does not tick meanwhile, and `NetSession` tells the server the world is
-  built only once it stands. Every step is awaited in order, so the
-  layout's random numbers come out the same; a server or solo copy is
-  built at once. Plain data a decoration step works out at length (mesh
-  arrays) may go to another thread while the lane runs
-  (`Look.off_thread`, Ashfront's scars through `GroundDress.mark_arrays`);
-  such a job only reads the map and never touches the scene tree.
-  `--arrival-only` (`tests/visual/arrival.gd`) measures it per world, a
-  safe zone with its people, and the frame after the build
-  (`*_first_frame`); `--world <id>` measures one. `--trip-only`
-  (`tests/visual/trip.gd`) times the real trip out of the base to the
-  Concourse through a server of your own, every frame from the door until
-  the lane is gone, and for each long frame what it went to (the scripts,
-  the drawing, the main view's drawing on the processor and the graphics
-  card, render pipelines compiled). `--trips N` goes home through the
-  Concourse's door and out again. It waits `--home-wait` seconds (20) at
-  home before each trip, as a player would, so the background server is
-  up; `--cold` turns the background server off and times a trip that
-  starts the server too, and `--full-server` goes through the door with
-  the whole server rather than the plaza and one world. `--to <world id>`
-  goes on from the Concourse through that world's gate (one trip a run:
-  a world has no door home), and each leg prints when the lane comes and
-  goes and whether a world built then is spread.
+  its shaders.
   A portal's way in and out play in the world, never as a cut or a flat
   fade (Caleb: "an immersive transition in and out of a portal"): walking
   into a portal that starts a trip (a gate, the lift home, the base's

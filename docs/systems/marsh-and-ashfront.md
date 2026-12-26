@@ -166,7 +166,9 @@ date in the same PR.
   toward the sun; the glow comes from the embers and sparks alone (Caleb's
   playtest: grey specks washed the scene out). Smoke cards (plumes, flak puffs,
   the war column) use `Look.smoke_puff`, a fine eased puff, never the small
-  dot magnified. A particle smoke card is `Look.smoke_card`: its colour
+  dot magnified. Every plume grows and fades by the same pictures
+  (`Look.life_curve`, `Look.life_ramp`): give one another ramp, never change
+  the one it shares. A particle smoke card is `Look.smoke_card`: its colour
   ramp is read as sRGB, the colours written (read as linear, the default,
   dark smoke drew pale grey-peach on Forward+ while the compatibility
   renderer hid it), and it fades in a few metres from the lens; the war
@@ -206,7 +208,9 @@ date in the same PR.
   The field's greybox landmarks are clad in the same kit
   (`worlds/ashfront/kit_dress.gd`, called from the map's dressing): the
   map's plain boxes stay the collision, and the kit pieces are laid over
-  their faces, merged into one `KitMesh` node a landmark. Kit pieces keep
+  their faces, merged into one `KitMesh` node a landmark (`KitMesh.raised`:
+  the merging on another core, the mesh a surface a turn, so a landmark
+  never costs the frame it appears in; `smooth-trips.md`). Kit pieces keep
   their UVs and wear the kit's own trim sheets (`Look.kit_trim`,
   `KitMesh.trims`, the "t1" to "t3" keys), tinted per landmark; plain
   boxes in the same mesh use `Look.surface`. The rim fort carries

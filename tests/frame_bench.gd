@@ -138,6 +138,9 @@ func _ready() -> void:
 		Look.enabled = true
 		# The firing effects too, so their cost is measured (`ShotFx`).
 		ShotFx.enabled = true
+	# In a window the bodies are dressed as the game does in play; headless
+	# at once, so every run has the same battle in the same frames.
+	Look.in_play = DisplayServer.get_name() != "headless"
 	# `--helmet <id>` wears that helmet (a fresh profile has none), so the
 	# visor's readouts are drawn and measured as on a player's own profile.
 	var helmet := _arg(args, "--helmet", "")

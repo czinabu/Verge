@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 	if _frame_in > 0.0:
 		return
 	_frame_in = 1.0 / FRAMES
-	feed.queue_redraw()
+	feed.refresh()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -336,21 +336,43 @@ static func week_line(world: WorldDef, week: Dictionary, unix: int) -> String:
 ## Shared by the big screen and the console (`WarRoomPanel`).
 static func draw_front(canvas: CanvasItem, rect: Rect2, world: WorldDef, front: Array, font: Font,
 		unix: float, label_size := 18) -> void:
+	draw_field(canvas, rect, world, front, font, label_size)
+	draw_fights(canvas, rect, world, front, font, unix, label_size)
+
+
+## A front's landmarks, and how far (m) its map reaches.
+static func _sites(front: Array) -> Array:
 	var sites: Array[Dictionary] = []
+	var reach := 1.0
 	for site: Variant in front:
 		if typeof(site) == TYPE_DICTIONARY:
 			sites.append(site)
+			reach = maxf(reach, maxf(absf(float(site.x)), absf(float(site.z))))
+	return [sites, reach * 1.35]
+
+
+## The square a front's map takes up in `rect`.
+static func _square(rect: Rect2) -> Rect2:
+	var side := minf(rect.size.x, rect.size.y)
+	return Rect2(rect.position + (rect.size - Vector2(side, side)) * 0.5, Vector2(side, side))
+
+
+static func _on_map(square: Rect2, site: Dictionary, reach: float) -> Vector2:
+	return square.position + Vector2(float(site.x) / reach * 0.5 + 0.5, float(site.z) / reach * 0.5 + 0.5) * square.size
+
+
+## What of a front's map stands still until the front changes: its 1,600
+## cells and the lines between them are 5 ms of drawing, so whoever draws
+## it often keeps this part (`Feed`).
+static func draw_field(canvas: CanvasItem, rect: Rect2, world: WorldDef, front: Array, font: Font, label_size := 18) -> void:
 	canvas.draw_rect(rect, Color(0.02, 0.05, 0.08))
+	var found := _sites(front)
+	var sites: Array[Dictionary] = found[0]
 	if sites.is_empty():
 		return
-	var reach := 1.0
-	for site in sites:
-		reach = maxf(reach, maxf(absf(float(site.x)), absf(float(site.z))))
-	reach *= 1.35
-	var side := minf(rect.size.x, rect.size.y)
-	var square := Rect2(rect.position + (rect.size - Vector2(side, side)) * 0.5, Vector2(side, side))
-	var to_map := func(x: float, z: float) -> Vector2:
-		return square.position + Vector2((x / reach * 0.5 + 0.5) * side, (z / reach * 0.5 + 0.5) * side)
+	var reach: float = found[1]
+	var square := _square(rect)
+	var side := square.size.x
 	# Territory: cells coloured by the nearest landmark's holder, and a
 	# bright edge wherever the next cell belongs to someone else; the risk
 	# zones as faint dots on their edges. Worked out once per front.
@@ -383,26 +405,42 @@ static func draw_front(canvas: CanvasItem, rect: Rect2, world: WorldDef, front: 
 	canvas.draw_rect(square, Color(0.35, 0.85, 1.0, 0.5), false, 2.0)
 	# The landmarks.
 	for site in sites:
-		var at: Vector2 = to_map.call(float(site.x), float(site.z))
-		var holder := str(site.holder)
-		var color := holder_color(world, holder)
+		var at := _on_map(square, site, reach)
 		var r := side * 0.022
 		var diamond := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)])
-		canvas.draw_colored_polygon(diamond, color)
+		canvas.draw_colored_polygon(diamond, holder_color(world, str(site.holder)))
 		diamond.append(diamond[0])
 		canvas.draw_polyline(diamond, Color(1, 1, 1, 0.9), 2.0)
-		if bool(site.get("contested", false)):
-			var pulse := 0.5 + 0.5 * sin(unix * 6.0)
-			canvas.draw_arc(at, r * (1.6 + pulse * 0.6), 0.0, TAU, 32, Color(1.0, 0.2, 0.15, 0.4 + pulse * 0.5), 3.0)
-		var name := str(site.name).to_upper()
-		canvas.draw_string(font, at + Vector2(-200, -r - 8), name, HORIZONTAL_ALIGNMENT_CENTER, 400, label_size,
-				Color(0.92, 0.96, 1.0))
-		var who := holder_name(world, holder)
-		if holder == "players" and str(site.get("army", "")) != "":
-			who += " for " + (world.faction_title(str(site.army)) if world != null else str(site.army))
-		who += "  UNDER ATTACK" if bool(site.get("contested", false)) else ""
-		canvas.draw_string(font, at + Vector2(-200, r + label_size + 4), who, HORIZONTAL_ALIGNMENT_CENTER, 400,
-				int(label_size * 0.8), color.lightened(0.25))
+		if not bool(site.get("contested", false)):
+			_name_site(canvas, at, r, world, site, font, label_size)
+
+
+## What of a front's map moves: a pulse round each landmark under attack,
+## its name over that.
+static func draw_fights(canvas: CanvasItem, rect: Rect2, world: WorldDef, front: Array, font: Font,
+		unix: float, label_size := 18) -> void:
+	var found := _sites(front)
+	var square := _square(rect)
+	var r := square.size.x * 0.022
+	for site: Dictionary in found[0]:
+		if not bool(site.get("contested", false)):
+			continue
+		var at := _on_map(square, site, found[1])
+		var pulse := 0.5 + 0.5 * sin(unix * 6.0)
+		canvas.draw_arc(at, r * (1.6 + pulse * 0.6), 0.0, TAU, 32, Color(1.0, 0.2, 0.15, 0.4 + pulse * 0.5), 3.0)
+		_name_site(canvas, at, r, world, site, font, label_size)
+
+
+static func _name_site(canvas: CanvasItem, at: Vector2, r: float, world: WorldDef, site: Dictionary, font: Font, label_size: int) -> void:
+	canvas.draw_string(font, at + Vector2(-200, -r - 8), str(site.name).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 400, label_size,
+			Color(0.92, 0.96, 1.0))
+	var holder := str(site.holder)
+	var who := holder_name(world, holder)
+	if holder == "players" and str(site.get("army", "")) != "":
+		who += " for " + (world.faction_title(str(site.army)) if world != null else str(site.army))
+	who += "  UNDER ATTACK" if bool(site.get("contested", false)) else ""
+	canvas.draw_string(font, at + Vector2(-200, r + label_size + 4), who, HORIZONTAL_ALIGNMENT_CENTER, 400,
+			int(label_size * 0.8), holder_color(world, holder).lightened(0.25))
 
 
 static var _plans := {}
@@ -462,10 +500,50 @@ class Feed:
 
 	var room: Node
 	var font: Font
+	## The front map, in layers of its own over the picture: what stands
+	## still in it (`WarRoom.draw_field`), drawn again only when it changes,
+	## and what moves.
+	var _field := Control.new()
+	var _fights := Control.new()
+	## What `_field` was last drawn from.
+	var _field_of := 0
 
 	func _ready() -> void:
 		size = Vector2(WarRoom.SIZE)
 		font = ThemeDB.fallback_font
+		_field.draw.connect(func() -> void:
+			WarRoom.draw_field(_field, _map_rect(), _world(), _front(), font, 26))
+		_fights.draw.connect(func() -> void:
+			WarRoom.draw_fights(_fights, _map_rect(), _world(), _front(), font, _now(), 26))
+		add_child(_field)
+		add_child(_fights)
+
+	## Draws the picture as things are now.
+	func refresh() -> void:
+		queue_redraw()
+		_field.visible = segment_kind() == "front"
+		_fights.visible = _field.visible
+		if not _field.visible:
+			return
+		_fights.queue_redraw()
+		var of := hash([segment(), _front()])
+		if of != _field_of:
+			_field_of = of
+			_field.queue_redraw()
+
+	func _world() -> WorldDef:
+		return Worlds.get_world(segment().get_slice(":", 1))
+
+	func _front() -> Array:
+		return (_status().get(segment().get_slice(":", 1), {}) as Dictionary).get("front", [])
+
+	## The main panel, and the front map in it.
+	func _main_rect() -> Rect2:
+		return Rect2(28, 92, 1260, 560)
+
+	func _map_rect() -> Rect2:
+		var main := _main_rect()
+		return Rect2(main.position + Vector2(10, 10), Vector2(main.size.y - 20, main.size.y - 20))
 
 	func _status() -> Dictionary:
 		return room.world_status if room != null else {}
@@ -504,7 +582,7 @@ class Feed:
 		else:
 			_draw_pips(seg, status)
 		# The main panel.
-		var main := Rect2(28, 92, 1260, 560)
+		var main := _main_rect()
 		match kind:
 			"front":
 				_draw_front_segment(main, world, status.get(id, {}), now)
@@ -543,10 +621,8 @@ class Feed:
 
 	func _draw_front_segment(main: Rect2, world: WorldDef, entry: Dictionary, now: float) -> void:
 		var front: Array = entry.get("front", [])
-		var map_rect := Rect2(main.position + Vector2(10, 10), Vector2(main.size.y - 20, main.size.y - 20))
-		WarRoom.draw_front(self, map_rect, world, front, font, now, 26)
-		# Who holds what, and the war meter.
-		var x := map_rect.end.x + 40
+		# Who holds what, and the war meter; the map is drawn by itself.
+		var x := _map_rect().end.x + 40
 		var y := main.position.y + 50
 		draw_string(font, Vector2(x, y), "WHO HOLDS THE FIELD", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, CYAN)
 		y += 50

@@ -2,7 +2,7 @@ extends SceneTree
 ## Godot's own profiler, without the editor: which script functions and
 ## engine servers the frame time goes to, while the frame bench measures.
 ##
-##   godot --headless --path . -s res://tools/profile/profile.gd -- [--out <dir>] [--top <n>] [--native] [--visual] [--spikes <share>] -- <frame bench args>
+##   godot --headless --path . -s res://tools/profile/profile.gd -- [--out <dir>] [--top <n>] [--native] [--visual] [--spikes <share>] [--scene <scene>] -- <frame bench args>
 ##
 ## It stands in for the editor's debugger: it listens on a local port,
 ## starts a second Godot running `tests/frame_bench.tscn` with
@@ -16,6 +16,9 @@ extends SceneTree
 ##
 ## Everything after the second `--` goes to the frame bench, so any of its
 ## flags work: `--world dunes --no-enemies`, `--bots 16 --look --seed 7`.
+## `--scene <scene>` runs another scene that sends the same two messages
+## instead, with that part going to it: the trip timing
+## (`--scene res://tests/visual_check.tscn -- <dir> --trip-only --look`).
 ## Without `--headless` on the bench's side (`--window`), the game opens a
 ## window and the visual profiler (`--visual`) shows what the renderer's
 ## CPU and GPU spend per pass.
@@ -26,6 +29,10 @@ extends SceneTree
 ##
 ## `--native` also counts the engine calls a script makes (RenderingServer,
 ## get_node, ...) as rows of their own, the editor's "Native calls" box.
+## Two faults of the engine's (4.7) show with it: a script's own `free()`
+## can bring the game down, and a call several scripts make in one frame is
+## counted under the first one's name, so read the call and its time, not
+## whose it is.
 ## The profiler adds a little to every script call, so its times run a
 ## little above the bench's own; compare rows with each other, not with
 ## the bench's frame times.
@@ -59,6 +66,7 @@ var _top := 25
 var _native := false
 var _use_visual := false
 var _world := "ashfront"
+var _scene := "res://tests/frame_bench.tscn"
 var _bench_args: PackedStringArray = []
 var _started_ms := 0
 var _exit := 0
@@ -86,7 +94,8 @@ func _initialize() -> void:
 	if "--spikes" in own:
 		var share := _arg(own, "--spikes", "0.05")
 		_spikes = clampf(float(share), 0.001, 0.5) if share.is_valid_float() else 0.05
-	_world = _arg(_bench_args, "--world", "ashfront")
+	_scene = _arg(own, "--scene", _scene)
+	_world = _arg(_bench_args, "--world", "ashfront" if "--scene" not in own else _scene.get_file().get_basename())
 	if _server.listen(PORT, "127.0.0.1") != OK:
 		printerr("Profile: could not listen on port %d" % PORT)
 		quit(1)
@@ -99,7 +108,7 @@ func _initialize() -> void:
 		if at >= 0 and at + 1 < own.size():
 			game.append_array([flag, own[at + 1]])
 	game.append_array(["--remote-debug", "tcp://127.0.0.1:%d" % PORT, "--path",
-			ProjectSettings.globalize_path("res://"), "res://tests/frame_bench.tscn", "--"])
+			ProjectSettings.globalize_path("res://"), _scene, "--"])
 	game.append_array(_bench_args)
 	_pid = OS.create_process(OS.get_executable_path(), game)
 	if _pid <= 0:
@@ -107,7 +116,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	_started_ms = Time.get_ticks_msec()
-	print("Profile: started the frame bench (%s)" % " ".join(_bench_args))
+	print("Profile: started %s (%s)" % [_scene.get_file(), " ".join(_bench_args)])
 
 
 func _process(_delta: float) -> bool:

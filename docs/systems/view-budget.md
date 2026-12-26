@@ -126,9 +126,43 @@ playing reads back from it:
   `duplicate()`, which reads the shader's uniforms and their defaults from
   the renderer (`get_shader_uniform_list`, `shader_get_parameter_default`).
   `get_shader_parameter` on a material is fine: it reads what was set.
+- `SurfaceTool.append_from` and `create_from` read a mesh back too: join
+  many shapes with `MeshArrays.joined` and `blocks`, and make the mesh with
+  `MeshArrays.mesh_of`, which keeps its arrays for whoever asks next.
 - A texture's image (`get_image`) is read once and kept.
 - `RenderingServer` getters (`get_rendering_info`, measured render times)
-  belong in benches only.
+  belong in benches only, and a bench asks for those times from the
+  drawing's own thread (`RenderingServer.call_on_render_thread`), or it
+  counts its own waiting.
 
-`tests/render_sync_tests.gd` checks the material copy.
+Each of these waits for the rest of the frame being drawn, however little
+it asks for (timed one by one against a slow frame, Godot 4.7, Dec 2026):
+
+- A field of copies: `MultiMesh.get_aabb()` (a `custom_aabb` does not help)
+  and its node's, `get_instance_transform()`, reading `buffer`, and
+  `MultiMesh.duplicate()`. Keep what was put in, and work the bounds out
+  from that.
+- A mesh: `surface_get_arrays()`, `ArrayMesh.duplicate()` (share the mesh and
+  put another material over it), `get_mesh_arrays()` of a box or a sphere,
+  `SurfaceTool.create_from()` and `append_from()`.
+- A material: `ShaderMaterial.duplicate()`, `Shader.get_shader_uniform_list()`.
+- An instance's own shader setting: `get_instance_shader_parameter()`, a
+  tween on one (it reads where it starts from) and setting one to null.
+  `RenderingServer.global_shader_parameter_get()` too.
+- `Texture2D.get_image()`, `GPUParticles3D.capture_aabb()`,
+  `RenderingServer.get_video_adapter_name()`, and `SubViewport.new()`, once
+  for each one made.
+
+These only send, and never wait: moving things, adding surfaces, materials,
+lights, decals and particles, a viewport's settings, `duplicate()` of a node,
+a `StandardMaterial3D` or an `Environment`, `PackedScene.instantiate()`,
+`ArrayMesh.get_aabb()` and `get_shader_parameter()`.
+
+A small picture made in code (`CurveTexture`, `GradientTexture1D`,
+`ImageTexture`) is copied to the card there and then, which on a card that
+copies and draws in one queue waits as well. Share one between every effect
+that wants the same: `Look.life_curve` and `Look.life_ramp` for a particle's
+size and colour over its life, `Look.smoke_puff` for its card.
+
+`tests/render_sync_tests.gd` checks the material copy and those pictures.
 

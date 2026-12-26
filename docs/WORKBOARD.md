@@ -8,6 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
+- 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
 - 2026-12-25: Frostline's beacon sign-out cut from 20 s to 10 s.
 - 2026-12-25: Gun attachments made fair trade-offs, and spray spread that lasts until the trigger rests.
 - 2026-12-25: The phone held out to the right, so the light it throws shows in third person (follows #796, merged).
@@ -19,7 +20,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## Waiting on Caleb
 
-- Half an hour on the reference PC to time third-person Ashfront (after #772) and the Concourse's new sky, traffic and shops.
+- Half an hour on the reference PC to time third-person Ashfront (after #772), the Concourse's new sky, traffic and shops, and portal trips (#808).
 - Playtest the ship flight prototype (#730): does it feel like Neon Trench? (DESIGN.md section 16.)
 - Playtest Frostline's beacon run (#774): its numbers are placeholders.
 - Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, shorter portal trips.

@@ -94,13 +94,7 @@ func _build_flakes(drift: Vector2, color: Color) -> void:
 	how.initial_velocity_min = 0.35
 	how.initial_velocity_max = 0.8
 	how.gravity = Vector3(0.0, clampf(drift.y, -1.0, 1.0) * 0.5, 0.0)
-	var shrink := Curve.new()
-	shrink.add_point(Vector2(0.0, 0.4))
-	shrink.add_point(Vector2(0.3, 1.0))
-	shrink.add_point(Vector2(1.0, 0.0))
-	var shrinks := CurveTexture.new()
-	shrinks.curve = shrink
-	how.scale_curve = shrinks
+	how.scale_curve = Look.life_curve([Vector2(0.0, 0.4), Vector2(0.3, 1.0), Vector2(1.0, 0.0)])
 	how.scale_min = 0.5
 	how.scale_max = 1.0
 	var mat := StandardMaterial3D.new()

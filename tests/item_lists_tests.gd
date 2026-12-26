@@ -75,7 +75,7 @@ static func run(t: Node) -> void:
 	t.check(marks.size() == 1 and marks[0].verdict == "up"
 			and market._rows.find_children("Picture", "", true, false).size() == 1, "the market pictures and marks a listing")
 	market.queue_free()
-	t.check(Look.weapon_files("dmr_longshot").size() == 2 and Look.weapon_files("blade_arc").size() == 1
+	t.check(Look.weapon_files("dmr_longshot").size() == 2 and Look.weapon_files("blade_arc").size() == 2
 			and Look.weapon_files("medkit").is_empty(), "a weapon names the files its picture loads ahead")
 	t.check(ItemPictures.shared(t.get_tree()) == null, "headless there is no picture sheet")
 	await t.frames(1)

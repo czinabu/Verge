@@ -13,8 +13,8 @@ const SKYSCRAPER_TESTS := preload("res://tests/skyscraper_tests.gd")
 
 static func run(t: Node) -> void:
 	print("Sky traffic")
-	var car := SKYCAR.new().build()
-	var far := SKYCAR.new().build(true)
+	var car := MeshArrays.mesh_of(SKYCAR.new().build())
+	var far := MeshArrays.mesh_of(SKYCAR.new().build(true))
 	t.check(SKYSCRAPER_TESTS._tris(car) < 3500 and SKYSCRAPER_TESTS._tris(far) < 500 and car.get_surface_count() == 1,
 			"a flying car is one draw of few triangles (%d, far off %d)" % [SKYSCRAPER_TESTS._tris(car), SKYSCRAPER_TESTS._tris(far)])
 	t.check(SKYSCRAPER_TESTS._inside_out(car) + SKYSCRAPER_TESTS._inside_out(far) == 0, "none of its faces is inside out")
@@ -22,8 +22,8 @@ static func run(t: Node) -> void:
 	t.check(box.size.x < 3.0 and box.size.y < 1.8 and box.size.z > 4.5 and box.size.z < 5.6, "it is the size of a car (%s)" % box.size)
 
 	for kind: int in SKYCRAFT.CRAFT:
-		var craft: ArrayMesh = SKYCRAFT.new(kind).build()
-		var plain: ArrayMesh = SKYCRAFT.new(kind).build(true)
+		var craft := MeshArrays.mesh_of(SKYCRAFT.new(kind).build())
+		var plain := MeshArrays.mesh_of(SKYCRAFT.new(kind).build(true))
 		t.check(SKYSCRAPER_TESTS._tris(craft) < 4500 and SKYSCRAPER_TESTS._tris(plain) < 900 and SKYSCRAPER_TESTS._inside_out(craft) + SKYSCRAPER_TESTS._inside_out(plain) == 0,
 				"%s is as light and as whole (%d, far off %d)" % [MEGACITY.CRAFT_NAMES[kind], SKYSCRAPER_TESTS._tris(craft), SKYSCRAPER_TESTS._tris(plain)])
 		t.check(absf(craft.get_aabb().size.z - SKYCRAFT.CRAFT[kind].length) < 0.6 and craft.get_aabb().size.x < 5.0,

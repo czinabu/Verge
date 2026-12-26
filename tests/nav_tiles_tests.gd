@@ -15,10 +15,10 @@ static func run(t: Node) -> void:
 	var tiles: Array = raid.map.find_children("NavTile_*", "NavigationRegion3D", true, false)
 	t.check(not baked.is_empty() and not (baked[0] as NavigationRegion3D).enabled and tiles.size() > 20,
 			"the baked region is switched off and its tiles stand in (%d tiles)" % tiles.size())
-	# The tiles reach the navigation server a few ticks after they are made.
-	for i in 1200:
-		if NavTiles.landed(map):
-			break
+	# The tiles reach the navigation server a few ticks after they are made:
+	# on threads of its own, so what counts is time, not frames.
+	var give_up := Time.get_ticks_msec() + 30000
+	while not NavTiles.landed(map) and Time.get_ticks_msec() < give_up:
 		await t.frames(1)
 	t.check(NavTiles.landed(map), "every tile reaches the navigation server")
 	await t.frames(10)

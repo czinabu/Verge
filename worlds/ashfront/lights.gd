@@ -141,8 +141,7 @@ func hang(art: Node3D, iron: Material) -> void:
 func beams_mesh() -> ArrayMesh:
 	if beams.is_empty():
 		return null
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cones := []
 	for beam: Array in beams:
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.14
@@ -154,8 +153,8 @@ func beams_mesh() -> ArrayMesh:
 		cone.cap_bottom = false
 		# The cone's top (its +Y) goes to the lamp, its foot out along -Z.
 		var lie := Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, -float(beam[1]) * 0.5))
-		st.append_from(cone, 0, (beam[0] as Transform3D) * lie)
-	return st.commit()
+		cones.append([MeshArrays.of(cone, 0), (beam[0] as Transform3D) * lie])
+	return MeshArrays.mesh_of(MeshArrays.joined(cones))
 
 
 static func _fade(light: Light3D) -> void:

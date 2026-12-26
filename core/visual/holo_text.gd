@@ -58,7 +58,7 @@ static func dress(label: Label3D, plate: bool = true) -> void:
 	var colour := holo_color(label.modulate)
 	label.modulate = colour
 	label.shaded = false
-	label.outline_size = maxi(label.outline_size, roundi(float(label.font_size) * outline_share))
+	label.outline_size = maxi(label.outline_size, outline_of(label.font_size))
 	label.outline_modulate = outline_color
 	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if label.font == null and font() != null:
@@ -116,6 +116,33 @@ static func font() -> Font:
 		_font.base_font = ThemeDB.fallback_font
 		_font.spacing_glyph = 1
 	return _font
+
+
+## How thick the outline is round words of `font_size`.
+static func outline_of(font_size: int) -> int:
+	return roundi(float(font_size) * outline_share)
+
+
+## Draws the letters of `text` at `font_size` and their outlines into the
+## font's own store (`fonts`: `font().get_rids()`), where a label finds them
+## later. For a worker (`Look.letters`): a letter is slow only the first time
+## it is drawn at a size.
+static func draw_letters(fonts: Array[RID], text: String, font_size: int) -> bool:
+	var server := TextServerManager.get_primary_interface()
+	var drawn := {}
+	for i in text.length():
+		var letter := text.unicode_at(i)
+		if drawn.has(letter) or letter < 33:
+			continue
+		drawn[letter] = true
+		for face in fonts:
+			if not server.font_has_char(face, letter):
+				continue
+			var glyph := server.font_get_glyph_index(face, font_size, letter, 0)
+			server.font_render_glyph(face, Vector2i(font_size, 0), glyph)
+			server.font_render_glyph(face, Vector2i(font_size, outline_of(font_size)), glyph)
+			break
+	return true
 
 
 ## The size of `label`'s words in metres, from its font (its bounding box

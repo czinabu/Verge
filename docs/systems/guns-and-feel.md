@@ -158,7 +158,9 @@ date in the same PR.
   stats (`Gun.unstacked`). They go in
   `gear_items`, so they drop and come home with the gun. `Gun.build_attachment`
   builds each greybox shape with its origin at the mount; `Look.mount_attachments`
-  moves them onto the real model (`Look.GUN_MOUNTS`), and
+  moves them onto the real model (`Look.GUN_MOUNTS`; where a model's mounts
+  and holds are is measured once, off the frame when its file loads ahead of a
+  trip, `Look._learn_gun`), and
   `Look.dress_attachment` swaps each greybox for its own model,
   `assets/weapons/verge/attachments/Verge_Att_<model stat>.glb` (built by
   `build_guns.py --attachments all` from `tools/blender/guns/attachments.py`,

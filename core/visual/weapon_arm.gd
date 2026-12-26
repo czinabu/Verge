@@ -2801,8 +2801,10 @@ func off_hand_on_handle() -> bool:
 
 
 ## Puts the actor's hand node, which carries the weapon, on the model's hand.
+## A body taken out of the world is updated once more on its way out
+## (`Main._take_down`), with nowhere to stand by then.
 func hold_weapon() -> void:
-	if grip_bone < 0 or actor.is_dead:
+	if grip_bone < 0 or actor.is_dead or not skeleton.is_inside_tree():
 		return
 	var grip: Vector3 = skeleton.global_transform * skeleton.get_bone_global_pose(grip_bone).origin
 	var gun := actor.get_active_weapon() as Gun
@@ -2904,68 +2906,17 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 	_trunk = PackedFloat32Array()
 	if skeleton == null or _chest < 0:
 		return
-	var slices := int(ceil((clear_high - clear_low) / clear_band))
-	_trunk.resize(slices * clear_bins)
+	_trunk.resize(_trunk_slices() * clear_bins)
 	_trunk.fill(0.0)
 	var chest_rest := skeleton.get_bone_global_rest(_chest).affine_inverse()
-	var to_skeleton := skeleton.global_transform.affine_inverse()
-	var trunk_bones := ["Chest", "Torso", "Abdomen", "Hips", "Neck"]
-	var thick := 0.0
-	var around := 0
-	for node in skeleton.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.skin == null or mi.mesh == null or not String(mi.name) in ["PartBody", "PartLegs"]:
-			continue
-		var at := to_skeleton * mi.global_transform
-		# Whose each bind is: 1 the trunk's, 2 an upper arm's.
-		var owners := PackedByteArray()
-		owners.resize(mi.skin.get_bind_count())
-		for i in mi.skin.get_bind_count():
-			var bone := skeleton.find_bone(mi.skin.get_bind_name(i)) if mi.skin.get_bind_name(i) != "" else mi.skin.get_bind_bone(i)
-			var owner := skeleton.get_bone_name(bone) if bone >= 0 else ""
-			owners[i] = 1 if owner in trunk_bones else (2 if owner.begins_with("UpperArm") else 0)
-		for surface in mi.mesh.get_surface_count():
-			var arr := MeshArrays.of(mi.mesh, surface)
-			if arr[Mesh.ARRAY_BONES] == null:
-				continue
-			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
-			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
-			var per := bones.size() / maxi(1, verts.size())
-			for k in verts.size():
-				var trunk_w := 0.0
-				var arm_w := 0.0
-				for j in per:
-					var owner := owners[bones[k * per + j]]
-					if owner == 1:
-						trunk_w += weights[k * per + j]
-					elif owner == 2:
-						arm_w += weights[k * per + j]
-				if trunk_w > 0.5:
-					_widen(chest_rest * (at * verts[k]))
-				elif arm_w > 0.5:
-					var off := _off_upper_arm(at * verts[k])
-					if off >= 0.0:
-						thick += off
-						around += 1
-	_slim = clampf(upper_radius - thick / around / _unit(), 0.0, slim_most) if around > 0 else 0.0
+	_learn_skin(chest_rest)
 	var bare := _trunk.duplicate()
-	for part: Variant in parts:
-		if not is_instance_valid(part) or not part is BoneAttachment3D:
-			continue
-		var bone := skeleton.find_bone((part as BoneAttachment3D).bone_name)
-		if bone < 0 or _is_arm_bone(skeleton.get_bone_name(bone)):
-			continue
-		# Where the piece sits on its bone, carried to that bone at rest.
-		var onto := chest_rest * skeleton.get_bone_global_rest(bone) * (part as Node3D).global_transform.affine_inverse()
-		for node in (part as Node).find_children("*", "MeshInstance3D", true, false):
-			var mi := node as MeshInstance3D
-			if mi.mesh == null or not mi.is_inside_tree():
-				continue
-			var at := onto * mi.global_transform
-			for surface in mi.mesh.get_surface_count():
-				for v: Vector3 in MeshArrays.of(mi.mesh, surface)[Mesh.ARRAY_VERTEX]:
-					_widen(at * v)
+	for piece: Array in _on_trunk(parts):
+		if not _worn_learned.has(piece[0]):
+			_worn_learned[piece[0]] = _outline_of(piece)
+		var reach: PackedFloat32Array = _worn_learned[piece[0]]
+		for i in _trunk.size():
+			_trunk[i] = maxf(_trunk[i], reach[i])
 	# How much the armor stands off the body round the chest, on average
 	# where it covers it: the hands are held that much further out.
 	var added := 0.0
@@ -2998,6 +2949,142 @@ func learn_trunk(parts: Array, arm_extra := Vector2.ZERO) -> void:
 		for t: float in [0.35, 0.7, 1.0]:
 			_carve(at[1].lerp(at[2], t), (fore_radius + _arm_extra.y) * unit)
 	_learn_reach()
+
+
+## The outlines of worn pieces, by the piece and where it sits (`_on_trunk`):
+## the same on every body it is worn on.
+static var _worn_learned := {}
+
+
+## Each mesh of `parts` hung on a bone that is not an arm's, for
+## `_outline_of`: [its key in `_worn_learned`, its corners, where it sits in
+## the chest's rest frame with its bone at rest, the outline's floor, slices
+## and bins].
+func _on_trunk(parts: Array) -> Array:
+	var out := []
+	if skeleton == null or _chest < 0:
+		return out
+	var chest_rest := skeleton.get_bone_global_rest(_chest).affine_inverse()
+	for part: Variant in parts:
+		if not is_instance_valid(part) or not part is BoneAttachment3D:
+			continue
+		var bone := skeleton.find_bone((part as BoneAttachment3D).bone_name)
+		if bone < 0 or _is_arm_bone(skeleton.get_bone_name(bone)):
+			continue
+		for node in (part as Node).find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			if mi.mesh == null or not mi.is_inside_tree():
+				continue
+			# Where it sits on its bone: the body's own place in the world
+			# would leave its rounding in the key.
+			var at := Transform3D.IDENTITY
+			var walk: Node = mi
+			while walk != part:
+				if walk is Node3D:
+					at = (walk as Node3D).transform * at
+				walk = walk.get_parent()
+			at = chest_rest * skeleton.get_bone_global_rest(bone) * at
+			var corners := range(mi.mesh.get_surface_count()).map(func(surface: int) -> PackedVector3Array:
+				return MeshArrays.of(mi.mesh, surface)[Mesh.ARRAY_VERTEX])
+			out.append([hash([mi.mesh.get_instance_id(), at, clear_low, clear_high, clear_band, clear_bins]), corners, at,
+					clear_low, clear_band, _trunk_slices(), clear_bins])
+	return out
+
+
+## The pieces of `parts` whose outline is not known yet, for `learn_worn`.
+func unlearned(parts: Array) -> Array:
+	return _on_trunk(parts).filter(func(piece: Array) -> bool: return not _worn_learned.has(piece[0]))
+
+
+## The outlines of `pieces` (`unlearned`), in their order: a walk over every
+## corner, 20 ms for a heavy frame. Any thread; `keep_worn` then keeps them.
+static func learn_worn(pieces: Array) -> Array:
+	return pieces.map(_outline_of)
+
+
+static func keep_worn(pieces: Array, outlines: Array) -> void:
+	for i in pieces.size():
+		_worn_learned[pieces[i][0]] = outlines[i]
+
+
+static func _outline_of(piece: Array) -> PackedFloat32Array:
+	var at: Transform3D = piece[2]
+	var out := PackedFloat32Array()
+	out.resize(int(piece[5]) * int(piece[6]))
+	for corners: PackedVector3Array in piece[1]:
+		for v in corners:
+			_reach_out(out, at * v, piece[3], piece[4], piece[6])
+	return out
+
+
+func _trunk_slices() -> int:
+	return int(ceil((clear_high - clear_low) / clear_band))
+
+
+## What the body's own skin makes of the outline, and how slim its upper arms
+## are (`_slim`), by the parts it is made of, their rig and its size: a walk
+## over every corner of the body, so every body alike shares the first one's.
+static var _skins_learned := {}
+
+
+## Takes the body's own skin into the outline (`learn_trunk`).
+func _learn_skin(chest_rest: Transform3D) -> void:
+	var skins := []
+	var key := [chest_rest, snappedf(_unit(), 0.0001), clear_low, clear_high, clear_band, clear_bins, upper_radius, slim_most]
+	for bone: int in [_upper, _forearm, _off_upper, _off_forearm]:
+		key.append(skeleton.get_bone_global_rest(bone) if bone >= 0 else null)
+	for node in skeleton.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.skin == null or mi.mesh == null or not String(mi.name) in ["PartBody", "PartLegs"]:
+			continue
+		var at := mi.transform if mi.get_parent() == skeleton \
+				else skeleton.global_transform.affine_inverse() * mi.global_transform
+		skins.append([mi, at])
+		key.append_array([mi.mesh.get_instance_id(), mi.skin.get_instance_id(), at])
+	var known: Variant = _skins_learned.get(hash(key))
+	if known != null:
+		_trunk = (known[0] as PackedFloat32Array).duplicate()
+		_slim = known[1]
+		return
+	var trunk_bones := ["Chest", "Torso", "Abdomen", "Hips", "Neck"]
+	var thick := 0.0
+	var around := 0
+	for found: Array in skins:
+		var mi: MeshInstance3D = found[0]
+		var at: Transform3D = found[1]
+		# Whose each bind is: 1 the trunk's, 2 an upper arm's.
+		var owners := PackedByteArray()
+		owners.resize(mi.skin.get_bind_count())
+		for i in mi.skin.get_bind_count():
+			var bone := skeleton.find_bone(mi.skin.get_bind_name(i)) if mi.skin.get_bind_name(i) != "" else mi.skin.get_bind_bone(i)
+			var owner := skeleton.get_bone_name(bone) if bone >= 0 else ""
+			owners[i] = 1 if owner in trunk_bones else (2 if owner.begins_with("UpperArm") else 0)
+		for surface in mi.mesh.get_surface_count():
+			var arr := MeshArrays.of(mi.mesh, surface)
+			if arr[Mesh.ARRAY_BONES] == null:
+				continue
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			var per := bones.size() / maxi(1, verts.size())
+			for k in verts.size():
+				var trunk_w := 0.0
+				var arm_w := 0.0
+				for j in per:
+					var owner := owners[bones[k * per + j]]
+					if owner == 1:
+						trunk_w += weights[k * per + j]
+					elif owner == 2:
+						arm_w += weights[k * per + j]
+				if trunk_w > 0.5:
+					_widen(chest_rest * (at * verts[k]))
+				elif arm_w > 0.5:
+					var off := _off_upper_arm(at * verts[k])
+					if off >= 0.0:
+						thick += off
+						around += 1
+	_slim = clampf(upper_radius - thick / around / _unit(), 0.0, slim_most) if around > 0 else 0.0
+	_skins_learned[hash(key)] = [_trunk.duplicate(), _slim]
 
 
 ## Works out `_trunk_reach` and `_slice_reach` once the outline is learned,
@@ -3044,15 +3131,25 @@ func ads_forward() -> float:
 
 ## Takes a point (the chest's rest frame) into the outline.
 func _widen(at: Vector3) -> void:
-	var slice := int(floor((at.y - clear_low) / clear_band))
-	if slice < 0 or slice * clear_bins >= _trunk.size():
+	_reach_out(_trunk, at, clear_low, clear_band, clear_bins)
+
+
+## Takes a point into `outline`, `bins` round each slice, `band` high, from
+## `low` up.
+static func _reach_out(outline: PackedFloat32Array, at: Vector3, low: float, band: float, bins: int) -> void:
+	var slice := int(floor((at.y - low) / band))
+	if slice < 0 or slice * bins >= outline.size():
 		return
-	var i := slice * clear_bins + _bin(at)
-	_trunk[i] = maxf(_trunk[i], Vector2(at.x, at.z).length())
+	var i := slice * bins + _bin_of(at, bins)
+	outline[i] = maxf(outline[i], Vector2(at.x, at.z).length())
 
 
 func _bin(at: Vector3) -> int:
-	return posmod(int(floor((atan2(at.z, at.x) + PI) / TAU * clear_bins)), clear_bins)
+	return _bin_of(at, clear_bins)
+
+
+static func _bin_of(at: Vector3, bins: int) -> int:
+	return posmod(int(floor((atan2(at.z, at.x) + PI) / TAU * bins)), bins)
 
 
 ## How far `at` (the skeleton's space, at rest) is from the bone of the upper

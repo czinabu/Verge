@@ -46,7 +46,8 @@ func _ready() -> void:
 
 
 ## Lays every figure once: on a shelf's flat, the two armies facing each
-## other along it, thickest at the line between them.
+## other along it, thickest at the line between them. A few at a time while
+## decoration is spread over frames (`Look.breathe`).
 func build() -> void:
 	if shelves.is_empty() or flats.is_empty() or not ground_at.is_valid():
 		return
@@ -63,6 +64,8 @@ func build() -> void:
 	var lo := Vector3.INF
 	var hi := -Vector3.INF
 	for i in FIGURES:
+		if i % 64 == 0 and not await Look.breathe(self):
+			return
 		var shelf: Dictionary = shelves[i % shelves.size()]
 		var out: Vector2 = shelf["out"]
 		var along := Vector2(-out.y, out.x)

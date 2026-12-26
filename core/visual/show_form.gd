@@ -25,27 +25,31 @@ const HELMET_SIZE := Vector3(0.215, 0.258, 0.258)
 const BACK_AT := Vector3(0.0, -0.02, 0.13)
 
 
-##
-## `rest` is awaited between its pieces (given `look`, to wait on), so the
-## first of a kind, whose armor is modelled as it is asked for, need not be
-## one long frame; one that never waits builds it all at once.
-static func build(look: Node, spec: Dictionary, rest: Callable) -> Node3D:
+## The dummy `spec` asks for, to stand on `art`. With `spread` it is never one
+## long frame: workers build what it wears and pose its parts (`Look.gear_ready`,
+## `Look.off_thread`), and what is made of that waits its turn between steps.
+## Without, it is all done at once. Null if `art` went meanwhile, or there is
+## no body to dress.
+static func build(look: Node, spec: Dictionary, art: Node3D, spread := false) -> Node3D:
 	var skin: GDScript = load("res://core/visual/actor_skin.gd")
-	var root := Node3D.new()
-	root.name = "ShowForm"
-	var wanted: Dictionary = {"style": "shaved", "facial": "none"}.merged(spec.get("look", {}), true)
-	var made: Dictionary = look.character(look.DEFAULT_SKIN, Human.sanitize(wanted))
+	if not await look.gear_ready(art, recipes(spec), spread):
+		return null
+	var made: Dictionary = look.character(look.DEFAULT_SKIN, _appearance(spec))
 	if made.is_empty():
-		return root
+		return null
 	var model: Node3D = made["model"]
 	var build_name: String = made["chosen"]["build"]
+	# Kept until the others like it are made (`let_go`).
+	_held.append(model)
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	pose(model, skeleton)
-	await rest.call(look)
+	if not await look.rest(art, spread):
+		return null
 	var frame: String = spec.get("frame", "")
 	var pack: String = spec.get("pack", "")
 	var rig: String = spec.get("rig", "")
-	var style: Dictionary = skin.frame_style(frame, spec.get("paint", "")) if frame != "" else {}
+	var paint: String = spec.get("paint", "")
+	var style: Dictionary = skin.frame_style(frame, paint) if frame != "" else {}
 	Human.Clothes.fit(skeleton, frame != "", pack != "" or rig != "")
 	_paint(made["materials"], style, spec.get("tone", TONE), rig != "" or pack != "")
 	var plain := StandardMaterial3D.new()
@@ -53,34 +57,38 @@ static func build(look: Node, spec: Dictionary, rest: Callable) -> Node3D:
 	plain.roughness = 0.55
 	# The rig's own space, front +Z as this is.
 	var to_root := _place(skeleton, model)
+	var stills := []
 	for node in skeleton.find_children("*", "MeshInstance3D", true, false):
-		_still_part(root, node as MeshInstance3D, skeleton, to_root, plain, spec.has("helmet"))
-	await rest.call(look)
+		_plan_stills(stills, node as MeshInstance3D, skeleton, plain, spec.has("helmet"))
+	var posed: Variant = await look.off_thread(art, _pose_stills.bind(stills, to_root), spread)
+	if posed == null:
+		return null
+	var root := Node3D.new()
+	root.name = "ShowForm"
+	_put_stills(root, stills, posed)
 	var worn := Worn.new(root, skeleton, to_root)
 	if frame != "":
-		var paint: String = spec.get("paint", "")
-		var size := int(ItemDB.item_stats(pack).get("pack_size", 0)) if pack != "" else 0
-		worn.on(skin.build_frame(frame, paint, build_name, size == 0 or not PackModel.has_chest(size)), "Chest")
-		await rest.call(look)
+		worn.on(skin.build_frame(frame, paint, build_name, _frame_mags(pack)), "Chest")
 		worn.on(skin.build_belt(frame, paint, build_name), "Hips")
 		for out: float in [-1.0, 1.0]:
+			if not await look.rest(art, spread):
+				root.free()
+				return null
 			worn.limb(skin.build_pad(frame, out, paint, build_name), "UpperArm", "LowerArm", out)
-			await rest.call(look)
 			worn.limb(skin.build_bracer(frame, out, paint, build_name), "LowerArm", "Wrist", out)
-			await rest.call(look)
 			worn.limb(skin.build_tasset(frame, out, paint, build_name), "UpperLeg", "LowerLeg", out)
-			await rest.call(look)
 			worn.limb(skin.build_shin(frame, out, paint, build_name), "LowerLeg", "Foot", out)
+	if not await look.rest(art, spread):
+		root.free()
+		return null
 	if pack != "":
-		var weight: String = skin.frame_weight(frame) if frame != "" else ""
-		var pieces := PackModel.build(int(ItemDB.item_stats(pack).get("pack_size", 1)), weight,
-				style if not style.is_empty() else skin.FRAME_STYLES["trooper"], build_name)
+		var pieces := PackModel.build(int(ItemDB.item_stats(pack).get("pack_size", 1)), skin.frame_weight(frame) if frame != "" else "",
+				_pack_style(style), build_name)
 		for where: String in pieces:
 			if where == "thigh":
 				worn.limb(pieces[where], "UpperLeg", "LowerLeg", -1.0)
 			else:
 				worn.on(pieces[where], "Chest" if where == "chest" else "Hips")
-	await rest.call(look)
 	var helmet: String = spec.get("helmet", "")
 	if helmet != "":
 		worn.on(helmet_model(helmet, HELMET_SIZE, style), "Head", HELMET_AT)
@@ -96,8 +104,41 @@ static func build(look: Node, spec: Dictionary, rest: Callable) -> Node3D:
 			if boot != null:
 				look._weather_model(boot, 0.5, 0.6)
 				worn.on(boot, "LowerLeg." + ("L" if out < 0.0 else "R"), worn.between("LowerLeg", "Foot", out))
-	_held.append(model)
 	return root
+
+
+## How everything a dummy wears is made, [key, what builds it] each, for the
+## workers to do ahead of it (`Look.gear_ready`).
+static func recipes(spec: Dictionary) -> Array:
+	var skin: GDScript = load("res://core/visual/actor_skin.gd")
+	var build_name: String = _appearance(spec)["build"]
+	var frame: String = spec.get("frame", "")
+	var pack: String = spec.get("pack", "")
+	var style: Dictionary = skin.frame_style(frame, spec.get("paint", "")) if frame != "" else {}
+	var out := []
+	if frame != "":
+		out.append_array(skin.frame_recipes(frame, spec.get("paint", ""), build_name, _frame_mags(pack)))
+	if pack != "":
+		out.append_array(PackModel.recipes(int(ItemDB.item_stats(pack).get("pack_size", 1)), skin.frame_weight(frame) if frame != "" else "",
+				_pack_style(style), build_name).values())
+	if spec.get("helmet", "") != "":
+		out.append(helmet_recipe(spec["helmet"], HELMET_SIZE, style))
+	return out
+
+
+## The body a dummy is: nothing on its head but what `spec` asks for.
+static func _appearance(spec: Dictionary) -> Dictionary:
+	return Human.sanitize({"style": "shaved", "facial": "none"}.merged(spec.get("look", {}), true))
+
+
+## Whether the frame shows its own row of mags: not under a storage rig that
+## brings some.
+static func _frame_mags(pack: String) -> bool:
+	return pack == "" or not PackModel.has_chest(int(ItemDB.item_stats(pack).get("pack_size", 0)))
+
+
+static func _pack_style(style: Dictionary) -> Dictionary:
+	return style if not style.is_empty() else (load("res://core/visual/actor_skin.gd") as GDScript).FRAME_STYLES["trooper"]
 
 
 ## The bodies the last dummies were made from. While one is kept its model
@@ -115,14 +156,23 @@ static func let_go() -> void:
 ## A helmet by its item id, as a body wears it (front -Z), its shell in the
 ## worn frame's `style` if one is given.
 static func helmet_model(id: String, size: Vector3, style := {}) -> Node3D:
+	return (load("res://core/visual/actor_skin.gd") as GDScript).callv("build_helmet", _helmet_look(id, size, style))
+
+
+## How `helmet_model` makes one, for a worker (`Look.gear_ready`).
+static func helmet_recipe(id: String, size: Vector3, style := {}) -> Array:
+	return (load("res://core/visual/actor_skin.gd") as GDScript).callv("helmet_recipe", _helmet_look(id, size, style))
+
+
+static func _helmet_look(id: String, size: Vector3, style: Dictionary) -> Array:
 	var skin: GDScript = load("res://core/visual/actor_skin.gd")
 	var stats := ItemDB.item_stats(id)
 	var colors := {}
 	for key: String in ["plate", "plate2", "fabric"]:
 		if style.has(key):
 			colors[key] = style[key]
-	return skin.build_helmet(skin.helmet_design(id, str(stats.get("mode", ""))), stats.get("glass_color", Color.WHITE),
-			size, Color(0.22, 0.23, 0.25), int(stats.get("tier", 1)), colors)
+	return [skin.helmet_design(id, str(stats.get("mode", ""))), stats.get("glass_color", Color.WHITE),
+			size, Color(0.22, 0.23, 0.25), int(stats.get("tier", 1)), colors]
 
 
 ## Stands the skeleton in the first frame of the stand, read straight from
@@ -174,11 +224,22 @@ static func _place(node: Node3D, root: Node3D) -> Transform3D:
 	return root.transform * at
 
 
-## A skinned part as it stands posed, as a plain mesh with everything else
-## its shader reads. The head is the dummy's: one plain colour, no eyes; a
-## helmet hides it.
-static func _still_part(root: Node3D, part: MeshInstance3D, skeleton: Skeleton3D, to_root: Transform3D,
-		plain: Material, helmeted: bool) -> void:
+## One surface of a skinned part, to be made a plain mesh as it stands posed,
+## with everything else its shader reads.
+class Still:
+	var name := ""
+	var arrays: Array
+	var bones: Array[Transform3D]
+	var material: Material
+	## Its own channels (`Mesh.ARRAY_CUSTOM0` on), as the mesh had them.
+	var customs := 0
+	## The head is the dummy's: one plain colour, nothing in its vertices.
+	var plain := false
+
+
+## Notes `part`'s surfaces in `stills`. The head has no eyes, and a helmet
+## hides it.
+static func _plan_stills(stills: Array, part: MeshInstance3D, skeleton: Skeleton3D, plain: Material, helmeted: bool) -> void:
 	var head: bool = part.get_meta("slot", "") == "head"
 	if part.mesh == null or part.skin == null or (head and helmeted):
 		return
@@ -188,33 +249,53 @@ static func _still_part(root: Node3D, part: MeshInstance3D, skeleton: Skeleton3D
 		var bone := skeleton.find_bone(named) if named != &"" else part.skin.get_bind_bone(i)
 		bones.append(skeleton.get_bone_global_pose(maxi(bone, 0)) * part.skin.get_bind_pose(i))
 	for s in part.mesh.get_surface_count():
-		if head and part.mesh.surface_get_material(s) != null \
-				and not Human.is_skin(part.mesh.surface_get_material(s).resource_name) \
-				and not part.mesh.surface_get_material(s).resource_name.begins_with("MI_Eye"):
+		var own := part.mesh.surface_get_material(s)
+		if head and own != null and not Human.is_skin(own.resource_name) and not own.resource_name.begins_with("MI_Eye"):
 			continue
-		var arrays := MeshArrays.of(part.mesh, s).duplicate()
-		var posed := PoseBaker._skinned(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_BONES],
-				arrays[Mesh.ARRAY_WEIGHTS], bones)
-		arrays[Mesh.ARRAY_VERTEX] = to_root * (posed[0] as PackedVector3Array)
-		arrays[Mesh.ARRAY_NORMAL] = Transform3D(to_root.basis.orthonormalized(), Vector3.ZERO) * (posed[1] as PackedVector3Array)
-		arrays[Mesh.ARRAY_BONES] = null
-		arrays[Mesh.ARRAY_WEIGHTS] = null
-		var customs := 0
-		for c in 4:
-			var shift: int = Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT + c * Mesh.ARRAY_FORMAT_CUSTOM_BITS
-			customs |= (part.mesh as ArrayMesh).surface_get_format(s) & (Mesh.ARRAY_FORMAT_CUSTOM_MASK << shift)
-		if head:
-			for extra in [Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
-				arrays[extra] = null
-			customs = 0
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, customs)
-		MeshArrays.keep(mesh, 0, arrays)
-		mesh.surface_set_material(0, plain if head else part.get_surface_override_material(s))
-		var still := MeshInstance3D.new()
+		var still := Still.new()
 		still.name = "%s%d" % [part.name, s]
-		still.mesh = mesh
-		root.add_child(still)
+		still.arrays = MeshArrays.of(part.mesh, s)
+		still.bones = bones
+		still.material = plain if head else part.get_surface_override_material(s)
+		still.plain = head
+		if not head:
+			for c in 4:
+				var shift: int = Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT + c * Mesh.ARRAY_FORMAT_CUSTOM_BITS
+				still.customs |= (part.mesh as ArrayMesh).surface_get_format(s) & (Mesh.ARRAY_FORMAT_CUSTOM_MASK << shift)
+		stills.append(still)
+
+
+## Each still's arrays as it stands posed, in the dummy's own space. Any
+## thread.
+static func _pose_stills(stills: Array, to_root: Transform3D) -> Array:
+	var turn := Transform3D(to_root.basis.orthonormalized(), Vector3.ZERO)
+	var out := []
+	for still: Still in stills:
+		var arrays := still.arrays.duplicate()
+		var posed := PoseBaker._skinned(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_BONES],
+				arrays[Mesh.ARRAY_WEIGHTS], still.bones)
+		arrays[Mesh.ARRAY_VERTEX] = to_root * (posed[0] as PackedVector3Array)
+		arrays[Mesh.ARRAY_NORMAL] = turn * (posed[1] as PackedVector3Array)
+		var gone := [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]
+		if still.plain:
+			gone += [Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]
+		for channel: int in gone:
+			arrays[channel] = null
+		out.append(arrays)
+	return out
+
+
+static func _put_stills(root: Node3D, stills: Array, posed: Array) -> void:
+	for i in stills.size():
+		var still: Still = stills[i]
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, posed[i], [], {}, still.customs)
+		mesh.surface_set_material(0, still.material)
+		MeshArrays.keep(mesh, 0, posed[i])
+		var piece := MeshInstance3D.new()
+		piece.name = still.name
+		piece.mesh = mesh
+		root.add_child(piece)
 
 
 ## Hangs gear on the posed body: each piece is built for the body at rest

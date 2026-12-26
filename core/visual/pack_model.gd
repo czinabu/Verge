@@ -53,20 +53,27 @@ static func has_lumbar(size: int) -> bool:
 
 
 ## The pieces of a rig of `size` over a frame of `weight` ("" none), in
-## `style`'s colours (a frame style, `ActorSkin.FRAME_STYLES`), for `build`.
+## `style`'s colours (a frame style, `ActorSkin.FRAME_STYLES`), for `build`,
+## each by where it is worn. Built once for each look and body, and shared
+## after (`GearShapes.cached`).
 static func build(size: int, weight: String, style: Dictionary, build_name := "m") -> Dictionary:
-	var lay := layout(size)
-	var m := ArmorModel.Kit.new(style)
 	var out := {}
-	var hips := _hips(lay, m, weight, build_name)
-	if hips != null:
-		out["hips"] = hips
-	if int(lay.get("chest", 0)) > 0:
-		out["chest"] = _chest(lay, m, weight, build_name)
-	if int(lay.get("thigh", 0)) > 0:
-		out["thigh"] = _thigh(lay, m, weight, build_name)
-	if int(lay.get("lumbar", 0)) > 0:
-		out["lumbar"] = _lumbar(m, build_name)
+	var made := recipes(size, weight, style, build_name)
+	for where: String in made:
+		out[where] = G.cached(made[where][0], made[where][1])
+	return out
+
+
+## How `build` makes them: where each is worn -> [key, what builds it], which
+## a worker can be given ahead (`GearShapes.prepare`).
+static func recipes(size: int, weight: String, style: Dictionary, build_name := "m") -> Dictionary:
+	var lay := layout(size)
+	var makers := {"hips": _hips, "chest": _chest, "thigh": _thigh, "lumbar": _lumbar}
+	var out := {}
+	for where: String in makers:
+		if where == "hips" or int(lay.get(where, 0)) > 0:
+			out[where] = ["pack:%s:%d:%s:%d:%s" % [where, size, weight, str(style).hash(), build_name], func() -> Node3D:
+				return (makers[where] as Callable).call(lay, ArmorModel.Kit.new(style), weight, build_name)]
 	return out
 
 
@@ -94,9 +101,6 @@ static func display(size: int, style: Dictionary, build_name := "m") -> Node3D:
 ## corners), and a slim belt of its own when no frame is worn.
 static func _hips(lay: Dictionary, m: ArmorModel.Kit, weight: String, build_name: String) -> Node3D:
 	var count := int(lay.get("belt", 0))
-	var thigh := int(lay.get("thigh", 0)) > 0
-	if count == 0 and not thigh and weight != "":
-		return null
 	var root := ArmorModel._root("PackBelt")
 	var b := ArmorModel.Trunk.new(build_name, "Hips")
 	var mid := 0.125
@@ -186,7 +190,7 @@ static func _thigh(lay: Dictionary, m: ArmorModel.Kit, weight: String, build_nam
 
 ## A small pack low on the back, below a flight rig's harness and over the
 ## belt: a curved body, a lid, compression straps and grab handle.
-static func _lumbar(m: ArmorModel.Kit, build_name: String) -> Node3D:
+static func _lumbar(_lay: Dictionary, m: ArmorModel.Kit, _weight: String, build_name: String) -> Node3D:
 	var root := ArmorModel._root("PackLumbar")
 	var b := ArmorModel.Trunk.new(build_name, "Hips")
 	# Built snug over a bare belt (`_hips`' band): `ActorSkin._fit_worn`

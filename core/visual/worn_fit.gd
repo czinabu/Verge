@@ -5,8 +5,9 @@ extends RefCounted
 ## The body's skin comes from its measurements (`body_fit.gd`) and the
 ## armor from its meshes, worked out once per build and frame in the body's
 ## measured metres and read scaled and moved to where this body stands;
-## each piece of gear placed so far is added as the boxes round its meshes
-## (`boxes`), which is cheap and never smaller than the gear.
+## each piece of gear placed so far is added as points over its faces, or
+## over the boxes round its meshes, which is cheap and never smaller than it
+## (`read`).
 ##
 ## It keeps three height maps of that outside on a `CELL` grid: how far back
 ## it reaches over each spot of the back (x, y), and how far out to the
@@ -16,24 +17,30 @@ extends RefCounted
 ## so the next piece goes over it. A strap is laid over the top of a
 ## shoulder by casting in from outside until it meets the outside
 ## (`cast_in`), and a cuff round a leg opened until it clears (`widen`).
+##
+## A whole kit's fit is worked out in one go (`work_out`) from what
+## `ActorSkin._ask_fit` read off the body (`Kit`): numbers only, so it runs
+## on another thread. On the game's own, the first soldier of an arrival
+## cost 75 ms of one frame and every new kit after them 13 or more.
 ## View only.
 ##
 ## Load with `const WornFit := preload("res://core/visual/worn_fit.gd")`.
 
 const BodyFit := preload("res://core/visual/body_fit.gd")
 const ArmorModel := preload("res://core/visual/armor_model.gd")
+const RigModel := preload("res://core/visual/rig_model.gd")
 
 const CELL := 0.01
 ## How far apart points are taken over a face.
 const STEP := 0.012
 ## How far apart points are taken over a box round a piece of gear.
 const BOX_STEP := 0.03
-## How far apart the points `cloud` keeps are, at least.
+## How far apart the points a cloud keeps (`_cloud_of`) are, at least.
 const THIN := 0.008
 ## How many cells round each point of gear a gap reads the outside over:
 ## enough to cover the space between box points however the box is turned
 ## (a gun slung across the back), so no ridge slips between them. Points
-## as close as `cloud`'s need only 1.
+## as close as a cloud's need only 1.
 const SPREAD := 2
 const NEAR: Array[Vector3i] = [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0),
 		Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
@@ -61,34 +68,123 @@ var shift := Vector3.ZERO
 ## points too).
 static var _bodies := {}
 static var _bases := {}
+## Held while those, or `_clouds`, are looked in or added to: fits are worked
+## out on several threads.
+static var _lock := Mutex.new()
+
+
+## A piece of gear as it hangs, read off the scene (`read`) so that its
+## points can be worked out on any thread.
+class Hung:
+	## Where it hangs, actor frame.
+	var at := Transform3D.IDENTITY
+	## What it is made of (`_shape_key`), for a cloud worked out once; "" for
+	## the boxes round its meshes.
+	var key := ""
+	## Each shown mesh of it: its corners, faces and place in it, or the box
+	## round it and its place. Left empty where its cloud is known already.
+	var parts: Array = []
+
+
+## What a body wears that has to fit (`work_out`), and how far each thing
+## stands off what is under it.
+class Kit:
+	var build := "m"
+	var frame := ""
+	var scale := 1.0
+	var shift := Vector3.ZERO
+	## The frame's plates, unless this build has been met in it (`knows`).
+	var armor: Array[Hung] = []
+	## The storage rig's chest piece goes on before the pack, its belt and
+	## thigh pieces after the flight rig.
+	var chest: Array[Hung] = []
+	var low: Array[Hung] = []
+	var pack: Array[Hung] = []
+	## The flight rig on the back, without its own straps, and where it hangs.
+	var has_rig := false
+	var rig: Array[Hung] = []
+	var rig_at := Vector3.ZERO
+	## Whether the rig docks to an armor's back plate (`_strap_paths`).
+	var docked := false
+	## Where each boot thruster stands.
+	var boots: Array[Vector3] = []
+	## Each stowed weapon, in order: [where it goes ("rail", "back", "right",
+	## "left"), its pieces].
+	var stowed: Array = []
+	## The helmet as it hangs on its clip.
+	var clip: Array[Hung] = []
+	var worn_clear := 0.0
+	var rig_clear := 0.0
+	var hip_clear := 0.0
+	var strap_clear := 0.0
+	var strap_over_x := 0.0
+	var strap_dock_drop := 0.0
+	var boot_parting := 0.0
 
 
 ## A body of `build`, `body_scale` its size against its measurements and
 ## `body_shift` where it stands against them, wearing frame `frame` (a key,
-## "" for none): `armor` gives its points (actor frame) the first time
-## that build and frame are met.
-func _init(build: String, frame: String, body_scale: float, body_shift: Vector3, armor: Callable) -> void:
+## "" for none), whose plates are `armor`: read the first time that build
+## and frame are met (`knows`).
+func _init(build: String, frame: String, body_scale: float, body_shift: Vector3, armor: Array[Hung]) -> void:
 	scale = body_scale
 	shift = body_shift
-	var b := BodyFit.build_of(build)
-	if not _bodies.has(b):
-		_bodies[b] = _measure(b)
-	var key := b + "|" + frame
 	if frame == "":
-		base = _bodies[b]
+		base = body(build)
 		return
-	if not _bases.has(key):
-		var maps: Dictionary = (_bodies[b] as Dictionary).duplicate(true)
+	var key := BodyFit.build_of(build) + "|" + frame
+	_lock.lock()
+	var known: Variant = _bases.get(key)
+	_lock.unlock()
+	if known == null:
+		var maps: Dictionary = body(build).duplicate(true)
 		var raw := PackedVector3Array()
-		for p: Vector3 in armor.call():
+		for p in points_of(armor):
 			raw.append((p - shift) / scale)
 		_fill(maps["back"], maps["front"], maps["right"], maps["left"], maps["solid"], raw)
 		# A packed array is a value: append to a copy and put it back.
 		var legs: PackedVector3Array = maps["legs"]
 		legs.append_array(raw)
 		maps["legs"] = legs
+		known = maps
+		_lock.lock()
 		_bases[key] = maps
-	base = _bases[key]
+		_lock.unlock()
+	base = known
+
+
+## The bare body of `build` (`_measure`), worked out once. Any thread.
+static func body(build: String) -> Dictionary:
+	build = BodyFit.build_of(build)
+	_lock.lock()
+	var known: Variant = _bodies.get(build)
+	_lock.unlock()
+	if known == null:
+		known = _measure(build)
+		_lock.lock()
+		_bodies[build] = known
+		_lock.unlock()
+	return known
+
+
+## Whether a body of `build` wearing `frame` has been met.
+static func knows(build: String, frame: String) -> bool:
+	_lock.lock()
+	var known := frame == "" or _bases.has(BodyFit.build_of(build) + "|" + frame)
+	_lock.unlock()
+	return known
+
+
+## The points of all of `pieces`, actor frame.
+static func points_of(pieces: Array[Hung]) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for piece in pieces:
+		if piece.key != "":
+			out.append_array(piece.at * _cloud_of(piece.key, piece.parts))
+			continue
+		for part: Array in piece.parts:
+			box_points(part[0], piece.at * (part[1] as Transform3D), out)
+	return out
 
 
 ## The trunk all round and the legs down to the ankle, as maps.
@@ -133,31 +229,196 @@ func add_points(points: PackedVector3Array) -> void:
 	_fill(back, front, right, left, solid, points)
 
 
-## Points over the faces of every shown mesh under `root`, `xf` taking
-## `root`'s frame to the actor's. Meshes named in `skip` (or under a node
-## so named) are left out, and hidden ones, unless `shown` (`root` itself
-## counts as shown: a weapon in hand still has its place).
-static func sample(root: Node3D, xf: Transform3D, skip: Array = [], shown := false) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	_sample(root, xf, skip, out, shown)
+## Works out where everything in `kit` goes, piece by piece from the body
+## out: {"rig", "pack", "clip" (actor frame moves), "stowed" (one move per
+## weapon in order), "straps" (each strap's points and which way is out,
+## actor frame), "widen" (for each boot thruster, how far the leg reaches
+## toward each side of its shell at each height, and how far it may go
+## toward the other leg, for `RigModel.fit_shell`)}. Numbers only: any thread.
+static func work_out(kit: Kit) -> Dictionary:
+	var shape := new(kit.build, kit.frame, kit.scale, kit.shift, kit.armor)
+	var out := {"rig": Vector3.ZERO, "pack": Vector3.ZERO, "clip": Vector3.ZERO, "stowed": [], "straps": [], "widen": []}
+	# The storage rig's belt, chest and thigh pieces are built over the frame:
+	# what is fitted after goes over them. The chest rig (with no frame, its
+	# straps run down the back) and the lumbar pack before a rig's harness;
+	# the belt and thigh pieces after it, so belt pouches behind the hips
+	# never push a harness (and the straps laid down the chest) back.
+	shape.add_points(points_of(kit.chest))
+	if not kit.pack.is_empty():
+		# The lumbar pack, snug on the frame's belt and back plate, under a
+		# flight rig's harness (Caleb's "Tiered" pick): the rig goes over it,
+		# never the pack out behind the rig (playtest: it hung a hand's width
+		# off the back). Over its faces: it curves round the body.
+		var points := points_of(kit.pack)
+		out["pack"] = Vector3(0.0, 0.0, shape.back_gap(points, kit.worn_clear))
+		shape.add_points(_moved(points, out["pack"]))
+	var rig_move := Vector3.ZERO
+	if kit.has_rig:
+		var straps := shape._strap_paths(kit)
+		out["straps"] = straps
+		for strap: Array in straps:
+			shape.add_points(strap[0])
+		var points := points_of(kit.rig)
+		rig_move = Vector3(0.0, 0.0, shape.back_gap(points, kit.worn_clear + kit.rig_clear))
+		out["rig"] = rig_move
+		shape.add_points(_moved(points, rig_move))
+	# A boot thruster's shell is laid on the leg and anything on it, each
+	# flat side as far out as the leg reaches there, and stops short of the
+	# middle between the feet, so the two never meet.
+	var widen := []
+	for at in kit.boots:
+		var rings := []
+		for up in RigModel.SHELL_UP:
+			rings.append(shape.reach_round(at, at.y + up - 0.012, at.y + up + 0.01, RigModel.FACETS, 0.11))
+		widen.append([rings, absf(at.x) - kit.boot_parting])
+	out["widen"] = widen
+	shape.add_points(points_of(kit.low))
+	# What is clamped to the rig's rails goes with it.
+	var moves := {}
+	for i in kit.stowed.size():
+		if kit.stowed[i][0] == "rail":
+			moves[i] = rig_move
+			shape.add_points(_moved(points_of(kit.stowed[i][1]), rig_move))
+	for kind: String in ["back", "right", "left"]:
+		var side := 1.0 if kind == "right" else -1.0
+		for i in kit.stowed.size():
+			if kit.stowed[i][0] != kind:
+				continue
+			var points := points_of(kit.stowed[i][1])
+			var move := Vector3(0.0, 0.0, shape.back_gap(points, kit.worn_clear, 1)) if kind == "back" \
+					else Vector3(side * shape.side_gap(points, side, kit.hip_clear, 1), 0.0, 0.0)
+			moves[i] = move
+			shape.add_points(_moved(points, move))
+	for i in kit.stowed.size():
+		(out["stowed"] as Array).append(moves.get(i, Vector3.ZERO))
+	if not kit.clip.is_empty():
+		# The helmet as it hangs on its clip, off the left hip. Over its
+		# faces: round, the box round it would hold it well off.
+		out["clip"] = Vector3(-shape.side_gap(points_of(kit.clip), -1.0, kit.hip_clear, 1), 0.0, 0.0)
 	return out
 
 
-## `sample`'s points of `root` in its own frame, thinned to one a few
-## millimetres apart, worked out once for each shape (a weapon model is the
-## same wherever it hangs). `root` should not be scaled itself.
-static func cloud(root: Node3D, skip: Array = []) -> PackedVector3Array:
-	var key := _shape_key(root, Transform3D.IDENTITY, skip, true)
-	if _clouds.has(key):
-		return _clouds[key]
+static func _moved(points: PackedVector3Array, by: Vector3) -> PackedVector3Array:
+	return Transform3D(Basis.IDENTITY, by) * points
+
+
+## A back rig's two shoulder straps over the body as worn: from under the
+## harness plate up the back, over the top of the shoulder and down the
+## chest, laid on whatever is there by casting in from outside. Each is
+## [points, out] in the actor's frame.
+func _strap_paths(kit: Kit) -> Array:
+	var axis := BodyFit.axis_z() * scale + shift.z
+	var top := BodyFit.bone(kit.build, "Neck").y * scale + shift.y - 0.06
+	var back_low := kit.rig_at.y + RigModel.HARNESS_TOP - 0.06
+	var front_low := top - 0.24
+	# Over armor the rig docks to the carrier's back plate: the straps run
+	# up the back and clip on under its collar. Over the shoulder they stood
+	# up off the collar's rim beside the jaw (Caleb's find).
+	var back_top := maxf(top - kit.strap_dock_drop, back_low + 0.08) if kit.docked else top
+	var shoulder_x := absf(BodyFit.bone(kit.build, "UpperArm.L").x) * scale
+	var over_x := clampf(shoulder_x * 0.56, 0.085, kit.strap_over_x)
+	var paths := []
+	for side: float in [-1.0, 1.0]:
+		var x := side * RigModel.STRAP_X
+		var over := side * over_x
+		var points := PackedVector3Array()
+		var outs := PackedVector3Array()
+		# Up the back from under the harness plate, spreading out to cross
+		# the shoulder.
+		var half := RigModel.STRAP_WIDTH * 0.5
+		var y := back_low
+		while y < back_top:
+			var at_x := x if kit.docked else lerpf(x, over, clampf((y - back_low) / maxf(top - back_low, 0.01), 0.0, 1.0))
+			points.append(Vector3(at_x, y, surface_z(at_x - half, at_x + half, y, 1.0, kit.strap_clear, axis)))
+			outs.append(Vector3.BACK)
+			y += 0.02
+		if kit.docked:
+			paths.append([points, outs, false])
+			continue
+		x = over
+		# Over the shoulder, back to front.
+		var reach := PackedFloat32Array()
+		var dirs := PackedVector3Array()
+		for i in 29:
+			var phi := lerpf(0.0, PI, i / 28.0)
+			dirs.append(Vector3(0.0, sin(phi), cos(phi)))
+			reach.append(_strap_cast(Vector3(x, top, axis), dirs[i], kit.strap_clear))
+		# A ray that slips through a gap in a thin collar would pull the
+		# strap in through it, and one that meets a fold sends it out: the
+		# dips are filled from their neighbours a few times over, so the
+		# strap lies in one smooth curve over the top, never a sawtooth that
+		# shows its edges (Caleb's find), and never sinks in.
+		for pass_i in 4:
+			var filled := reach.duplicate()
+			for i in range(1, reach.size() - 1):
+				filled[i] = maxf(reach[i], (reach[i - 1] + reach[i] * 2.0 + reach[i + 1]) * 0.25)
+			reach = filled
+		for i in reach.size():
+			var r := reach[i]
+			points.append(Vector3(x, top, axis) + dirs[i] * r)
+			outs.append(dirs[i])
+		# Straight down the chest to the buckle.
+		y = top - 0.02
+		while y > front_low:
+			var at_x := over
+			points.append(Vector3(at_x, y, surface_z(at_x - half, at_x + half, y, -1.0, kit.strap_clear, axis)))
+			outs.append(Vector3.FORWARD)
+			y -= 0.02
+		paths.append([points, outs, true])
+	return paths
+
+
+## How far along the ray from `from` along `dir` a strap crosses it, `clear`
+## off what is there: as far out as its widest reach across, so neither edge
+## sinks in where the surface under it curves.
+func _strap_cast(from: Vector3, dir: Vector3, clear: float) -> float:
+	var best := -INF
+	for k in 3:
+		var off := Vector3.RIGHT * RigModel.STRAP_WIDTH * (k / 2.0 - 0.5)
+		best = maxf(best, (cast_in(from + off, dir, 0.4, clear) - from - off).dot(dir))
+	return best
+
+
+## Reads `root` as it hangs at `at` (actor frame): over the faces of every
+## shown mesh under it when `faces`, else the boxes round them, a stand-in
+## for gear that is never smaller than it and cheap to take. Meshes named in
+## `skip` (or under a node so named) are left out, and hidden ones; `root`
+## itself counts as shown: a weapon in hand still has its place. It should
+## not be scaled itself. On the game's own thread.
+static func read(root: Node3D, at: Transform3D, skip: Array = [], faces := false) -> Hung:
+	var out := Hung.new()
+	out.at = at
+	if not faces:
+		_read_boxes(root, Transform3D.IDENTITY, skip, out.parts, true)
+		return out
+	out.key = _shape_key(root, Transform3D.IDENTITY, skip, true)
+	_lock.lock()
+	var known := _clouds.has(out.key)
+	_lock.unlock()
+	if not known:
+		_read_faces(root, Transform3D.IDENTITY, skip, out.parts, true)
+	return out
+
+
+## Points over the faces of the meshes read into `parts`, thinned to one a
+## few millimetres apart, worked out once for each shape (`key`): a weapon
+## model is the same wherever it hangs. Any thread.
+static func _cloud_of(key: String, parts: Array) -> PackedVector3Array:
+	_lock.lock()
+	var known: Variant = _clouds.get(key)
+	_lock.unlock()
+	if known != null:
+		return known
 	var seen := {}
 	var out := PackedVector3Array()
-	for p in sample(root, Transform3D.IDENTITY, skip, true):
+	for p in _over_faces(parts):
 		var cell := Vector3i(floori(p.x / THIN), floori(p.y / THIN), floori(p.z / THIN))
 		if not seen.has(cell):
 			seen[cell] = true
 			out.append(p)
+	_lock.lock()
 	_clouds[key] = out
+	_lock.unlock()
 	return out
 
 
@@ -178,7 +439,7 @@ static func _left_out(node: Node, skip: Array, shown: bool) -> bool:
 const LAID := "laid_on_body"
 
 
-## What `sample` would read under `node`: each shown mesh and where it is.
+## What `_read_faces` would read under `node`: each shown mesh and where it is.
 static func _shape_key(node: Node, xf: Transform3D, skip: Array, shown := false) -> String:
 	if _left_out(node, skip, shown):
 		return ""
@@ -200,7 +461,9 @@ static func _shape_key(node: Node, xf: Transform3D, skip: Array, shown := false)
 	return key
 
 
-static func _sample(node: Node, xf: Transform3D, skip: Array, out: PackedVector3Array, shown := false) -> void:
+## Every shown triangle mesh under `node`, each surface as [corners, faces
+## (empty where the corners are the faces), where it is in the piece].
+static func _read_faces(node: Node, xf: Transform3D, skip: Array, out: Array, shown := false) -> void:
 	if _left_out(node, skip, shown):
 		return
 	var mi := node as MeshInstance3D
@@ -209,30 +472,33 @@ static func _sample(node: Node, xf: Transform3D, skip: Array, out: PackedVector3
 			if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 				continue
 			var arr := MeshArrays.of(mi.mesh, s)
-			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var index := PackedInt32Array(arr[Mesh.ARRAY_INDEX]) if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-			var indexed := not index.is_empty()
-			var count := index.size() if indexed else verts.size()
-			var at := PackedVector3Array()
-			at.resize(verts.size())
-			for i in verts.size():
-				at[i] = xf * verts[i]
-			# Every corner once, then points across the faces too big to
-			# leave between their corners.
-			out.append_array(at)
-			for t in range(0, count, 3):
-				var a := at[index[t] if indexed else t]
-				var b := at[index[t + 1] if indexed else t + 1]
-				var c := at[index[t + 2] if indexed else t + 2]
-				var n := ceili(maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a))) / STEP)
-				if n < 2:
-					continue
-				for i in n + 1:
-					for j in n + 1 - i:
-						out.append(a + (b - a) * (float(i) / n) + (c - a) * (float(j) / n))
+			out.append([arr[Mesh.ARRAY_VERTEX], arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(), xf])
 	for child in node.get_children():
 		var n3 := child as Node3D
-		_sample(child, xf * n3.transform if n3 else xf, skip, out)
+		_read_faces(child, xf * n3.transform if n3 else xf, skip, out)
+
+
+## Every corner of the meshes in `parts` once, then points across the faces
+## too big to leave between their corners.
+static func _over_faces(parts: Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for part: Array in parts:
+		var index: PackedInt32Array = part[1]
+		var indexed := not index.is_empty()
+		var at: PackedVector3Array = (part[2] as Transform3D) * (part[0] as PackedVector3Array)
+		var count := index.size() if indexed else at.size()
+		out.append_array(at)
+		for t in range(0, count, 3):
+			var a := at[index[t] if indexed else t]
+			var b := at[index[t + 1] if indexed else t + 1]
+			var c := at[index[t + 2] if indexed else t + 2]
+			var n := ceili(maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a))) / STEP)
+			if n < 2:
+				continue
+			for i in n + 1:
+				for j in n + 1 - i:
+					out.append(a + (b - a) * (float(i) / n) + (c - a) * (float(j) / n))
+	return out
 
 
 ## How far back the outside reaches over the cell column `ix`, `iy`, or
@@ -320,23 +586,17 @@ func side_gap(points: PackedVector3Array, side: float, clear: float, spread := S
 	return need if need > -INF else 0.0
 
 
-## Points over the boxes round each shown mesh under `root` (as `sample`):
-## a stand-in for gear that is never smaller than it, cheap to take.
-static func boxes(root: Node3D, xf: Transform3D, skip: Array = [], shown := false) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	_boxes(root, xf, skip, out, shown)
-	return out
-
-
-static func _boxes(node: Node, xf: Transform3D, skip: Array, out: PackedVector3Array, shown := false) -> void:
+## The box round every shown mesh under `node`, as [box, where it is in the
+## piece].
+static func _read_boxes(node: Node, xf: Transform3D, skip: Array, out: Array, shown := false) -> void:
 	if _left_out(node, skip, shown):
 		return
 	var mi := node as MeshInstance3D
 	if mi != null and mi.mesh != null:
-		box_points(mi.mesh.get_aabb(), xf, out)
+		out.append([mi.mesh.get_aabb(), xf])
 	for child in node.get_children():
 		var n3 := child as Node3D
-		_boxes(child, xf * n3.transform if n3 else xf, skip, out)
+		_read_boxes(child, xf * n3.transform if n3 else xf, skip, out)
 
 
 ## Points over the six faces of `box`, `xf` taking it to the actor's frame.

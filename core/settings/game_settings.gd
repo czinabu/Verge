@@ -861,6 +861,15 @@ class AutoScale extends Node:
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 	func _process(delta: float) -> void:
+		# Under the lane between places the view draws no world
+		# (`Main._draw_place`): a time of next to nothing there would sharpen
+		# the picture just before a heavy place comes into view.
+		if get_viewport().disable_3d:
+			_time = 0.0
+			_gpu = 0.0
+			_frames = 0
+			_wait = SETTLE
+			return
 		if _wait > 0.0:
 			_wait -= delta
 			return

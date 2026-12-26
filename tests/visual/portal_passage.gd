@@ -31,6 +31,7 @@ static func shoot(vc: Node, out_dir: String, args: PackedStringArray) -> void:
 	vc.add_child(main)
 	for i in 90:
 		await tree.process_frame
+	Look.in_play = true
 	if main.base == null:
 		print("passage: no base")
 		return

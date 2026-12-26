@@ -917,7 +917,7 @@ class Cut:
 
 	## Adds another cut's mesh where `xf` puts it.
 	func take(mesh: Mesh, xf: Transform3D) -> void:
-		var arrays := mesh.surface_get_arrays(0)
+		var arrays := MeshArrays.of(mesh, 0)
 		verts.append_array(xf * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array))
 		normals.append_array(Transform3D(xf.basis.orthonormalized(), Vector3.ZERO) * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array))
 		colours.append_array(arrays[Mesh.ARRAY_COLOR])
@@ -932,6 +932,7 @@ class Cut:
 		var out := ArrayMesh.new()
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		out.surface_set_material(0, Self.paint())
+		MeshArrays.keep(out, 0, arrays)
 		return out
 
 

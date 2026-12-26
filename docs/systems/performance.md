@@ -162,13 +162,19 @@ Drawing (the renderer's CPU and the draw calls):
 Never waiting on the renderer (it stops the frame every time, see "Waiting
 on the renderer" in `view-budget.md`):
 
-- No `surface_get_arrays`, `get_image`, `ShaderMaterial.duplicate()` or
-  `RenderingServer` getters while playing. Mesh arrays come from
-  `MeshArrays.of`, and a mesh built in code hands its arrays over with
-  `MeshArrays.keep`. A shader material is copied with
-  `Look.copy_shader_material`.
+- No `surface_get_arrays`, `SurfaceTool.append_from`, `get_image`,
+  `ShaderMaterial.duplicate()` or `RenderingServer` getters while playing.
+  Mesh arrays come from `MeshArrays.of`, and a mesh built in code hands its
+  arrays over with `MeshArrays.keep`. A shader material is copied with
+  `Look.copy_shader_material`. `view-budget.md` lists the calls that wait
+  and the ones that never do.
 - A frame bench run on the reference PC with the render thread must log no
   "causing RenderingServer synchronizations" warning while measuring.
+
+Never one long frame on the way in: a world is built and dressed a step at
+a time under the lane, its numbers worked out on other cores or before the
+trip, its files loaded ahead. `smooth-trips.md` has how, the things that cost
+a long frame without looking like it, and how to time a trip.
 
 The game tick (it runs 60 times a second, whatever the frame rate):
 
@@ -731,3 +737,41 @@ The view (each frame, on the main thread):
   frostline --bots 8 --look --seed 7`), two rounds: median 4.50 and 4.49 ms
   on main, 4.79 and 4.28 with it; 1% worst 7.54 and 7.60, 7.52 and 7.46;
   none over 50 ms. Not timed on the reference PC.
+- Dec 2026, portal trips without a stutter (`smooth-trips.md`), cloud, 4
+  cores, headless, `--trip-only --look`, the worlds' armies in the field, two
+  runs each, main 33c303b then the change. "Stood still" is what the trip's
+  frames ran over 16.7 ms, added up, from the step into the portal until the
+  lane was gone.
+
+  | Trip | Seconds until you are there | Seconds stood still | Longest frame, ms | Frames over 50 ms |
+  |---|---|---|---|---|
+  | Base to Concourse, first | 18.9, 19.8 → 5.5, 5.9 | 13.4, 14.2 → 0.56, 0.47 | 345, 378 → 43, 54 | 149, 158 → 0, 1 |
+  | Concourse to base | 2.8, 3.5 → 2.2, 2.1 | 1.7, 2.3 → 0.12, 0.07 | 1579, 2233 → 33, 30 | 2, 2 → 0, 0 |
+  | Base to Concourse again | 24.4, 26.2 → 3.6, 3.8 | 7.1, 6.8 → 0.14, 0.11 | 138, 135 → 33, 34 | 114, 115 → 0, 0 |
+  | Concourse to Ashfront, first | 16.2, 18.1 → 8.1, 6.5 | 13.3, 15.1 → 1.46, 1.05 | 1382, 2091 → 83, 48 | 48, 54 → 4, 0 |
+  | Ashfront to Concourse | 11.7, 12.4 → 4.9, 5.0 | 6.8, 7.4 → 0.20, 0.41 | 491, 555 → 77, 64 | 114, 119 → 1, 1 |
+  | Ashfront again | 7.9, 7.6 → 4.9, 4.6 | 4.9, 4.6 → 0.40, 0.28 | 380, 642 → 85, 50 | 45, 41 → 1, 0 |
+  | Concourse to Frostline, first | 3.7, 3.7 → 2.5, 2.7 | 2.0, 2.0 → 0.09, 0.11 | 942, 866 → 36, 43 | 9, 8 → 0, 0 |
+  | Base to Ashfront on your own, first | 16.6, 18.7 → 12.6, 10.2 | 12.9, 15.0 → 2.46, 1.71 | 2629, 3020 → 80, 81 | 45, 50 → 18, 9 |
+  | Home from it | 3.9, 4.7 → 2.7, 2.7 | 1.7, 2.5 → 0.14, 0.08 | 1357, 1784 → 64, 57 | 3, 4 → 1, 1 |
+  | Ashfront on your own again | 12.3, 11.0 → 5.1, 5.4 | 8.7, 7.3 → 0.64, 0.88 | 1356, 1390 → 57, 54 | 36, 40 → 1, 2 |
+
+  Coming back out after 14 s at home, main's own server was still starting;
+  after 45 s at home the same trip took 11.0 s there. What is left: one frame
+  of 60 to 85 ms as a server's whole world is handed over, as Ashfront's 15,000
+  nodes go out of the tree, or as the ground is read for the map a solo world's
+  bots walk by (once a session); on a first trip on your own a few more of 50
+  to 80 ms while its soldiers and vehicles go up; and on a first visit the
+  other cores' own work, which four of them share. The graphics card's side is
+  not in these numbers. Not timed on the reference PC.
+
+  The same trips drawn in software (`xvfb`, 320x180, two of the four cores for
+  the drawing) show what a card is asked for, not how long it takes: no model is
+  read back, and no file is loaded in the frame but ten small ones of the base's
+  own on the way home. Leaving the place undrawn until it stands
+  (`Main._draw_place`) took the lane of a first trip to Ashfront from 101, 124
+  and 274 s to 45 and 33 s, and the 8 to 15 frames in it that held the
+  renderer's own thread 0.15 to 1.1 s to none. The finished Concourse, first
+  drawn all at once, holds it 25 ms, and 0.25 s more for each of three kinds of
+  prop just then fading out with distance (`smooth-trips.md`, "Not drawn until
+  it stands").

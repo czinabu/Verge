@@ -149,7 +149,11 @@ static func run(t: Node) -> void:
 	await t.frames(2)
 	t.check(main._travelling and main.raid == null and main._travel_to == world,
 			"through a portal solo, the lane to %s runs before the world is built" % world.id)
-	await t.frames(int(main.quick_trip * 60.0) + 10)
+	# It goes up over as many frames as it needs, partly on other cores
+	# (`Raid.raise`), so what is waited for is the world itself.
+	var give_up := Time.get_ticks_msec() + 60000
+	while (main.raid == null or main._travelling) and Time.get_ticks_msec() < give_up:
+		await t.frames(1)
 	t.check(main.raid != null and not main._travelling, "then the world is built under it and the lane clears onto it")
 	await t.frames(80)
 	main._show_hub({})

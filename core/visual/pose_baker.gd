@@ -1,5 +1,5 @@
 class_name PoseBaker
-extends SubViewport
+extends Node
 ## Far copies of a body, baked (view only): a stand-in actor dressed by
 ## `dress` is posed off in a world of its own (eight frames of its run
 ## cycle, standing, aiming, kneeling and fallen), and each pose is merged
@@ -14,6 +14,8 @@ extends SubViewport
 ## skeleton to pose from (a headless run), each skinned part is taken as it
 ## stands in its rest pose instead, so the meshes and everything that draws
 ## them still work in tests and headless benches.
+
+const LongJobs := preload("res://core/visual/long_jobs.gd")
 
 ## The poses: `RUN_FRAMES` frames of the run cycle, then standing, aiming,
 ## kneeling and fallen.
@@ -45,6 +47,9 @@ static var _queue: Array = []
 ## Bakes running now, at most `AT_ONCE`.
 static var _running: Array = []
 const AT_ONCE := 3
+## The worlds stand-ins are posed in, waiting for the next bake: a new
+## `SubViewport` waits for the frame being drawn.
+static var _rooms: Array[SubViewport] = []
 
 signal finished(result: Dictionary)
 
@@ -60,6 +65,7 @@ var marks := false
 ## material has no sheen to show for it (`Look._far_still`).
 var metal_dark := 0.0
 var key := ""
+var _room: SubViewport
 var _actor: Actor
 var _skin: Node
 var _player: AnimationPlayer
@@ -69,14 +75,16 @@ var _run_anim := ""
 ## Each texture's small image, by the texture's id: [WeakRef, Image]. Kept
 ## for every baker, since reading an image back waits on the renderer.
 static var _images := {}
+## Held while `_images` is read or changed: a worker may be colouring.
+static var _images_lock := Mutex.new()
 var _colour_cache := {}
 ## The frame (`Engine.get_process_frames`) in which some baker last caught a
 ## pose: catching one (`snapshot`) still costs a little on the main thread, so bakers
 ## running side by side take turns, one merge a frame.
 static var _merged_frame := -1
 var _wraps: Array[Vector3] = []
-## Poses caught (their simplifying may still be running) and the threads
-## simplifying them: pose to [task id, result].
+## Poses caught (their simplifying may still be running) and the jobs
+## simplifying them: pose to [job, result].
 var _taken := {}
 var _tasks := {}
 var _last_phase := -1.0
@@ -144,25 +152,15 @@ static func _next() -> void:
 
 func _ready() -> void:
 	name = "PoseBaker"
-	own_world_3d = true
-	render_target_update_mode = SubViewport.UPDATE_DISABLED
-	size = Vector2i(2, 2)
 	_meshes.resize(POSES)
-	var ground := StaticBody3D.new()
-	ground.collision_layer = Actor.LAYER_WORLD
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(600, 2, 600)
-	shape.shape = box
-	ground.add_child(shape)
-	add_child(ground)
-	# Far off, so nothing it sounds (a footstep, its fall) is heard.
-	ground.position = Vector3(0, -1, -3000)
+	_room = _new_room() if _rooms.is_empty() else _rooms.pop_back()
+	_room.own_world_3d = true
+	add_child(_room)
 	_actor = Actor.new()
 	_actor.name = "Extra"
 	if dress.is_valid():
 		dress.call(_actor, false)
-	add_child(_actor)
+	_room.add_child(_actor)
 	_actor.remove_from_group("actors")
 	_actor.collision_layer = 0
 	_actor.collision_mask = Actor.LAYER_WORLD
@@ -172,9 +170,43 @@ func _ready() -> void:
 	_run()
 
 
+## A world with nothing in it but ground to stand on, never drawn.
+static func _new_room() -> SubViewport:
+	var room := SubViewport.new()
+	room.name = "Room"
+	room.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	room.size = Vector2i(2, 2)
+	var ground := StaticBody3D.new()
+	ground.collision_layer = Actor.LAYER_WORLD
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(600, 2, 600)
+	shape.shape = box
+	ground.add_child(shape)
+	room.add_child(ground)
+	# Far off, so nothing a stand-in sounds (a footstep, its fall) is heard.
+	ground.position = Vector3(0, -1, -3000)
+	return room
+
+
+## Lets go of the worlds kept for the next bake, at quit.
+static func let_go() -> void:
+	for room in _rooms:
+		room.free()
+	_rooms.clear()
+
+
+## A baker goes with the place it works under. That may be kept a while out of
+## the tree, taken apart a little at a time (`Main._take_down`), and going on
+## there it would keep a body with no poses for the rest of the session.
 func _exit_tree() -> void:
-	_collect(true)
+	# Nobody waits for the poses still being worked out: seeing them through
+	# here held the frame a world is left in for up to 200 ms.
+	for task: Array in _tasks.values():
+		LongJobs.drop(task[0])
+	_tasks.clear()
 	_running.erase(self)
+	queue_free()
 	PoseBaker._next.call_deferred()
 
 
@@ -182,6 +214,13 @@ func _finish(result: Dictionary) -> void:
 	baked[key] = result
 	_running.erase(self)
 	finished.emit(result)
+	# The room is kept for the next bake, empty and with no world for the
+	# physics to step meanwhile.
+	remove_child(_room)
+	_room.remove_child(_actor)
+	_room.own_world_3d = false
+	_rooms.append(_room)
+	_actor.queue_free()
 	queue_free()
 	PoseBaker._next.call_deferred()
 
@@ -197,6 +236,9 @@ func _run() -> void:
 		return
 	_skin.set("detail_ranges", [INF, INF, INF] as Array[float])
 	_skin.set("far_poses_per_frame", 1 << 20)
+	# Its armor may still be on a worker.
+	while _skin.awaits_gear():
+		await tree.process_frame
 	_player = _skin.get("_player") as AnimationPlayer
 	skeleton.skeleton_updated.connect(_grab)
 	# The run: forward, until each frame of a steady cycle is caught.
@@ -252,16 +294,15 @@ func _ready_count(upto: int) -> int:
 
 
 func _process(_delta: float) -> void:
-	_collect(false)
+	_collect()
 
 
-## The poses simplified since last asked (all of them, waiting, if `wait`).
-func _collect(wait: bool) -> void:
+## The poses simplified since last asked.
+func _collect() -> void:
 	for pose: int in _tasks.keys():
 		var task: Array = _tasks[pose]
-		if not wait and not WorkerThreadPool.is_task_completed(task[0]):
+		if not LongJobs.is_done(task[0]):
 			continue
-		WorkerThreadPool.wait_for_task_completion(task[0])
 		_tasks.erase(pose)
 		var out: Array = task[1]
 		if not out.is_empty():
@@ -308,10 +349,14 @@ func _grab() -> void:
 		# transforms are read here, the rest takes tens of milliseconds.
 		_taken[pose] = true
 		var out := []
-		var most := triangles
-		_tasks[pose] = [WorkerThreadPool.add_task(func() -> void:
-			var merged := build(parts)
-			out.append(simplified(merged, most) if (merged[Mesh.ARRAY_INDEX] as PackedInt32Array).size() >= 3 else [])), out]
+		_tasks[pose] = [LongJobs.start(_simplify.bind(parts, triangles, out)), out]
+
+
+## A caught pose worked into a far copy's mesh, into `out`. Static, so the job
+## holds nothing of a baker that goes before it ends.
+static func _simplify(parts: Array, most: int, out: Array) -> void:
+	var merged := build(parts)
+	out.append(simplified(merged, most) if (merged[Mesh.ARRAY_INDEX] as PackedInt32Array).size() >= 3 else [])
 
 
 ## Every visible mesh on `body`, posed, as one mesh coloured per vertex, in
@@ -604,12 +649,17 @@ static func _param_float(sm: ShaderMaterial, param: String, fallback: float) -> 
 	return float(value) if value is float or value is int else fallback
 
 
-## A texture's image, small, to read colours from (null for none).
-func _image(texture: Texture2D) -> Image:
+## A texture's image, small, to read colours from (null for none). Any thread.
+static func _image(texture: Texture2D) -> Image:
 	if texture == null:
 		return null
-	var known: Variant = _images.get(texture.get_instance_id())
-	var image: Image = known[1] if known != null and (known[0] as WeakRef).get_ref() == texture else null
+	var id := texture.get_instance_id()
+	_images_lock.lock()
+	var known: Variant = _images.get(id)
+	_images_lock.unlock()
+	if known != null and (known[0] as WeakRef).get_ref() == texture:
+		return known[1]
+	var image := _image_in_file(texture)
 	if image == null:
 		image = texture.get_image()
 		if image == null:
@@ -617,12 +667,58 @@ func _image(texture: Texture2D) -> Image:
 		# A copy: headless, this is the texture's own stored image, and unpacked
 		# in place the texture itself stays unpacked and shrunk.
 		image = image.duplicate() as Image
-		if image.is_compressed():
-			image.decompress()
-		if image.get_width() > 128:
-			image.resize(128, maxi(1, image.get_height() * 128 / image.get_width()))
-		_images[texture.get_instance_id()] = [weakref(texture), image]
+	if image.is_compressed():
+		image.decompress()
+	if image.get_width() > SMALL:
+		image.resize(SMALL, maxi(1, image.get_height() * SMALL / image.get_width()))
+	_images_lock.lock()
+	_images[id] = [weakref(texture), image]
+	_images_lock.unlock()
 	return image
+
+
+## How wide an image colours are read from is kept, at most.
+const SMALL := 128
+## Bytes each square of 4 by 4 pixels takes in the packed formats colours are
+## imported in.
+const PACKED := {Image.FORMAT_DXT1: 8, Image.FORMAT_DXT5: 16, Image.FORMAT_BPTC_RGBA: 16}
+
+
+## `texture`'s image as its imported file has it, in the first size no wider
+## than `SMALL`: such a file keeps every smaller size after the full one, so
+## 16 KB are read and unpacked where `Texture2D.get_image` waits for the
+## graphics card to hand back all 5 MB of a person's skin and unpacks them (a
+## tenth of a second a skin, on the frame that asked). Null for a texture
+## with no such file, or one not written as this engine writes them.
+static func _image_in_file(texture: Texture2D) -> Image:
+	var held := texture as CompressedTexture2D
+	var file := FileAccess.open(held.load_path, FileAccess.READ) if held != null and held.load_path != "" else null
+	if file == null or file.get_length() < 56 or file.get_buffer(4) != "GST2".to_ascii_buffer() or file.get_32() != 1:
+		return null
+	file.seek(36)
+	var kind := file.get_32()
+	var size := Vector2i(file.get_16(), file.get_16())
+	var smaller := file.get_32()
+	var format := file.get_32()
+	for step in smaller + 1:
+		var bytes := 0
+		var at := Vector2i(maxi(size.x >> step, 1), maxi(size.y >> step, 1))
+		if kind == 0 and PACKED.has(format):
+			bytes = ((at.x + 3) / 4) * ((at.y + 3) / 4) * int(PACKED[format])
+		elif kind == 1 or kind == 2:
+			bytes = file.get_32()
+		if bytes <= 0 or file.get_position() + bytes > file.get_length():
+			return null
+		if at.x > SMALL and step < smaller:
+			file.seek(file.get_position() + bytes)
+			continue
+		var data := file.get_buffer(bytes)
+		if kind == 0:
+			return Image.create_from_data(at.x, at.y, false, format as Image.Format, data)
+		var image := Image.new()
+		var read := image.load_png_from_buffer(data) if kind == 1 else image.load_webp_from_buffer(data)
+		return image if read == OK else null
+	return null
 
 
 static func _texel(image: Image, uv: Vector2) -> Color:

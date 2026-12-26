@@ -139,7 +139,7 @@ static func make(skeleton: Skeleton3D) -> Dictionary:
 		var node := skeleton.find_child(part, false, false) as MeshInstance3D
 		if node == null or node.mesh == null or node.mesh.get_surface_count() != 1 or node.skin == null:
 			continue
-		var arrays := node.mesh.surface_get_arrays(0)
+		var arrays := MeshArrays.copy_of(node.mesh, 0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
@@ -246,7 +246,7 @@ static func _recut(skeleton: Skeleton3D, made: Dictionary, weld: Dictionary, poi
 			return {}
 		nodes[part] = node
 		skins[part] = _skin_surface(node.mesh)
-		var bare := node.mesh.surface_get_arrays(skins[part])
+		var bare := MeshArrays.copy_of(node.mesh, skins[part])
 		rests[part] = bare[Mesh.ARRAY_VERTEX]
 		if made.has(part):
 			arrays[part] = made[part]
@@ -785,7 +785,7 @@ static func _mesh(node: MeshInstance3D, skin_surface: int, arrays: Array) -> Arr
 	# laptop's graphics.
 	var made := ImporterMesh.new()
 	for s in source.get_surface_count():
-		made.add_surface(source.surface_get_primitive_type(s), arrays if s == skin_surface else source.surface_get_arrays(s),
+		made.add_surface(source.surface_get_primitive_type(s), arrays if s == skin_surface else MeshArrays.of(source, s),
 				[], {}, source.surface_get_material(s), source.surface_get_name(s),
 				source.surface_get_format(s) & ~Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	made.generate_lods(LOD_MERGE_ANGLE, 0.0, [])

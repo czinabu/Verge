@@ -33,7 +33,9 @@ extends RefCounted
 ##   - optionally a `convoy_routes()` method: an Array of routes, each an
 ##     Array of Vector3 points on the ground a convoy drives through in
 ##     order (`WorldDef.convoy_vehicles`).
-##   - optionally a `bake_navigation()` method for bot pathfinding
+##   - optionally a `bake_navigation()` method for bot pathfinding, which
+##     the Raid awaits: it bakes with `NavTiles.bake`, so a solo world going
+##     up under the lane is baked on another thread
 ##   - optionally a `ground_height(x, z)` method, on a map with open ground
 ##     that is not level (see `core/world/terrain.gd`). The Raid stands
 ##     players and bots on it when they spawn. Flight rig ceilings are
@@ -747,6 +749,35 @@ func prepare_map() -> void:
 	pass
 
 
+## The files this world is dressed from, first needed first, each with
+## whether its meshes are read back: the `art_files.json` beside its
+## `world.gd`, written by the trip bench (`--write-files`,
+## docs/systems/smooth-trips.md), then all its raiders may bring
+## (`raider_gear`), of which a visit shows only what they rolled. The game
+## loads them ahead of a trip (`Look.load_ahead`). Empty for a world with no
+## list: its files then load as it is dressed.
+func art_files() -> Dictionary:
+	var path := (get_script() as Script).resource_path.get_base_dir().path_join("art_files.json")
+	var list := load(path) as JSON if ResourceLoader.exists(path) else null
+	if list == null or not list.data is Dictionary:
+		return {}
+	var files: Dictionary = list.data.duplicate()
+	if raider_count > 0:
+		for id in raider_gear():
+			files.merge(Look.gear_files(id))
+	return files
+
+
+## The kinds of Godot's own material this world is drawn in
+## (`MaterialKinds.of`): the `art_kinds.json` beside its `world.gd`, written
+## by the trip bench too. The game makes their shaders ahead of the first trip
+## (`Look.make_kinds`). Empty for a world with no list.
+func art_kinds() -> Array:
+	var path := (get_script() as Script).resource_path.get_base_dir().path_join("art_kinds.json")
+	var list := load(path) as JSON if ResourceLoader.exists(path) else null
+	return list.data if list != null and list.data is Array else []
+
+
 ## The node that runs this world: a plain `Raid` for every world. A venue with
 ## its own rules (the arena) returns its own `Raid` subclass. Called on servers,
 ## clients and solo alike, so the same class runs everywhere.
@@ -983,6 +1014,13 @@ func bot_allowed(_bot: Actor, _raid: Node) -> bool:
 ## authority only; the kit itself is sent to clients. The default is the
 ## world's starter kit.
 func raider_kit(_rng: RandomNumberGenerator) -> Array[String]:
+	return starter_loadout()
+
+
+## Every item a raider may bring, of which `raider_kit` rolls some. Their
+## models are loaded ahead of a trip here (`art_files`): the first raider with
+## a gun nobody has seen yet would hold the frame you meet them in.
+func raider_gear() -> Array[String]:
 	return starter_loadout()
 
 

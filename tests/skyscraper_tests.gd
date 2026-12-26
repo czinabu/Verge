@@ -11,9 +11,9 @@ static func run(t: Node) -> void:
 	for i in SKYSCRAPER.DESIGNS.size():
 		var look: Dictionary = SKYSCRAPER.DESIGNS[i]
 		var started := Time.get_ticks_usec()
-		var tower := SKYSCRAPER.new().build(look)
+		var tower := MeshArrays.mesh_of(SKYSCRAPER.new().build(look))
 		var took := (Time.get_ticks_usec() - started) / 1000.0
-		var far := SKYSCRAPER.new().build(look, true)
+		var far := MeshArrays.mesh_of(SKYSCRAPER.new().build(look, true))
 		t.check(_tris(tower) < 12000 and _tris(far) < 5000 and tower.get_surface_count() == 1,
 				"design %d is one draw of few triangles (%d, far off %d, built in %.0f ms)" % [i, _tris(tower), _tris(far), took])
 		var box := tower.get_aabb()
@@ -21,9 +21,9 @@ static func run(t: Node) -> void:
 		t.check(box.size.x < size.x + 5.0 and box.size.z < size.y + 5.0 and box.position.y < -900.0 and box.end.y > 10.0,
 				"it keeps to its plot, from under the canyon floor to its crown (%s)" % box)
 		t.check(_inside_out(tower) + _inside_out(far) == 0, "none of its faces is inside out")
-	var rail := SKYSCRAPER.new().rail(300.0, 46.0, -420.0)
+	var rail := MeshArrays.mesh_of(SKYSCRAPER.new().rail(300.0, 46.0, -420.0))
 	t.check(_tris(rail) < 4000 and _inside_out(rail) == 0, "the monorail is one light, whole mesh (%d)" % _tris(rail))
-	var bridge := SKYSCRAPER.new().bridge(200.0)
+	var bridge := MeshArrays.mesh_of(SKYSCRAPER.new().bridge(200.0))
 	t.check(_tris(bridge) < 4000 and _inside_out(bridge) == 0,
 			"a skyway 200 m long is as light and as whole (%d)" % _tris(bridge))
 

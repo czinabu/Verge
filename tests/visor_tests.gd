@@ -288,15 +288,16 @@ static func _frames(t: Node) -> void:
 	# Merging keeps every triangle, whatever order indexed and plain pieces come in.
 	var mixed := Node3D.new()
 	var finish := GearShapes.mat(Color.GRAY)
-	var box := GearShapes.box(mixed, "Box", Vector3.ONE * 0.1, finish, Vector3.ZERO).mesh
+	var box := GearShapes.box(mixed, "Box", Vector3.ONE * 0.1, finish, Vector3.ZERO)
 	var dome := GearShapes.add(mixed, "Dome", GearShapes.cap(Vector3.ONE * 0.1, GearShapes.const_of(0.0),
-			GearShapes.const_of(1.4), -PI, PI, 0.01), finish).mesh
+			GearShapes.const_of(1.4), -PI, PI, 0.01), finish)
 	var want := 0
-	for mesh: Mesh in [box, dome]:
-		var tool := SurfaceTool.new()
-		tool.create_from(mesh, 0)
-		tool.deindex()
-		want += (tool.commit_to_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	for part: Node3D in [box, dome]:
+		var shape: Array = part.get_meta("shape")
+		var corners: Variant = shape[Mesh.ARRAY_INDEX]
+		if corners == null or (corners as PackedInt32Array).is_empty():
+			corners = shape[Mesh.ARRAY_VERTEX]
+		want += corners.size() / 3
 	GearShapes.merge(mixed)
 	var arrays := (mixed.get_node("Gear") as MeshInstance3D).mesh.surface_get_arrays(0)
 	t.check((arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3 == want,

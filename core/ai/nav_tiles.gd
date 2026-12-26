@@ -36,6 +36,34 @@ static var _cut := {}
 static var _maps := {}
 
 
+## Works out where bots can walk on what stands under `region`, into `mesh`,
+## and gives it to `region` (a map's `bake_navigation`). At once, unless the
+## world is going up over many frames (`Raid.going_up`): then only the ground
+## is read here and the rest is another thread's, the cutting into tiles
+## (`split`) with it, or it held the picture for a second and more. Await it;
+## false if the world went meanwhile, and nothing is to be kept of it.
+static func bake(region: NavigationRegion3D, mesh: NavigationMesh) -> bool:
+	var raid := Raid.of(region)
+	if raid == null or not raid.going_up:
+		region.navigation_mesh = mesh
+		region.bake_navigation_mesh(false)
+		return true
+	if not await Look.breathe(region):
+		return false
+	var ground := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(mesh, ground, region)
+	var tiles: Variant = await Look.off_thread(region, func() -> Dictionary:
+		NavigationServer3D.bake_from_source_geometry_data(mesh, ground)
+		return _cut_up(mesh) if enabled and mesh.get_polygon_count() >= min_polygons else {},
+			Look.spread_dressing, true)
+	if tiles == null:
+		return false
+	if not (tiles as Dictionary).is_empty():
+		_cut[mesh.get_instance_id()] = [tile_size, tiles]
+	region.navigation_mesh = mesh
+	return true
+
+
 ## Cuts every big baked mesh under `root` into tiles (`split`).
 static func split_all(root: Node) -> void:
 	if not enabled or root == null:
@@ -126,22 +154,27 @@ static func closest_point(map: RID, point: Vector3) -> Vector3:
 
 
 ## Whether every tile of `map` has reached the navigation server and the
-## map has joined it: a point on each tile is a point of the map. Tiles are
-## built off the main thread, one by one, and the map after them, so on a
-## slow machine a path or a lookup made just after the bake can miss some
+## map has joined it: a point on each tile is a point of the map, on a tile
+## of a world that still stands. Tiles are built off the main thread, one by
+## one, and the map after them, so on a slow machine a path or a lookup made
+## just after the bake can miss some, or find the world before this one's
 ## (the game copes: a bot walks straight meanwhile). For tests: it asks the
-## whole map once a tile, so it is not cheap. True for a map with no tiles
+## whole map twice a tile, so it is not cheap. True for a map with no tiles
 ## once the map is ready.
 static func landed(map: RID) -> bool:
 	if NavigationServer3D.map_get_iteration_id(map) <= 0:
 		return false
+	var standing := {}
 	for entry: Array in _entries(map):
 		for rid: RID in (entry[1] as Dictionary).values():
-			if NavigationServer3D.region_get_iteration_id(rid) <= 0:
-				return false
-			var on := NavigationServer3D.region_get_random_point(rid, 0xFFFFFFFF, false)
-			if on == Vector3.ZERO or NavigationServer3D.map_get_closest_point(map, on).distance_to(on) > 0.05:
-				return false
+			standing[rid] = true
+	for rid: RID in standing:
+		if NavigationServer3D.region_get_iteration_id(rid) <= 0:
+			return false
+		var on := NavigationServer3D.region_get_random_point(rid, 0xFFFFFFFF, false)
+		if on == Vector3.ZERO or NavigationServer3D.map_get_closest_point(map, on).distance_to(on) > 0.05 \
+				or not standing.has(NavigationServer3D.map_get_closest_point_owner(map, on)):
+			return false
 	return true
 
 
@@ -165,14 +198,20 @@ static func _entries(map: RID) -> Array:
 	return out
 
 
-## The baked mesh cut into tiles, each polygon going to the tile its middle
-## is over, with its own copy of the vertices it uses (so tiles meet on
-## exactly the same border points).
+## The baked mesh cut into tiles (`_cut_up`), once for every raid that uses it.
 static func _tiles_of(mesh: NavigationMesh) -> Dictionary:
 	var key_id := mesh.get_instance_id()
 	var cached: Variant = _cut.get(key_id)
 	if cached != null and is_equal_approx(float(cached[0]), tile_size):
 		return cached[1]
+	var tiles := _cut_up(mesh)
+	_cut[key_id] = [tile_size, tiles]
+	return tiles
+
+
+## Each polygon goes to the tile its middle is over, with its own copy of the
+## vertices it uses (so tiles meet on exactly the same border points).
+static func _cut_up(mesh: NavigationMesh) -> Dictionary:
 	var vertices := mesh.vertices
 	var groups := {}
 	for i in mesh.get_polygon_count():
@@ -207,5 +246,4 @@ static func _tiles_of(mesh: NavigationMesh) -> Dictionary:
 		for mapped: PackedInt32Array in polygons:
 			tile.add_polygon(mapped)
 		tiles[key] = tile
-	_cut[key_id] = [tile_size, tiles]
 	return tiles

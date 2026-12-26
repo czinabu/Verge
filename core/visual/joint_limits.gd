@@ -298,7 +298,8 @@ var step := -1.0
 var _rolls: Array[Roll] = []
 ## How far each limb's forearm was last turned for its hand (`_lay`).
 var _passed: Array[float] = []
-## Rig key -> [trunk, limbs, after], shared by every body of that rig.
+## Rig key -> [trunk, limbs, after, root, helpers], shared by every body of
+## that rig.
 static var _rigs := {}
 
 
@@ -313,9 +314,9 @@ func setup(skeleton: Skeleton3D, rig := "") -> bool:
 			if fits(skeleton, key):
 				chosen = RIGS[key]
 				break
-	if chosen.is_empty() or not _fits(skeleton, chosen[0]):
+	if chosen.is_empty() or rig != "" and not _fits(skeleton, chosen[0]):
 		return false
-	var key := _rig_key(skeleton)
+	var key := rig_key(skeleton)
 	if not _rigs.has(key):
 		_rigs[key] = _build(skeleton, chosen[0], chosen[1], chosen[2])
 	var built: Array = _rigs[key]
@@ -323,7 +324,7 @@ func setup(skeleton: Skeleton3D, rig := "") -> bool:
 	_limbs = built[1]
 	_after = built[2]
 	_root = built[3]
-	_helpers = _build_helpers(skeleton, _limbs)
+	_helpers = built[4]
 	_passed.resize(_limbs.size())
 	_passed.fill(0.0)
 	_rolls.clear()
@@ -347,13 +348,17 @@ static func _fits(skeleton: Skeleton3D, limits: Dictionary) -> bool:
 	return true
 
 
-static func _rig_key(skeleton: Skeleton3D) -> String:
-	var key := ""
-	for i in skeleton.get_bone_count():
-		var rest := skeleton.get_bone_rest(i)
-		key += "%s%s%s|" % [skeleton.get_bone_name(i), rest.origin.snapped(Vector3.ONE * 0.0001),
-				rest.basis.get_rotation_quaternion()]
-	return str(key.hash())
+## Bone names, parents and rest poses: two skeletons with the same key are
+## the same rig, limited alike and reading a clip the same way.
+static func rig_key(skeleton: Skeleton3D) -> int:
+	if skeleton == null:
+		return 0
+	var parts := [skeleton.get_bone_count()]
+	for bone in skeleton.get_bone_count():
+		parts.append(skeleton.get_bone_name(bone))
+		parts.append(skeleton.get_bone_parent(bone))
+		parts.append(skeleton.get_bone_rest(bone))
+	return hash(parts)
 
 
 static func _build(skeleton: Skeleton3D, limits: Dictionary, limbs: Array, frame: Dictionary) -> Array:
@@ -459,7 +464,7 @@ static func _build(skeleton: Skeleton3D, limits: Dictionary, limbs: Array, frame
 				if joint.bone == parent:
 					limb.under_trunk = true
 			parent = skeleton.get_bone_parent(parent)
-	return [trunk, built_limbs, after, root]
+	return [trunk, built_limbs, after, root, _build_helpers(skeleton, built_limbs)]
 
 
 static func _between(skeleton: Skeleton3D, pair: Array) -> Vector3:

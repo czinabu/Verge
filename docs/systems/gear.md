@@ -719,7 +719,10 @@ date in the same PR.
   `GearShapes` (`core/visual/gear_shapes.gd`), merged into one mesh in
   one worn surface (`GearShapes.merge`: "Gear", and "Glass" with no shadow; the
   parts it was made of in its "parts" meta, `has_part`) and built once
-  per kind, then shared (`GearShapes.cached`). The
+  per kind, then shared (`GearShapes.cached`). Under the lane a kind not
+  seen yet is built on another core first (`Look.gear_ready`,
+  `GearShapes.prepare`), so its builder makes shapes and numbers only and
+  touches no node in the tree. The
   vitals strip and state light sit in a window made for them low on the back
   of every helmet (`HelmetModel.VITALS` says where, `ActorSkin._build_vitals`
   hangs them on the helmet, so they turn and scale with it): move the window
@@ -866,7 +869,13 @@ date in the same PR.
   skinned copy is drawn instead still counts, `WornFit.LAID`, or a rig
   fitted after the armor was laid sinks into it), and the body and the
   body in each frame are measured once each; a new kit costs a few tens
-  of milliseconds once, at most one a frame. `tools/armor_fit/gear_check.tscn`
+  of milliseconds once, on another core with a display (`WornFit.work_out`,
+  at most one asked for a frame), so it hangs unfitted for the few frames
+  that takes. Armor, plates laid on the body and straps are fitted the same
+  way, in the actor's frame with the body standing (`ActorSkin._skeleton_at`,
+  whose steps are the model's own), never through `global_transform`: in play
+  they go on when they are built, whatever the body is doing by then.
+  `tools/armor_fit/gear_check.tscn`
   wears every frame (and none) with every kind of rig, the weapons put
   away, a backpack and a helmet on the belt on every build, tests every
   piece of gear against the armor, the body and the other gear, and must
@@ -1063,9 +1072,11 @@ date in the same PR.
   each table of `armor_surface.gdshaderinc` (the same order) and, for a new
   grain, a square in `tools/materials/armor_detail.py`. Working it out takes
   a frame's pieces about a quarter of a second, so a worker does it
-  (`Unfinished`): the piece is drawn plain in its paint until then and its
-  mesh is changed in place. Anything that reads such a mesh's corners once
-  and keeps them calls `GearShapes.settle` first. With "Fine surface detail
+  (`Unfinished`): a piece made on the spot is drawn plain in its paint until
+  then and its mesh is changed in place, and one made for a body in play is
+  not put on before it is whole (`smooth-trips.md`, "What a body puts on").
+  Anything that reads such a mesh's corners once and keeps them calls
+  `GearShapes.settle` first. With "Fine surface detail
   on gear" off it is flat paint and samples nothing. Pictures:
   `visual_check.tscn -- <dir> --armor-only`. `tests/armor_surface_tests.gd`.
 - Gear finishes. Gear is asked for in flat

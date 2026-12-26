@@ -355,52 +355,105 @@ class Step extends RefCounted:
 func setup(build: String, look: Node) -> bool:
 	if skeleton == null or look == null or not look.has_method("melee_clips"):
 		return false
-	for set_name: String in SETS:
-		var found: Dictionary = look.melee_clips(set_name, build)
-		if found.is_empty():
-			continue
-		_anims.merge(found["anims"])
-		_marks.merge(found["marks"])
-		_reach.merge(found.get("reach", {}))
-		_slides.merge(found.get("slide", {}))
-		_fps = found["fps"]
-	if _anims.is_empty():
+	var book := _book(build, look)
+	if book.is_empty():
 		return false
-	var legs_root := skeleton.find_bone("Hips")
-	_hips = legs_root
+	_anims = book["anims"]
+	_marks = book["marks"]
+	_reach = book["reach"]
+	_slides = book["slides"]
+	_fps = book["fps"]
+	_tracks = book["tracks"]
+	_hips_track = book["hips_track"]
+	_hips = skeleton.find_bone("Hips")
 	_spine = [skeleton.find_bone("Abdomen"), skeleton.find_bone("Torso"), skeleton.find_bone("Chest")]
 	_shoulders = [skeleton.find_bone("UpperArm.R"), skeleton.find_bone("UpperArm.L")]
-	for clip_name: String in _anims:
-		var anim: Animation = _anims[clip_name]
-		var tracks := []
-		for track in anim.get_track_count():
-			var type := anim.track_get_type(track)
-			if type not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
-				continue
-			var bone_name := String(anim.track_get_path(track)).get_slice(":", 1)
-			var bone := skeleton.find_bone(bone_name)
-			if bone < 0 or bone_name in SKIPPED:
-				continue
-			# Positions only for the hips: everything else keeps its length.
-			if type == Animation.TYPE_POSITION_3D and bone != legs_root:
-				continue
-			var part := 0
-			if bone == legs_root or _under(bone, ["UpperLeg.L", "UpperLeg.R"]):
-				part = 1
-			elif _under(bone, ["Wrist.L", "Wrist.R"]) and not bone_name.begins_with("Wrist."):
-				part = 3
-			elif _under(bone, ["UpperArm.L", "UpperArm.R"]):
-				part = 2
-			tracks.append([bone, track, type, part])
-			if bone == legs_root and type == Animation.TYPE_ROTATION_3D:
-				_hips_track[clip_name] = track
-		_tracks[clip_name] = tracks
 	_hook("ClipBody", _lay_body, "StandLegs", 1)
 	_hook("ClipSteps", _step_feet, "PlantFeet", 0)
 	_hook("ClipReach", _lay_arms, "ClearReach", 0)
 	_hook("ClipOffReach", _reach_off, "ClearOffReach", 0)
 	_hook("ClipHands", _lay_hands, "Grip", 0)
 	return true
+
+
+## What every body of `build` on this rig reads alike (`make_book`), shared by
+## them all (`Look.melee_books`). {} when there are no clips.
+func _book(build: String, look: Node) -> Dictionary:
+	var key := book_key(build, skeleton)
+	var books: Dictionary = look.melee_books
+	if not books.has(key):
+		var sets := {}
+		for set_name: String in SETS:
+			sets[set_name] = look.melee_clips(set_name, build)
+		books[key] = make_book(sets, skeleton)
+	return books[key]
+
+
+static func book_key(build: String, skel: Skeleton3D) -> String:
+	return "%s@%d" % [build, JointLimits.rig_key(skel)]
+
+
+## The `sets` (name -> `Look.melee_clips`) in one: their clips, marks, reach
+## and slides, and which of a clip's tracks turns which bone of `skel`, only
+## read from then on. Over a hundred clips, so a worker does it ahead of the
+## first body of a build where it can (`Look.learn_build`). Any thread.
+static func make_book(sets: Dictionary, skel: Skeleton3D) -> Dictionary:
+	var book := {"anims": {}, "marks": {}, "reach": {}, "slides": {}, "fps": 30.0, "tracks": {}, "hips_track": {}}
+	for set_name: String in SETS:
+		var found: Dictionary = sets[set_name]
+		if found.is_empty():
+			continue
+		(book["anims"] as Dictionary).merge(found["anims"])
+		(book["marks"] as Dictionary).merge(found["marks"])
+		(book["reach"] as Dictionary).merge(found.get("reach", {}))
+		(book["slides"] as Dictionary).merge(found.get("slide", {}))
+		book["fps"] = found["fps"]
+	if (book["anims"] as Dictionary).is_empty():
+		return {}
+	_find_tracks(book, skel)
+	return book
+
+
+## Fills in a book's "tracks" and "hips_track" (`_tracks`, `_hips_track`).
+static func _find_tracks(book: Dictionary, skel: Skeleton3D) -> void:
+	# Which part each bone is of, asked once a bone and not once a track.
+	var hips := skel.find_bone("Hips")
+	var parts := PackedInt32Array()
+	for bone in skel.get_bone_count():
+		var part := 0
+		if bone == hips or _under(skel, bone, ["UpperLeg.L", "UpperLeg.R"]):
+			part = 1
+		elif _under(skel, bone, ["Wrist.L", "Wrist.R"]) and not skel.get_bone_name(bone).begins_with("Wrist."):
+			part = 3
+		elif _under(skel, bone, ["UpperArm.L", "UpperArm.R"]):
+			part = 2
+		parts.append(part)
+	for clip_name: String in book["anims"]:
+		var anim: Animation = book["anims"][clip_name]
+		var tracks := []
+		for track in anim.get_track_count():
+			var type := anim.track_get_type(track)
+			if type not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
+				continue
+			var bone_name := String(anim.track_get_path(track)).get_slice(":", 1)
+			var bone := skel.find_bone(bone_name)
+			if bone < 0 or bone_name in SKIPPED:
+				continue
+			# Positions only for the hips: everything else keeps its length.
+			if type == Animation.TYPE_POSITION_3D and bone != hips:
+				continue
+			tracks.append([bone, track, type, parts[bone]])
+			if bone == hips and type == Animation.TYPE_ROTATION_3D:
+				book["hips_track"][clip_name] = track
+		book["tracks"][clip_name] = tracks
+
+
+static func _under(skel: Skeleton3D, bone: int, roots: Array) -> bool:
+	while bone >= 0:
+		if skel.get_bone_name(bone) in roots:
+			return true
+		bone = skel.get_bone_parent(bone)
+	return false
 
 
 ## A hook running `run` just before (`after` 0) or after (1) the modifier
@@ -413,14 +466,6 @@ func _hook(hook_name: String, run: Callable, beside: String, after: int) -> void
 	var next := skeleton.get_node_or_null(beside)
 	if next != null:
 		skeleton.move_child(hook, next.get_index() + after)
-
-
-func _under(bone: int, roots: Array) -> bool:
-	while bone >= 0:
-		if skeleton.get_bone_name(bone) in roots:
-			return true
-		bone = skeleton.get_bone_parent(bone)
-	return false
 
 
 ## True when the clips show `melee`'s attacks and guards, so the skin

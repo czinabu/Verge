@@ -918,7 +918,7 @@ var _turn_still := 0.0
 ## found in the model. Works without a skeleton: clips then get the fallback
 ## speeds and nothing turns.
 func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
-	_rig = rig_key(skeleton)
+	_rig = JointLimits.rig_key(skeleton)
 	for key: String in WALK_KEYS + JOG_KEYS.slice(0, 4) + RUN_KEYS + SPRINT_KEYS:
 		if not anims.has(key) or (player and not player.has_animation(anims[key])):
 			continue
@@ -978,24 +978,11 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 	if player and anims.has("move_gun") and not _spine.is_empty():
 		_overlay_anim = player.get_animation(anims["move_gun"])
 		_overlay_all = _tracks_by_bone(_overlay_anim)
-		for track in _overlay_anim.get_track_count():
-			if _overlay_anim.track_get_type(track) != Animation.TYPE_ROTATION_3D:
-				continue
-			var bone := skeleton.find_bone(String(_overlay_anim.track_get_path(track)).get_slice(":", 1))
-			# Only the shoulders, arms and head: the spine stays the strafe
-			# clip's own, which keeps the chest facing forward over the hips.
-			if bone >= 0 and _is_under(bone, _spine[_spine.size() - 1]):
-				_overlay_tracks[bone] = track
+		_overlay_tracks = _fact("overlay", _overlay_anim, _find_overlay_tracks)
 
 	if player and anims.has("stand_legs") and not _spine.is_empty():
 		_stand_anim = player.get_animation(anims["stand_legs"])
-		for track in _stand_anim.get_track_count():
-			var type := _stand_anim.track_get_type(track)
-			if type not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
-				continue
-			var bone := skeleton.find_bone(String(_stand_anim.track_get_path(track)).get_slice(":", 1))
-			if bone >= 0 and bone != _spine[0] and not _is_under(bone, _spine[0]):
-				_stand_tracks.append([bone, track, type])
+		_stand_tracks = _fact("stand", _stand_anim, _find_stand_tracks)
 
 	if player and not _spine.is_empty() and skeleton.find_bone(_hip_name) >= 0:
 		_learn_air(player, anims)
@@ -1006,17 +993,7 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 			if not anims.has(key) or not player.has_animation(anims[key]):
 				continue
 			var anim := player.get_animation(anims[key])
-			var tracks := []
-			for track in anim.get_track_count():
-				var type := anim.track_get_type(track)
-				if type not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
-					continue
-				var bone := skeleton.find_bone(String(anim.track_get_path(track)).get_slice(":", 1))
-				if bone < 0 or (bone != hips and not _is_under(bone, hips)) or bone == _spine[0] or _is_under(bone, _spine[0]):
-					continue
-				if type == Animation.TYPE_POSITION_3D and bone != hips:
-					continue
-				tracks.append([bone, track, type])
+			var tracks: Array = _fact("crouch", anim, _find_leg_tracks.bind(hips))
 			if tracks.is_empty():
 				continue
 			_crouch_clips[key] = [anim, tracks]
@@ -1033,15 +1010,7 @@ func setup(def: Dictionary, player: AnimationPlayer, anims: Dictionary) -> void:
 			if not anims.has(keys[part]) or not player.has_animation(anims[keys[part]]):
 				continue
 			var anim := player.get_animation(anims[keys[part]])
-			var tracks := []
-			for track in anim.get_track_count():
-				var type := anim.track_get_type(track)
-				if type not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
-					continue
-				var bone := skeleton.find_bone(String(anim.track_get_path(track)).get_slice(":", 1))
-				if bone >= 0 and not _is_under(bone, _spine[_spine.size() - 1]):
-					tracks.append([bone, track, type])
-			_slide_clips[part] = [anim, tracks]
+			_slide_clips[part] = [anim, _fact("slide", anim, _find_slide_tracks)]
 		_slide_anim = _slide_clips[1][0] if not _slide_clips[1].is_empty() else null
 
 	# First, so everything after works from the planted legs.
@@ -1161,6 +1130,76 @@ func _bones(names: Array) -> Array[int]:
 			return []
 		out.append(skeleton.find_bone(bone_name))
 	return out
+
+
+## A fact about `anim` on this rig, `learn`ed from it by the first body to
+## ask and shared from then on (`_clip_facts`): read it, never change it.
+func _fact(kind: String, anim: Animation, learn: Callable) -> Variant:
+	var key := _clip_key(kind, anim, _spine)
+	var known: Variant = _clip_facts.get(key)
+	if known == null:
+		known = learn.call(anim)
+		_clip_facts[key] = known
+	return known
+
+
+## `anim`'s tracks that place or turn a bone, as [bone, track, type].
+func _bone_tracks(anim: Animation) -> Array:
+	var out := []
+	for track in anim.get_track_count():
+		var type := anim.track_get_type(track)
+		if type not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
+			continue
+		var bone := skeleton.find_bone(String(anim.track_get_path(track)).get_slice(":", 1))
+		if bone >= 0:
+			out.append([bone, track, type])
+	return out
+
+
+## The gun clip's turns of the shoulders, arms and head, bone -> track: the
+## spine stays the strafe clip's own, which keeps the chest facing forward
+## over the hips.
+func _find_overlay_tracks(anim: Animation) -> Dictionary:
+	var out := {}
+	for entry: Array in _bone_tracks(anim):
+		if entry[2] == Animation.TYPE_ROTATION_3D and _is_under(entry[0], _spine[_spine.size() - 1]):
+			out[entry[0]] = entry[1]
+	return out
+
+
+## Everything but the spine and what it carries.
+func _find_stand_tracks(anim: Animation) -> Array:
+	return _bone_tracks(anim).filter(func(entry: Array) -> bool:
+		return entry[0] != _spine[0] and not _is_under(entry[0], _spine[0]))
+
+
+## The hips and the legs, only the hips by place.
+func _find_leg_tracks(anim: Animation, hips: int) -> Array:
+	return _bone_tracks(anim).filter(func(entry: Array) -> bool:
+		return _is_lower(entry[0], hips) and (entry[2] == Animation.TYPE_ROTATION_3D or entry[0] == hips))
+
+
+## Everything the chest does not carry.
+func _find_slide_tracks(anim: Animation) -> Array:
+	return _bone_tracks(anim).filter(func(entry: Array) -> bool:
+		return not _is_under(entry[0], _spine[_spine.size() - 1]))
+
+
+## [the hips' and legs' tracks, the turns of everything else].
+func _find_air_tracks(anim: Animation, hips: int) -> Array:
+	var legs := []
+	var rest := []
+	for entry: Array in _bone_tracks(anim):
+		if _is_lower(entry[0], hips):
+			legs.append(entry)
+		elif entry[2] == Animation.TYPE_ROTATION_3D:
+			rest.append(entry)
+	return [legs, rest]
+
+
+## Whether `bone` is the hips or under them, but not of the spine.
+func _is_lower(bone: int, hips: int) -> bool:
+	return bone == hips or (_is_under(bone, hips) and bone != _spine[0] and not _is_under(bone, _spine[0]))
 
 
 ## The average rotation of each leg bone and position of each foot over a clip.
@@ -1292,23 +1331,10 @@ func _tracks_by_bone(anim: Animation) -> Dictionary:
 	return out
 
 
-## Bone names and rest poses: two skeletons with the same key read a clip
-## the same way.
-static func rig_key(skel: Skeleton3D) -> int:
-	if skel == null:
-		return 0
-	var parts := [skel.get_bone_count()]
-	for bone in skel.get_bone_count():
-		parts.append(skel.get_bone_name(bone))
-		parts.append(skel.get_bone_parent(bone))
-		parts.append(skel.get_bone_rest(bone))
-	return hash(parts)
-
-
 ## The key for a fact about `anim` on this rig (`_clip_facts`).
 func _clip_key(kind: String, anim: Animation, extra: Variant = null) -> int:
 	if _rig == 0:
-		_rig = rig_key(skeleton)
+		_rig = JointLimits.rig_key(skeleton)
 	return hash([kind, anim.get_instance_id(), anim.length, anim.get_track_count(), _rig, extra])
 
 
@@ -1567,18 +1593,8 @@ func _learn_air(player: AnimationPlayer, anims: Dictionary) -> void:
 		if not anims.has(key) or not player.has_animation(anims[key]):
 			continue
 		var anim := player.get_animation(anims[key])
-		var legs := []
-		var rest := []
-		for track in anim.get_track_count():
-			var type := anim.track_get_type(track)
-			var bone := skeleton.find_bone(String(anim.track_get_path(track)).get_slice(":", 1))
-			if bone < 0 or type not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
-				continue
-			if bone == hips or (_is_under(bone, hips) and bone != _spine[0] and not _is_under(bone, _spine[0])):
-				legs.append([bone, track, type])
-			elif type == Animation.TYPE_ROTATION_3D:
-				rest.append([bone, track, type])
-		_air_clips[key] = [anim, legs, rest]
+		var found: Array = _fact("air", anim, _find_air_tracks.bind(hips))
+		_air_clips[key] = [anim, found[0], found[1]]
 
 
 ## Leaving the ground out of a stride at `phase` of its gait (-1 from a

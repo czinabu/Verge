@@ -46,17 +46,30 @@ func shape(height_of: Callable) -> void:
 ## The height of the ground at (x, z) in the terrain's own space. Outside the
 ## grid it answers for the nearest edge.
 func height_at(x: float, z: float) -> float:
-	var half := extent() * 0.5
-	var fx := clampf((x + half) / cell, 0.0, side - 1.0)
-	var fz := clampf((z + half) / cell, 0.0, side - 1.0)
-	var ix := mini(int(fx), side - 2)
-	var iz := mini(int(fz), side - 2)
+	return _height(heights, side, cell, x, z)
+
+
+## `height_at` without the node, for a job on another thread
+## (`Look.off_thread`): a map left behind may be freed before its job is done.
+func height_reader() -> Callable:
+	var samples := heights
+	var across := side
+	var step := cell
+	return func(x: float, z: float) -> float: return _height(samples, across, step, x, z)
+
+
+static func _height(samples: PackedFloat32Array, across: int, step: float, x: float, z: float) -> float:
+	var half := (across - 1) * step * 0.5
+	var fx := clampf((x + half) / step, 0.0, across - 1.0)
+	var fz := clampf((z + half) / step, 0.0, across - 1.0)
+	var ix := mini(int(fx), across - 2)
+	var iz := mini(int(fz), across - 2)
 	var tx := fx - ix
 	var tz := fz - iz
-	var a := heights[iz * side + ix]
-	var b := heights[iz * side + ix + 1]
-	var c := heights[(iz + 1) * side + ix]
-	var d := heights[(iz + 1) * side + ix + 1]
+	var a := samples[iz * across + ix]
+	var b := samples[iz * across + ix + 1]
+	var c := samples[(iz + 1) * across + ix]
+	var d := samples[(iz + 1) * across + ix + 1]
 	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
 
 
@@ -81,29 +94,61 @@ func slope_at(x: float, z: float) -> float:
 
 
 ## Creates the collision and the mesh from `heights`. `collision` is the
-## heightmap from an earlier build of the same grid (see `collision_data`),
-## which saves working it out again. A cell whose middle is a hole in it (a
-## NaN height) is not drawn either, whoever cut it.
-func build(material: Material, collision: PackedFloat32Array = PackedFloat32Array()) -> void:
+## heightmap from an earlier build of the same grid (see `collision_data`)
+## and `drawn` its `tile_arrays`, which save working them out again. A cell
+## whose middle is a hole in it (a NaN height) is not drawn either, whoever
+## cut it.
+func build(material: Material, collision: PackedFloat32Array = PackedFloat32Array(), drawn: Array = []) -> void:
+	var field := build_solid(collision)
+	build_drawn(material, drawn if not drawn.is_empty() else tile_arrays(field.map_data))
+
+
+## `build`'s collision alone, for a map that takes a frame for each part.
+## The physics engine does its own part of it (25 ms for Ashfront's ground)
+## when both this and the terrain are in the tree, and keeps that with the
+## shape: a map that keeps the shape this returns can hand it over as
+## `field` when it builds the same ground again, and the wait is gone.
+func build_solid(collision: PackedFloat32Array = PackedFloat32Array(), field: HeightMapShape3D = null) -> HeightMapShape3D:
 	collision_layer = Actor.LAYER_WORLD
 	collision_mask = 0
-	var field := HeightMapShape3D.new()
 	var width := int(extent()) + 1
-	field.map_width = width
-	field.map_depth = width
-	field.map_data = collision if collision.size() == width * width else collision_data()
+	if field == null or field.map_width != width:
+		field = HeightMapShape3D.new()
+		field.map_width = width
+		field.map_depth = width
+		field.map_data = collision if collision.size() == width * width else collision_data()
 	var col := CollisionShape3D.new()
 	col.shape = field
 	add_child(col)
+	return field
+
+
+## `build`'s mesh alone, or some of it: a tile for each of `drawn`
+## (`tile_arrays`).
+func build_drawn(material: Material, drawn: Array) -> void:
+	for entry: Array in drawn:
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, entry[1])
+		mesh.surface_set_material(0, material)
+		var tile := MeshInstance3D.new()
+		tile.name = entry[0]
+		tile.mesh = mesh
+		add_child(tile)
+		tiles.append(tile)
+
+
+## Every tile's mesh for `build`: [name, arrays] each, without the cells
+## `collision` has a hole in. Numbers only, so a map may work them out ahead
+## on another thread, with its heights.
+func tile_arrays(collision := collision_data()) -> Array:
+	var out := []
 	var cells := side - 1
 	var step := maxi(tile_cells, 1)
 	for z0 in range(0, cells, step):
 		for x0 in range(0, cells, step):
-			var tile := MeshInstance3D.new()
-			tile.name = "Tile_%d_%d" % [x0 / step, z0 / step]
-			tile.mesh = _mesh(material, x0, z0, mini(step, cells - x0), mini(step, cells - z0), field.map_data)
-			add_child(tile)
-			tiles.append(tile)
+			out.append(["Tile_%d_%d" % [x0 / step, z0 / step],
+					_tile(x0, z0, mini(step, cells - x0), mini(step, cells - z0), collision)])
+	return out
 
 
 ## The ground sampled every metre, as the heightmap shape wants it.
@@ -124,9 +169,10 @@ func collision_data() -> PackedFloat32Array:
 	return data
 
 
-## The mesh of one tile: `count_x` by `count_z` cells from cell (x0, z0).
-## Neighbouring tiles share their edge samples and normals, so no seam shows.
-func _mesh(material: Material, x0: int, z0: int, count_x: int, count_z: int, collision: PackedFloat32Array) -> ArrayMesh:
+## The mesh arrays of one tile: `count_x` by `count_z` cells from cell
+## (x0, z0). Neighbouring tiles share their edge samples and normals, so no
+## seam shows.
+func _tile(x0: int, z0: int, count_x: int, count_z: int, collision: PackedFloat32Array) -> Array:
 	var half := extent() * 0.5
 	var width := int(extent()) + 1
 	var row := count_x + 1
@@ -172,7 +218,4 @@ func _mesh(material: Material, x0: int, z0: int, count_x: int, count_z: int, col
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, material)
-	return mesh
+	return arrays

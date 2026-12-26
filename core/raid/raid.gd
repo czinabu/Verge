@@ -583,7 +583,8 @@ static func together(a: Node, b: Node) -> bool:
 func start(p_world: WorldDef, p_seed: int = -1, p_kit: Array = [], p_mastery: Dictionary = {},
 		p_owner := "", p_renown := 0, p_drop := "", p_insured := "") -> void:
 	mode = Mode.SOLO
-	_setup(p_world, p_seed)
+	if map == null:
+		_setup(p_world, p_seed)
 	_spawn_caches()
 	armory.setup(self)
 	add_player(p_kit, p_mastery, "You", p_owner, p_renown, p_drop, p_insured)
@@ -593,6 +594,17 @@ func start(p_world: WorldDef, p_seed: int = -1, p_kit: Array = [], p_mastery: Di
 	_spawn_map_vehicles()
 	_bury_at_start()
 	_spawn_crates()
+
+
+## Puts a solo world up ahead of `start`, over many frames while the art is
+## spread under the lane between worlds (`Look.spread_dressing`), and at once
+## otherwise. Await it, then `start` puts the people in: with the same seed
+## the world is the same either way. All in the frame that starts it, Ashfront
+## held the picture for a second and a half.
+func raise(p_world: WorldDef, p_seed: int = -1) -> void:
+	mode = Mode.SOLO
+	going_up = Look.spread_dressing
+	await _setup(p_world, p_seed)
 
 
 ## Starts the raid as the authority for an online game. Players are added with
@@ -616,7 +628,14 @@ func start_server(p_world: WorldDef, p_seed: int = -1) -> void:
 func start_client(p_world: WorldDef) -> void:
 	mode = Mode.CLIENT
 	apply_to_profile = false
+	going_up = Look.spread_dressing
 	_setup(p_world, 0)
+
+
+## Whether this world goes up over many frames: its map a step a frame
+## (`Look.building`) and where bots can walk on another thread
+## (`NavTiles.bake`). Nothing in it ticks before it stands.
+var going_up := false
 
 
 func _setup(p_world: WorldDef, p_seed: int) -> void:
@@ -635,23 +654,25 @@ func _setup(p_world: WorldDef, p_seed: int) -> void:
 	map.name = "Map"
 	map.set_meta("war_intensity", 0.0)
 	map.set_meta("war_centre", Vector3.ZERO)
-	add_child(map)
-	if mode == Mode.CLIENT and Look.is_building(map):
-		# A client's map built a step a frame under the lane between worlds
-		# (`Look.building`): what is read from it waits until it stands, and
-		# the raid does not tick before then.
+	if going_up:
 		set_process(false)
 		set_physics_process(false)
-		while is_instance_valid(map) and Look.is_building(map):
-			await get_tree().process_frame
+	add_child(map)
+	# What is read from the map waits until it stands.
+	while Look.is_building(map):
+		await get_tree().process_frame
 		if not is_inside_tree() or not is_instance_valid(map):
 			return
-		set_process(true)
-		set_physics_process(true)
 	if mode != Mode.CLIENT and map.has_method("bake_navigation"):
-		map.call("bake_navigation")
+		await map.call("bake_navigation")
+		if not is_inside_tree():
+			return
 		# A path searches only the ground round its ends (`NavTiles`).
 		NavTiles.split_all(map)
+	if going_up:
+		going_up = false
+		set_process(true)
+		set_physics_process(true)
 
 	fields = _map_nodes("salvage_field")
 	for field in fields:
@@ -2272,7 +2293,7 @@ func _tick_vehicles(delta: float) -> void:
 		spot.empty_for += delta
 		if spot.empty_for >= float((spot.marker as Node3D).get_meta("respawn", world.vehicle_respawn_time)):
 			spot.empty_for = 0.0
-			spot.vehicle = _park_vehicle(spot.marker, spot.source)
+			spot.vehicle = _park_vehicle(spot.marker, _roll_vehicle(spot.source))
 
 
 ## True while `spot`'s own vehicle stands on it.
@@ -4766,18 +4787,35 @@ func spawn_bot(bot_name: String, at: Vector3, equip_seed: int, warlord := false,
 
 
 ## Fills the map's vehicle markers with abandoned vehicles anyone can take.
+## What stands where is rolled first, all of it, and then each is put there:
+## one at a time under the lane between worlds (`Look.spread_dressing`, a trip
+## on your own), since a rover is 20 ms of work, and at once anywhere else.
 func _spawn_map_vehicles() -> void:
+	var rolled: Array[String] = []
 	for marker in _map_nodes("spawn_vehicle"):
 		var source: String = marker.get_meta("loot_source", "vehicle")
-		_parking.append({"marker": marker, "source": source, "vehicle": _park_vehicle(marker, source),
-				"empty_for": 0.0})
+		_parking.append({"marker": marker, "source": source, "vehicle": null, "empty_for": 0.0})
+		rolled.append(_roll_vehicle(source))
+	Look.building(self)
+	for i in rolled.size():
+		if not await Look.breathe(self):
+			return
+		_parking[i].vehicle = _park_vehicle(_parking[i].marker, rolled[i])
+	Look.built(self)
 
 
-func _park_vehicle(marker: Node3D, source: String) -> Node3D:
+## The vehicle `source` gives this time, or "" for none.
+func _roll_vehicle(source: String) -> String:
 	for id in world.roll_loot(source, rng):
 		if ItemDB.has_tag(id, "vehicle"):
-			return spawn_vehicle(id, marker.global_position + Vector3(0, 0.3, 0), marker.rotation.y)
-	return null
+			return id
+	return ""
+
+
+func _park_vehicle(marker: Node3D, id: String) -> Node3D:
+	if id == "":
+		return null
+	return spawn_vehicle(id, marker.global_position + Vector3(0, 0.3, 0), marker.rotation.y)
 
 
 ## `unpacking` is for a thrown toy: the vehicle grows from toy size.

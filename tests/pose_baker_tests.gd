@@ -99,10 +99,40 @@ static func run(t: Node) -> void:
 	var simple := PoseBaker.simplified(merged, PoseBaker.FAR_TRIANGLES)
 	t.check((simple[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3 <= PoseBaker.FAR_TRIANGLES * 2,
 			"and it simplifies to a far copy")
+	_small_images(t)
 	baker.free()
 	raid.queue_free()
 	Look.enabled = was_on
 	await t.frames(2)
+
+
+## Colours are read from a texture's small image, taken from its own file:
+## the same picture `Texture2D.get_image` hands back, without waiting for the
+## graphics card. One of each way a texture is stored.
+static func _small_images(t: Node) -> void:
+	var worst := 0.0
+	var read := 0
+	for path: String in ["res://assets/characters/humans/body_m_T_Superhero_Male_Dark.png",
+			"res://assets/characters/humans/body_rf_T_Hair_2_BaseColor.png",
+			"res://assets/vehicles/verge/Verge_Scrapper_Color.jpg"]:
+		var texture := load(path) as Texture2D
+		var small := PoseBaker._image_in_file(texture)
+		if small == null:
+			continue
+		read += 1
+		small.decompress()
+		var full := texture.get_image().duplicate() as Image
+		if full.is_compressed():
+			full.decompress()
+		full.resize(small.get_width(), small.get_height(), Image.INTERPOLATE_TRILINEAR)
+		var off := 0.0
+		for i in 400:
+			var a := small.get_pixel((i * 37) % small.get_width(), (i * 61) % small.get_height())
+			var b := full.get_pixel((i * 37) % small.get_width(), (i * 61) % small.get_height())
+			off += (absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)) / 3.0
+		worst = maxf(worst, off / 400.0)
+	t.check(read == 3 and worst < 0.02, "a texture's small image is read from its own file (%d of 3, %.4f off at worst)" % [read, worst])
+	t.check(PoseBaker._image_in_file(GradientTexture2D.new()) == null, "and one with no file of its own is left to the renderer")
 
 
 ## The merge as it was made before: Godot's bake of each skinned part (where

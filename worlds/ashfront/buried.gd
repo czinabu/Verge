@@ -266,7 +266,7 @@ static func bag(kit: KitMesh, at: Transform3D) -> void:
 		ball.height = 1.0
 		ball.radial_segments = 8
 		ball.rings = 4
-		var arrays := ball.get_mesh_arrays()
+		var arrays := MeshArrays.copy_of(ball, 0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		for i in verts.size():
 			var v := verts[i] * 2.0
@@ -274,6 +274,7 @@ static func bag(kit: KitMesh, at: Transform3D) -> void:
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		_bag_mesh = ArrayMesh.new()
 		_bag_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		MeshArrays.keep(_bag_mesh, 0, arrays)
 	kit.add_mesh("bag", _bag_mesh, 0, at * Transform3D(Basis.from_scale(Vector3(0.68, 0.24, 0.42)), Vector3.ZERO))
 
 

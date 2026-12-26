@@ -86,6 +86,10 @@ const HOPS := [232.0, 180.0, 128.0, 82.0]
 ## middle, the ground under them is graded (craters filled, trenches bridged)
 ## and the tank traps leave them a gap. A rover is 2 m wide.
 const ROAD_CLEAR := 6.0
+## `_stands_near`: the squares it keeps what is solid in, and the most room
+## anyone asks for.
+const SOLID_SQUARE := 16.0
+const SOLID_ROOM := 6.0
 ## The road from each muster to the middle starts straight: the first stretch
 ## past the camp is a runway, long enough for a jet to reach take-off speed
 ## (about 30 m) with room to spare, lit along its edges.
@@ -390,8 +394,9 @@ static var _shared := {}
 ## The ground may be worked out on another thread ahead of a visit
 ## (`prepare_shared`); whoever comes second waits for the first.
 static var _ground_lock := Mutex.new()
-## The shared ground, { heights, collision }, kept apart from `_shared` so
-## only this is ever touched from two threads, and only under the lock.
+## The shared ground, { heights, collision, tiles, far_land }, kept apart
+## from `_shared` so only this is ever touched from two threads, and only
+## under the lock.
 static var _ground_shared := {}
 
 var nav_region: NavigationRegion3D
@@ -446,6 +451,13 @@ var _cover_spots: Array[Vector3] = []
 var _cover_pieces: Array[StaticBody3D] = []
 ## Everything solid standing on the ground: { at: Vector2, reach }.
 var _solids: Array[Dictionary] = []
+## Which of them come within `SOLID_ROOM` of each square of the field, so
+## `_stands_near` looks at a few and not at all of over a thousand.
+var _solids_in := {}
+## Every marker placed (`_add_marker`).
+var _markers: Array[Marker3D] = []
+## Both ends of each runway kept clear of cracks (`_crack_blocked`).
+var _runways: Array[Array] = []
 var _weather: Node3D
 var _ash: GPUParticles3D
 ## The thick air at the camera ("flakes" and "sparks", `NEAR_AIR`).
@@ -481,30 +493,27 @@ var planet: PlanetType
 
 
 func _ready() -> void:
+	set_process(false)
 	if planet == null:
 		planet = PlanetTypes.get_type("ashland")
 	_seed_layout()
-	_build_environment()
 	nav_region = NavigationRegion3D.new()
 	nav_region.name = "Geometry"
 	add_child(nav_region)
 	_plan()
-	# A client arriving under the lane between worlds builds the field a
-	# step a frame (`_pause`), counted as building (`Look.building`) so the
-	# lane holds and `Raid._setup` waits for it: built in one go it was the
-	# trip's one long frame (1.8 s on Caleb's PC). Every step runs in the
-	# same order, so the layout's random numbers come out the same.
-	_spread = Look.spread_dressing and get_parent() is Raid \
-			and (get_parent() as Raid).mode == Raid.Mode.CLIENT
+	# Going up under the lane between worlds (`Raid.going_up`) the field is
+	# built a step a frame (`_pause`), counted as building (`Look.building`)
+	# so the lane holds and `Raid._setup` waits for it: built in one go it
+	# was the trip's one long frame (1.8 s on Caleb's PC). Every step runs in
+	# the same order, so the layout's random numbers come out the same.
+	_spread = Look.spread_dressing and get_parent() is Raid and (get_parent() as Raid).going_up
 	if _spread:
 		Look.building(self)
-	for step: Callable in [_build_ground, _build_sites, _build_spawns, _build_works, _build_field, _build_field_kit]:
+	for step: Callable in [_build_environment, _build_ground, _build_sites, _build_spawns, _build_works, _build_field, _build_field_kit,
+			_mark_zones, _add_rising_air, _place_lore]:
 		if not await _pause():
 			return
 		await step.call()
-	_mark_zones()
-	_add_rising_air()
-	_place_lore()
 	if _spread:
 		Look.built(self)
 		_spread = false
@@ -638,13 +647,20 @@ func prepare_shared() -> void:
 		terrain.cell = CELL
 		terrain.side = SIDE
 		_shape_ground()
-		_ground_shared["collision"] = terrain.collision_data()
-		_ground_shared["heights"] = terrain.heights
+		_share_ground()
 		terrain.free()
 		terrain = null
 	_ground_lock.unlock()
 	var grid := _gap_grid()
 	_fixed_open(grid[0], grid[1])
+	if not Look.enabled:
+		return
+	# The far land's mesh, half a second more of the way in.
+	_ground_lock.lock()
+	if not _ground_shared.has("far_land"):
+		planet = PlanetTypes.get_type("ashland")
+		_ground_shared["far_land"] = Planet.horizon_arrays(planet.horizon, _far_ground(), (SIDE - 1) * CELL * 0.5, 0.0, FarLand.peaks_kept)
+	_ground_lock.unlock()
 
 
 func bake_navigation() -> void:
@@ -660,8 +676,8 @@ func bake_navigation() -> void:
 		navmesh.agent_height = 1.75
 		navmesh.agent_max_climb = 0.5
 		navmesh.agent_max_slope = 42.0
-		nav_region.navigation_mesh = navmesh
-		nav_region.bake_navigation_mesh(false)
+		if not await NavTiles.bake(nav_region, navmesh):
+			return
 		_shared["navmesh"] = navmesh
 	nav_region.navigation_mesh = _shared["navmesh"]
 
@@ -728,6 +744,10 @@ class FarLand extends PlanetTerrain:
 				h = lerpf(h, step.z, smoothstep(step.x, step.y, d))
 			return Vector2(h, w)
 		return Vector2.ZERO
+
+	## The share of the far mountains raised at (x, z): none on a shelf.
+	static func peaks_kept(x: float, z: float) -> float:
+		return 1.0 - FarLand.shelf(x, z).y
 
 
 func _process(delta: float) -> void:
@@ -800,6 +820,8 @@ func _build_environment() -> void:
 		"contrast": 1.12,
 		"glow": 0.9,
 	})
+	if not await _pause():
+		return
 	Look.weather(self, "embers", 45.0)
 	_weather = get_node_or_null("Weather")
 	# And ash snowing down through it all the time, thick enough to see
@@ -938,13 +960,24 @@ func _build_ground() -> void:
 	_ground_lock.lock()
 	if not _ground_shared.has("heights"):
 		_shape_ground()
-		_ground_shared["collision"] = terrain.collision_data()
-		_ground_shared["heights"] = terrain.heights
+		_share_ground()
 	var collision: PackedFloat32Array = _ground_shared["collision"]
+	var tiles: Array = _ground_shared["tiles"]
+	var solid: HeightMapShape3D = _ground_shared.get("solid")
 	terrain.heights = _ground_shared["heights"]
 	_ground_lock.unlock()
-	terrain.build(Planet.ground_material(planet), collision)
 	nav_region.add_child(terrain)
+	var ground := Planet.ground_material(planet)
+	for tile: Array in tiles:
+		terrain.build_drawn(ground, [tile])
+		if not await _pause():
+			return
+	solid = terrain.build_solid(collision, solid)
+	_ground_lock.lock()
+	_ground_shared["solid"] = solid
+	_ground_lock.unlock()
+	if not await _pause():
+		return
 	# The rim is too steep to climb, and these stop anyone flying over it.
 	var edge := terrain.extent() * 0.5 - 6.0
 	for side: Vector3 in [Vector3(0, 0, -edge), Vector3(0, 0, edge), Vector3(-edge, 0, 0), Vector3(edge, 0, 0)]:
@@ -959,6 +992,15 @@ func _build_ground() -> void:
 		wall.position = side + Vector3(0, 250.0, 0)
 		wall.add_to_group("map_edge")
 		add_child(wall)
+
+
+## Keeps the ground just shaped for every copy of this map (`_ground_shared`,
+## its lock held).
+func _share_ground() -> void:
+	var collision := terrain.collision_data()
+	_ground_shared["collision"] = collision
+	_ground_shared["tiles"] = terrain.tile_arrays(collision)
+	_ground_shared["heights"] = terrain.heights
 
 
 func _shape_ground() -> void:
@@ -1466,8 +1508,8 @@ func _air_clear(foot: Vector3) -> bool:
 
 
 func _build_field() -> void:
-	_build_battles()
-	_build_routes()
+	if not await _build_battles() or not await _build_routes():
+		return
 	# Patrols start on their own army's half of the field.
 	for i in FIELD_PATROLS:
 		var army := "legion" if i % 2 == 0 else "tide"
@@ -1503,7 +1545,10 @@ func _build_field() -> void:
 		var side: Vector2 = ramp["side"]
 		var at: Vector2 = ramp["at"]
 		_add_ramp_lot(_ground(at), _facing(dir), _ground(at + side * 4.0 - dir * 6.0))
-	_fortify_front()
+	if not await _pause():
+		return
+	if not await _fortify_front():
+		return
 	_add_line_posts()
 
 
@@ -1652,8 +1697,7 @@ func _build_field_kit() -> void:
 	if not await _pause():
 		return
 	_add_clutter()
-	_add_scrap()
-	if not await _pause():
+	if not await _add_scrap() or not await _pause():
 		return
 	await _add_approach_cover()
 
@@ -1667,15 +1711,17 @@ func _build_field_kit() -> void:
 func _add_approach_cover() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = LAYOUT_SEED + 67
-	var grid := cover_gaps()
-	var gaps: PackedFloat32Array = grid["gaps"]
-	var side: int = grid["side"]
-	var from: float = grid["from"]
-	var order: Array[int] = []
-	for i in gaps.size():
-		if gaps[i] > APPROACH_GAP:
-			order.append(i)
-	order.sort_custom(func(a: int, b: int) -> bool: return gaps[a] > gaps[b] or (gaps[a] == gaps[b] and a < b))
+	var cover := _standing_cover()
+	var job := func() -> Array:
+		var worked := _gaps_from(cover)
+		return [worked, _widest_first(worked)]
+	var out: Variant = await Look.off_thread(self, job, _spread)
+	if out == null:
+		return
+	var gaps: PackedFloat32Array = out[0]
+	var order: Array[int] = out[1]
+	var side: int = cover["side"]
+	var from: float = cover["from"]
 	# `_add_wreck` and `_add_cover` draw from the layout's numbers: lend them
 	# this pass's own, so the layout after it stays put.
 	var layout_rng := _rng
@@ -1718,7 +1764,7 @@ func _add_approach_cover() -> void:
 		placed += 1
 		_lower_gaps(gaps, side, from, at, reach)
 		# A client spreading the build lets a frame be drawn every so often.
-		if placed % 20 == 0 and not await _pause():
+		if not await _pause():
 			_rng = layout_rng
 			return
 	_rng = layout_rng
@@ -1743,25 +1789,24 @@ func _screen_clear(at: Vector2) -> bool:
 ## solid at least a crouch tall, a trench or sap, a deep crater's bowl and a
 ## smoke screen; gaps are counted out to `APPROACH_GAP` * 3.
 func cover_gaps() -> Dictionary:
+	var cover := _standing_cover()
+	return {"gaps": _gaps_from(cover), "side": cover["side"], "from": cover["from"]}
+
+
+## What `_gaps_from` goes by, as plain numbers: the grid ("side", "from"),
+## where it is "open" for good, and what stands on it now, the "pads" where
+## nothing may ([middle, reach] each), the "boxes" at least a crouch tall,
+## the "lines" of the trenches and saps, and the "round" cover (craters and
+## smoke screens, as the pads).
+func _standing_cover() -> Dictionary:
 	var grid := _gap_grid()
-	var side: int = grid[0]
-	var from: float = grid[1]
-	var far := APPROACH_GAP * 3.0
-	var gaps := PackedFloat32Array()
-	gaps.resize(side * side)
-	var fixed := _fixed_open(side, from)
-	for i in gaps.size():
-		gaps[i] = far if fixed[i] == 1 else -1.0
-	# Nor a drop point or camp: each pad closes only the cells round it (as
-	# `_open_field` does, asked only of the cells near it).
+	var out := {"side": grid[0], "from": grid[1], "open": _fixed_open(grid[0], grid[1]), "lines": _trenches + _saps}
+	var pads := []
 	for pad in _pads:
-		if pad.get("soft", false):
-			continue
-		var at: Vector2 = pad["at"]
-		var reach := float(pad["radius"]) + 2.0
-		for i in _cells(side, from, Rect2(at, Vector2.ZERO).grow(reach + 1.0)):
-			if _cell_at(i, side, from).distance_to(at) < reach:
-				gaps[i] = -1.0
+		if not pad.get("soft", false):
+			pads.append([pad["at"], float(pad["radius"]) + 2.0])
+	out["pads"] = pads
+	var boxes: Array[Rect2] = []
 	for cs: Node in nav_region.find_children("*", "CollisionShape3D", true, false):
 		var shape := cs as CollisionShape3D
 		if not shape.shape is BoxShape3D or shape.disabled:
@@ -1769,23 +1814,61 @@ func cover_gaps() -> Dictionary:
 		var size: Vector3 = (shape.shape as BoxShape3D).size
 		var box := shape.global_transform * AABB(-size * 0.5, size)
 		var mid := box.get_center()
-		if box.end.y - terrain.height_at(mid.x, mid.z) < 1.0:
-			continue
-		_lower_box(gaps, side, from, Rect2(box.position.x, box.position.z, box.size.x, box.size.z), far)
-	for line in _trenches + _saps:
+		if box.end.y - terrain.height_at(mid.x, mid.z) >= 1.0:
+			boxes.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
+	out["boxes"] = boxes
+	var round := []
+	for crater in _craters:
+		if float(crater["depth"]) > 1.3:
+			round.append([crater["at"], float(crater["radius"]) * 0.5])
+	for screen: Array in _screens:
+		var foot: Vector3 = screen[0]
+		round.append([Vector2(foot.x, foot.z), float(screen[1])])
+	out["round"] = round
+	return out
+
+
+## `cover_gaps`' "gaps" from `_standing_cover`. The long part (45 ms), and
+## numbers only: a client on its way in has another thread work it out.
+static func _gaps_from(cover: Dictionary) -> PackedFloat32Array:
+	var side: int = cover["side"]
+	var from: float = cover["from"]
+	var open: PackedByteArray = cover["open"]
+	var far := APPROACH_GAP * 3.0
+	var gaps := PackedFloat32Array()
+	gaps.resize(side * side)
+	for i in gaps.size():
+		gaps[i] = far if open[i] == 1 else -1.0
+	# Nor a drop point or camp: each pad closes only the cells round it (as
+	# `_open_field` does, asked only of the cells near it).
+	for pad: Array in cover["pads"]:
+		var at: Vector2 = pad[0]
+		var reach: float = pad[1]
+		for i in _cells(side, from, Rect2(at, Vector2.ZERO).grow(reach + 1.0)):
+			if _cell_at(i, side, from).distance_to(at) < reach:
+				gaps[i] = -1.0
+	for box: Rect2 in cover["boxes"]:
+		_lower_box(gaps, side, from, box, far)
+	for line: PackedVector2Array in cover["lines"]:
 		for k in line.size() - 1:
 			var a := line[k]
 			var b := line[k + 1]
 			for i in _cells(side, from, Rect2(a, Vector2.ZERO).expand(b).grow(far)):
 				var at := _cell_at(i, side, from)
 				gaps[i] = minf(gaps[i], maxf(at.distance_to(Geometry2D.get_closest_point_to_segment(at, a, b)) - 2.5, 0.0))
-	for crater in _craters:
-		if float(crater["depth"]) > 1.3:
-			_lower_gaps(gaps, side, from, crater["at"], float(crater["radius"]) * 0.5)
-	for screen: Array in _screens:
-		var foot: Vector3 = screen[0]
-		_lower_gaps(gaps, side, from, Vector2(foot.x, foot.z), float(screen[1]))
-	return {"gaps": gaps, "side": side, "from": from}
+	for spot: Array in cover["round"]:
+		_lower_gaps(gaps, side, from, spot[0], spot[1])
+	return gaps
+
+
+## The cells further than `APPROACH_GAP` from cover, the furthest first.
+static func _widest_first(gaps: PackedFloat32Array) -> Array[int]:
+	var order: Array[int] = []
+	for i in gaps.size():
+		if gaps[i] > APPROACH_GAP:
+			order.append(i)
+	order.sort_custom(func(a: int, b: int) -> bool: return gaps[a] > gaps[b] or (gaps[a] == gaps[b] and a < b))
+	return order
 
 
 ## Open field a person crosses on foot: not a road, a site, the Works, a
@@ -1825,7 +1908,7 @@ static func _gap_grid() -> Array:
 	return [int(reach * 2.0 / APPROACH_GRID) + 1, -reach]
 
 
-func _lower_gaps(gaps: PackedFloat32Array, side: int, from: float, at: Vector2, reach: float) -> void:
+static func _lower_gaps(gaps: PackedFloat32Array, side: int, from: float, at: Vector2, reach: float) -> void:
 	for i in _cells(side, from, Rect2(at, Vector2.ZERO).grow(reach + APPROACH_GAP * 3.0)):
 		gaps[i] = minf(gaps[i], maxf(_cell_at(i, side, from).distance_to(at) - reach, 0.0))
 
@@ -1833,7 +1916,7 @@ func _lower_gaps(gaps: PackedFloat32Array, side: int, from: float, at: Vector2, 
 ## The same cells and distances as walking `_cells` with `_cell_at`, worked
 ## out a row and a column at a time: over a thousand boxes, each reaching
 ## hundreds of cells, made this most of Ashfront's arrival frame.
-func _lower_box(gaps: PackedFloat32Array, side: int, from: float, rect: Rect2, far: float) -> void:
+static func _lower_box(gaps: PackedFloat32Array, side: int, from: float, rect: Rect2, far: float) -> void:
 	var grown := rect.grow(far)
 	var x0 := maxi(int(ceilf((grown.position.x - from) / APPROACH_GRID)), 0)
 	var x1 := mini(int(floorf((grown.end.x - from) / APPROACH_GRID)), side - 1)
@@ -1861,7 +1944,7 @@ func _lower_box(gaps: PackedFloat32Array, side: int, from: float, rect: Rect2, f
 
 
 ## The grid cells inside `rect`.
-func _cells(side: int, from: float, rect: Rect2) -> PackedInt32Array:
+static func _cells(side: int, from: float, rect: Rect2) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	var x0 := maxi(int(ceilf((rect.position.x - from) / APPROACH_GRID)), 0)
 	var x1 := mini(int(floorf((rect.end.x - from) / APPROACH_GRID)), side - 1)
@@ -1873,7 +1956,7 @@ func _cells(side: int, from: float, rect: Rect2) -> PackedInt32Array:
 	return out
 
 
-func _cell_at(i: int, side: int, from: float) -> Vector2:
+static func _cell_at(i: int, side: int, from: float) -> Vector2:
 	return Vector2(from + (i % side) * APPROACH_GRID, from + (i / side) * APPROACH_GRID)
 
 
@@ -1937,12 +2020,15 @@ func _add_clutter_piece(file: String, at: Vector3, yaw: float) -> void:
 ## so the ground between the positions is not bare. Solid (a box a piece,
 ## under the navigation region) and placed from the layout alone with
 ## their own random numbers; the dressing draws the scans over the boxes
-## (`_dress_scrap`), or plain boxes where the scans are missing.
-func _add_scrap() -> void:
+## (`_dress_scrap`), or plain boxes where the scans are missing. False if the
+## map went meanwhile.
+func _add_scrap() -> bool:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = LAYOUT_SEED + 53
 	var heaps: Array[Vector2] = []
 	for i in SCRAP_TRIES:
+		if not await _pause():
+			return false
 		var spot := Vector2(rng.randf_range(-FIELD, FIELD), rng.randf_range(-FIELD, FIELD)) * 0.88
 		var yaw := rng.randf() * TAU
 		var heap: Array = SCRAP_HEAPS[i % SCRAP_HEAPS.size()]
@@ -1964,6 +2050,7 @@ func _add_scrap() -> void:
 			var size: Vector3 = SCRAP[small]
 			var dir := Vector2.from_angle(rng.randf() * TAU)
 			_add_scrap_piece(small, spot + dir * (reach + maxf(size.x, size.z) * 0.5 + rng.randf_range(0.6, 2.4)), rng.randf() * TAU)
+	return true
 
 
 func _add_scrap_piece(name: String, spot: Vector2, yaw: float) -> void:
@@ -1988,12 +2075,10 @@ func _clutter_clear(at: Vector2, reach: float) -> bool:
 		for i in line.size() - 1:
 			if at.distance_to(Geometry2D.get_closest_point_to_segment(at, line[i], line[i + 1])) < reach + 5.0:
 				return false
-	for solid in _solids:
-		if at.distance_to(solid["at"]) < float(solid["reach"]) + reach:
-			return false
-	for child in get_children():
-		var marker := child as Marker3D
-		if marker != null and at.distance_to(Vector2(marker.position.x, marker.position.z)) < reach + 2.0:
+	if _stands_near(at, reach):
+		return false
+	for marker in _markers:
+		if at.distance_to(Vector2(marker.position.x, marker.position.z)) < reach + 2.0:
 			return false
 	return true
 
@@ -2094,9 +2179,12 @@ func _wreck_engines(base: Vector3, yaw: float, size: Vector3, big: float) -> Arr
 
 
 ## Wrecks where the story put them. Each spot is nudged clear of anything
-## already placed, and reserved so nothing lands on it later.
-func _build_battles() -> void:
+## already placed, and reserved so nothing lands on it later. False if the
+## map went meanwhile.
+func _build_battles() -> bool:
 	for at: Vector2 in TITAN_SPOTS:
+		if not await _pause():
+			return false
 		var spot := _clear_spot(at, 26.0)
 		_add_wreck(spot, 3, _facing(-spot) + _rng.randf_range(-0.3, 0.3), 1.0)
 	for battle: Dictionary in BATTLES:
@@ -2107,6 +2195,8 @@ func _build_battles() -> void:
 		var heading := _facing(to - from)
 		var side := (to - from).normalized().orthogonal()
 		for i in count:
+			if not await _pause():
+				return false
 			var t := (i + 0.5) / count
 			var stagger := float(battle["spread"]) * (1.0 if i % 2 == 0 else -1.0) * _rng.randf_range(0.4, 1.0)
 			var big: float = battle["big"] * _rng.randf_range(0.85, 1.15)
@@ -2114,12 +2204,14 @@ func _build_battles() -> void:
 			# Most kept their heading; a few slewed round as they were hit.
 			var slew := _rng.randf_range(-0.25, 0.25) + (1.2 * signf(stagger) if i % 4 == 3 else 0.0)
 			_add_wreck(spot, kinds[i % kinds.size()], heading + slew, big)
+	return true
 
 
 ## Cover hops on the ways in: along each drop point's spoke toward the core,
 ## and a checkpoint beside each supply road where it bends. The first hop in
-## from each drop point and a third of the rest keep a cache.
-func _build_routes() -> void:
+## from each drop point and a third of the rest keep a cache. False if the
+## map went meanwhile.
+func _build_routes() -> bool:
 	var lots: Array[Vector2] = []
 	var outer: Array[bool] = []
 	for i in PLAYER_SPAWNS:
@@ -2136,6 +2228,8 @@ func _build_routes() -> void:
 		var at := lots[index]
 		if _site_at(at, 8.0):
 			continue
+		if not await _pause():
+			return false
 		var spot := _clear_spot(at, 6.0)
 		_add_cover(_ground(spot))
 		# The first hop in from every drop point has something to pick over,
@@ -2143,6 +2237,7 @@ func _build_routes() -> void:
 		if outer[index] or n % 3 == 0:
 			_add_marker("spawn_cache", _open(spot + Vector2(_rng.randf_range(-3, 3), _rng.randf_range(-3, 3))))
 		n += 1
+	return true
 
 
 # --- The Works --------------------------------------------------------------------
@@ -2416,8 +2511,9 @@ func _add_line_posts() -> void:
 ## The front lines, dug in: sandbag walls along the lips of the trenches
 ## facing no man's land, with gaps to climb out through, and a row of tank
 ## traps out in front. Placed along the trench lines, not drawn at random,
-## and kept clear of every marker and solid already down.
-func _fortify_front() -> void:
+## and kept clear of every marker and solid already down. False if the map
+## went meanwhile.
+func _fortify_front() -> bool:
 	var keep_clear: Array[Vector2] = []
 	for node in get_children():
 		if node is Marker3D or node is Depot:
@@ -2434,14 +2530,13 @@ func _fortify_front() -> void:
 		for mark in keep_clear:
 			if spot.distance_to(mark) < room + 2.5:
 				return false
-		for solid in _solids:
-			if spot.distance_to(solid["at"]) < float(solid["reach"]) + room:
-				return false
-		return true
+		return not _stands_near(spot, room)
 	for index: int in FRONT_LINES:
 		var line: PackedVector2Array = _trenches[index]
 		var walked := SANDBAG_EVERY * 0.5
 		for i in line.size() - 1:
+			if not await _pause():
+				return false
 			var a := line[i]
 			var b := line[i + 1]
 			var along := (b - a).normalized()
@@ -2475,6 +2570,7 @@ func _fortify_front() -> void:
 					_cover_pieces.append(trap)
 				k += 1
 				t += TRAP_EVERY
+	return true
 
 
 ## A jump ramp facing `yaw`, with a bike marker parked at `park`.
@@ -2521,6 +2617,7 @@ func _add_marker(group: String, at: Vector3) -> Marker3D:
 	marker.add_to_group(group)
 	marker.position = at
 	add_child(marker)
+	_markers.append(marker)
 	return marker
 
 
@@ -2541,8 +2638,29 @@ func _box(size: Vector3, at: Vector3, material: Material) -> StaticBody3D:
 	mesh_node.mesh = mesh
 	body.add_child(mesh_node)
 	nav_region.add_child(body)
-	_solids.append({"at": Vector2(at.x, at.z), "reach": Vector2(size.x, size.z).length() * 0.5})
+	_stand(Vector2(at.x, at.z), Vector2(size.x, size.z).length() * 0.5)
 	return body
+
+
+## Notes something solid standing at `at`, `reach` metres out from it.
+func _stand(at: Vector2, reach: float) -> void:
+	var far := Vector2.ONE * (reach + SOLID_ROOM)
+	var low := Vector2i(((at - far) / SOLID_SQUARE).floor())
+	var high := Vector2i(((at + far) / SOLID_SQUARE).floor())
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
+			(_solids_in.get_or_add(Vector2i(x, y), []) as Array).append(_solids.size())
+	_solids.append({"at": at, "reach": reach})
+
+
+## Whether anything solid stands within `room` metres (`SOLID_ROOM` at
+## most) of `at`.
+func _stands_near(at: Vector2, room: float) -> bool:
+	for i: int in _solids_in.get(Vector2i((at / SOLID_SQUARE).floor()), []):
+		var solid := _solids[i]
+		if at.distance_to(solid["at"]) < float(solid["reach"]) + room:
+			return true
+	return false
 
 
 ## The ground at the open spot nearest to `at`: clear of every wall and wreck
@@ -2551,12 +2669,7 @@ func _open(at: Vector2, room := 1.2) -> Vector3:
 	for ring in 12:
 		for step in maxi(ring * 6, 1):
 			var spot := at + Vector2.from_angle(TAU * step / maxf(ring * 6.0, 1.0)) * ring * 1.5
-			var clear := true
-			for solid in _solids:
-				if spot.distance_to(solid["at"]) < float(solid["reach"]) + room:
-					clear = false
-					break
-			if clear:
+			if not _stands_near(spot, room):
 				return _ground(spot)
 	return _ground(at)
 
@@ -2723,13 +2836,10 @@ func _dress_works(art: Node3D) -> void:
 		var lamps := maxi(int((from - to) / 14.0), 1)
 		for k in lamps:
 			under.append(Vector3(side * (WORKS_STREET - WORKS_WALK * 0.5), deck - 0.45, lerpf(to, from, (k + 0.5) / lamps)))
-	var fixtures := SurfaceTool.new()
-	fixtures.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var plate := BoxMesh.new()
-	plate.size = Vector3(0.9, 0.12, 0.35)
+	# All the fixtures one mesh, one draw.
+	var fixtures := []
 	for at: Vector3 in under:
-		# All the fixtures one mesh, one draw.
-		fixtures.append_from(plate, 0, Transform3D(Basis(), at))
+		fixtures.append([Vector3(0.9, 0.12, 0.35), Transform3D(Basis(), at)])
 		var light := Look.lamp(Color(1.0, 0.64, 0.36), 4.0, 11.0)
 		light.distance_fade_enabled = true
 		light.distance_fade_begin = Look.BUILDING_LIGHT_FADE
@@ -2738,7 +2848,7 @@ func _dress_works(art: Node3D) -> void:
 		art.add_child(light)
 		_lights.street_lamp(at + Vector3(0, -0.06, 0), at.y - level)
 	var lamps_drawn := MeshInstance3D.new()
-	lamps_drawn.mesh = fixtures.commit()
+	lamps_drawn.mesh = MeshArrays.mesh_of(MeshArrays.blocks(fixtures))
 	lamps_drawn.material_override = fixture
 	lamps_drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	art.add_child(lamps_drawn)
@@ -3162,7 +3272,10 @@ func _dress_outposts(art: Node3D) -> void:
 					way.rotated(rng.randf_range(-1.4, 1.4)), rng.randf_range(2.5, 5.0), height, rng)
 		for k in 5:
 			BURIED.casings(kit, at + way * rng.randf_range(4.0, 40.0) + ortho * rng.randf_range(-5.0, 5.0), 7, height, rng)
-		art.add_child(kit.node("Outpost" + title.to_pascal_case(), looks, [], true))
+		var clad := await kit.raised(art, "Outpost" + title.to_pascal_case(), looks, [], true)
+		if clad == null:
+			return
+		art.add_child(clad)
 		for body: StaticBody3D in _yard_boxes + _yard_walls:
 			if Vector2(body.position.x, body.position.z).distance_to(at) < radius + 4.0:
 				(body.get_child(1) as MeshInstance3D).visible = false
@@ -3203,15 +3316,15 @@ func _dress_drifts(art: Node3D) -> void:
 			continue
 		var size := _box_size(piece)
 		feet.append_array(BURIED.box_feet(Vector2(piece.position.x, piece.position.z), Vector2(size.x, size.z), piece.rotation.y, 0.26, 1.1).slice(2))
-	var height := func(x: float, z: float) -> float: return terrain.height_at(x, z)
 	# Worked out off the frame, as the scars are.
-	var arrays: Variant = await Look.off_thread(art, BURIED.drift_arrays.bind(feet, height, LAYOUT_SEED + 73))
+	var arrays: Variant = await Look.off_thread(art, BURIED.drift_arrays.bind(feet, terrain.height_reader(), LAYOUT_SEED + 73))
 	if arrays == null or (arrays as Array).is_empty():
 		return
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var ash := Planet.ground_material(planet).duplicate() as Material
+	var ash := Planet.ground_material(planet)
 	if ash is ShaderMaterial:
+		ash = Look.copy_shader_material(ash)
 		(ash as ShaderMaterial).set_shader_parameter("patch_amount", 2.0)
 	mesh.surface_set_material(0, ash)
 	var node := MeshInstance3D.new()
@@ -3255,7 +3368,9 @@ func _dress_patches(art: Node3D) -> void:
 		var side: float = hall["side"]
 		var size := Vector3(hall["depth"], hall["height"], float(hall["from"]) - float(hall["to"]))
 		BURIED.patch_hall(kit, Vector3(side * (WORKS_STREET + size.x * 0.5), _works_level(), (float(hall["from"]) + float(hall["to"])) * 0.5), size, side, rng)
-	art.add_child(kit.node("WorksPatches", BURIED.looks(ASH, Look.trim("orange"))))
+	var patches := await kit.raised(art, "WorksPatches", BURIED.looks(ASH, Look.trim("orange")))
+	if patches != null:
+		art.add_child(patches)
 
 
 ## One face of a gate sign: printed on the board, readable from its front only.
@@ -3318,13 +3433,9 @@ func _dress_lights(art: Node3D) -> void:
 		_lights.smoulder(art, at)
 		# A thin dark wisp off it. The field's great plumes are fire-lit cards
 		# 13 m wide: this near the trail they hung a red sheet over the view.
-		var wisp := _smoke(at, 0.5)
+		var wisp := _smoke(at, 0.5, WISP_SMOKE)
 		wisp.amount = 16
 		(wisp.draw_pass_1 as QuadMesh).size = Vector2(4.5, 4.5)
-		var ramp := ((wisp.process_material as ParticleProcessMaterial).color_ramp as GradientTexture1D).gradient
-		ramp.set_color(0, Color(0.12, 0.08, 0.07, 0.0))
-		ramp.set_color(1, Color(0.15, 0.1, 0.08, 0.5))
-		ramp.set_color(2, Color(0.11, 0.08, 0.07, 0.35))
 		art.add_child(wisp)
 	_lights.hang(art, BURIED.looks(ASH, null)["iron"])
 
@@ -3356,20 +3467,9 @@ func _smoke_bank(at: Vector3, radius: float) -> GPUParticles3D:
 	mat.initial_velocity_max = 0.9
 	mat.scale_min = 0.8
 	mat.scale_max = 1.2
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.5))
-	grow.add_point(Vector2(1.0, 1.0))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
-	fade.set_color(0, Color(0.16, 0.15, 0.14, 0.0))
-	fade.add_point(0.12, Color(0.16, 0.15, 0.14, 0.92))
-	fade.add_point(0.75, Color(0.2, 0.19, 0.18, 0.85))
-	fade.set_color(fade.get_point_count() - 1, Color(0.22, 0.21, 0.2, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.scale_curve = Look.life_curve([Vector2(0.0, 0.5), Vector2(1.0, 1.0)])
+	mat.color_ramp = Look.life_ramp([0.0, 0.12, 0.75, 1.0], [Color(0.16, 0.15, 0.14, 0.0),
+			Color(0.16, 0.15, 0.14, 0.92), Color(0.2, 0.19, 0.18, 0.85), Color(0.22, 0.21, 0.2, 0.0)])
 	var quad := QuadMesh.new()
 	quad.size = Vector2(radius * 1.3, radius * 1.3)
 	var draw := StandardMaterial3D.new()
@@ -3387,9 +3487,20 @@ func _smoke_bank(at: Vector3, radius: float) -> GPUParticles3D:
 	return bank
 
 
+## A fire's smoke over its life, in sRGB (`Look.smoke_card`): fire-lit at the
+## root, then a dark brown that stands against the haze and still reads
+## against the black sky. A wreck that only smoulders gives off a thin dark
+## wisp with no fire in it.
+const SMOKE_WHENS: PackedFloat32Array = [0.0, 0.06, 0.4, 1.0]
+const FIRE_SMOKE: PackedColorArray = [Color(0.9, 0.35, 0.1, 0.0), Color(0.45, 0.2, 0.1, 0.6),
+		Color(0.2, 0.12, 0.09, 0.5), Color(0.12, 0.08, 0.07, 0.0)]
+const WISP_SMOKE: PackedColorArray = [Color(0.12, 0.08, 0.07, 0.0), Color(0.15, 0.1, 0.08, 0.5),
+		Color(0.11, 0.08, 0.07, 0.35), Color(0.12, 0.08, 0.07, 0.0)]
+
+
 ## Fire smoke drifting downwind. The air rising off a burning wreck leans
 ## with it: change its drift and `FIRE_AIR_LEAN` and `FIRE_AIR_BEND` follow.
-func _smoke(at: Vector3, width: float) -> GPUParticles3D:
+func _smoke(at: Vector3, width: float, colours := FIRE_SMOKE) -> GPUParticles3D:
 	var smoke := GPUParticles3D.new()
 	smoke.amount = 36
 	smoke.lifetime = 14.0
@@ -3402,22 +3513,8 @@ func _smoke(at: Vector3, width: float) -> GPUParticles3D:
 	mat.gravity = Vector3(0.5, 0.15, 0.2)
 	mat.initial_velocity_min = 2.5
 	mat.initial_velocity_max = 4.0
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.25))
-	grow.add_point(Vector2(1.0, 1.0))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
-	fade.set_color(0, Color(0.9, 0.35, 0.1, 0.0))
-	# sRGB (`Look.smoke_card`): fire-lit at the root, then a dark brown
-	# that stands against the haze and still reads against the black sky.
-	fade.add_point(0.06, Color(0.45, 0.2, 0.1, 0.6))
-	fade.add_point(0.4, Color(0.2, 0.12, 0.09, 0.5))
-	fade.set_color(fade.get_point_count() - 1, Color(0.12, 0.08, 0.07, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.scale_curve = Look.life_curve([Vector2(0.0, 0.25), Vector2(1.0, 1.0)])
+	mat.color_ramp = Look.life_ramp(SMOKE_WHENS, colours)
 	var quad := QuadMesh.new()
 	quad.size = Vector2(13, 13)
 	# Its ramp is read as the colours written, and a card fades in from 3 m
@@ -3469,9 +3566,10 @@ func _clad_forge(art: Node3D, base: Vector3) -> bool:
 	var forge_looks := KitMesh.trims(Color(0.66, 0.58, 0.52))
 	forge_looks["dark"] = Look.surface("metal", {"tint": Color(0.46, 0.42, 0.39), "grime": 1.0, "scale": 0.08})
 	forge_looks["glow"] = Look.trim("orange")
-	if not await Look.breathe(art):
+	var clad := await kit.raised(art, "ForgeClad", forge_looks, ["t1", "t2", "t3", "dark", "glow"])
+	if clad == null:
 		return false
-	art.add_child(kit.node("ForgeClad", forge_looks, ["t1", "t2", "t3", "dark", "glow"]))
+	art.add_child(clad)
 	art.add_child(_slab(Vector3(plinth.x + 0.64, 0.7, plinth.x + 0.64), base + Vector3(0, plinth.y - 1.6, 0), Look.trim("hazard")))
 	for k in 4:
 		if not await Look.breathe(art):
@@ -3697,6 +3795,8 @@ func _dress_wrecks(art: Node3D) -> void:
 			return
 		KIT_DRESS.clad_box(kit, part[1], part[0], clad_rng, KIT_DRESS.HULL_PANELS, KIT_DRESS.FLAT_PANELS.slice(3), RUSTED if part[2] else {})
 	if not approach_tanks.is_empty():
+		if not await Look.breathe(art):
+			return
 		var field := Look.prop_field("Wreck_Tank.glb", 8.8, 1.0, approach_tanks)
 		_burn(field)
 		art.add_child(field)
@@ -3705,7 +3805,10 @@ func _dress_wrecks(art: Node3D) -> void:
 		looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
 		looks["dark"] = Look.surface("metal", {"tint": Color(0.3, 0.28, 0.27), "grime": 1.0, "scale": 0.1})
 		looks["glow"] = Look.trim("orange")
-		art.add_child(kit.node("WreckClad", looks))
+		var clad := await kit.raised(art, "WreckClad", looks)
+		if clad == null:
+			return
+		art.add_child(clad)
 	var furrows: Array[PackedVector2Array] = []
 	for wreck in _wrecks:
 		if not await Look.breathe(art):
@@ -3742,9 +3845,7 @@ func _dress_wrecks(art: Node3D) -> void:
 				var behind := Vector2(sin(yaw), cos(yaw))
 				var from := Vector2(base.x, base.z) + behind * size.z * 0.5
 				furrows.append(PackedVector2Array([from, from + behind * size.z * 1.6]))
-	if not await Look.breathe(art):
-		return
-	_ground_strips(art, furrows, 2.2, Look.trim("scorch"), 0.04)
+	await _ground_strips(art, furrows, 2.2, Look.trim("scorch"), 0.04)
 
 
 ## A wreck burnt out years ago: every part of it one rusted steel, darker
@@ -3795,9 +3896,9 @@ func _dress_walls(art: Node3D) -> void:
 	var looks := KitMesh.trims(Color(0.72, 0.66, 0.6))
 	looks.merge(KitMesh.trims(Color(0.82, 0.52, 0.36), "_rust"))
 	looks["beacon"] = Look.trim("beacon")
-	if not await Look.breathe(art):
-		return
-	art.add_child(kit.node("WallClad", looks))
+	var clad := await kit.raised(art, "WallClad", looks)
+	if clad != null:
+		art.add_child(clad)
 
 
 ## A `_box`'s size, from its collision box: its plain box may already be
@@ -3829,9 +3930,9 @@ func _dress_clutter(art: Node3D) -> void:
 	looks.merge(KitMesh.trims(Color(0.7, 0.64, 0.58)))
 	looks["glow"] = Look.trim("orange")
 	looks["dark"] = Look.surface("metal", {"tint": Color(0.3, 0.28, 0.27), "grime": 1.0, "scale": 0.1})
-	if not await Look.breathe(art):
-		return
-	art.add_child(kit.node("ClutterClad", looks, [], true))
+	var clad := await kit.raised(art, "ClutterClad", looks, [], true)
+	if clad != null:
+		art.add_child(clad)
 
 
 ## Each barricade piece drawn over its plain box: a jersey barrier's sloped
@@ -3950,7 +4051,6 @@ func _dress_scrap(art: Node3D) -> void:
 func _dress_scars(art: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = LAYOUT_SEED + 61
-	var height_of := func(x: float, z: float) -> float: return terrain.height_at(x, z)
 	var marks: Array = []
 	var pieces: Array = []
 	var wind := Vector2(1.0, 0.35).normalized()
@@ -4041,11 +4141,10 @@ func _dress_scars(art: Node3D) -> void:
 			var spot := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.5, 5.0)
 			pieces.append([["chunk", "rod", "plate"][rng.randi() % 3], _debris_at(spot, rng, rng.randf_range(0.2, 0.45))])
 	marks.append_array(_gate_trails())
-	_litter(pieces)
-	if not await Look.breathe(art):
+	if not await _litter(art, pieces):
 		return
 	# Worked out off the frame while the lane runs: half a second of it.
-	var arrays: Variant = await Look.off_thread(art, GroundDress.mark_arrays.bind(marks, height_of))
+	var arrays: Variant = await Look.off_thread(art, GroundDress.mark_arrays.bind(marks, terrain.height_reader()))
 	if arrays == null:
 		return
 	art.add_child(GroundDress.marks_from(arrays))
@@ -4058,17 +4157,20 @@ func _dress_scars(art: Node3D) -> void:
 		# The scanned pieces' own colours, dulled by the ash.
 		"scan_tint": SCAN_TINT,
 	}
-	art.add_child(GroundDress.debris(pieces, looks))
+	await GroundDress.lay_debris(art, pieces, looks)
 
 
 ## What was dropped where people held on: ammo cans, boxes and crates
 ## behind the barricades, wheels and tanks round the wrecks, and flat spills
 ## of broken concrete and brick by the buildings and craters. Its own random
-## numbers, so the rest of the dressing stays where it was.
-func _litter(pieces: Array) -> void:
+## numbers, so the rest of the dressing stays where it was. False if `art`
+## went meanwhile.
+func _litter(art: Node3D, pieces: Array) -> bool:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = LAYOUT_SEED + 67
 	for piece in _cover_pieces:
+		if not await Look.breathe(art):
+			return false
 		var turn := Basis(Vector3.UP, piece.rotation.y)
 		var back := turn.z if turn.z.dot(piece.position) >= 0.0 else -turn.z
 		for k in rng.randi_range(1, 4):
@@ -4085,6 +4187,8 @@ func _litter(pieces: Array) -> void:
 			var kind: String = ["wheel", "wheel", "tank"][rng.randi() % 3]
 			pieces.append([kind, _litter_at(spot, rng, kind)])
 	for building: Dictionary in _buildings:
+		if not await Look.breathe(art):
+			return false
 		var center: Vector3 = building["center"]
 		var size: Vector3 = building["size"]
 		var side := Vector2.from_angle(rng.randi() % 4 * PI * 0.5)
@@ -4095,6 +4199,7 @@ func _litter(pieces: Array) -> void:
 		if rng.randf() < 0.35:
 			var spot: Vector2 = crater["at"] + Vector2.from_angle(rng.randf() * TAU) * float(crater["radius"]) * rng.randf_range(1.1, 1.5)
 			pieces.append(["spill", _pile_at(spot, rng, rng.randf_range(3.0, 5.5))])
+	return true
 
 
 ## A piece of litter at `spot`, at its real size, turned any way and tipped
@@ -4155,12 +4260,8 @@ func _dress_cracks(art: Node3D) -> void:
 		if line.size() > 1:
 			lines.append(line)
 	# A charred bed under each crack, then the glow in it, widest at the core.
-	if not await Look.breathe(art):
-		return
-	_ground_strips(art, lines, 2.6, Look.trim("scorch"), 0.06, true)
-	if not await Look.breathe(art):
-		return
-	_ground_strips(art, lines, 0.4, Look.trim("crack"), 0.1, true)
+	await _ground_strips(art, lines, 2.6, Look.trim("scorch"), 0.06, true)
+	await _ground_strips(art, lines, 0.4, Look.trim("crack"), 0.1, true)
 
 
 ## The supply roads: packed, rutted tracks, so the way an army came and went
@@ -4181,9 +4282,7 @@ func _dress_roads(art: Node3D) -> void:
 		lines.append(line)
 	# A pale bed of packed gravel the dirt never is, so a road reads from the
 	# saddle, and two dark wheel ruts worn down it by the convoys.
-	if not await Look.breathe(art):
-		return
-	_ground_strips(art, lines, 6.0, Look.trim("track"), 0.1, false, false)
+	await _ground_strips(art, lines, 6.0, Look.trim("track"), 0.1, false, false)
 	for side: float in [-1.0, 1.0]:
 		if not await Look.breathe(art):
 			return
@@ -4194,7 +4293,7 @@ func _dress_roads(art: Node3D) -> void:
 				var dir := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
 				rut.append(line[i] + dir.orthogonal() * side * 1.15)
 			ruts.append(rut)
-		_ground_strips(art, ruts, 0.45, Look.trim("rut"), 0.14, false, false)
+		await _ground_strips(art, ruts, 0.45, Look.trim("rut"), 0.14, false, false)
 	# Each muster's runway: edge lamps down both sides and a hazard bar
 	# across each end, so a pilot can find it and line up on it.
 	for army: String in ARMIES:
@@ -4220,17 +4319,13 @@ func _dress_roads(art: Node3D) -> void:
 
 
 ## Draws each polyline as short boxes laid on the ground and tipped with it,
-## in one MultiMesh. `taper` narrows a line toward its far end.
+## in one MultiMesh. `taper` narrows a line toward its far end. Awaited: a
+## line at a time while the dressing is spread (`Look.breathe`).
 func _ground_strips(art: Node3D, lines: Array[PackedVector2Array], width: float, material: Material, lift: float, taper := false, keep_off_runways := true) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var box := BoxMesh.new()
-	# Thick and sunk, so a bump in the ground between samples never hides it.
-	box.size = Vector3(1.0, 0.6, 1.0)
-	box.material = material
-	mm.mesh = box
 	var placed: Array[Transform3D] = []
 	for line in lines:
+		if not await Look.breathe(art):
+			return
 		for i in line.size() - 1:
 			var a := line[i]
 			var b := line[i + 1]
@@ -4249,29 +4344,32 @@ func _ground_strips(art: Node3D, lines: Array[PackedVector2Array], width: float,
 			var up := forward.cross(right)
 			var basis := Basis(right * w, up, forward * (along.length() + 0.3))
 			placed.append(Transform3D(basis, (pa + pb) * 0.5 + up * (lift - 0.3)))
-	mm.instance_count = placed.size()
-	for i in placed.size():
-		mm.set_instance_transform(i, placed[i])
+	if not await Look.breathe(art):
+		return
+	var box := BoxMesh.new()
+	# Thick and sunk, so a bump in the ground between samples never hides it.
+	box.size = Vector3(1.0, 0.6, 1.0)
+	box.material = material
 	var node := MultiMeshInstance3D.new()
-	node.multimesh = mm
+	node.multimesh = MeshArrays.many(box, MeshArrays.places(placed))
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	art.add_child(node)
 
 
 func _crack_blocked(at: Vector2, room := 0.5, keep_off_runways := true) -> bool:
-	for solid in _solids:
-		if at.distance_to(solid["at"]) < float(solid["reach"]) + room:
-			return true
+	if _stands_near(at, room):
+		return true
 	# The runways are kept for take-off, so the cracks flow round them.
 	if not keep_off_runways:
 		return false
-	for army: String in ARMIES:
-		var runway := _runway(army)
-		var from: Vector2 = runway["from"]
-		var dir: Vector2 = runway["dir"]
-		var a := from + dir * (RUNWAY_FROM - 4.0)
-		var b := from + dir * (RUNWAY_FROM + RUNWAY + 4.0)
-		if at.distance_to(Geometry2D.get_closest_point_to_segment(at, a, b)) < ROAD_CLEAR + room:
+	if _runways.is_empty():
+		for army: String in ARMIES:
+			var runway := _runway(army)
+			var from: Vector2 = runway["from"]
+			var dir: Vector2 = runway["dir"]
+			_runways.append([from + dir * (RUNWAY_FROM - 4.0), from + dir * (RUNWAY_FROM + RUNWAY + 4.0)])
+	for runway: Array in _runways:
+		if at.distance_to(Geometry2D.get_closest_point_to_segment(at, runway[0], runway[1])) < ROAD_CLEAR + room:
 			return true
 	return false
 
@@ -4438,9 +4536,9 @@ func _dress_horizon(art: Node3D) -> void:
 		var flat: Vector2 = flats[_art_rng.randi() % flats.size()]
 		var spot := out * (flat.x + flat.y) * 0.5 + Vector2(-out.y, out.x) * _art_rng.randf_range(lateral.x + 30.0, lateral.y - 30.0)
 		art.add_child(_plume(Vector3(spot.x, scenery_height(spot.x, spot.y), spot.y), 6.0))
-	if not await Look.breathe(art):
-		return
-	art.add_child(sky.node("Skyline", {"hulk": hulk, "city": city}, ["hulk", "city"]))
+	var skyline := await sky.raised(art, "Skyline", {"hulk": hulk, "city": city}, ["hulk", "city"])
+	if skyline != null:
+		art.add_child(skyline)
 
 
 ## A tall smoke plume for the skyline: the fire smoke, scaled up to be read
@@ -4468,8 +4566,10 @@ func _plume(at: Vector3, width: float) -> GPUParticles3D:
 func _far_land(art: Node3D) -> void:
 	var land := _far_ground()
 	var half := terrain.extent() * 0.5
-	var ring := await Planet.horizon(planet, land, half, 0.0, func(x: float, z: float) -> float:
-		return 1.0 - FarLand.shelf(x, z).y, art)
+	_ground_lock.lock()
+	var made: Array = _ground_shared.get("far_land", [])
+	_ground_lock.unlock()
+	var ring := await Planet.horizon(planet, land, half, 0.0, FarLand.peaks_kept, art, made)
 	if ring == null:
 		return
 	art.add_child(ring)

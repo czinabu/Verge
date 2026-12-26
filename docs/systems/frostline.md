@@ -106,7 +106,11 @@ date in the same PR.
   call), built in the map's drum frame (`engine_frame`, `engine_local`) on
   a levelled bed whose ground drops away under the Shaft (`_engine_ground`,
   kept under the hall's floor). Its parts are drawn merged, one mesh per
-  material (`_part`, `_flush_parts`). A dungeon's garrison is "spawn_guard"
+  material (`_part`, `_flush_parts`), and its hundreds of solid boxes join
+  the world together, once the body holding them is whole (added one by one
+  the physics engine fits the lot again for each, `smooth-trips.md`). The
+  valley itself is raised a step a frame under the lane, solids before
+  dressing (`_ready`). A dungeon's garrison is "spawn_guard"
   markers: the `Raid` keeps a bot of the marker's faction posted there
   (`_spawn_guards`, `_tick_guards`, `is_guard`), outside the armies like a
   boss, back after `WorldDef.guard_respawn_time`. Frostline is a world of
@@ -124,7 +128,8 @@ date in the same PR.
   way narrower than 9 m. A solo player must get through: nothing needs two
   people. Its levels sit under the valley floor; the heightfield's
   collision is cut open past the Shaft's foot (`_cut_holes`: NaN heights
-  inside `ENGINE_HOLE`; `Terrain.build` leaves those cells undrawn too, and
+  inside `ENGINE_HOLE`; `Terrain.tile_arrays`, given that collision, leaves
+  those cells undrawn too, and
   `tests/engine_tests.gd` checks no ground is drawn inside the Engine), and
   the world lowers `WorldDef.void_y`
   (where `Actor` counts a body fallen out) below them. It gets colder by `engine_depth`, and the

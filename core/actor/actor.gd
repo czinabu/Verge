@@ -907,27 +907,39 @@ func _build_body() -> void:
 	_body_shape = shape
 	_body_col = col
 
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.4
-	mesh.height = 1.8
+	var plain := _plain_body()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = body_color
-	mesh.material = mat
 	body_mesh = MeshInstance3D.new()
-	body_mesh.mesh = mesh
+	body_mesh.mesh = plain[0]
+	body_mesh.material_override = mat
 	body_mesh.position.y = 0.9
 	add_child(body_mesh)
 
 	# A visor so you can tell which way a greybox character is facing.
-	var visor_mesh := BoxMesh.new()
-	visor_mesh.size = Vector3(0.5, 0.15, 0.2)
-	var visor_mat := StandardMaterial3D.new()
-	visor_mat.albedo_color = Color(0.05, 0.05, 0.05)
-	visor_mesh.material = visor_mat
-	var visor := MeshInstance3D.new()
-	visor.mesh = visor_mesh
-	visor.position = Vector3(0, 0.65, -0.32)
-	body_mesh.add_child(visor)
+	var visor_mesh := MeshInstance3D.new()
+	visor_mesh.mesh = plain[1]
+	visor_mesh.position = Vector3(0, 0.65, -0.32)
+	body_mesh.add_child(visor_mesh)
+
+
+## The capsule and visor every actor shows until it is dressed, shared by them
+## all: one of its own each was 0.3 ms an actor, in every crowd and army.
+static var _plain: Array[Mesh] = []
+
+
+static func _plain_body() -> Array[Mesh]:
+	if _plain.is_empty():
+		var capsule := CapsuleMesh.new()
+		capsule.radius = 0.4
+		capsule.height = 1.8
+		var dark := StandardMaterial3D.new()
+		dark.albedo_color = Color(0.05, 0.05, 0.05)
+		var visor_box := BoxMesh.new()
+		visor_box.size = Vector3(0.5, 0.15, 0.2)
+		visor_box.material = dark
+		_plain = [capsule, visor_box]
+	return _plain
 
 
 ## Headings closer than this (radians) are the same: not written again

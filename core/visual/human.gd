@@ -444,6 +444,17 @@ static func build(look: Node, appearance: Dictionary) -> Node3D:
 	return rig
 
 
+## Works out ahead, on workers, what is slow to make for someone about to be
+## dressed in `appearance`: what their build shares (`Look.learn_build`), their
+## head and hair (`HeadShape.prepare`). True once there is nothing left to
+## wait for.
+static func prepare(look: Node, appearance: Dictionary) -> bool:
+	var build: String = appearance["build"]
+	var known: bool = look.learn_build(build)
+	var face: String = appearance.get("face", "standard")
+	return HeadShape.prepare(build, hair_meshes(appearance), face, FACES.get(face, FACES["standard"])[1]) and known
+
+
 ## Whether a pack material is skin: the body's own material, by its name.
 static func is_skin(material_name: String) -> bool:
 	return material_name.begins_with("Skin") or (material_name.begins_with("MI_")

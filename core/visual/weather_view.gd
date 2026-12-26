@@ -75,26 +75,54 @@ var _drift_left := 0.0
 ## makes it jump.
 var _shown_centre := Vector3.ZERO
 var _has_centre := false
+## Whether the view drew the place last frame (`Look.fill_air`).
+var _drawn := false
 
 
 func _ready() -> void:
 	name = "WeatherView"
+	set_process(false)
 	_kit = Look.weather_kit(raid.world.weather_kind if raid != null and raid.world != null else "")
+	# A piece a frame while the world is raised under the lane
+	# (`Look.breathe`), all at once otherwise.
+	for step: Callable in [_add_wall, _add_streaks, _add_billows, _add_drifts, _add_wind]:
+		if not await Look.breathe(self):
+			return
+		await step.call()
+	if is_inside_tree():
+		set_process(true)
+
+
+func _add_wall() -> void:
 	_wall = _build_wall()
 	add_child(_wall)
 	_air = Node3D.new()
 	_air.name = "Air"
 	add_child(_air)
+
+
+func _add_streaks() -> void:
 	_streaks = _build_streaks()
-	_billows = _build_billows()
 	_air.add_child(_streaks)
+
+
+func _add_billows() -> void:
+	_billows = _build_billows()
 	_air.add_child(_billows)
+
+
+func _add_drifts() -> void:
 	if bool(_kit.get("drift", false)) and raid != null and raid.map != null and raid.map.has_method("weather_ridges"):
 		_ridges = raid.map.call("weather_ridges")
 		for i in DRIFTS:
+			if not await Look.breathe(self):
+				return
 			var plume := _build_drift()
 			_drifts.append(plume)
 			add_child(plume)
+
+
+func _add_wind() -> void:
 	var stream := Sfx.get_stream(str(_kit.get("sound", "wind")))
 	if stream != null:
 		_wind = AudioStreamPlayer.new()
@@ -159,6 +187,12 @@ func _process(delta: float) -> void:
 		(_billows.process_material as ParticleProcessMaterial).direction = drive.normalized()
 		_streaks.speed_scale = 1.0 + 0.3 * gust
 	_place_drifts(weather, camera, wind, delta)
+	var drawn := not get_viewport().disable_3d
+	if drawn and not _drawn:
+		# You come out of the lane into a storm that was blowing already.
+		for flakes: GPUParticles3D in [_streaks, _billows] + _drifts:
+			Look.fill_air(flakes)
+	_drawn = drawn
 	if _wind != null:
 		var volume := linear_to_db(maxf(here, 0.001)) - 8.0 + 5.0 * gust
 		_wind.volume_db = volume
@@ -248,19 +282,9 @@ func _build_drift() -> GPUParticles3D:
 	mat.damping_max = 1.0
 	mat.scale_min = 2.0
 	mat.scale_max = 5.0
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.4))
-	grow.add_point(Vector2(1.0, 1.6))
-	var grow_tex := CurveTexture.new()
-	grow_tex.curve = grow
-	mat.scale_curve = grow_tex
-	var fade := Gradient.new()
+	mat.scale_curve = Look.life_curve([Vector2(0.0, 0.4), Vector2(1.0, 1.6)])
 	var tint: Color = _kit.get("billow", Color(1, 1, 1, 0.3))
-	fade.set_color(0, Color(tint.r, tint.g, tint.b, tint.a * 1.6))
-	fade.set_color(1, Color(tint.r, tint.g, tint.b, 0.0))
-	var fade_tex := GradientTexture1D.new()
-	fade_tex.gradient = fade
-	mat.color_ramp = fade_tex
+	mat.color_ramp = Look.life_ramp([0.0, 1.0], [Color(tint, tint.a * 1.6), Color(tint, 0.0)])
 	particles.process_material = mat
 	var quad := QuadMesh.new()
 	var draw := StandardMaterial3D.new()
@@ -270,19 +294,27 @@ func _build_drift() -> GPUParticles3D:
 	draw.vertex_color_use_as_albedo = true
 	draw.proximity_fade_enabled = true
 	draw.proximity_fade_distance = 1.5
-	var soft := GradientTexture2D.new()
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1, 1, 1, 1))
-	ramp.set_color(1, Color(1, 1, 1, 0))
-	soft.gradient = ramp
-	draw.albedo_texture = soft
+	draw.albedo_texture = _soft_puff()
 	quad.material = draw
 	particles.draw_pass_1 = quad
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return particles
+
+
+## The soft round picture the plumes and billows are drawn with, made once.
+static var _soft: GradientTexture2D
+
+static func _soft_puff() -> GradientTexture2D:
+	if _soft == null:
+		_soft = GradientTexture2D.new()
+		_soft.fill = GradientTexture2D.FILL_RADIAL
+		_soft.fill_from = Vector2(0.5, 0.5)
+		_soft.fill_to = Vector2(1.0, 0.5)
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(1, 1, 1, 1))
+		ramp.set_color(1, Color(1, 1, 1, 0))
+		_soft.gradient = ramp
+	return _soft
 
 
 func _ground_under(at: Vector3) -> float:
@@ -297,14 +329,12 @@ func _build_wall() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Wall"
 	var height: float = _kit.get("wall_height", 90.0)
-	var noise := NoiseTexture2D.new()
-	noise.seamless = true
 	var fast := FastNoiseLite.new()
 	# Broad and soft: a storm's billows are tens of metres across.
 	fast.frequency = 0.008
 	fast.fractal_octaves = 4
 	fast.seed = 7
-	noise.noise = fast
+	var noise := Look.noise_picture("storm", 512, fast)
 	var tint: Color = _kit.get("wall_tint", Color(0.2, 0.1, 0.08))
 	var lit: Color = _kit.get("wall_lit", Color(0.5, 0.3, 0.2))
 	for layer in WALL_LAYERS:
@@ -485,15 +515,7 @@ func _build_billows() -> GPUParticles3D:
 	draw.vertex_color_use_as_albedo = true
 	draw.proximity_fade_enabled = true
 	draw.proximity_fade_distance = 2.0
-	var soft := GradientTexture2D.new()
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1, 1, 1, 1))
-	ramp.set_color(1, Color(1, 1, 1, 0))
-	soft.gradient = ramp
-	draw.albedo_texture = soft
+	draw.albedo_texture = _soft_puff()
 	quad.material = draw
 	particles.draw_pass_1 = quad
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

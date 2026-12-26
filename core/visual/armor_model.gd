@@ -98,10 +98,16 @@ class Trunk:
 	var hug_f := Vector2(0.7, 0.9)
 	## Read the skin with its hollows as they are, not bridged (`at`,
 	## `cast`): straps over the shoulders, and the sets laid on the skin.
-	var raw := false
+	var raw := false:
+		set(value):
+			raw = value
+			rows = BodyFit.trunk_rows(build, raw)
+	## The trunk's rings it is read from.
+	var rows: Array
 
 	func _init(b: String, bone: String, side := -1.0) -> void:
 		build = b
+		raw = false
 		origin = BodyFit.bone(b, bone)
 		# A limb's bone is its left one: the right one is its mirror.
 		origin.x *= -side
@@ -117,10 +123,10 @@ class Trunk:
 	## straight down from the fullest point that far above, as a plate
 	## falls from the chest instead of tucking in under it.
 	func at(f: float, a: float, gap := 0.0, drape := 0.0) -> Vector3:
-		var r := BodyFit.reach(build, y(f), a, raw)
-		for k in 4:
-			if drape != 0.0:
-				r = maxf(r, BodyFit.reach(build, y(f + drape * (k + 1) / 4.0), a, raw))
+		var r := BodyFit.reach_in(rows, y(f), a)
+		if drape != 0.0:
+			for k in 4:
+				r = maxf(r, BodyFit.reach_in(rows, y(f + drape * (k + 1) / 4.0), a))
 		if gap >= hug_from:
 			gap -= hug_by * smoothstep(hug_f.x, hug_f.y, f)
 		r += gap
@@ -136,7 +142,7 @@ class Trunk:
 	## of a shoulder).
 	func cast(from: Vector3, dir: Vector3, gap: float) -> Vector3:
 		var d := 0.0
-		while d < 0.4 and BodyFit.inside(build, from + dir * d, gap, raw):
+		while d < 0.4 and BodyFit.inside_of(rows, from + dir * d, gap):
 			d += 0.002
 		return from + dir * d - origin
 
@@ -232,14 +238,22 @@ class Limb:
 	## The limb above this one (a shin's thigh), whose skin a piece reaching
 	## up past the joint goes over instead of rolling in like a dome.
 	var parent := ""
+	## The limb's rings, its parent's and the trunk's, which it is read from.
+	var cuts: Array
+	var parent_cuts: Array
+	var trunk: Array
 
 	func _init(b: String, limb: String, out: float) -> void:
 		build = b
 		name = limb
 		side = out
 		length = BodyFit.limb_length(b, limb)
+		cuts = BodyFit.limb_cuts(b, limb)
+		trunk = BodyFit.trunk_rows(b)
 		var next: String = {"UpperArm": "LowerArm", "LowerArm": "Wrist", "UpperLeg": "LowerLeg", "LowerLeg": "Foot"}[limb]
 		parent = {"LowerArm": "UpperArm", "LowerLeg": "UpperLeg"}.get(limb, "")
+		if parent != "":
+			parent_cuts = BodyFit.limb_cuts(b, parent)
 		var mirror := Vector3(-out, 1, 1)
 		var at := BodyFit.bone(b, limb) * mirror
 		var up := (at - BodyFit.bone(b, next) * mirror).normalized()
@@ -275,9 +289,9 @@ class Limb:
 	## down, `BodyFit.arm_poses`), or at rest for another limb.
 	func _sinks(p: Vector3, gap: float) -> bool:
 		if name != "UpperArm":
-			return BodyFit.inside(build, p, gap)
+			return BodyFit.inside_of(trunk, p, gap)
 		for pose: Transform3D in BodyFit.arm_poses(build, side):
-			if BodyFit.inside(build, pose * p, gap):
+			if BodyFit.inside_of(trunk, pose * p, gap):
 				return true
 		return false
 
@@ -291,7 +305,8 @@ class Limb:
 	## The skin `t` of the way down the limb (0 the joint) toward angle `a`
 	## (0 front, PI/2 the piece's +X), `gap` out.
 	func at(t: float, a: float, gap := 0.0) -> Vector3:
-		return BodyFit.limb_point(build, name, t * length, a, side, gap)
+		var r := BodyFit.limb_reach_in(cuts, t, a, side) + gap
+		return Vector3(r * sin(a), -t * length, -r * cos(a))
 
 	## A plate's inner face: from `t0` to `t1` down the limb, `half` either
 	## side of angle `centre`, `gap` off the skin; `bulge` swells it out in
@@ -320,8 +335,8 @@ class Limb:
 				var pt := minf(0.88, 1.0 - up / BodyFit.limb_length(build, parent))
 				var r := 0.0
 				for da: float in [-0.25, 0.0, 0.25]:
-					r = maxf(r, maxf(BodyFit.limb_reach(build, name, 0.0, a + da, side),
-							BodyFit.limb_reach(build, parent, pt, a + da, side)))
+					r = maxf(r, maxf(BodyFit.limb_reach_in(cuts, 0.0, a + da, side),
+							BodyFit.limb_reach_in(parent_cuts, pt, a + da, side)))
 				r += g
 				# In from the front as it rises: a leg stands a little bent at
 				# the knee, and straight up it a knee cup stood out as a shelf.
@@ -1562,6 +1577,7 @@ static func yoke_finish(job: Dictionary) -> ArrayMesh:
 		mesh = ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts[0], [], {}, G.SURFACE_FORMAT)
 		mesh.surface_set_material(0, G.worn_surface())
+		MeshArrays.keep(mesh, 0, parts[0])
 	_yokes[job["key"]] = mesh
 	return mesh
 
@@ -1637,7 +1653,7 @@ class Yoke:
 		weight = w
 		build = b
 		for s in body.get_surface_count():
-			var arr := body.surface_get_arrays(s)
+			var arr := MeshArrays.of(body, s)
 			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var bo: PackedInt32Array = arr[Mesh.ARRAY_BONES] if arr[Mesh.ARRAY_BONES] != null else PackedInt32Array()
 			var we: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS] if arr[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
@@ -1749,25 +1765,26 @@ class Yoke:
 		var side := side_x - absf(p.x) - maxf(0.0, side_y - p.y) * taper
 		return minf(minf(low, collar), side)
 
-	## The skin under the grid: for each point [place, normal, {vertex: share}]
-	## or null where the ray finds no skin.
+	## The skin under the grid: a point of skin (`_point`) for each place on
+	## it, or null where the ray finds no skin.
 	func _cast() -> Array:
-		var grid := []
-		var tri_count := tris.size() / 3
-		# Only the trunk's top is ever met.
-		var near := PackedInt32Array()
-		for t in tri_count:
-			var hi := -INF
-			for k in 3:
-				hi = maxf(hi, verts[tris[t * 3 + k]].y)
-			if hi > from.y - 0.05:
-				near.append(t)
+		var out_x := side_x + 0.03
+		# The skin's outline in each column's plane: segments, each end a
+		# point between two vertices.
+		var outline_of: Array[Array] = []
 		for c in COLS:
-			var x := lerpf(-side_x - 0.03, side_x + 0.03, c / (COLS - 1.0))
-			# The skin's outline in the plane at x: segments, each end a
-			# point between two vertices.
-			var segs := []
-			for t in near:
+			outline_of.append([])
+		for t in tris.size() / 3:
+			var p0 := verts[tris[t * 3]]
+			var p1 := verts[tris[t * 3 + 1]]
+			var p2 := verts[tris[t * 3 + 2]]
+			# Only the trunk's top is ever met.
+			if maxf(p0.y, maxf(p1.y, p2.y)) <= from.y - 0.05:
+				continue
+			var first := (minf(p0.x, minf(p1.x, p2.x)) + out_x) / (out_x * 2.0) * (COLS - 1.0)
+			var last := (maxf(p0.x, maxf(p1.x, p2.x)) + out_x) / (out_x * 2.0) * (COLS - 1.0)
+			for c in range(maxi(0, floori(first)), mini(COLS - 1, ceili(last)) + 1):
+				var x := lerpf(-side_x - 0.03, side_x + 0.03, c / (COLS - 1.0))
 				var ends := []
 				for k in 3:
 					var i := tris[t * 3 + k]
@@ -1778,28 +1795,41 @@ class Yoke:
 						var u := (x - a.x) / (b.x - a.x)
 						ends.append([a.lerp(b, u), i, j, u])
 				if ends.size() == 2:
-					segs.append(ends)
+					outline_of[c].append(ends)
+		var dirs := PackedVector2Array()
+		for r in ROWS:
+			var phi := _row_turn(r)
+			dirs.append(Vector2(sin(phi), cos(phi)))
+		var grid := []
+		for segs: Array in outline_of:
+			# The furthest skin each row's ray meets: how far, which segment
+			# and how far along it.
+			var best := PackedFloat64Array()
+			best.resize(ROWS)
+			best.fill(-INF)
+			var hits := []
+			hits.resize(ROWS)
+			for seg: Array in segs:
+				var p0: Vector3 = seg[0][0]
+				var p1: Vector3 = seg[1][0]
+				var a := Vector2(p0.y, p0.z) - from
+				var e := Vector2(p1.y - p0.y, p1.z - p0.z)
+				var across := a.x * e.y - a.y * e.x
+				for rows: Vector2i in _rows_over(a, a + e):
+					for r in range(rows.x, rows.y + 1):
+						var dir := dirs[r]
+						var den := dir.x * e.y - dir.y * e.x
+						if absf(den) < 1e-9:
+							continue
+						# from + dir s = p0 + e w
+						var s := across / den
+						var w := (a.x * dir.y - a.y * dir.x) / den
+						if w < 0.0 or w > 1.0 or s <= best[r]:
+							continue
+						best[r] = s
+						hits[r] = [seg, w]
 			var column := []
-			for r in ROWS:
-				var phi := lerpf(-0.35, PI + 0.35, r / (ROWS - 1.0))
-				var dir := Vector2(sin(phi), cos(phi))
-				var best := -INF
-				var hit: Variant = null
-				for seg: Array in segs:
-					var p0: Vector3 = seg[0][0]
-					var p1: Vector3 = seg[1][0]
-					var a := Vector2(p0.y, p0.z) - from
-					var e := Vector2(p1.y - p0.y, p1.z - p0.z)
-					var den := dir.x * e.y - dir.y * e.x
-					if absf(den) < 1e-9:
-						continue
-					# from + dir s = p0 + e w
-					var s := (a.x * e.y - a.y * e.x) / den
-					var w := (a.x * dir.y - a.y * dir.x) / den
-					if w < 0.0 or w > 1.0 or s <= best:
-						continue
-					best = s
-					hit = [seg, w]
+			for hit: Variant in hits:
 				if hit == null:
 					column.append(null)
 					continue
@@ -1809,19 +1839,64 @@ class Yoke:
 					var share: float = (1.0 - hit[1]) if end_i == 0 else hit[1]
 					shares[end[1]] = shares.get(end[1], 0.0) + share * (1.0 - end[3])
 					shares[end[2]] = shares.get(end[2], 0.0) + share * end[3]
-				column.append(_point(shares, phi < PI * 0.5))
+				column.append(_point(shares))
 			grid.append(column)
 		return grid
 
-	## A point of skin from its vertices' shares: [place, normal, shares,
-	## how far inside].
-	func _point(shares: Dictionary, front: bool) -> Array:
+	## Which way row `r`'s ray leaves: 0 straight ahead, a quarter turn up.
+	static func _row_turn(r: float) -> float:
+		return lerpf(-0.35, PI + 0.35, r / (ROWS - 1.0))
+
+	## The rows whose rays, or the lines they lie on, can cross the segment
+	## from `a` to `b` (both seen from the rays' start), [first, last] each:
+	## those between its two ends, and a row to spare.
+	static func _rows_over(a: Vector2, b: Vector2) -> Array[Vector2i]:
+		var turn := atan2(a.x, a.y)
+		var wide := wrapf(atan2(b.x, b.y) - turn, -PI, PI)
+		if absf(wide) > PI * 0.5:
+			return [Vector2i(0, ROWS - 1)]
+		var out: Array[Vector2i] = []
+		for half in range(-1, 3):
+			var one := turn + PI * half
+			var low := floori((minf(one, one + wide) + 0.35) / (PI + 0.7) * (ROWS - 1.0)) - 1
+			var high := ceili((maxf(one, one + wide) + 0.35) / (PI + 0.7) * (ROWS - 1.0)) + 1
+			if high >= 0 and low < ROWS:
+				out.append(Vector2i(maxi(low, 0), mini(high, ROWS - 1)))
+		return out
+
+	## A point of skin from its vertices' shares: [place, normal, shares, how
+	## far inside the layer being cut, the bones it moves with and by how
+	## much].
+	func _point(shares: Dictionary) -> Array:
 		var p := Vector3.ZERO
 		var nn := Vector3.ZERO
 		for i: int in shares:
 			p += verts[i] * shares[i]
 			nn += normals[i] * shares[i]
-		return [p, nn.normalized(), shares, inside(p, front)]
+		return [p, nn.normalized(), shares, 0.0, _moved_by(shares)]
+
+	## The skin's weights at a point of it: its vertices' bones, by share, the
+	## four heaviest, [bones, weights].
+	func _moved_by(shares: Dictionary) -> Array:
+		var by_bone := {}
+		for i: int in shares:
+			for j in per:
+				var w := weights[i * per + j] * float(shares[i])
+				if w > 0.0:
+					var bone := bones[i * per + j]
+					by_bone[bone] = by_bone.get(bone, 0.0) + w
+		var ranked := by_bone.keys()
+		ranked.sort_custom(func(x: int, y: int) -> bool: return by_bone[x] > by_bone[y])
+		var bi := PackedInt32Array([0, 0, 0, 0])
+		var bw := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+		var total := 0.0
+		for k in mini(4, ranked.size()):
+			bi[k] = ranked[k]
+			bw[k] = by_bone[ranked[k]]
+			total += bw[k]
+		for k in 4:
+			bw[k] /= maxf(total, 1e-6)
+		return [bi, bw]
 
 	## Between two points of skin, `u` of the way.
 	func _between(a: Array, b: Array, u: float) -> Array:
@@ -1830,9 +1905,7 @@ class Yoke:
 			shares[i] = shares.get(i, 0.0) + a[2][i] * (1.0 - u)
 		for i: int in b[2]:
 			shares[i] = shares.get(i, 0.0) + b[2][i] * u
-		var out := _point(shares, (a[0] as Vector3).z > neck_z)
-		out[3] = 0.0
-		return out
+		return _point(shares)
 
 	## The part of a grid cell inside the outline, as a polygon, and which of
 	## its edges are cut (the yoke's edge there).
@@ -1872,7 +1945,7 @@ class Yoke:
 			var laid := []
 			for column: Array in grid:
 				laid.append(column.map(func(q: Variant) -> Variant:
-					return null if q == null else [q[0], q[1], q[2], inside(q[0], (q[0] as Vector3).z > neck_z)]))
+					return null if q == null else [q[0], q[1], q[2], inside(q[0], (q[0] as Vector3).z > neck_z), q[4]]))
 			_cut(laid, by[l[4]], by[l[5]])
 		var out := []
 		for mat: Material in by:
@@ -1885,9 +1958,12 @@ class Yoke:
 	## The layer's face and rim.
 	func _cut(grid: Array, top: SurfaceTool, rim: SurfaceTool) -> void:
 		for c in COLS - 1:
+			var here: Array = grid[c]
+			var beside: Array = grid[c + 1]
 			for r in ROWS - 1:
-				var corners := [grid[c][r], grid[c + 1][r], grid[c + 1][r + 1], grid[c][r + 1]]
-				if corners.has(null):
+				var corners := [here[r], beside[r], beside[r + 1], here[r + 1]]
+				# Most of the grid is outside a strap or a buckle.
+				if corners.has(null) or (corners[0][3] < 0.0 and corners[1][3] < 0.0 and corners[2][3] < 0.0 and corners[3][3] < 0.0):
 					continue
 				var clipped := _clip_cell(corners)
 				var poly: Array = clipped[0]
@@ -1961,30 +2037,10 @@ class Yoke:
 				_vertex(st, q[0], q[1], nrm)
 
 	func _vertex(st: SurfaceTool, pt: Array, off: float, nrm: Vector3) -> void:
-		# The skin's weights at this point: its vertices' bones, by share,
-		# the four heaviest.
-		var by_bone := {}
-		for i: int in pt[2]:
-			for j in per:
-				var w := weights[i * per + j] * float(pt[2][i])
-				if w > 0.0:
-					var bone := bones[i * per + j]
-					by_bone[bone] = by_bone.get(bone, 0.0) + w
-		var ranked := by_bone.keys()
-		ranked.sort_custom(func(x: int, y: int) -> bool: return by_bone[x] > by_bone[y])
-		var bi := PackedInt32Array([0, 0, 0, 0])
-		var bw := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
-		var total := 0.0
-		for k in mini(4, ranked.size()):
-			bi[k] = ranked[k]
-			bw[k] = by_bone[ranked[k]]
-			total += bw[k]
-		for k in 4:
-			bw[k] /= maxf(total, 1e-6)
 		st.set_meta("used", true)
 		st.set_normal(nrm)
-		st.set_bones(bi)
-		st.set_weights(bw)
+		st.set_bones(pt[4][0])
+		st.set_weights(pt[4][1])
 		st.add_vertex(pt[0] + pt[1] * off)
 
 
@@ -2040,7 +2096,7 @@ static func conform_job(mesh: Mesh, to_body: Transform3D, body: Mesh, keep := Pa
 	var waits: Variant = mesh.get_meta("unfinished") if mesh.has_meta("unfinished") else null
 	for s in mesh.get_surface_count():
 		if waits == null:
-			surfaces.append(mesh.surface_get_arrays(s))
+			surfaces.append(MeshArrays.copy_of(mesh, s))
 		materials.append(mesh.surface_get_material(s))
 		rigid_list.append(rigid_groups(mesh.get_meta("groups", [])) if materials[s] == G.worn_surface() else [])
 	return {"key": key, "to_body": to_body, "bind": bind, "keep": keep, "surfaces": surfaces, "materials": materials, "rigid": rigid_list, "waits": waits}
@@ -2066,8 +2122,12 @@ static func conform_run(job: Dictionary) -> void:
 			own[a] = (own[a] as PackedVector3Array).duplicate()
 		job["surfaces"] = [own]
 		rigid_list = [rigid_groups(made[1])]
-	# Pieces are flat shaded: the same corner comes again and again.
+	var cells := bind.grid(keep)
+	# Pieces are flat shaded: the same corner comes again and again. And a
+	# point takes its weights from round the skin's nearest vertex, so all
+	# those over one vertex share them.
 	var seen := {}
+	var mixed := {}
 	var normal_basis := to_body.basis.inverse().transposed()
 	for s_idx in (job["surfaces"] as Array).size():
 		var arr: Array = job["surfaces"][s_idx]
@@ -2081,7 +2141,10 @@ static func conform_run(job: Dictionary) -> void:
 			var cell := Vector3i((v[i] / 0.004).round())
 			var w: Array = seen.get(cell, [])
 			if w.is_empty():
-				w = bind.at(v[i], keep)
+				var near := bind.nearest(v[i], cells)
+				if not mixed.has(near):
+					mixed[near] = bind.mix(near, cells)
+				w = mixed[near]
 				seen[cell] = w
 			for k in 4:
 				bones[i * 4 + k] = w[0][k]
@@ -2204,6 +2267,9 @@ static func conform_finish(job: Dictionary) -> ArrayMesh:
 				G.SURFACE_FORMAT if job["surfaces"][s][Mesh.ARRAY_CUSTOM1] != null \
 				else Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		out.surface_set_material(s, job["materials"][s])
+	# The body's shadow is made from them (`Look.shadow_body`).
+	for s in out.get_surface_count():
+		MeshArrays.keep(out, s, job["surfaces"][s])
 	_conformed[job["key"]] = out
 	return out
 
@@ -2219,17 +2285,18 @@ class Bind:
 	## How far round a point the skin's weights are mixed, metres.
 	const REACH := 0.045
 	const CELL := 0.05
+	## The cells to look in, by how far out from the point's own.
+	static var rings: Array[Array] = [_ring(0), _ring(1), _ring(2)]
 	var verts := PackedVector3Array()
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
 	var per := 4
-	var grid := {}
 	## Each vertex's heaviest bone.
 	var main := PackedInt32Array()
 
 	func _init(body: Mesh) -> void:
 		for s in body.get_surface_count():
-			var arr := body.surface_get_arrays(s)
+			var arr := MeshArrays.of(body, s)
 			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			if v.is_empty() or arr[Mesh.ARRAY_BONES] == null:
 				continue
@@ -2244,50 +2311,67 @@ class Bind:
 				if weights[i * per + j] > top:
 					top = weights[i * per + j]
 					main[i] = bones[i * per + j]
-		for i in verts.size():
-			var key := Vector3i((verts[i] / CELL).floor())
-			if not grid.has(key):
-				grid[key] = PackedInt32Array()
-			grid[key].append(i)
 
-	## [bones, weights] at `p`, four each.
-	func at(p: Vector3, keep := PackedInt32Array()) -> Array:
-		var by_bone := {}
-		var reach := REACH
+	static func _ring(out: int) -> Array[Vector3i]:
+		var cells: Array[Vector3i] = []
+		for x in range(-out, out + 1):
+			for y in range(-out, out + 1):
+				for z in range(-out, out + 1):
+					if maxi(absi(x), maxi(absi(y), absi(z))) == out:
+						cells.append(Vector3i(x, y, z))
+		return cells
+
+	## The vertices the bones `keep` move most (all of them for none), by the
+	## cell they are in.
+	func grid(keep: PackedInt32Array) -> Dictionary:
+		var kept := {}
+		for bone in keep:
+			kept[bone] = true
+		var cells := {}
+		for i in verts.size():
+			if not kept.is_empty() and not kept.has(main[i]):
+				continue
+			var key := Vector3i((verts[i] / CELL).floor())
+			if not cells.has(key):
+				cells[key] = PackedInt32Array()
+			cells[key].append(i)
+		return cells
+
+	## The vertex of `cells` (`grid`) nearest `p`, or -1 with none near: the
+	## skin a piece standing off the body takes after is the skin under it.
+	func nearest(p: Vector3, cells: Dictionary) -> int:
 		var near := -1
-		var nearest := INF
+		var least := INF
 		var cell := Vector3i((p / CELL).floor())
-		# The nearest skin first, then everything within reach of it, so a
-		# piece standing off the body takes the skin under it.
-		for ring in 3:
-			for x in range(-ring, ring + 1):
-				for y in range(-ring, ring + 1):
-					for z in range(-ring, ring + 1):
-						if maxi(absi(x), maxi(absi(y), absi(z))) != ring:
-							continue
-						for i: int in grid.get(cell + Vector3i(x, y, z), PackedInt32Array()):
-							if not keep.is_empty() and not keep.has(main[i]):
-								continue
-							var d := p.distance_squared_to(verts[i])
-							if d < nearest:
-								nearest = d
-								near = i
-			if near >= 0 and sqrt(nearest) < ring * CELL:
+		for out in rings.size():
+			for step: Vector3i in rings[out]:
+				var within: Variant = cells.get(cell + step)
+				if within == null:
+					continue
+				for i: int in within:
+					var d := p.distance_squared_to(verts[i])
+					if d < least:
+						least = d
+						near = i
+			if near >= 0 and sqrt(least) < out * CELL:
 				break
+		return near
+
+	## [bones, weights] round the vertex `near`, four each.
+	func mix(near: int, cells: Dictionary) -> Array:
 		if near < 0:
 			return [PackedInt32Array([0, 0, 0, 0]), PackedFloat32Array([1.0, 0.0, 0.0, 0.0])]
+		var by_bone := {}
 		var centre := verts[near]
-		var at_cell := Vector3i((centre / CELL).floor())
+		var cell := Vector3i((centre / CELL).floor())
 		for x in range(-1, 2):
 			for y in range(-1, 2):
 				for z in range(-1, 2):
-					for i: int in grid.get(at_cell + Vector3i(x, y, z), PackedInt32Array()):
-						if not keep.is_empty() and not keep.has(main[i]):
-							continue
+					for i: int in cells.get(cell + Vector3i(x, y, z), PackedInt32Array()):
 						var d := centre.distance_to(verts[i])
-						if d > reach:
+						if d > REACH:
 							continue
-						var share := 1.0 - d / reach
+						var share := 1.0 - d / REACH
 						share *= share
 						for j in per:
 							var w := weights[i * per + j]

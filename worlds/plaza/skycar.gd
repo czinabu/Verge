@@ -61,8 +61,9 @@ var _st := SurfaceTool.new()
 var _light := false
 
 
-## The car as one mesh. `light`: the version for far off.
-func build(light := false) -> ArrayMesh:
+## The car as one surface's arrays, worked out on any thread. `light`: the
+## version for far off.
+func build(light := false) -> Array:
 	_light = light
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var along := 6 if light else 22
@@ -75,18 +76,18 @@ func build(light := false) -> ArrayMesh:
 	_belly()
 	if not light:
 		_trimmings()
-	return _st.commit()
+	return _st.commit_to_arrays()
 
 
 ## The glow round its lamps, for `skycar_glow.gdshader`: a disc a lamp.
-func glow() -> ArrayMesh:
+func glow() -> Array:
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side: float in [1.0, -1.0]:
 		_halo(Vector3(side * 0.50, 0.375, 2.60), Vector3(0, 0, 1), 0.95, 0)
 		_halo(Vector3(side * 0.50, 0.63, -2.56), Vector3(0, 0, -1), 0.75, 1)
 		var pod: Array = PODS[1]
 		_halo((pod[0] - Vector3(0, 0, pod[2] * 0.5)) * Vector3(side, 1, 1), Vector3(0, 0, -1), 0.80, 2)
-	return _st.commit()
+	return _st.commit_to_arrays()
 
 
 func _halo(at: Vector3, way: Vector3, radius: float, which: int) -> void:

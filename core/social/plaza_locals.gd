@@ -112,7 +112,7 @@ var _thin_wait := 0.0
 var clock_override := -1.0
 ## Built a slice at a time (`Look.spread_dressing`), the crowd is held still
 ## until it is all there, then woken this many bodies a frame.
-var wake_per_frame := 2
+var wake_per_frame := 4
 ## The crowd's murmur (`crowd_murmur`): heard once anyone stands within
 ## `murmur_range` (m) of you, louder the more of them there are, up to
 ## `murmur_full` people at `murmur_db.y` (dB) from `murmur_db.x` for one.
@@ -128,6 +128,7 @@ func setup(p_raid: Raid) -> void:
 
 
 func _ready() -> void:
+	add_to_group("crowd")
 	if raid == null or raid.map == null or not raid.map.has_method("locals_layout"):
 		return
 	layout = raid.map.call("locals_layout")
@@ -148,27 +149,40 @@ func _populate() -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED
 	var rng := RandomNumberGenerator.new()
 	rng.seed = CROWD_SEED
-	for plan in plan_crowd(layout, rng, {"strollers": strollers, "shoppers": shoppers, "watchers": watchers,
-			"chats": chats, "wanderers": wanderers, "diners": diners}):
-		if not await Look.breathe(art):
-			return
-		_spawn(plan, rng)
-	var markers: Array = raid.get_tree().get_nodes_in_group("talker")
-	for node: Variant in markers:
-		if not await Look.breathe(art):
-			return
-		if not is_instance_valid(node):
-			continue
+	var plans := plan_crowd(layout, rng, {"strollers": strollers, "shoppers": shoppers, "watchers": watchers,
+			"chats": chats, "wanderers": wanderers, "diners": diners})
+	for plan in plans:
+		plan["look"] = Human.random(rng, plan.get("dress", {}))
+	var talking: Array[Dictionary] = []
+	for node: Variant in raid.get_tree().get_nodes_in_group("talker"):
 		var marker := node as Node3D
 		if marker == null or not raid.map.is_ancestor_of(marker):
 			continue
-		var id := str(marker.get_meta("id", ""))
 		var routine := Routine.new()
 		routine.dwell(marker.global_position, float(marker.get_meta("yaw", 0.0)), 60.0)
 		var look_rng := RandomNumberGenerator.new()
-		look_rng.seed = hash(["talker", id])
-		var entry := _spawn({"routine": routine, "offset": 0.0, "speed": 1.2, "side": 0.0,
-				"dress": marker.get_meta("dress", {})}, look_rng)
+		look_rng.seed = hash(["talker", str(marker.get_meta("id", ""))])
+		talking.append({"routine": routine, "offset": 0.0, "speed": 1.2, "side": 0.0, "marker": marker,
+				"look": Human.random(look_rng, marker.get_meta("dress", {}))})
+	# Everyone's head asked for first, so workers make them side by side while
+	# the bodies are stood up.
+	for plan: Dictionary in plans + talking:
+		if not await Look.breathe(art):
+			return
+		if Look.spread_dressing:
+			Look.prepare_person(plan.look)
+	for plan in plans:
+		if not await _ready_for(plan, art):
+			return
+		_spawn(plan)
+	for plan in talking:
+		if not await _ready_for(plan, art):
+			return
+		if not is_instance_valid(plan.marker):
+			continue
+		var marker: Node3D = plan.marker
+		var id := str(marker.get_meta("id", ""))
+		var entry := _spawn(plan)
 		entry["talker"] = id
 		entry["name"] = str(marker.get_meta("name", id.capitalize()))
 		entry["role"] = str(marker.get_meta("role", ""))
@@ -205,11 +219,22 @@ func _populate() -> void:
 	Look.dressed(art)
 
 
-func _spawn(plan: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+## Waits its turn (`Look.breathe`), and under the lane until workers have made
+## the head `plan`'s look needs (`Look.prepare_person`). False when the place went
+## meanwhile.
+func _ready_for(plan: Dictionary, art: Node) -> bool:
+	while Look.spread_dressing and not Look.prepare_person(plan.look):
+		await get_tree().process_frame
+		if not is_instance_valid(art):
+			return false
+	return await Look.breathe(art)
+
+
+func _spawn(plan: Dictionary) -> Dictionary:
 	var actor := Actor.new()
 	actor.name = "Local%d" % locals.size()
 	actor.display_name = "Local"
-	actor.set_meta("appearance", Human.random(rng, plan.get("dress", {})))
+	actor.set_meta("appearance", plan.look)
 	var routine: Routine = plan.routine
 	var start := routine.sample(_now() + float(plan.offset))
 	actor.position = start.pos + Vector3(0, 0.05, 0)
@@ -244,6 +269,49 @@ func _add_name_tag(entry: Dictionary) -> void:
 	tag.visibility_range_end = 14.0
 	tag.position = Vector3(0, 2.05, 0)
 	(entry.actor as Actor).add_child(tag)
+
+
+## Locals who have left ahead of you (`make_way`), out of the tree.
+var _away: Array[Dictionary] = []
+
+
+## You are leaving and see nobody any more (`Main._crowd_leaves`): the crowd steps out
+## of the tree, for `ms` milliseconds a call. True while some are still here.
+## The people you talk to stay.
+func make_way(ms: float) -> bool:
+	var until := Time.get_ticks_usec() + int(ms * 1000.0)
+	for i in range(locals.size() - 1, -1, -1):
+		if locals[i].talker != "":
+			continue
+		if Time.get_ticks_usec() >= until:
+			return true
+		var actor: Variant = locals[i].actor
+		if is_instance_valid(actor):
+			remove_child(actor)
+			_away.append(locals[i])
+		locals.remove_at(i)
+	return false
+
+
+## You did not leave after all: everyone is back where their day has them.
+func come_back() -> void:
+	for entry in _away:
+		add_child(entry.actor)
+		locals.append(entry)
+	_away.clear()
+
+
+## The bodies of those who left, for whoever takes the place down to free.
+func gone() -> Array:
+	var bodies := _away.map(func(entry: Dictionary) -> Node: return entry.actor)
+	_away.clear()
+	return bodies
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for body: Node in gone():
+			body.free()
 
 
 func _now() -> float:

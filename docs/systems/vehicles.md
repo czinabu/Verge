@@ -10,7 +10,10 @@ date in the same PR.
   each be posed every frame. Any move or rider wakes it; a hover (it bobs)
   and an airship (it drifts) never rest. `Raid._tick_vehicles` finds which
   vehicles stand at their spots once a tick rather than scanning every
-  spot for every vehicle.
+  spot for every vehicle. What a world starts with is rolled for every spot
+  first and then put there (`Raid._spawn_map_vehicles`), at once on a server
+  and one a step under the lane of a trip on your own (`smooth-trips.md`), so
+  a spot can be empty for a few frames after `Raid.start`.
 - A vehicle's model is dressed once by `Look._dress_vehicle`: each plain
   surface becomes a worn one wearing a gear finish by its material
   (`Look.vehicle_finish`, see "Gear finishes" in `gear.md`), so a vehicle's

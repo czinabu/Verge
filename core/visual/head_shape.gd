@@ -17,6 +17,8 @@ extends RefCounted
 ##
 ## Load with `const HeadShape := preload("res://core/visual/head_shape.gd")`.
 
+const LongJobs := preload("res://core/visual/long_jobs.gd")
+
 ## The pack's hair is all made on the first build's head: the middle of
 ## that head, where a cut lifts hair from.
 const HAIR_CENTRE := Vector3(0.0, 1.7, -0.01)
@@ -32,8 +34,34 @@ const LOD_MERGE_ANGLE := 25.0
 
 ## "build/part/cut/face" -> ArrayMesh, made once.
 static var _made := {}
+## The same keys -> the `Job` another thread has, or has done (`prepare`).
+static var _jobs := {}
+## Build -> {node name: `Source`} of its head and the pack's hair, noted from
+## the first body built (`learn`).
+static var _sources := {}
 ## Build -> {"eyes": Vector3, "seam": PackedVector3Array}, head space.
 static var _frames := {}
+
+
+## A mesh cuts and shapes are made from: the pack's, and the skin it is bound by.
+class Source extends RefCounted:
+	var name := ""
+	var mesh: Mesh
+	var skin: Skin
+
+
+## One head or hair to be cut and shaped (`_work`), written down on the main
+## thread and made into a mesh there: the work between is all plain arrays,
+## so a worker may do it.
+class Job extends RefCounted:
+	var cut := ""
+	var face := {}
+	var frame := {}
+	## The head bone's bind (`_head_bind`), null when the mesh has none.
+	var bind: Variant = null
+	## Its surfaces (`MeshArrays.Draft`).
+	var surfaces := []
+	var work: LongJobs.Job
 
 
 ## Puts a look's hair and face on a body just instanced from
@@ -43,55 +71,125 @@ static var _frames := {}
 ## take away.
 static func dress(skeleton: Skeleton3D, build: String, specs: Array, face_id: String, face: Dictionary) -> Array[String]:
 	var made: Array[String] = []
+	learn(skeleton, build)
 	var head := skeleton.find_child("PartHead", false, false) as MeshInstance3D
-	var frame := _frame(build, head)
-	if frame.is_empty():
-		face = {}
 	for spec: String in specs:
 		var bits := spec.split(":")
 		var base := skeleton.find_child(bits[0], false, false) as MeshInstance3D
 		if base == null or base.mesh == null:
 			continue
-		var cut := bits[1] if bits.size() > 1 else ""
 		var node := base.duplicate() as MeshInstance3D
 		node.name = "Worn_" + spec.replace(":", "_")
-		node.mesh = _mesh(build, base, cut, face_id, face, frame)
+		node.mesh = _mesh(build, base, bits[1] if bits.size() > 1 else "", face_id, face)
 		skeleton.add_child(node)
 		made.append(String(node.name))
-	if head != null and not face.is_empty():
-		head.mesh = _mesh(build, head, "", face_id, face, frame)
+	if head != null:
+		head.mesh = _mesh(build, head, "", face_id, face)
 	return made
 
 
+## Notes a build's head and hair from a body just instanced from
+## `Human.rig_path`, for `prepare` to work from before anyone is dressed.
+static func learn(skeleton: Skeleton3D, build: String) -> void:
+	var head := skeleton.find_child("PartHead", false, false) as MeshInstance3D
+	var known: Source = (_sources.get(build, {}) as Dictionary).get("PartHead")
+	if _sources.has(build) and (head == null or (known != null and known.mesh == head.mesh)):
+		return
+	var found := {}
+	for child in skeleton.get_children():
+		var node := child as MeshInstance3D
+		if node != null and node.mesh != null and (node.name == "PartHead" or String(node.name).begins_with("Hair_")):
+			found[String(node.name)] = _source(node)
+	_sources[build] = found
+
+
+static func _source(node: MeshInstance3D) -> Source:
+	var source := Source.new()
+	source.name = String(node.name)
+	source.mesh = node.mesh
+	source.skin = node.skin
+	return source
+
+
+## Has other threads (`LongJobs`) make what a look needs that is not made yet, so
+## whoever is dressed in it later (`dress`) does not wait: a crowd's heads are
+## worked out side by side while others are being dressed. True when there is
+## nothing left to wait for. Only for a build that is known (`learn`).
+static func prepare(build: String, specs: Array, face_id: String, face: Dictionary) -> bool:
+	var sources: Dictionary = _sources.get(build, {})
+	var ready := true
+	for spec: String in specs + ["PartHead"]:
+		var bits := spec.split(":")
+		var source: Source = sources.get(bits[0])
+		var cut := bits[1] if bits.size() > 1 else ""
+		if source == null or (cut == "" and face.is_empty()):
+			continue
+		var key := _key(build, source, cut, face_id)
+		if _made.has(key):
+			continue
+		var job: Job = _jobs.get(key)
+		if job == null:
+			job = _ask(build, source, cut, face)
+			job.work = LongJobs.start(_work.bind(job), true)
+			_jobs[key] = job
+		if not LongJobs.is_done(job.work):
+			ready = false
+	return ready
+
+
+## Waits for the threads still on a head (`Look` calls it as it leaves).
+static func release() -> void:
+	for job: Job in _jobs.values():
+		LongJobs.finish(job.work)
+	_jobs.clear()
+
+
+static func _key(build: String, source: Source, cut: String, face_id: String) -> String:
+	return "%s/%s/%s/%s" % [build, source.mesh.resource_name if source.mesh.resource_name != "" else source.name, cut, face_id]
+
+
 ## A part's mesh with a cut and a face shape, made once.
-static func _mesh(build: String, node: MeshInstance3D, cut: String, face_id: String, face: Dictionary,
-		frame: Dictionary) -> Mesh:
+static func _mesh(build: String, node: MeshInstance3D, cut: String, face_id: String, face: Dictionary) -> Mesh:
 	if cut == "" and face.is_empty():
 		return node.mesh
-	var key := "%s/%s/%s/%s" % [build, node.mesh.resource_name if node.mesh.resource_name != "" else String(node.name),
-			cut, face_id]
-	if _made.has(key):
-		return _made[key]
-	var source := node.mesh
-	var bind: Variant = _head_bind(node.skin)
-	# Through an ImporterMesh to make its levels of detail again, as the
-	# pack's import did: without them a far head draws all its triangles.
-	# A few milliseconds, once per cut and face.
-	var made := ImporterMesh.new()
-	for s in source.get_surface_count():
-		var arrays := source.surface_get_arrays(s)
-		if cut != "":
-			arrays = _cut(arrays, cut)
-		if not face.is_empty() and bind != null:
-			var eye := String(source.surface_get_material(s).resource_name if source.surface_get_material(s) else "") \
-					.contains("Eye")
-			arrays[Mesh.ARRAY_VERTEX] = _shape(arrays[Mesh.ARRAY_VERTEX], bind, face, frame, eye)
-		made.add_surface(source.surface_get_primitive_type(s), arrays, [], {}, source.surface_get_material(s),
-				source.surface_get_name(s), source.surface_get_format(s) & ~Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
-	made.generate_lods(LOD_MERGE_ANGLE, 0.0, [])
-	var mesh := made.get_mesh()
-	_made[key] = mesh
-	return mesh
+	var source := _source(node)
+	var key := _key(build, source, cut, face_id)
+	if not _made.has(key):
+		var job: Job = _jobs.get(key)
+		if job != null:
+			LongJobs.finish(job.work)
+			_jobs.erase(key)
+		else:
+			job = _ask(build, source, cut, face)
+			_work(job)
+		_made[key] = MeshArrays.built(job.surfaces)
+	return _made[key]
+
+
+## Writes down what `_work` needs to make `source` into another head or hair.
+static func _ask(build: String, source: Source, cut: String, face: Dictionary) -> Job:
+	var job := Job.new()
+	job.cut = cut
+	job.frame = _frame(build)
+	job.face = face if not job.frame.is_empty() else {}
+	job.bind = _head_bind(source.skin)
+	for s in source.mesh.get_surface_count():
+		job.surfaces.append(MeshArrays.Draft.new(source.mesh, s))
+	return job
+
+
+## Cuts and shapes a job's surfaces and makes their levels of detail again.
+## Touches nothing but the job, so it may run on a worker.
+static func _work(job: Job) -> void:
+	for surface: MeshArrays.Draft in job.surfaces:
+		var arrays := surface.arrays.duplicate()
+		if job.cut != "":
+			arrays = _cut(arrays, job.cut)
+		if not job.face.is_empty() and job.bind != null:
+			var eye := surface.material != null and surface.material.resource_name.contains("Eye")
+			arrays[Mesh.ARRAY_VERTEX] = _shape(arrays[Mesh.ARRAY_VERTEX], job.bind, job.face, job.frame, eye)
+		surface.arrays = arrays
+		surface.level(LOD_MERGE_ANGLE)
 
 
 ## Where a mesh's points are in the head bone's own space: its skin's bind
@@ -108,18 +206,19 @@ static func _head_bind(skin: Skin) -> Variant:
 
 ## A build's head in head space: the middle of the eyes and the points of
 ## the neck's edge (the skin's open edge, which the body meets).
-static func _frame(build: String, head: MeshInstance3D) -> Dictionary:
+static func _frame(build: String) -> Dictionary:
 	if _frames.has(build):
 		return _frames[build]
 	var out := {}
-	var bind: Variant = _head_bind(head.skin) if head != null and head.mesh != null else null
+	var head: Source = (_sources.get(build, {}) as Dictionary).get("PartHead")
+	var bind: Variant = _head_bind(head.skin) if head != null else null
 	if bind != null:
 		var eyes := Vector3.ZERO
 		var seam := PackedVector3Array()
 		for s in head.mesh.get_surface_count():
 			var material := head.mesh.surface_get_material(s)
 			var named := String(material.resource_name) if material else ""
-			var arrays := head.mesh.surface_get_arrays(s)
+			var arrays := MeshArrays.of(head.mesh, s)
 			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			if named.contains("Eye"):
 				for v in verts:
@@ -164,17 +263,13 @@ static func _open_edge(verts: PackedVector3Array, index: PackedInt32Array) -> Pa
 	return out
 
 
-## 0 at `from`, 1 at `to`, eased; either way round.
-static func _ramp(from: float, to: float, t: float) -> float:
-	return smoothstep(0.0, 1.0, clampf((t - from) / (to - from), 0.0, 1.0))
-
-
 ## Moves points by a face shape. Eyes move whole, each by the field at its
 ## own middle.
 static func _shape(verts: PackedVector3Array, bind: Transform3D, face: Dictionary, frame: Dictionary,
 		eyes: bool) -> PackedVector3Array:
 	var out := verts.duplicate()
 	var back := bind.affine_inverse()
+	var field := Field.new(face, frame)
 	if eyes:
 		var sides := [Vector3.ZERO, Vector3.ZERO]
 		var counts := [0, 0]
@@ -184,44 +279,77 @@ static func _shape(verts: PackedVector3Array, bind: Transform3D, face: Dictionar
 			counts[side] += 1
 		var moves := []
 		for side in 2:
-			moves.append(_field(sides[side] / maxf(counts[side], 1.0), face, frame) if counts[side] > 0 else Vector3.ZERO)
+			moves.append(field.at(sides[side] / maxf(counts[side], 1.0)) if counts[side] > 0 else Vector3.ZERO)
 		for v in out.size():
 			out[v] = back * (bind * out[v] + moves[0 if out[v].x < 0.0 else 1])
 		return out
 	for v in out.size():
 		var p := bind * out[v]
-		out[v] = back * (p + _field(p, face, frame))
+		out[v] = back * (p + field.at(p))
 	return out
 
 
 ## How far a point in head space moves for a face shape.
 static func _field(p: Vector3, face: Dictionary, frame: Dictionary) -> Vector3:
-	var q: Vector3 = p - frame["eyes"]
-	var ax := absf(q.x)
-	# The face, not the back of the head.
-	var front := _ramp(-0.13, -0.05, q.z)
-	var move := Vector3.ZERO
-	# The jaw: wider or narrower from the cheeks down.
-	var jaw := _ramp(-0.03, -0.085, q.y) * front
-	move.x += q.x * (float(face.get("jaw", 1.0)) - 1.0) * jaw
-	# The cheekbones, under the eyes and out to the side.
-	var cheek := exp(-pow((q.y + 0.03) / 0.028, 2.0)) * _ramp(0.015, 0.05, ax) * front
-	move.x += q.x * (float(face.get("cheeks", 1.0)) - 1.0) * cheek
-	# The length of the face below the eyes.
-	move.y += minf(q.y, 0.0) * (float(face.get("length", 1.0)) - 1.0) * front
-	# The chin, forward and down.
-	var chin_at := Vector2(q.y + 0.105, q.z + 0.005)
-	var chin := exp(-chin_at.length_squared() / (0.035 * 0.035)) * _ramp(0.05, 0.0, ax)
-	move.z += float(face.get("chin", 0.0)) * chin
-	move.y -= float(face.get("chin_down", 0.0)) * chin
-	# The brow ridge, above the eyes.
-	var brow := exp(-pow((q.y - 0.02) / 0.014, 2.0)) * _ramp(-0.06, -0.01, q.z) * _ramp(0.075, 0.05, ax)
-	move.z += float(face.get("brow", 0.0)) * brow
-	# The neck's edge stays where the body meets it.
-	var near := INF
-	for s: Vector3 in frame["seam"]:
-		near = minf(near, s.distance_squared_to(p))
-	return move * _ramp(0.0, SEAM_FREE, sqrt(near))
+	return Field.new(face, frame).at(p)
+
+
+## A face shape's moves (`at`), its numbers read once: it is asked for every
+## corner of a head and of the hair on it.
+class Field extends RefCounted:
+	var eyes: Vector3
+	var jaw := 0.0
+	var cheeks := 0.0
+	var length := 0.0
+	var chin := 0.0
+	var chin_down := 0.0
+	var brow := 0.0
+	var seam: PackedVector3Array
+	## Round the neck's edge: what lies outside is `SEAM_FREE` clear of it.
+	var held := AABB()
+
+	func _init(face: Dictionary, frame: Dictionary) -> void:
+		eyes = frame["eyes"]
+		seam = frame["seam"]
+		jaw = float(face.get("jaw", 1.0)) - 1.0
+		cheeks = float(face.get("cheeks", 1.0)) - 1.0
+		length = float(face.get("length", 1.0)) - 1.0
+		chin = float(face.get("chin", 0.0))
+		chin_down = float(face.get("chin_down", 0.0))
+		brow = float(face.get("brow", 0.0))
+		for i in seam.size():
+			held = held.expand(seam[i]) if i > 0 else AABB(seam[i], Vector3.ZERO)
+		held = held.grow(SEAM_FREE)
+
+	func at(p: Vector3) -> Vector3:
+		var q := p - eyes
+		var ax := absf(q.x)
+		# The face, not the back of the head.
+		var front := smoothstep(-0.13, -0.05, q.z)
+		var move := Vector3.ZERO
+		if front > 0.0:
+			# The jaw: wider or narrower from the cheeks down.
+			move.x += q.x * jaw * smoothstep(-0.03, -0.085, q.y) * front
+			# The cheekbones, under the eyes and out to the side.
+			move.x += q.x * cheeks * exp(-pow((q.y + 0.03) / 0.028, 2.0)) * smoothstep(0.015, 0.05, ax) * front
+			# The length of the face below the eyes.
+			move.y += minf(q.y, 0.0) * length * front
+		# The chin, forward and down.
+		if chin != 0.0 or chin_down != 0.0:
+			var chin_at := Vector2(q.y + 0.105, q.z + 0.005)
+			var share := exp(-chin_at.length_squared() / (0.035 * 0.035)) * smoothstep(0.05, 0.0, ax)
+			move.z += chin * share
+			move.y -= chin_down * share
+		# The brow ridge, above the eyes.
+		if brow != 0.0:
+			move.z += brow * exp(-pow((q.y - 0.02) / 0.014, 2.0)) * smoothstep(-0.06, -0.01, q.z) * smoothstep(0.075, 0.05, ax)
+		if move == Vector3.ZERO or not held.has_point(p):
+			return move
+		# The neck's edge stays where the body meets it.
+		var near := INF
+		for s in seam:
+			near = minf(near, s.distance_squared_to(p))
+		return move * smoothstep(0.0, SEAM_FREE, sqrt(near))
 
 
 ## A hair mesh cut into another style (arrays of one surface, in the
@@ -246,7 +374,7 @@ static func _cut(arrays: Array, cut: String) -> Array:
 					verts[v] = Vector3(signf(p.x) * half, p.y, p.z) - out * 0.012
 				else:
 					var crest := 1.0 - absf(p.x) / half
-					verts[v] = p + out * 0.012 * sqrt(crest) * _ramp(1.65, 1.7, p.y)
+					verts[v] = p + out * 0.012 * sqrt(crest) * smoothstep(1.65, 1.7, p.y)
 		"bob":
 			# The long hair folded up to the jaw.
 			for v in verts.size():

@@ -97,7 +97,7 @@ func _ready() -> void:
 	_body_mat = ShaderMaterial.new()
 	_body_mat.shader = solid
 	_body_mat.render_priority = 1
-	_rig_mat = _body_mat.duplicate()
+	_rig_mat = Look.copy_shader_material(_body_mat)
 	_rig_mat.set_shader_parameter("pieced", true)
 	_places.resize(MOST_PIECES)
 	_places.fill(GONE)
@@ -318,8 +318,7 @@ func _merge(from: Array, rig: Array, flames: Array) -> void:
 			for surface in piece.mesh.get_surface_count():
 				if piece.mesh is ArrayMesh and (piece.mesh as ArrayMesh).surface_get_primitive_type(surface) != Mesh.PRIMITIVE_TRIANGLES:
 					continue
-				var arrays: Array = (piece.mesh as PrimitiveMesh).get_mesh_arrays() if piece.mesh is PrimitiveMesh \
-						else MeshArrays.of(piece.mesh, surface)
+				var arrays := MeshArrays.of(piece.mesh, surface)
 				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				if points.is_empty() or arrays[Mesh.ARRAY_NORMAL] == null:
 					continue
