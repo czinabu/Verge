@@ -60,9 +60,13 @@ static func run(t: Node) -> void:
 	await t.frames(2)
 
 
-## Dummies dressed while a place is built under the lane come one after
-## another, and go on doing so when the spreading ends before they are done.
+## Dummies dressed while a place is built under the lane are worked out side
+## by side on other threads, and what is made of them takes turns: one piece a
+## frame where a frame has no room for more. So they do when the spreading
+## ends before they are done.
 static func _check_spread(t: Node) -> void:
+	var slice := Look.dress_slice_ms
+	Look.dress_slice_ms = 0.0
 	Look.spread_dressing = true
 	var shown: Array[Node3D] = []
 	for k in 3:
@@ -86,13 +90,14 @@ static func _check_spread(t: Node) -> void:
 	# waits (`--fixed-fps`) goes through hundreds of frames meanwhile.
 	var until := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < until:
-		await t.frames(1)
+		await t.get_tree().process_frame
 		var done := int(shown[0].has_node("Model/StillFar")) + int(shown[2].has_node("Model/StillFar"))
 		most = maxi(most, done - before)
 		before = done
 		if done == 2:
 			break
-	t.check(before == 2 and most == 1, "dummies are dressed one at a time, none left out (%d done, %d at once)" % [before, most])
+	Look.dress_slice_ms = slice
+	t.check(before == 2 and most == 1, "dummies are finished in turn, none left out (%d done, %d in one frame)" % [before, most])
 	for display: Variant in shown:
 		if is_instance_valid(display):
 			display.queue_free()
