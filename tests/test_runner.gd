@@ -1345,10 +1345,27 @@ func _lay_navigation(session: NetSession) -> void:
 				session.raid.player.global_position + Vector3(3, 0, 0), true).is_empty(), 300)
 
 
+## What `_move_toward` remembers of an actor's walk, to tell when something
+## has stopped it.
+class Walk:
+	## Where it last got any further, and the tick it did.
+	var at := Vector3.ZERO
+	var since := 0
+	## How often it has been stopped, and the tick its step aside is over.
+	var stops := 0
+	var aside_until := 0
+	## The tick it was last steered: one left alone for a moment has ended.
+	var steered := 0
+
+
+var _walks: Dictionary[int, Walk] = {}
+
+
 ## The move input that walks `actor` toward `point` whichever way it is
 ## facing, round walls the way a bot goes (along the map's navigation mesh,
 ## see `_lay_navigation`). A walk straight at something stops dead at the
-## first wall between. Without a mesh it is a straight walk.
+## first wall between. Without a mesh it is a straight walk. Ask every tick:
+## what the mesh does not know is walked round by feel (`_step_aside`).
 func _move_toward(actor: Actor, point: Vector3) -> Vector2:
 	var from := actor.global_position
 	var next := point
@@ -1362,7 +1379,33 @@ func _move_toward(actor: Actor, point: Vector3) -> Vector2:
 	if dir.length() < 0.01:
 		return Vector2.ZERO
 	dir = Basis(Vector3.UP, actor.cmd.yaw).inverse() * dir.normalized()
-	return Vector2(dir.x, -dir.z)
+	return Vector2(dir.x, -dir.z).rotated(PI * 0.5 * _step_aside(actor))
+
+
+## Which way `actor`'s walk steps aside this tick (1 or -1), or 0 to go on.
+## The mesh knows no vehicles, and one left standing in the way stops a walk
+## as dead as a wall. So a walk that has come no further for a third of a
+## second goes to one hand, then to the other, longer each time, until it is
+## past.
+func _step_aside(actor: Actor) -> float:
+	var now := Engine.get_physics_frames()
+	var walk: Walk = _walks.get(actor.get_instance_id())
+	if walk == null or now - walk.steered > 10:
+		walk = Walk.new()
+		walk.at = actor.global_position
+		walk.since = now
+		_walks[actor.get_instance_id()] = walk
+	walk.steered = now
+	if walk.at.distance_to(actor.global_position) > 0.25:
+		walk.at = actor.global_position
+		walk.since = now
+	elif now >= walk.aside_until and now - walk.since > 20:
+		walk.stops += 1
+		walk.aside_until = now + 20 * walk.stops
+		walk.since = walk.aside_until
+	if now >= walk.aside_until:
+		return 0.0
+	return 1.0 if walk.stops % 2 == 1 else -1.0
 
 
 ## How high off the ground `_run_is_clear` sweeps the body from: a step
