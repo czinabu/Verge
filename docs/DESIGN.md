@@ -3171,6 +3171,26 @@ Keeping the longer blade's measure on both sides first sent every blade
 row to 93-100%, since the reference's longer, quicker blade won each step
 in; the shorter blade now presses in under it (`short_reach`).
 
+With pressure and finishing blows (12 m, 160 fights: seeds 3 and 5
+together, before / after), the reference wins more against the armored blade
+enemies, where a guard had time to break, and the fights are shorter (the
+sword's against the outer heavy 12.6 s to 8.8 s on seed 3):
+
+| Wins, before / after | Sword | Axe | Hammer | Knife |
+| --- | --- | --- | --- | --- |
+| Outer heavy | 53 / 62% | 71 / 70% | 79 / 73% | 36 / 44% |
+| Core heavy | 52 / 65% | 64 / 72% | 76 / 79% | 33 / 64% |
+| Outer runner | 68 / 68% | 68 / 67% | 87 / 89% | 82 / 84% |
+| Core runner | 56 / 63% | 56 / 58% | 72 / 79% | 65 / 70% |
+
+A heavy is finished in 0.3 to 0.9 of the fights. Riflemen, exos and warlords
+stayed within the bench's noise (sword 92, 68, 79 and 12% before; 92, 68, 79
+and 10% after): a rifleman dies in about five cuts, before a guard breaks.
+Wearing gunners two or three times as fast was tried and left out, since the
+sword then won 94 to 98% against core soldiers and exos. Three at once is
+unchanged too (sword, 60 fights): outer heavies 13 / 10%, core runners 23 /
+23%, soldiers 0 / 0% on foot and 43 / 43% and 30 / 30% on the rush.
+
 With shorter parries, one answer a parry and footwork (80 fights, seed 3,
 12 m, before / after, sword, axe, hammer, knife): the outer heavy 56/54,
 85/76, 65/60, 32/48%, the core heavy 60/46, 78/66, 66/64, 29/35%, the
@@ -3247,6 +3267,15 @@ movement keys are for moving and dodging.
   tap is a late cut that bites a guard raised too early. A parry answers
   every one of them. The finish is earned: both taps before it must land,
   on the foe or on their guard (Caleb's call).
+- **Pressure and finishing blows (Caleb's pick from the Sifu comparison).**
+  Attacking and parrying well leads somewhere. A parry wears the attacker's
+  guard, bots and people alike. Clean hits wear an enemy bot's guard, never a
+  person's. The guard is the stamina there already is, shown on the body and
+  never as a bar. An enemy bot worn out sinks to a knee, and the next press
+  with any melee weapon is that weapon's finishing blow: it kills an ordinary
+  soldier, and a heavy or an exo loses half its health and gets its guard
+  back. Players, rival raiders, bosses, walkers and big beasts are never
+  finished.
 - **Footwork matters (Caleb's pick).** Only while two blades face each
   other: backing away is two thirds of a walk and a sidestep a little
   slower than going forward, a heavy keeps after a foe through the first
@@ -3479,7 +3508,10 @@ Shadow Step and Counter Stance, weighted in the balance like them.
 - **The takedown (PvE only).** A grab from behind on an enemy bot that is
   unaware, staggered or reeling finishes an ordinary soldier silently.
   Heavies, exos, walkers, wildlife above a set size and bosses cannot be
-  taken down or thrown: on them the grab is a shove and a short stagger.
+  taken down or thrown by a grab: on them it is a shove and a short stagger.
+  Finishing a *broken* guard is not the fists' alone: any melee weapon does
+  it, and it takes half a heavy's health (Caleb's call, "Pressure and
+  finishing blows" above).
 - **Never an instant kill on a person.** On players and rival raiders the
   grab is only ever the throw, and a downed person cannot be finished
   sooner (Caleb's call).
@@ -3591,8 +3623,9 @@ used as a weapon. Three ideas come from it and two from games beside it.
   and a fighter whose stamina breaks under a blow is guard broken
   (`guard_break_stagger`). Instead of a bar, the body shows it: the guard
   sags and the chest heaves as stamina runs low, and a broken guard
-  stumbles open. A grab on a guard-broken foe is a takedown on an
-  ordinary enemy bot and a longer throw on anyone else.
+  stumbles open. An enemy bot's broken guard is finished with a press of any
+  melee weapon ("Pressure and finishing blows", built); a grab on a
+  guard-broken person is a longer throw.
 - **The sweep (Sifu).** The kick from a crouch is a low sweep: a slower,
   readable windup, a short reach, and a knockdown on a hit. A guard does
   not stop it, a jump or a dodge does, and a swing still beats it.

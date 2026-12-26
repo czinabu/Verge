@@ -565,6 +565,13 @@ var stagger_left := 0.0
 ## `knocked_time` in all.
 var knocked_left := 0.0
 var knocked_time := 0.0
+## Seconds an enemy bot whose guard broke still stands open to a finishing
+## blow (`break_guard`, `MeleeWeapon.can_finish`). Its stamina stays empty
+## meanwhile, and `guard_back` of it returns at the end. Counted on the
+## authority only; `guard_broken` answers everywhere.
+var broken_left := 0.0
+var guard_back := 0.6
+var _broken_was := false
 ## A yaw something asked this body to turn to (a shadow step lands facing
 ## the foe's back), or NAN. Whoever steers the body takes it: the player's
 ## controller turns the view to it; a bot's aim already follows its target.
@@ -1069,13 +1076,18 @@ func _simulate_timers(delta: float) -> void:
 	else:
 		_struck_rest_left = maxf(0.0, _struck_rest_left - delta)
 	knocked_left = maxf(0.0, knocked_left - delta)
+	if broken_left > 0.0:
+		broken_left -= delta
+		if broken_left <= 0.0:
+			mend_guard()
+	_show_guard_break()
 	riposte_left = maxf(0.0, riposte_left - delta)
 	protected_left = maxf(0.0, protected_left - delta)
 	flight.jam_left = maxf(0.0, flight.jam_left - delta)
 	graze_left = maxf(0.0, graze_left - delta)
 	_stamina_wait = maxf(0.0, _stamina_wait - delta)
 	boosts.tick(delta)
-	if _stamina_wait <= 0.0:
+	if _stamina_wait <= 0.0 and broken_left <= 0.0:
 		stamina = minf(max_stamina, stamina + stamina_regen * boosts.regen_mult() * delta)
 	if _flash_left > 0.0:
 		_flash_left -= delta
@@ -1099,6 +1111,54 @@ func spend_stamina(amount: float) -> bool:
 ## Gives stamina back (a melee kill, `MeleeWeapon.kill_stamina`), up to full.
 func gain_stamina(amount: float) -> void:
 	stamina = minf(stamina + amount, max_stamina)
+
+
+## A melee blow or a parry wears `amount` of this body's stamina away: its
+## guard (`MeleeWeapon.pressure`). True when that emptied it.
+func wear_guard(amount: float) -> bool:
+	if amount <= 0.0 or stamina <= 0.0:
+		return false
+	stamina = maxf(0.0, stamina - amount)
+	_stamina_wait = stamina_regen_delay
+	return stamina <= 0.0
+
+
+## This bot's guard gives way: it buckles, open to a finishing blow for
+## `duration`. The authority's call; `MeleeWeapon` decides on whom.
+func break_guard(duration: float) -> void:
+	stamina = 0.0
+	broken_left = duration
+	var blade := get_active_weapon() as MeleeWeapon
+	if blade != null:
+		blade.drop_aim()
+	stagger(duration, true)
+	notice.emit("Guard broken")
+
+
+## The broken guard is over: finished, or got back up.
+func mend_guard() -> void:
+	broken_left = 0.0
+	stamina = maxf(stamina, max_stamina * guard_back)
+
+
+## True while this body's guard is broken. A client reads it off what the
+## server already sends: held off balance with no stamina left.
+func guard_broken() -> bool:
+	return broken_left > 0.0 or (stamina_seen >= 0.0 and stamina_seen < 0.01 and stagger_left > 0.0)
+
+
+## The moment a bot's guard gives way, heard and seen on every machine: a
+## crack and sparks at the chest. View only.
+func _show_guard_break() -> void:
+	var broken := not is_dead and guard_broken()
+	if broken and not _broken_was and is_inside_tree() and MeleeWeapon.can_be_finished(self):
+		var chest := global_position + Vector3.UP * stand_height * 0.6
+		Sfx.play("parry", global_position, 2.0, 90.0, Sfx.UNIT_SIZE, 0.6)
+		Sfx.play("impact_hard", global_position, 0.0, 90.0, Sfx.UNIT_SIZE, 0.8)
+		var ahead := -global_basis.z
+		for side: float in [-1.0, 1.0]:
+			Fx.slash(get_parent(), chest + ahead * 0.25, global_basis.x * side + Vector3.UP * 0.5, ahead, Color(1.0, 0.8, 0.45), 1.0)
+	_broken_was = broken
 
 
 ## Someone else's stamina as the server last said (0 to 1), below zero until

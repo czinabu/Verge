@@ -81,6 +81,10 @@ date in the same PR.
   (never `equip_bot`). A client builds one from that kit (`spawn_bot`'s
   `kit`), not from the seed. The `Raid` sends them on errands
   (`BotBrain.go_to`) and signs them out; armies never order them.
+  Nobody attacks a person throwing a finishing blow
+  (`MeleeWeapon.is_finishing`, asked in `_may_attack` before the ring and
+  `point_blank`), and a bot whose own guard is broken (`Actor.broken_left`)
+  only crouches where it stands until it is up again.
   Group fights take turns (Caleb's call, DESIGN.md "Group fights"): only
   `BotBrain.attack_slots` army bots shoot or swing at one person at a time
   (`BotBrain.RING_SLOTS`: 1 outer, 2 middle, 3 core; `take_slot`, keyed by

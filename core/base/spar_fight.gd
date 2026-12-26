@@ -396,4 +396,8 @@ func take_hit(hit: Array) -> void:
 	info.blocked = hit[3]
 	if info.parried and float(hit[4]) > 0.0:
 		me.stagger(hit[4])
+		# A parry wears the parried one's guard here too.
+		var blade := other.get_active_weapon() as MeleeWeapon
+		if blade != null:
+			me.wear_guard(blade.parry_wear)
 	me.hit_confirmed.emit(other, info, false)

@@ -772,6 +772,11 @@ func _physics_process(delta: float) -> void:
 	if held_under or held_still:
 		cmd.crouch = held_under
 		return
+	# Its guard is broken: it has sunk down where it stands and can do
+	# nothing until it gets up or is finished (`Actor.break_guard`).
+	if actor.broken_left > 0.0:
+		cmd.crouch = true
+		return
 
 	_think_left -= delta
 	if _think_left <= 0.0:
@@ -1395,6 +1400,9 @@ func _note_swing(kind: String) -> void:
 func _start_attack(cmd: ActorCommand, blade: MeleeWeapon, opening: bool) -> void:
 	_melee_wait = _rng.randf_range(1.0, 1.7) * melee_tempo
 	_strike_at = _rng.randf_range(strike_at.x, strike_at.y)
+	if not blade.open_foe().is_empty():
+		cmd.primary_pressed = true
+		return
 	if uses_kit:
 		# A person chains the three-hit combo, then breathes.
 		_melee_wait = _rng.randf_range(0.3, 0.45) if blade.combo_step < 2 else _rng.randf_range(0.8, 1.2)
@@ -2466,6 +2474,10 @@ static func is_person(other: Actor) -> bool:
 func _may_attack(dist: float) -> bool:
 	if uses_kit or not ration_attacks or not is_person(target):
 		return true
+	# Nobody cuts in on a finishing blow, however close they stand.
+	var finishing := target.get_active_weapon() as MeleeWeapon
+	if finishing != null and finishing.is_finishing():
+		return false
 	if dist < point_blank:
 		return true
 	# A vehicle's mounted gun is no rifle in a crowd: its gunner never waits

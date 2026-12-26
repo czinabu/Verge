@@ -711,6 +711,40 @@ date in the same PR.
   `Actor.stamina_share`; online it is the server's (online.md). Checks:
   `tests/melee_worn_tests.gd` (add a new type to its `ARMS`); see it with
   `visual_check.tscn -- <dir> --melee-worn-only [weapons=<id>,...] [film]`.
+- Pressure and finishing blows (Caleb's pick from the Sifu comparison;
+  DESIGN.md "Pressure and finishing blows"). Stamina is the guard: never add
+  a second bar for it. Two things wear it besides a blocked blow. A parry
+  takes `parry_wear` (30) from whoever was parried, bot or person
+  (`_parry_wears`). A clean blow takes `pressure` (0.45) stamina a point of
+  its damage (`_press_guard`), so every weapon's budget wears alike, but only
+  a person's blow and only from an enemy bot: between people whoever landed
+  first would run away with the fight, and the armies' own battles stay as
+  they were. A bot worn to nothing, by either or by a guard that could not
+  pay, is guard broken (`Actor.break_guard`): `broken_left` holds it
+  staggered, its brain sinks it down where it stands (`cmd.crouch`, so the
+  body, its hit zones and every client agree with no pose of its own), its
+  stamina stays empty, and left alone it gets up with `guard_back` of it.
+  A person's guard never breaks this way: a parry that empties them holds
+  them no longer than any parry does.
+  The next press, tap or hold, with a broken guard in front within `reach` +
+  `finish_step` is the finishing blow (`_finish_open`): the weapon's own
+  "finish" clip at `finisher_speed` of a heavy, free, with its windup on
+  show, and a blow like any other (`DamageInfo.finisher`, through
+  `Combat.deal`), never a two-body animation. It takes an ordinary soldier's
+  whole life; one with over `TOUGH_FROM` (200) health and armor loses
+  `tough_share` (half) of its full health and has its guard back. Whom it
+  works on is `can_be_finished`: never a person, a rival raider, a boss, a
+  warlord, a walker or a body far bigger than a person, and none of those
+  wear down by clean blows either. Bots hold their turn on someone
+  finishing a foe (`is_finishing`, `BotBrain._may_attack`).
+  Online nothing new is sent: a client reads a broken guard off the stagger
+  and the empty stamina it already gets (`Actor.guard_broken`), so it
+  predicts the finish as the server throws it. A test that wants a foe to
+  stand for a person sets its "raider_kit" meta, or its guard breaks under
+  the test's blows. Checks: `tests/melee_pressure_tests.gd`; see it with
+  `visual_check.tscn -- <dir> --melee-pressure-only [only=<id>]
+  [foe=gunners] [tough] [view=side|first|third]`; tune with the duel bench's
+  `--pressure` and `--parry-wear`, which counts finishers a fight.
 - Footwork matters while two blades face each other (Caleb's pick;
   `MeleeWeapon.squared_up`: a foe with a blade drawn, not on your side, in
   front within `duel_range`, 6 m). Against anyone else, or with your back

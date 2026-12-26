@@ -319,6 +319,29 @@ var spring_back := 2.0
 var spring_time := 0.24
 var finish_reel := 9.0
 var finish_wind := 35.0
+## Pressure adds up (Caleb's pick from the Sifu comparison). Stamina is the
+## guard, so there is no second bar. A parry takes `parry_wear` from whoever
+## was parried, bot or person. A person's clean blow also takes `pressure`
+## stamina for each point of its damage, from enemy bots only
+## (`can_be_finished`): between people whoever landed first would run away
+## with the fight.
+var parry_wear := 30.0
+var pressure := 0.45
+## A bot whose stamina that empties is guard broken (`Actor.break_guard`),
+## open until this weapon can land its finishing blow with `finish_think`
+## seconds to spare, within `open_time`.
+var finish_think := 0.7
+var open_time := Vector2(1.4, 2.4)
+## The finishing blow (`_finish_open`): the next press with a broken guard
+## within reach (or `finish_step` metres past it) throws the weapon's own
+## finish at that foe, `finisher_speed` of a heavy's time and free. It kills
+## an ordinary soldier. One with more than `TOUGH_FROM` health and armor (a
+## heavy, an exo) loses `tough_share` of its full health and gets its guard
+## back. Never on a person, a boss or a body far bigger than a person.
+var finish_step := 1.5
+var finisher_speed := 0.7
+const TOUGH_FROM := 200.0
+var tough_share := 0.5
 ## The kick (V): breaks a held guard (`kick_guard_stagger`, through any
 ## guard, unblockable), costs `kick_stamina`, shows a slow windup a swing
 ## beats (`kick_windup`, longer than a light's) and leaves its kicker open
@@ -537,6 +560,8 @@ var _pause_was := 0.0
 ## The foe a slipping finish goes round, the way round (+1 or -1), how far
 ## round there is left (radians) and the seconds the whole slip takes.
 var _slip_foe: Actor = null
+## The foe the finishing blow under way is for.
+var _finish_foe: Actor = null
 var _slip_way := 1.0
 var _slip_left := 0.0
 var _slip_time := 0.0
@@ -798,7 +823,7 @@ static func mirror(dir: int) -> int:
 func controls_hint() -> String:
 	var pound := "   Q or the mouse's thumb button: %s" % ABILITY_NAMES[ability] if ABILITY_NAMES.has(ability) else ""
 	return "Tap left mouse to swing, hold it for a heavy (a dive slam in the air)" + pound \
-			+ "   Tap then hold opens a held guard, tap twice then hold %s, tap, wait, tap slips past an early guard" % FINISH_NAMES.get(finish, "finishes") + "   Right mouse just before a hit parries, a little earlier blocks cheaply; held, the guard drains stamina"
+			+ "   Tap then hold opens a held guard, tap twice then hold %s, tap, wait, tap slips past an early guard" % FINISH_NAMES.get(finish, "finishes") + "   A foe sunk to a knee has a broken guard: swing to finish it" + "   Right mouse just before a hit parries, a little earlier blocks cheaply; held, the guard drains stamina"
 
 
 func is_blocking() -> bool:
@@ -916,7 +941,11 @@ func handle_input(cmd: ActorCommand, delta: float) -> void:
 		# A heavy asked for outright (bots, or a bound key).
 		_charge = -1.0
 		_queued = false
+		if _finish_open():
+			return
 		_heavy_or_slam()
+		return
+	if (_queued or cmd.primary_pressed or _charge >= 0.0) and _finish_open():
 		return
 	if _queued:
 		# A press made while busy plays now: a tap that was let go is a light,
@@ -1533,6 +1562,7 @@ func modify_incoming(info: DamageInfo) -> void:
 		var attacker := source as Actor
 		if info.kind == "melee" and attacker:
 			attacker.stagger(parry_stagger_now())
+			_parry_wears(attacker)
 		# The answer starts a string of its own, never a combo's finisher.
 		combo_step = 0
 		parried_hit.emit(info)
@@ -1559,6 +1589,11 @@ func modify_incoming(info: DamageInfo) -> void:
 	else:
 		actor.stamina = 0.0
 		_blocking = false
+		var striker := source as Actor
+		var blade := striker.get_active_weapon() as MeleeWeapon if striker != null else null
+		if info.kind == "melee" and blade != null and blade.can_finish(actor):
+			actor.break_guard(blade.open_for())
+			return
 		actor.stagger(guard_break_stagger)
 		actor.notice.emit("Guard broken")
 
@@ -1579,6 +1614,7 @@ func _counter(info: DamageInfo) -> bool:
 	info.parried = true
 	_countering_left = 0.0
 	attacker.stagger(parry_stagger_now())
+	_parry_wears(attacker)
 	combo_step = 0
 	actor.notice.emit("Countered!")
 	parried_hit.emit(info)
@@ -1704,6 +1740,120 @@ func _heavy_attack() -> void:
 		var forward := actor.get_aim_dir()
 		forward.y = 0.0
 		_start_lunge(forward.normalized() * (minf(heavy_step, most) / time), time)
+
+
+## True for an enemy bot whose guard can be broken and finished: not a
+## person, nor a bot that plays like one, nor a boss, nor a body far bigger
+## than a person. The same answer on a client, which has no brains to ask.
+static func can_be_finished(other: Actor) -> bool:
+	if not is_enemy_bot(other) or other.has_meta("boss") or str(other.get_meta("kind", "")) == "walker" \
+			or other.stand_height > Actor.BODY_HEIGHT * STUN_HEIGHT_SHARE:
+		return false
+	return not Raid.of(other).warlords.has(other)
+
+
+## True for a raid's own bots, but the rival raiders, who play like people.
+static func is_enemy_bot(other: Actor) -> bool:
+	if other.is_player or other.has_meta("raider_kit"):
+		return false
+	var brain := other.get_node_or_null("Brain") as BotBrain
+	if brain != null and brain.uses_kit:
+		return false
+	var raid := Raid.of(other)
+	return raid != null and raid.bots.has(other)
+
+
+## True when this weapon's blows wear down and finish `other`: only a
+## person's do, so the armies' own battles go on as they were.
+func can_finish(other: Actor) -> bool:
+	return can_be_finished(other) and not is_enemy_bot(actor) and not _ally(other)
+
+
+## The finishing blow's windup.
+func finisher_windup() -> float:
+	return heavy_windup * finisher_speed
+
+
+## How long a guard this weapon breaks stays open.
+func open_for() -> float:
+	return clampf(_ready_in() + finisher_windup() + finish_think, open_time.x, open_time.y)
+
+
+## True while a finishing blow winds up. The bots near hold their turn
+## through it (`BotBrain._may_attack`).
+func is_finishing() -> bool:
+	return _finish_foe != null and _windup_left > 0.0
+
+
+## The nearest foe in front whose broken guard this weapon can finish from
+## here, as `_lunge_target` gives one, or [].
+func open_foe() -> Array:
+	var forward := actor.get_aim_dir()
+	forward.y = 0.0
+	if forward.length() < 0.01 or not actor.is_on_floor():
+		return []
+	forward = forward.normalized()
+	var seen := Combat.positions_seen_by(actor)
+	var best: Array = []
+	for node: Variant in ActorIndex.near(actor.get_tree(), actor.global_position, reach + finish_step + 1.0):
+		var other := node as Actor
+		if other == null or other == actor or other.is_dead or not other.guard_broken() \
+				or not Raid.together(actor, other) or not can_finish(other):
+			continue
+		var to: Vector3 = seen.get(other, other.global_position) - actor.global_position
+		var up := absf(to.y)
+		to.y = 0.0
+		var dist := to.length()
+		if up > vertical_reach or dist < 0.01 or dist > reach + finish_step \
+				or forward.angle_to(to / dist) > deg_to_rad(lunge_cone_deg) * 0.5:
+			continue
+		if best.is_empty() or dist < best[1]:
+			best = [other, dist, to / dist]
+	return best
+
+
+## Throws the finishing blow if a broken guard is in reach. True when it did.
+func _finish_open() -> bool:
+	var foe := open_foe()
+	if foe.is_empty():
+		return false
+	_charge = -1.0
+	_queued = false
+	combo_step = 0
+	var windup := finisher_windup()
+	_cooldown = windup + heavy_recover * finisher_speed
+	_begin_windup("heavy", heavy_damage, windup)
+	ending = "finish"
+	_finish_foe = foe[0]
+	if finish == "sweep":
+		attack_dir = Dir.RIGHT
+	_start_lunge(foe[2] * (maxf(float(foe[1]) - reach * lunge_stop, 0.0) / windup), windup)
+	return true
+
+
+## What the finishing blow does to the foe it was thrown at.
+func _make_finisher(other: Actor, info: DamageInfo) -> void:
+	var body := other.health
+	info.finisher = true
+	info.armor_pierce = 1.0
+	info.guard_mult = 1.0
+	if body.max_health + body.max_armor > TOUGH_FROM:
+		info.amount = body.max_health * tough_share
+	else:
+		info.amount = maxf(info.amount, body.health + 1.0)
+
+
+## A parry wears the parried `attacker`'s guard, bot or person; only a bot's
+## breaks by it.
+func _parry_wears(attacker: Actor) -> void:
+	if attacker.wear_guard(parry_wear) and can_finish(attacker):
+		attacker.break_guard(open_for())
+
+
+## A clean blow of `amount` wears an enemy bot's guard, and may break it.
+func _press_guard(other: Actor, amount: float) -> void:
+	if other.broken_left <= 0.0 and can_finish(other) and other.wear_guard(amount * pressure):
+		other.break_guard(open_for())
 
 
 ## Which ending a heavy thrown now would be (`ending`): "opener" after one
@@ -1911,6 +2061,7 @@ func _begin_windup(kind: String, amount: float, time: float) -> void:
 		amount = maxf(amount, minf(amount * riposte_mult, riposte_most))
 		actor.riposte_left = 0.0
 	ending = ""
+	_finish_foe = null
 	_windup_kind = kind
 	_windup_damage = amount
 	_windup_left = maxf(time, 0.001)
@@ -1943,6 +2094,8 @@ func hold_swing() -> void:
 	var cost: float = {"light": light_stamina, "heavy": heavy_stamina, "kick": kick_stamina}.get(_windup_kind, -1.0)
 	if _windup_left <= 0.0 or cost < 0.0:
 		return
+	if _finish_foe != null:
+		cost = 0.0
 	# A kick is not kept: a press of it made while busy never is.
 	_queued = _windup_kind != "kick"
 	_queued_age = _windup_total - _windup_left
@@ -2050,6 +2203,8 @@ func _strike(amount: float, kind: String) -> void:
 		info.guard_bite = late_bite if ending == "late" else 0.0
 		if kind == "heavy":
 			info.armor_break = armor_break_now()
+		if other == _finish_foe and other.guard_broken():
+			_make_finisher(other, info)
 		var stagger := heavy_stagger_on(other)
 		var foe_blade := other.get_active_weapon() as MeleeWeapon
 		var swinging := foe_blade != null and (foe_blade.is_winding_up() or foe_blade.is_charging())
@@ -2081,6 +2236,7 @@ func _missed() -> void:
 
 ## Deals a cut that reached `other`, and what follows a clean one.
 func _land(other: Actor, info: DamageInfo, kind: String, forward: Vector3, stagger: float, swinging: bool) -> void:
+	var weight := info.amount
 	if not _deal(other, info) or info.parried or other.is_dead:
 		return
 	if info.blocked:
@@ -2091,6 +2247,10 @@ func _land(other: Actor, info: DamageInfo, kind: String, forward: Vector3, stagg
 		elif info.ending == "late":
 			other.notice.emit("Caught early")
 		return
+	if info.finisher:
+		# It took the blow and lives: up again, its guard back.
+		other.mend_guard()
+		other.stagger_left = 0.0
 	_react(other, forward, kind == "heavy", info.ending)
 	_keep_turn(other)
 	if kind == "heavy" and stagger > 0.0:
@@ -2099,6 +2259,8 @@ func _land(other: Actor, info: DamageInfo, kind: String, forward: Vector3, stagg
 	if swinging:
 		other.stagger(interrupt_stagger)
 		other.notice.emit("Interrupted")
+	if not info.finisher:
+		_press_guard(other, weight)
 
 
 ## A string's ending knocks `other`'s guard open: they reel until this
@@ -2119,7 +2281,11 @@ func _finish_on(other: Actor, what: String) -> void:
 			if other.stand_height <= Actor.BODY_HEIGHT * STUN_HEIGHT_SHARE:
 				other.knock_down(finish_down)
 		"wind":
-			other.stamina = maxf(other.stamina - finish_wind, 0.0)
+			if other.broken_left <= 0.0 and can_finish(other):
+				if other.wear_guard(finish_wind):
+					other.break_guard(open_for())
+			else:
+				other.stamina = maxf(other.stamina - finish_wind, 0.0)
 			other.notice.emit("Winded")
 
 
