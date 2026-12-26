@@ -5322,6 +5322,17 @@ func weapon_files(id: String) -> Array[String]:
 	return out.filter(func(path: String) -> bool: return ResourceLoader.exists(path))
 
 
+## The files gear `id` is held or worn as, a weapon's or a helmet's, each
+## with whether its meshes are read back (as in `WorldDef.art_files`).
+func gear_files(id: String) -> Dictionary:
+	var out := {}
+	for path in weapon_files(id):
+		out[path] = path.ends_with(".glb")
+	if ItemDB.has_tag(id, "helmet"):
+		out[ActorSkin.HelmetModel.MODELS[ActorSkin.helmet_design(id, str(ItemDB.item_stats(id).get("mode", "")))]] = true
+	return out
+
+
 ## How worn each of our own guns is (`gun_surface.gdshader` "wear", 0 as
 ## issued to 1 a wreck) and how dirty, by its file; anything else has
 ## `GUN_WEAR_USUAL`.

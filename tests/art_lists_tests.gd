@@ -26,8 +26,8 @@ static func run(t: Node) -> void:
 
 
 ## Which gun, blade and helmet a raider brings is a roll, so one visit never
-## shows them all: the first with a gun nobody has read yet would have it
-## read while you fight.
+## shows them all, and the world names them (`WorldDef.raider_gear`): the first
+## with a gun nobody has read yet would have it read while you fight.
 static func _check_raiders(t: Node, world: WorldDef, files: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5

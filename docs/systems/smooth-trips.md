@@ -252,9 +252,10 @@ files, so move those up to the top by hand.
 
 A file missing from the list is only slower (it loads as it is needed); one in
 the list that is gone is skipped. The same run writes the world's kinds of
-material (`art_kinds.json`, above). One run sees one roll of what raiders and
-the like bring: gear added to a `raider_kit` goes in the list by hand, model
-and `_Wear.png` (`-- --groups art_lists` says what is missing).
+material (`art_kinds.json`, above). One run sees one roll of what raiders bring,
+so the game adds the models of all they may bring by itself
+(`WorldDef.raider_gear`): a gun put in their tables needs no line here
+(`-- --groups art_lists` checks it).
 
 ## Your own server stays up
 

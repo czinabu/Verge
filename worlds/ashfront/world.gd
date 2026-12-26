@@ -587,6 +587,14 @@ func raider_kit(rng: RandomNumberGenerator) -> Array[String]:
 	return kit
 
 
+func raider_gear() -> Array[String]:
+	var gear: Array[String] = ["medkit"]
+	for table: Array in [RAIDER_PRIMARY, RAIDER_SIDEARM, RAIDER_MELEE, RAIDER_RIG, RAIDER_FRAME, RAIDER_HELMET]:
+		for row: Dictionary in table:
+			gear.append(row["id"])
+	return gear
+
+
 ## Bots further in aim better. A warlord aims like the core's best, and a
 ## little past them: the fight is the weapon and the plates, not an aimbot.
 func bot_skill_range(bot: Actor, warlord: bool) -> Vector2:

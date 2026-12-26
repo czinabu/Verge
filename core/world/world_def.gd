@@ -752,13 +752,20 @@ func prepare_map() -> void:
 ## The files this world is dressed from, first needed first, each with
 ## whether its meshes are read back: the `art_files.json` beside its
 ## `world.gd`, written by the trip bench (`--write-files`,
-## docs/systems/smooth-trips.md). The game loads them ahead of a trip
-## (`Look.load_ahead`). Empty for a world with no list: its files then load
-## as it is dressed.
+## docs/systems/smooth-trips.md), then all its raiders may bring
+## (`raider_gear`), of which a visit shows only what they rolled. The game
+## loads them ahead of a trip (`Look.load_ahead`). Empty for a world with no
+## list: its files then load as it is dressed.
 func art_files() -> Dictionary:
 	var path := (get_script() as Script).resource_path.get_base_dir().path_join("art_files.json")
 	var list := load(path) as JSON if ResourceLoader.exists(path) else null
-	return list.data if list != null and list.data is Dictionary else {}
+	if list == null or not list.data is Dictionary:
+		return {}
+	var files: Dictionary = list.data.duplicate()
+	if raider_count > 0:
+		for id in raider_gear():
+			files.merge(Look.gear_files(id))
+	return files
 
 
 ## The kinds of Godot's own material this world is drawn in
@@ -1007,6 +1014,13 @@ func bot_allowed(_bot: Actor, _raid: Node) -> bool:
 ## authority only; the kit itself is sent to clients. The default is the
 ## world's starter kit.
 func raider_kit(_rng: RandomNumberGenerator) -> Array[String]:
+	return starter_loadout()
+
+
+## Every item a raider may bring, of which `raider_kit` rolls some. Their
+## models are loaded ahead of a trip here (`art_files`): the first raider with
+## a gun nobody has seen yet would hold the frame you meet them in.
+func raider_gear() -> Array[String]:
 	return starter_loadout()
 
 

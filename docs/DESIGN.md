@@ -1056,8 +1056,8 @@ and the field never feels like it is only soldiers.
   killed it, and when one gets out with its haul.
 
 **What is built (MVP).** `WorldDef.raider_count` (4 in Ashfront, 0
-elsewhere), `raider_gap`, `raider_stay`, `raider_kit` and `raider_names`;
-`Raid._tick_raiders`, `spawn_raider` and `raiders`; the brain's errands,
+elsewhere), `raider_gap`, `raider_stay`, `raider_kit`, `raider_gear` and
+`raider_names`; `Raid._tick_raiders`, `spawn_raider` and `raiders`; the brain's errands,
 hold, flight and kit care (`BotBrain.go_to`, `holding`, `flies`, `uses_kit`). Clients build each
 raider from its kit (`spawn_bot`'s `kit`). Still to come: rooftop caches
 (only ground caches today), banking at depots, renown and bounties of
