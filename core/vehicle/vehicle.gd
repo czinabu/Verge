@@ -1087,16 +1087,27 @@ func _let_off(actor: Actor) -> void:
 	if actor.died.is_connected(_on_rider_died):
 		actor.died.disconnect(_on_rider_died)
 	if not actor.is_dead:
-		# The exit spot is clear of the bike's body, so they collide again at once.
 		var out: Vector3 = seats[seat].exit if behind else exit_offset
 		actor.global_position = global_position + Basis(Vector3.UP, heading) * out
 		actor.velocity = velocity
 		if in_space() and _deck_under() != Vector3.INF:
 			actor.global_position = _deck_under() + Vector3.UP * 0.05
 			actor.velocity = Vector3.ZERO
-	remove_collision_exception_with(actor)
-	actor.remove_collision_exception_with(self)
+	_part_from(actor)
 	dismounted.emit(actor)
+
+
+## The vehicle and whoever just got off are solid to each other again (the
+## exit spot is clear of its body), but not before the physics has them
+## there: it moves a body only in its own step, so for the rest of this tick
+## they still sit in the seat to it. Solid at once, a vehicle left rolling was
+## pushed down out of them, through the ground, and fell for ever.
+func _part_from(actor: Actor) -> void:
+	for i in 2:
+		await get_tree().physics_frame
+	if is_instance_valid(actor) and actor.vehicle != self:
+		remove_collision_exception_with(actor)
+		actor.remove_collision_exception_with(self)
 
 
 ## The gunner's seat: `actor` draws its mounted gun (a weapon of their own

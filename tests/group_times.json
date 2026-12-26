@@ -320,6 +320,7 @@
 	"vehicle_raids": 1.4,
 	"vehicle_rest": 0.2,
 	"vehicle_roster": 1.0,
+	"vehicle_step_off": 2.3,
 	"view_budget": 1.2,
 	"view_match": 39.3,
 	"visor": 26.5,

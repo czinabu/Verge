@@ -153,6 +153,12 @@ date in the same PR.
   (`foot_down_speed`), the rider puts the left foot on the ground
   (`Locomotion.ride_foot_down`, `foot_down_at`) and the bike rests tipped
   onto it (`Vehicle.stand_lean`; `tests/vehicle_mount_tests.gd`).
+  The physics moves a body only in its own step, so whoever gets off is
+  still in the seat to it until the tick is over: the vehicle and they stay
+  see-through to each other for two ticks (`Vehicle._part_from`). Solid at
+  once, a vehicle left rolling was pushed down out of them and through open
+  ground, which is solid from above only
+  (`tests/vehicle_step_off_tests.gd`).
   Back-slung weapons ride higher up the back (`ride_sling_lift`); weapons
   clamped to a back rig's rails stay in their clamps. Riding, the
   first-person eyes follow the seated head as posed (`ActorSkin._note_head`,
