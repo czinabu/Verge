@@ -218,9 +218,9 @@ static func run(t: Node) -> void:
 	# The field can be crossed on foot: the navigation mesh joins a drop point
 	# on one side to a strongpoint on the other.
 	var nav_map := p.get_world_3d().navigation_map
-	for i in 600:
-		if NavigationServer3D.map_get_iteration_id(nav_map) > 0:
-			break
+	# Its tiles join the map on another thread, some time after the bake.
+	var give_up := Time.get_ticks_msec() + 30000
+	while not NavTiles.landed(nav_map) and Time.get_ticks_msec() < give_up:
 		await t.frames(1)
 	# One search only looks so far, so a long march is made in legs: from the
 	# rim to the middle, and from the middle out to each strongpoint.

@@ -10,6 +10,7 @@ extends RefCounted
 
 class Job:
 	var work: Callable
+	var first := false
 	var done := false
 
 
@@ -26,15 +27,17 @@ static var _lock := Mutex.new()
 static var _wake := Semaphore.new()
 
 
-## Has `work` done, after those already waiting, or before them if `first`.
+## Has `work` done, after those already waiting. One that is `first` only
+## waits for others that are.
 static func start(work: Callable, first := false) -> Job:
 	var job := Job.new()
 	job.work = work
+	job.first = first
 	_lock.lock()
-	if first:
-		_waiting.push_front(job)
-	else:
-		_waiting.push_back(job)
+	var at := 0 if first else _waiting.size()
+	while at < _waiting.size() and _waiting[at].first:
+		at += 1
+	_waiting.insert(at, job)
 	var short := _threads.size() < most and _begun + _waiting.size() > _threads.size()
 	_lock.unlock()
 	if short:
@@ -62,12 +65,14 @@ static func is_done(job: Job) -> bool:
 	return done
 
 
-## Lets go of a `job` nobody wants any more: never begun if no thread has got
-## to it, and otherwise its thread ends it with nobody waiting.
-static func drop(job: Job) -> void:
+## Lets go of a `job` nobody wants any more: true if no thread had got to it,
+## so it is never begun; otherwise its thread ends it with nobody waiting.
+static func drop(job: Job) -> bool:
 	_lock.lock()
+	var unbegun := job in _waiting
 	_waiting.erase(job)
 	_lock.unlock()
+	return unbegun
 
 
 ## Sees `job` through: done here if no thread has got to it, or waited for.

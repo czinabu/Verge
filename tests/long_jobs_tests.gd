@@ -47,27 +47,28 @@ static func _check_order(t: Node) -> void:
 	t.check(not LongJobs.has_room(), "with every thread at work there is none")
 	var done := []
 	var job := func(what: String) -> LongJobs.Job:
-		return LongJobs.start(func() -> void: done.append([what, OS.get_thread_caller_id()]), what == "first")
+		return LongJobs.start(func() -> void: done.append([what, OS.get_thread_caller_id()]), what.begins_with("first"))
 	var second: LongJobs.Job = job.call("second")
 	var unwanted: LongJobs.Job = job.call("unwanted")
 	var hurried: LongJobs.Job = job.call("hurried")
 	var last: LongJobs.Job = job.call("last")
 	job.call("first")
-	LongJobs.drop(unwanted)
+	job.call("first too")
+	t.check(LongJobs.drop(unwanted), "one no thread has got to is let go of for good")
 	LongJobs.finish(hurried)
 	t.check(done == [["hurried", OS.get_main_thread_id()]] and LongJobs.is_done(hurried) and not LongJobs.is_done(second),
 			"one that cannot wait for a thread is done there and then")
 	# One thread let go works through the rest, one after another.
 	gate.post()
 	await _until(t, func() -> bool: return LongJobs.is_done(last))
-	t.check(done.map(func(each: Array) -> String: return each[0]) == ["hurried", "first", "second", "last"],
-			"the rest go in the order asked for, the first ahead of them and the dropped one never (%s)"
+	t.check(done.map(func(each: Array) -> String: return each[0]) == ["hurried", "first", "first too", "second", "last"],
+			"the rest go in the order asked for, the first ones ahead of them and the dropped one never (%s)"
 			% ", ".join(done.map(func(each: Array) -> String: return each[0])))
 	t.check(done.slice(1).all(func(each: Array) -> bool: return each[1] != OS.get_main_thread_id()), "on another thread")
 	# Dropped while a thread is at it: it ends with nobody waiting.
 	var began := Time.get_ticks_msec()
-	LongJobs.drop(holding[-1])
-	t.check(Time.get_ticks_msec() - began < 100, "dropping one that has begun waits for nothing")
+	var unbegun := LongJobs.drop(holding[-1])
+	t.check(not unbegun and Time.get_ticks_msec() - began < 100, "dropping one that has begun waits for nothing, and says so")
 	gate.post(LongJobs.most)
 	await _idle(t)
 	t.check(holding.all(LongJobs.is_done), "and its thread ends it")
@@ -104,8 +105,15 @@ static func _check_quit(t: Node) -> void:
 	var holding := await _hold(t, gate)
 	var ran := []
 	var waiting := LongJobs.start(func() -> void: ran.append(true))
-	gate.post(LongJobs.most)
+	# The running ones go on once the waiting one is let go: it stands waiting
+	# for them, so somebody else has to see to that.
+	var opener := Thread.new()
+	opener.start(func() -> void:
+		while not LongJobs._closing:
+			OS.delay_msec(1)
+		gate.post(LongJobs.most))
 	LongJobs.release()
+	opener.wait_to_finish()
 	t.check(LongJobs._threads.is_empty() and holding.all(LongJobs.is_done) and LongJobs.is_done(waiting) and ran.is_empty(),
 			"at quit the running ones end and the waiting one never begins")
 	var again := LongJobs.start(func() -> void: ran.append(true))

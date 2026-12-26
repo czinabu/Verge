@@ -166,7 +166,9 @@ date in the same PR.
   checking every polygon of every region the query may use, so a query
   over a whole map-sized mesh costs in proportion to the map, not the
   distance (about 2 ms on Ashfront's 31,000 polygons, and it was most of
-  the slowest game ticks). So `Raid` cuts every baked mesh of 3,000
+  the slowest game ticks). A map bakes its mesh with `await NavTiles.bake`:
+  at once on a server, and off the frame while a solo world goes up under
+  the lane (`smooth-trips.md`). `Raid` cuts every baked mesh of 3,000
   polygons or more into 48 m tiles right after `bake_navigation`
   (`NavTiles.split_all`: a `NavigationRegion3D` a tile under the baked
   region, which is switched off; the tiles share their border points, so

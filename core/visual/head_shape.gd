@@ -17,6 +17,8 @@ extends RefCounted
 ##
 ## Load with `const HeadShape := preload("res://core/visual/head_shape.gd")`.
 
+const LongJobs := preload("res://core/visual/long_jobs.gd")
+
 ## The pack's hair is all made on the first build's head: the middle of
 ## that head, where a cut lifts hair from.
 const HAIR_CENTRE := Vector3(0.0, 1.7, -0.01)
@@ -32,7 +34,7 @@ const LOD_MERGE_ANGLE := 25.0
 
 ## "build/part/cut/face" -> ArrayMesh, made once.
 static var _made := {}
-## The same keys -> the `Job` a worker still has (`prepare`).
+## The same keys -> the `Job` another thread has, or has done (`prepare`).
 static var _jobs := {}
 ## Build -> {node name: `Source`} of its head and the pack's hair, noted from
 ## the first body built (`learn`).
@@ -59,7 +61,7 @@ class Job extends RefCounted:
 	var bind: Variant = null
 	## Its surfaces (`MeshArrays.Draft`).
 	var surfaces := []
-	var task := -1
+	var work: LongJobs.Job
 
 
 ## Puts a look's hair and face on a body just instanced from
@@ -109,10 +111,10 @@ static func _source(node: MeshInstance3D) -> Source:
 	return source
 
 
-## Puts workers on what a look needs that is not made yet, so whoever is
-## dressed in it later (`dress`) does not wait: a crowd's heads are worked out
-## side by side while others are being dressed. True when there is nothing
-## left to wait for. Only for a build that is known (`learn`).
+## Has other threads (`LongJobs`) make what a look needs that is not made yet, so
+## whoever is dressed in it later (`dress`) does not wait: a crowd's heads are
+## worked out side by side while others are being dressed. True when there is
+## nothing left to wait for. Only for a build that is known (`learn`).
 static func prepare(build: String, specs: Array, face_id: String, face: Dictionary) -> bool:
 	var sources: Dictionary = _sources.get(build, {})
 	var ready := true
@@ -128,17 +130,17 @@ static func prepare(build: String, specs: Array, face_id: String, face: Dictiona
 		var job: Job = _jobs.get(key)
 		if job == null:
 			job = _ask(build, source, cut, face)
-			job.task = WorkerThreadPool.add_task(_work.bind(job), false, "A head shaped")
+			job.work = LongJobs.start(_work.bind(job), true)
 			_jobs[key] = job
-		if not WorkerThreadPool.is_task_completed(job.task):
+		if not LongJobs.is_done(job.work):
 			ready = false
 	return ready
 
 
-## Waits for the workers still on a head (`Look` calls it as it leaves).
+## Waits for the threads still on a head (`Look` calls it as it leaves).
 static func release() -> void:
 	for job: Job in _jobs.values():
-		WorkerThreadPool.wait_for_task_completion(job.task)
+		LongJobs.finish(job.work)
 	_jobs.clear()
 
 
@@ -155,7 +157,7 @@ static func _mesh(build: String, node: MeshInstance3D, cut: String, face_id: Str
 	if not _made.has(key):
 		var job: Job = _jobs.get(key)
 		if job != null:
-			WorkerThreadPool.wait_for_task_completion(job.task)
+			LongJobs.finish(job.work)
 			_jobs.erase(key)
 		else:
 			job = _ask(build, source, cut, face)

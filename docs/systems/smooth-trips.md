@@ -32,6 +32,14 @@ Home goes the same way: `HomeBase` raises itself a step a frame when it
 enters the tree under the lane (`rising`, `raised`), and is `Main.base` only
 once it stands, so `await` what opens it (`go_home`, `_open_base`).
 
+So does a world run in the game itself (from the base's war table with no
+server): `Raid.raise` puts it up under the lane (`Raid.going_up`), and
+`Main.start_raid` makes it `Main.raid` and takes your kit out of the stash
+only once it stands, so quitting on the way loses nothing. A test that starts
+one waits for `main.raid`, never a number of frames. Its vehicles are all
+rolled first and then put in one a step (`Raid._spawn_map_vehicles`): 21 of
+them at once were most of a 90 ms frame on Ashfront.
+
 ## A step at a time
 
 - While `Look.spread_dressing` is on, whatever builds asks for its turn
@@ -58,9 +66,17 @@ once it stands, so `await` what opens it (`go_home`, `_open_base`).
 
 ## On another core
 
-`await Look.off_thread(art, job)` runs `job` on a worker while the lane is up
-and at once otherwise, and gives back what it returns (null if `art` went).
+`await Look.off_thread(art, job)` runs `job` on another thread while the lane
+is up and at once otherwise, and gives back what it returns (null if `art`
+went).
 
+- The threads are the art's own (`LongJobs`, `core/visual/long_jobs.gd`), on
+  half the cores. **Nothing longer than a few milliseconds goes to the
+  engine's workers** (`WorkerThreadPool`): the physics step hands them its own
+  work every tick and waits until they have got through it, so with a piece
+  of armor on each of them a tick took 130 to 180 ms.
+- A job somebody stands waiting for is started `first`: ahead of the rest, and
+  in the order asked for among its like.
 - Numbers only: mesh arrays, noise, a kit's fit, letters. Never the scene
   tree, never the renderer, never a `load()` (one on a worker can wait for
   the main thread, which may be waiting for it): what a job reads from a file
@@ -73,21 +89,58 @@ and at once otherwise, and gives back what it returns (null if `art` went).
   one goes over a surface at a time (`KitMesh.raised`).
 - Collision cannot be made there: the physics server works on the main thread
   whoever asks.
-- A job given to the engine's workers any other way has to be waited for when
-  the game closes (`Look.finish_jobs`): one still running a script then hangs
-  the game or brings it down.
+- When what a job was for goes, let go of it (`LongJobs.drop`), never wait for
+  it in an `_exit_tree`: leaving a solo world held the picture 75 to 200 ms
+  for poses nobody would see.
+- When the game closes a job still running a script hangs it or brings it
+  down. `LongJobs.release` sees to the art's own; one given to the engine's
+  workers has to be waited for (`Look.finish_jobs`).
 - What comes out the same every visit is worked out once and kept by the
   numbers that went in (`MeshArrays.Kept`, `MeshArrays.alike`): the city's
   shapes and air lanes, what the shops' goods are simplified to
   (`Look._simplified`: 3.3 s of a worker again on every trip back, and the lane
   waited a second for it). Keep numbers, never a mesh or a picture: those hold
   the graphics card's memory for a place you are not in.
+- A world's walking map: `await NavTiles.bake(region, mesh)`. Only reading the
+  ground has to be on the main thread (60 ms, once a world and session); the
+  bake and the cut into tiles, 1.2 to 3 s, are not.
 - There are ready-made ones: `KitMesh.merged` and `raised` (scenery from kit
-  pieces), `Look.merge_spread` (`merge_pieces` for a place going up),
+  pieces), `Look.merge_spread` (`merge_pieces` for a place going up, levels
+  of detail included),
   `Look.noise_picture` and `noise_block`, `Look.letters`, `Look.gear_ready`
   (worn gear and helmets), `GroundDress.mark_arrays`, `Planet.horizon_arrays`,
   `Terrain.tile_arrays`, and `MeshArrays.joined`, `blocks` and `mesh_of` for
   many shapes as one mesh.
+
+## What a body puts on
+
+The face, the armor, the fit of the gear and the shadow of a body are built off
+the frame under the lane and all through play (`Look.on_workers`: `spread_dressing`
+or `in_play`): a soldier's kit made in the frame he came into view was one of
+up to a second, for each look in an army. In a test, a picture and behind the
+opening's still curtain all of it is there at once.
+
+- A new piece to wear is a recipe: a key and a `make` that touches no node
+  (`ActorSkin.frame_recipes`, `helmet_recipe`, `PackModel.recipes`), handed to
+  `GearShapes.prepare` and taken in once it is made. `GearShapes.cached` makes
+  it on the spot, for whoever cannot wait.
+- A body goes up in one step, and nobody puts anything on in that frame
+  (`ActorSkin._wear_frame`). What is big enough to be a step of its own goes on
+  after it, as armor does: an exo trooper's suit, half of the whole trooper
+  (`_put_suit_on`).
+- A face and hair nobody has worn yet are shaped before their body goes up
+  (`Look._face_ready`, `HeadShape.prepare`; up to 50 ms a soldier), and the
+  plain shape it stands in for the body with is not drawn meanwhile.
+- The body keeps what it had on until every new piece is there
+  (`ActorSkin._ready_to_wear`), then puts it on a step a frame. Whatever asks
+  what a body wears right after a change asks `awaits_gear` first; the lane
+  does (`Look.is_dressing`), and no far copy is taken of it meanwhile.
+- All of it is fitted to the body standing (`ActorSkin._skeleton_at`), never by
+  where the body is in the world: by the time a piece is made its body may lean,
+  or lie flat in flight, and would wear it crooked from then on.
+- What two bodies with the same build and kit share (the plates laid on the
+  body, the outline the arms keep clear of, how the gear hangs) is worked out
+  for the first and kept.
 
 ## What costs a long frame without looking like it
 
@@ -190,12 +243,14 @@ or for scripts alone, headless:
 godot --headless --path . res://tests/visual_check.tscn -- <dir> --trip-only --look --route plaza,home,plaza --home-wait 14 --slow 14
 ```
 
-`--route` takes `plaza`, `home` and any world's id, `--slow <ms>` names every
-build step over that, and `tools/profile/profile.gd --scene
-res://tests/visual_check.tscn` profiles one leg (`--profile-leg <n>`). Headless
-frames never take under 7 ms, one run of the same code can be twice as late as
-the next, and nothing about the graphics card shows: compare several runs on a
-quiet machine. Never run two at once: they share a port.
+`--route` takes `plaza`, `home` and any world's id (one straight from home is
+the solo trip), `--slow <ms>` names every build step over that, and
+`tools/profile/profile.gd --scene res://tests/visual_check.tscn` profiles one
+leg (`--profile-leg <n>`). The worlds have their armies in the field, whose
+bodies are most of what a trip to Ashfront dresses; `--bots 0` leaves them out.
+Headless frames never take under 7 ms, one run of the same code can be twice as
+late as the next, and nothing about the graphics card shows: compare several
+runs on a quiet machine. Never run two at once: they share a port.
 
 With a renderer (a window, or a virtual screen and software drawing) drop
 `--headless` and add `--render-thread separate`, or the drawing is counted as

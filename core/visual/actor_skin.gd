@@ -1018,13 +1018,15 @@ func _ready() -> void:
 			actor.get_meta("uniform", {}))
 	if built.is_empty():
 		return
+	if look.on_workers():
+		# Putting a body up is a step by itself: nobody dresses in this frame.
+		_wear_frame = Engine.get_process_frames()
 	var model: Node3D = built["model"]
 	_materials = built["materials"]
 	_suit_gear_on = Vector4(-1.0, -1.0, -1.0, -1.0)
 	_appearance = built.get("chosen", {})
 	add_child(model)
-	# Pack models face +Z. Actors face -Z.
-	rotation.y = PI
+	basis = STANDING
 
 	_player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _player:
@@ -1050,11 +1052,15 @@ func _ready() -> void:
 		_build_walker()
 	if def.get("creature", "") != "":
 		_build_creature(str(def["creature"]))
-	if def.get("suit", false):
-		_build_exo_suit()
 	if def.get("chassis", "") == "android":
 		_build_android(def.get("heavy_chassis", false), def.get("core_chassis", false))
 	_fold_hung_shadows(hung_from)
+	if skeleton and def.get("suit", false):
+		_suit_due = true
+		if look.on_workers():
+			_order("suit", "", [])
+		else:
+			_put_suit_on()
 	if def.get("regalia", "") != "":
 		_build_regalia(str(def["regalia"]))
 	if def.get("gear", "") != "":
@@ -1129,12 +1135,7 @@ func _ready() -> void:
 		_add_joint_limits(skeleton, def)
 		skeleton.skeleton_updated.connect(_note_head)
 
-	# The greybox capsule stays as the actor's body node, but draws nothing.
-	if actor.body_mesh:
-		actor.body_mesh.mesh = null
-		for child in actor.body_mesh.get_children():
-			if child is MeshInstance3D:
-				child.visible = false
+	take_plain(actor)
 	actor.health.damaged.connect(_on_damaged)
 	plate_wear = PlateWear.new(actor)
 	frame_draw_in = FrameDrawIn.new(actor)
@@ -1153,6 +1154,17 @@ func _ready() -> void:
 	_mark_storm()
 	# A bot far off is drawn as a baked copy (`FarBodies`).
 	_enlist_far.call_deferred()
+
+
+## Stops `actor`'s plain greybox shape being drawn: the capsule stays as its
+## body node, whose place and `visible` its skin goes by.
+static func take_plain(actor: Actor) -> void:
+	if actor.body_mesh == null:
+		return
+	actor.body_mesh.mesh = null
+	for child in actor.body_mesh.get_children():
+		if child is MeshInstance3D:
+			child.visible = false
 
 
 ## A body is several skinned parts (head, body, legs, feet), each of a few
@@ -1920,6 +1932,8 @@ func _update(delta: float) -> void:
 			actor.velocity, is_airborne() and not actor.is_dead and actor.vehicle == null)
 	_update_stowed()
 	_update_switch(delta)
+	if _suit_due:
+		_put_suit_on()
 	_update_helmet()
 	_update_lamp()
 	_update_shadow_body()
@@ -3266,8 +3280,7 @@ func _hang_at(part: Node3D, holder_name: String, bone_name: String, at: Vector3)
 ## space), so its blows swing it (`BeastAttack`); the walking skeleton has no
 ## arms, so the bone is added under the chest, square to the beast.
 func _hang_forelimb(part: Node3D, holder_name: String, shoulder: Vector3) -> void:
-	var to_skeleton := (_skeleton.global_transform.affine_inverse() * actor.global_transform)
-	var at := to_skeleton * shoulder
+	var at := _skeleton_at().affine_inverse() * shoulder
 	var bone_name := "Fore.L" if at.x > 0.0 else "Fore.R"
 	if _skeleton.find_bone(bone_name) < 0:
 		var chest := _skeleton.get_bone_global_rest(_skeleton.find_bone("Chest"))
@@ -3278,8 +3291,24 @@ func _hang_forelimb(part: Node3D, holder_name: String, shoulder: Vector3) -> voi
 ## Where a bone sits at rest, as the actor sees it.
 func _rest_at(bone_name: String) -> Vector3:
 	var bone := _skeleton.find_bone(bone_name)
-	var to_actor := actor.global_transform.affine_inverse()
-	return (to_actor * _skeleton.global_transform * _skeleton.get_bone_global_rest(bone)).origin
+	return (_skeleton_at() * _skeleton.get_bone_global_rest(bone)).origin
+
+
+## The skeleton's place in the actor's frame while this body stands in it. What
+## a body wears is fitted to it standing, and in play it goes on once the
+## workers are done, by when the body may lean, or lie flat in flight. Never by
+## way of the world, whose rounding would make every body's fit its own.
+func _skeleton_at() -> Transform3D:
+	var at := Transform3D.IDENTITY
+	var walk: Node3D = _skeleton
+	while walk != self:
+		at = walk.transform * at
+		walk = walk.get_parent_node_3d()
+	return Transform3D(STANDING, Vector3.ZERO) * at
+
+
+## How a standing body is turned in its actor: pack models face +Z, actors -Z.
+const STANDING := Basis(Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, -1.0))
 
 
 ## The Kiln Walker's own body (Caleb's call: not a stock model), built round
@@ -4376,6 +4405,22 @@ func _build_exo_suit() -> void:
 	_hang_at(pack, "PowerPack", "Chest", Vector3(0, chest.y - 0.1, chest.z + back.z + 0.14))
 
 
+## Whether an exo trooper is still without the suit.
+var _suit_due := false
+
+
+## The suit goes on: with the body, or in play and under the lane a step after
+## it (`_ready_to_wear`), since it is half the work of the whole trooper.
+func _put_suit_on() -> void:
+	if not _ready_to_wear("suit", "", func() -> Array: return []):
+		return
+	_suit_due = false
+	var from := _skeleton.get_child_count()
+	_build_exo_suit()
+	_fold_hung_shadows(from)
+	_mark_storm()
+
+
 ## The station automata's own body (Caleb's call: sleeker, more advanced
 ## machines, with the weapon built into the arm), round the scene's walking
 ## skeleton, whose own mesh is hidden: pale ceramic shells over a graphite
@@ -5302,8 +5347,8 @@ func body_build() -> String:
 	return str(_appearance.get("build", "m"))
 
 
-## What this body is about to put on and the workers are still building, by
-## where it goes ("helmet", "frame", "pack"): [its key, the recipes left].
+## What this body is about to put on, by where it goes ("helmet", "frame",
+## "pack", "suit"): [its key, the recipes the workers are still building].
 var _on_order := {}
 ## The frame in which a body last had something made or put on
 ## (`_wears_now`).
@@ -5323,9 +5368,7 @@ func _ready_to_wear(slot: String, key: String, recipes: Callable) -> bool:
 		return true
 	var order: Array = _on_order.get(slot, [])
 	if order.is_empty() or order[0] != key:
-		order = [key, recipes.call()]
-		_on_order[slot] = order
-		look.building(self)
+		order = _order(slot, key, recipes.call())
 	order[1] = (order[1] as Array).filter(func(recipe: Array) -> bool:
 			if not ArmorModel.G.prepare(recipe[0], recipe[1]):
 				return true
@@ -5336,6 +5379,15 @@ func _ready_to_wear(slot: String, key: String, recipes: Callable) -> bool:
 		return false
 	_drop_order(slot)
 	return true
+
+
+## Notes that `key` is to go on in `slot` once `recipes` are built: until it
+## has, the body is not done (`awaits_gear`).
+func _order(slot: String, key: String, recipes: Array) -> Array:
+	var order := [key, recipes]
+	_on_order[slot] = order
+	look.building(self)
+	return order
 
 
 ## One step of what bodies put on is done a frame, and more while the frame
@@ -5571,8 +5623,9 @@ static func _lay_run(waiting: Array) -> void:
 func _exit_tree() -> void:
 	for slot: String in _on_order.keys():
 		_drop_order(slot)
-	if _lay_task != null:
-		LongJobs.drop(_lay_task)
+	# Back in the tree it waits for one a thread is already at, and asks anew
+	# for one that never began.
+	if _lay_task != null and LongJobs.drop(_lay_task):
 		_lay_task = null
 
 
@@ -5924,7 +5977,7 @@ func _lay_straps(paths: Array) -> void:
 		return
 	# The fit is worked out in the actor's frame at rest: into the
 	# skeleton's own space, where a skinned mesh is made.
-	var to_skeleton := _skeleton.global_transform.affine_inverse() * actor.global_transform
+	var to_skeleton := _skeleton_at().affine_inverse()
 	var st := SurfaceTool.new()
 	st.set_skin_weight_count(SurfaceTool.SKIN_4_WEIGHTS)
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -8949,12 +9002,11 @@ func _hang(part: Node3D, holder_name: String, bone_name: String, offset: Vector3
 	var holder := Node3D.new()
 	holder.name = holder_name
 	holder.add_child(part)
-	var to_actor := actor.global_transform.affine_inverse()
 	if bone < 0:
 		add_child(holder)
-		holder.transform = global_transform.affine_inverse() * actor.global_transform * Transform3D(Basis.IDENTITY, fallback)
+		holder.transform = Transform3D(STANDING.inverse(), Vector3.ZERO) * Transform3D(Basis.IDENTITY, fallback)
 		holder.set_meta("rest", holder.transform)
-		holder.set_meta("bone_at", to_actor * global_transform)
+		holder.set_meta("bone_at", Transform3D(STANDING, Vector3.ZERO))
 		return holder
 	var attach := BoneAttachment3D.new()
 	attach.name = holder_name
@@ -8963,7 +9015,7 @@ func _hang(part: Node3D, holder_name: String, bone_name: String, offset: Vector3
 	attach.add_child(holder)
 	holder.name = "Part"
 	# Where the bone sits at rest, as the actor sees it, and where the part goes.
-	var bone_at := to_actor * _skeleton.global_transform * _skeleton.get_bone_global_rest(bone)
+	var bone_at := _skeleton_at() * _skeleton.get_bone_global_rest(bone)
 	var want := Transform3D(Basis.IDENTITY, bone_at.origin + offset)
 	holder.transform = bone_at.affine_inverse() * want
 	# What moving the part up the body (actor frame) is, in the holder's parent.

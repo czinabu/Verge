@@ -423,7 +423,7 @@ date in the same PR.
   a portal that goes on, home from a visited base) rides it too
   (`Main._lane_trip`): the lane runs `quick_trip` seconds, then the place is
   built under it. A trip that goes on while the lane runs turns it toward
-  the new place.The lane runs on,
+  the new place. The lane runs on,
   cruising, until the place under it stands and is dressed
   (`Main._still_dressing`; `dress_wait`, 30 s, is only a safety for a build
   that never ends) and then until it draws smoothly (Caleb: "the teleporting

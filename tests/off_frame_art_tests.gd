@@ -1,13 +1,14 @@
 extends RefCounted
 ## Art worked out on other cores while a place goes up under the lane
 ## (`Look.off_thread`) is the art worked out in the frame that asks: noise
-## pictures, merged scenery, ground kept for the next visit, a gun's mounts,
-## a worn kit's fit, a sign's letters. And nothing is left waiting for a
-## place that went meanwhile, or running when the game quits.
+## pictures, merged scenery, a vehicle's pieces, ground kept for the next
+## visit, a gun's mounts, a worn kit's fit, a sign's letters. And nothing is
+## left waiting for a place that went meanwhile, or running when the game quits.
 ## `-- --groups off_frame_art` runs just these.
 
 const SkinScript := preload("res://core/visual/actor_skin.gd")
 const WornFit := preload("res://core/visual/worn_fit.gd")
+const VehicleScript := preload("res://core/vehicle/vehicle.gd")
 
 
 static func run(t: Node) -> void:
@@ -16,6 +17,8 @@ static func run(t: Node) -> void:
 	Look.enabled = true
 	await _check_noise(t)
 	await _check_scenery(t)
+	await _check_vehicle(t)
+	await _check_showroom(t)
 	await _check_ground(t)
 	await _check_gun(t)
 	await _check_kit(t)
@@ -98,6 +101,68 @@ static func _check_scenery(t: Node) -> void:
 	for node in made:
 		node.free()
 	art.free()
+
+
+## A vehicle's hundred pieces, merged, and the levels of detail of what is made
+## of them.
+static func _check_vehicle(t: Node) -> void:
+	var made := []
+	var frames := []
+	for spread: bool in [false, true]:
+		Look._lod_meshes.clear()
+		Look.spread_dressing = spread
+		var rover: Node3D = VehicleScript.new()
+		rover.setup("rover_warden")
+		t.add_child(rover)
+		var model := rover.get_node("Model")
+		await _until(t, func() -> bool: return model.has_meta("dressed"))
+		var began := Engine.get_process_frames()
+		await _until(t, func() -> bool: return not Look.is_dressing())
+		frames.append(Engine.get_process_frames() - began)
+		made.append(_drawn(model))
+		rover.free()
+	Look.spread_dressing = false
+	var levels: int = made[0].filter(func(piece: Array) -> bool: return piece[3] > 0).size()
+	t.check(frames[0] == 0 and frames[1] > 0 and made[0] == made[1] and levels > 0,
+			"a rover's pieces merged over %d frames are the ones merged at once (%d meshes, %d with levels of detail)" % [
+			frames[1], made[0].size(), levels])
+
+
+## One on show for good, as in a showroom, is baked whole: its pieces go into
+## that and nothing else, under the lane too.
+static func _check_showroom(t: Node) -> void:
+	var made := []
+	for spread: bool in [false, true]:
+		Look.spread_dressing = spread
+		var rover: Node3D = VehicleScript.new()
+		rover.setup("rover_warden")
+		var model := Node3D.new()
+		model.name = "Model"
+		model.add_child(rover.build_visual())
+		rover.free()
+		var display := Node3D.new()
+		display.set_meta("display_item", "rover_warden")
+		display.set_meta("still", 40.0)
+		display.add_child(model)
+		t.add_child(display)
+		await _until(t, func() -> bool: return model.has_meta("dressed"))
+		await _until(t, func() -> bool: return not Look.is_dressing())
+		made.append(_drawn(model))
+		display.free()
+	Look.spread_dressing = false
+	var baked: int = made[0].filter(func(piece: Array) -> bool: return piece[0].begins_with("Still")).size()
+	t.check(made[0] == made[1] and baked > 2 and made[0].all(func(piece: Array) -> bool: return not "Merged" in piece[0]),
+			"a rover on show is baked the same over frames as at once (%d of its %d meshes)" % [baked, made[0].size()])
+
+
+## What is drawn under `model`: each mesh by where it hangs, its corners, what
+## it is made of and how many levels of detail it has.
+static func _drawn(model: Node) -> Array:
+	return model.find_children("*", "MeshInstance3D", true, false).map(func(piece: MeshInstance3D) -> Array:
+		var worn := Look._piece_material(piece) as ShaderMaterial
+		var levels: Array = RenderingServer.mesh_get_surface(piece.mesh.get_rid(), 0).get("lods", [])
+		return [str(model.get_path_to(piece)).get_slice("@", 0), hash(piece.mesh.surface_get_arrays(0)),
+				Look._material_key(Look._piece_material(piece)) if worn == null else str(worn.get_shader_parameter("base_color")), levels.size()])
 
 
 static func _check_ground(t: Node) -> void:

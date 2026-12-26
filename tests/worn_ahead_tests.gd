@@ -1,11 +1,14 @@
 extends RefCounted
 ## Worn gear built ahead on workers (`GearShapes.prepare`): the same piece as
 ## one built in the frame that asks, with nothing left of it to work out, and
-## never waited for. `-- --groups worn_ahead` runs just these.
+## never waited for. And what a body in play does until its armor, its face or
+## its suit is there. `-- --groups worn_ahead` runs just these.
 
 const SkinScript := preload("res://core/visual/actor_skin.gd")
 const GearShapes := preload("res://core/visual/gear_shapes.gd")
 const PackModel := preload("res://core/visual/pack_model.gd")
+const HeadShape := preload("res://core/visual/head_shape.gd")
+const LongJobs := preload("res://core/visual/long_jobs.gd")
 
 
 static func run(t: Node) -> void:
@@ -67,6 +70,8 @@ static func run(t: Node) -> void:
 	GearShapes._built.erase("test:slow")
 	await _check_finishes(t)
 	await _check_put_on(t)
+	await _check_face(t)
+	await _check_suit(t)
 
 
 ## With a display the finishes wear pictures (`GearShapes.drawn`), which no
@@ -101,15 +106,17 @@ static func _check_finishes(t: Node) -> void:
 
 ## A body in play (`Look.in_play`) puts on armor nobody has worn yet: it keeps
 ## what it had on until every piece is built, and stands as if it had all been
-## done at once.
+## done at once. By then it may be lying flat in flight, which changes nothing.
 static func _check_put_on(t: Node) -> void:
 	var was := [Look.enabled, Look.in_play]
 	Look.enabled = true
 	var recipes := SkinScript.frame_recipes("frame_bulwark", "", "rm")
 	var worn: Array[Dictionary] = []
-	for in_play: bool in [false, true]:
+	for how: String in ["standing", "in play", "flying"]:
+		var in_play := how == "in play"
 		var actor := Actor.new()
 		t.add_child(actor)
+		actor.position = Vector3(0.0, 0.0, 70.0 * worn.size())
 		actor.set_physics_process(false)
 		actor.frame_id = "frame_trooper"
 		Look.in_play = false
@@ -123,6 +130,8 @@ static func _check_put_on(t: Node) -> void:
 		SkinScript.WeaponArm._worn_learned.clear()
 		Look.in_play = in_play
 		actor.frame_id = "frame_bulwark"
+		if how == "flying":
+			skin.transform = Transform3D(Basis(Vector3.RIGHT, -1.4) * skin.basis, Vector3(0.1, 0.9, 0.0))
 		skin._update_frame()
 		if in_play:
 			t.check(skin._frame_id.begins_with("frame_trooper") and skin.awaits_gear() and Look.is_building(skin),
@@ -140,14 +149,15 @@ static func _check_put_on(t: Node) -> void:
 		await _until(t, func() -> bool: return skin._lay_jobs.is_empty() and not Look.is_dressing())
 		await t.frames(3)
 		worn.append({
-			"pieces": skin._frame_parts.map(func(part: BoneAttachment3D) -> Array: return [part.bone_name, _meshes(part).size()]),
+			"pieces": skin._frame_parts.map(func(part: BoneAttachment3D) -> Array:
+				return [part.bone_name, _meshes(part).size(), (part.get_child(0) as Node3D).transform]),
 			"laid": skin._frame_laid.map(func(laid: MeshInstance3D) -> Array: return MeshArrays.of(laid.mesh, 0)),
 			"outline": skin.arm._trunk.duplicate(),
 		})
 		actor.free()
 	for what: String in worn[0]:
-		t.check(not worn[0][what].is_empty() and worn[0][what] == worn[1][what],
-				"its %s either way (%d)" % [{"pieces": "same pieces hang", "laid": "plates lie on the body the same",
+		t.check(not worn[0][what].is_empty() and worn[0][what] == worn[1][what] and worn[0][what] == worn[2][what],
+				"its %s every way (%d)" % [{"pieces": "same pieces hang in the same places", "laid": "plates lie on the body the same",
 				"outline": "arm keeps clear of the same outline"}[what], worn[0][what].size()])
 	# Taken off again before it is there.
 	Look.in_play = true
@@ -170,6 +180,75 @@ static func _check_put_on(t: Node) -> void:
 	quick.free()
 	t.check(not Look.is_dressing(), "nor is it once the body is gone")
 	GearShapes.release()
+	Look.enabled = was[0]
+	Look.in_play = was[1]
+
+
+## A body in play with a face and hair nobody has worn yet: nothing of it is
+## drawn until they are shaped, and then it has the ones shaped at once.
+static func _check_face(t: Node) -> void:
+	var was := [Look.enabled, Look.in_play]
+	Look.enabled = true
+	var heads := []
+	for in_play: bool in [false, true]:
+		await _until(t, func() -> bool: return LongJobs._begun == 0 and LongJobs._waiting.is_empty())
+		HeadShape._made.clear()
+		Look.in_play = in_play
+		var actor := Actor.new()
+		actor.set_meta("appearance", {"build": "f", "face": "square", "style": "bob"})
+		var gate := Semaphore.new()
+		var holding := range(LongJobs.most).map(func(_i: int) -> LongJobs.Job: return LongJobs.start(gate.wait))
+		t.add_child(actor)
+		actor.set_physics_process(false)
+		for i in 3:
+			await t.get_tree().process_frame
+		if in_play:
+			t.check(not actor.has_node("Skin") and actor.body_mesh.mesh == null and Look.is_dressing(),
+					"a face nobody has worn is shaped elsewhere, with the plain shape it stands in for not drawn")
+		else:
+			t.check(actor.has_node("Skin"), "out of play it is shaped at once")
+		gate.post(LongJobs.most)
+		await _until(t, func() -> bool: return holding.all(LongJobs.is_done) and actor.has_node("Skin") and not Look.is_dressing())
+		var skeleton := actor.find_child("Skeleton3D", true, false) as Skeleton3D
+		heads.append(skeleton.get_children().filter(func(part: Node) -> bool: return part is MeshInstance3D and part.visible) \
+				.map(func(part: MeshInstance3D) -> Array: return [part.name, range(part.mesh.get_surface_count()).map(
+						func(surface: int) -> Array: return MeshArrays.of(part.mesh, surface))]))
+		actor.free()
+	t.check(heads[0].size() >= 4 and heads[0] == heads[1], "and the body has the same head and hair on it (%d parts)" % heads[0].size())
+	Look.enabled = was[0]
+	Look.in_play = was[1]
+
+
+## An exo trooper in play gets the suit a step after the body.
+static func _check_suit(t: Node) -> void:
+	var was := [Look.enabled, Look.in_play]
+	Look.enabled = true
+	var suits := []
+	for in_play: bool in [false, true]:
+		Look.in_play = false
+		var actor := Actor.new()
+		actor.set_meta("look", "exo")
+		actor.set_meta("appearance", {"build": "m"})
+		t.add_child(actor)
+		actor.position = Vector3(40.0 * suits.size(), 0.0, 0.0)
+		actor.set_physics_process(false)
+		Look.in_play = in_play
+		Look.dress_actor_now(actor)
+		var skin: Node = actor.get_node("Skin")
+		if in_play:
+			t.check(skin.hung_shadow() == null and skin.awaits_gear() and not skin.can_go_far(),
+					"an exo trooper's body is up first, and is not done without the suit")
+		else:
+			t.check(skin.hung_shadow() != null, "out of play the suit is on at once")
+		await _until(t, func() -> bool: return not skin.awaits_gear() and not Look.is_dressing())
+		suits.append(skin._hung_pieces.map(func(piece: MeshInstance3D) -> Array:
+			var holder: Node = piece
+			while not holder is BoneAttachment3D:
+				holder = holder.get_parent()
+			return [(holder as BoneAttachment3D).bone_name, (holder.get_child(0) as Node3D).transform, piece.transform, MeshArrays.of(piece.mesh, 0)]))
+		suits[-1].append(MeshArrays.of(skin.hung_shadow().mesh, 0))
+		actor.free()
+	t.check(suits[0].size() > 20 and suits[0] == suits[1], "the suit then sits the same, with the same shadow (%d pieces)" % (suits[0].size() - 1))
 	Look.enabled = was[0]
 	Look.in_play = was[1]
 

@@ -55,9 +55,17 @@ static func _check_same_world(t: Node, id: String) -> void:
 					"until it stands (%d frames)" % (Engine.get_process_frames() - began))
 		else:
 			t.check(stands[0] and held, "%s stands at once anywhere else" % world.display_name)
-		Look.spread_dressing = false
 		raid.start(world, SEED, [], {}, "", 0)
-		made.append(_census(raid))
+		var census := _census(raid)
+		var parked := raid.vehicles.size()
+		await _until(t, func() -> bool: return not Look.is_dressing())
+		if not raid._parking.is_empty():
+			t.check(parked < raid.vehicles.size() if spread else parked == raid.vehicles.size(),
+					"and its vehicles are put in %s (%d of %d)" % ["one at a time" if spread else "with everyone else", parked, raid.vehicles.size()])
+		census["vehicles"] = raid._parking.map(func(spot: Dictionary) -> String:
+			return "%s on %s" % [spot.vehicle.item_id if raid._at_spot(spot) else "nothing", spot.marker.global_position])
+		Look.spread_dressing = false
+		made.append(census)
 		await t._end_raid(raid)
 	for what: String in made[0]:
 		t.check(made[0][what] == made[1][what], "the same %s either way" % what)
@@ -78,7 +86,6 @@ static func _census(raid: Raid) -> Dictionary:
 		"ground to walk on": [mesh.vertices, polygons],
 		"tiles of it": NavTiles.around(region.get_navigation_map(), Vector3.ZERO, Vector3.ZERO, 5000.0).size(),
 		"people, each where they stood": under.call("actors"),
-		"vehicles": under.call("vehicles"),
 		"caches with the same in them": raid._caches.map(func(entry: Dictionary) -> String:
 			return "%s %s" % [entry.container.global_position, entry.container.items]),
 	}

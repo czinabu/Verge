@@ -1026,6 +1026,9 @@ func _open_base(stash: Array, loadout: Dictionary, owner_name: String, upgrades:
 		_raising_stale = false
 		hub.freshen()
 		await fresh.raised
+		# Called off in the very frame it stood (`leave_base`): on its way out.
+		if _raising != fresh:
+			return
 		_raising = null
 	hub.close()
 	base = fresh
@@ -1736,11 +1739,15 @@ func start_raid(world_id: String, drop := "") -> void:
 	# lane it goes up over many frames, the lane staying over it, and is
 	# `raid` only once it stands (as a base is, `_open_base`).
 	leave_base()
-	_raising_world = world.new_raid()
-	_raising_world.name = "Raid"
-	add_child(_raising_world)
-	await _raising_world.raise(world, raid_seed)
-	raid = _raising_world
+	var fresh := world.new_raid()
+	fresh.name = "Raid"
+	_raising_world = fresh
+	add_child(fresh)
+	await fresh.raise(world, raid_seed)
+	# Called off in the very frame it stood (`leave_base`): on its way out.
+	if _raising_world != fresh:
+		return
+	raid = fresh
 	_raising_world = null
 	hub.close()
 	# DEV MODE

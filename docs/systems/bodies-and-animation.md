@@ -1578,11 +1578,12 @@ third person bend the same.
   raider kit, a warlord made one) is posed off in a world of its own (kept
   for the next bake, since a new `SubViewport` waits on the renderer), and
   each pose merged into one mesh coloured per vertex and simplified to
-  `FarBodies.triangles` on a worker thread. The main thread only catches
+  `FarBodies.triangles` on a thread of the art's own (`LongJobs`,
+  `smooth-trips.md`). The main thread only catches
   a pose (`PoseBaker.snapshot`: each skinned part's bind transforms,
   worked out from its skeleton as `Skeleton3D` works them out, its place
   in the body and its colours); posing the parts, merging and simplifying
-  (`build`, `simplified`) run on the worker, which poses a skinned part
+  (`build`, `simplified`) run on that thread, which poses a skinned part
   exactly as `bake_mesh_from_current_skeleton_pose` does. The pose is
   caught in the skeleton's `skeleton_updated` (`PoseBaker._grab`): only
   then do its bones hold the modifiers' work (`WeaponArm.Hook`), which

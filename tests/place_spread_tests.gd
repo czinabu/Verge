@@ -2,11 +2,13 @@ extends RefCounted
 ## A place raised a little a frame under the lane between worlds
 ## (`Look.spread_dressing`), its numbers worked out on other cores, is the
 ## very place built at once: the same solid shapes, the same marks the game
-## looks for, the same things drawn, each where it was. The launch worlds and
-## the base. `-- --groups place_spread` runs just these.
+## looks for, the same things drawn, each where it was, and no error logged on
+## the way that the other does not log. The launch worlds and the base.
+## `-- --groups place_spread` runs just these.
 
 const BaseUpgrades := preload("res://core/base/base_upgrades.gd")
 const GearShapes := preload("res://core/visual/gear_shapes.gd")
+const ErrorSpam := preload("res://tests/error_spam_tests.gd")
 
 ## What keeps time by the wall clock (Ashfront's giants, its drifting
 ## shafts of sun): only counted, whatever it is doing.
@@ -36,7 +38,9 @@ static func run(t: Node) -> void:
 ## the place to look at once it is in the tree.
 static func _compare(t: Node, title: String, start: Callable, make: Callable) -> void:
 	var built: Array[Dictionary] = []
+	var logged: Array[ErrorSpam.ErrorCount] = []
 	for spread: bool in [false, true]:
+		logged.append(ErrorSpam.watch())
 		var root: Node = make.call()
 		# Held still, so what moves is where it was put.
 		root.process_mode = Node.PROCESS_MODE_DISABLED
@@ -56,6 +60,9 @@ static func _compare(t: Node, title: String, start: Callable, make: Callable) ->
 		built.append(_census(place))
 		root.queue_free()
 		await t.frames(3)
+		OS.remove_logger(logged[-1])
+	t.check(logged[1].count <= logged[0].count, "%s: nothing goes wrong on the way (%d errors at once, %d raised: %s)" % [
+			title, logged[0].count, logged[1].count, logged[1].said()])
 	for part: String in built[0]:
 		var off := _apart(built[0][part], built[1][part])
 		for line: String in off.slice(0, 6):

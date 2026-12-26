@@ -849,8 +849,8 @@ var file_patience_ms := 1500
 ## The place the lane is taking you to (a world's id, "" for home): nothing
 ## is built under the lane until its files are in and its map worked out.
 var awaited_place := ""
-## Maps being worked out ahead (`WorldDef.prepare_map`): place -> the pool's
-## task. A build that came to one before it was done would stop on it.
+## Maps being worked out ahead (`WorldDef.prepare_map`): place -> its job. A
+## build that came to one before it was done would stop on it.
 var _maps_due := {}
 ## The builds of the people in the places asked for, to be learned
 ## (`learn_build`) once the files are in.
@@ -1436,6 +1436,8 @@ func _dress_when_ready(dress: Callable, id: int) -> void:
 	# displays and props within the frame's slice too: a plaza's shop
 	# displays all dressed on its first frame were a long one.
 	var spread := spread_dressing
+	if on_workers():
+		await _face_ready(instance_from_id(id) as Actor)
 	if spread:
 		await _turn()
 	var node := instance_from_id(id) as Node
@@ -1583,11 +1585,14 @@ static func merge_pieces(root: Node3D, keep_named := false, alike := false, lods
 
 ## `merge_pieces` for a place going up under the lane: the merging itself
 ## runs on another thread and each merged mesh goes in on a step of its own
-## (`breathe`). Anywhere else it is `merge_pieces`. Awaited; `root` may still
-## be out of the tree, which spares its pieces the way in and out of it.
-func merge_spread(root: Node3D, keep_named := false, alike := false) -> void:
+## (`breathe`). Anywhere else it is `merge_pieces`. Awaited, by whoever goes on
+## to use the merged meshes; `root` may still be out of the tree, which spares
+## its pieces the way in and out of it.
+func merge_spread(root: Node3D, keep_named := false, alike := false, lods := false) -> void:
 	if not spread_dressing:
-		merge_pieces(root, keep_named, alike)
+		merge_pieces(root, keep_named, alike, lods)
+		return
+	if not await breathe(root):
 		return
 	var found := {}
 	var pieces := root.get_children()
@@ -1604,8 +1609,13 @@ func merge_spread(root: Node3D, keep_named := false, alike := false) -> void:
 	var joined: Variant = await off_thread(root, func() -> Array: return parts.map(MeshArrays.joined))
 	if joined == null:
 		return
+	var meshes: Array[ArrayMesh] = []
 	for i in groups.size():
-		_put_merged(root, groups[i], _mesh_of(joined[i], _piece_material(groups[i][1][0])))
+		meshes.append(_mesh_of(joined[i], _piece_material(groups[i][1][0])))
+	if lods and not await _give_lods(root, meshes):
+		return
+	for i in groups.size():
+		_put_merged(root, groups[i], meshes[i])
 		if not await breathe(root):
 			return
 
@@ -2009,9 +2019,9 @@ static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = [])
 	var binds := {}
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
-	var bones := PackedInt32Array()
-	var weights := PackedFloat32Array()
 	var indices := PackedInt32Array()
+	# The bind of each surface taken, and how many corners it has.
+	var bound: Array[Vector2i] = []
 	for node: Variant in attaches:
 		var attach := node as BoneAttachment3D
 		if attach == null or attach.get_parent() != skeleton or attach.use_external_skeleton:
@@ -2030,22 +2040,25 @@ static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = [])
 			while at != attach:
 				place = (at as Node3D).transform * place
 				at = at.get_parent()
-			var turn := place.basis.inverse().transposed()
+			# A stretched piece's normals come out longer or shorter, which the
+			# mesh does not keep.
+			var turn := Transform3D(place.basis.inverse().transposed(), Vector3.ZERO)
 			if not binds.has(bone):
 				binds[bone] = skin.get_bind_count()
 				skin.add_bind(bone, Transform3D.IDENTITY)
-			var bind: int = binds[bone]
 			for s in piece.mesh.get_surface_count():
 				var arrays := MeshArrays.of(piece.mesh, s)
 				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-				var own_normals: Variant = arrays[Mesh.ARRAY_NORMAL]
-				var has_normals := own_normals is PackedVector3Array and (own_normals as PackedVector3Array).size() == points.size()
 				var base := verts.size()
-				for v in points.size():
-					verts.append(place * points[v])
-					normals.append((turn * (own_normals as PackedVector3Array)[v]).normalized() if has_normals else Vector3.UP)
-					bones.append_array([bind, 0, 0, 0])
-					weights.append_array([1.0, 0.0, 0.0, 0.0])
+				verts.append_array(place * points)
+				bound.append(Vector2i(binds[bone], points.size()))
+				var own_normals: Variant = arrays[Mesh.ARRAY_NORMAL]
+				if own_normals is PackedVector3Array and (own_normals as PackedVector3Array).size() == points.size():
+					normals.append_array(turn * (own_normals as PackedVector3Array))
+				else:
+					normals.resize(verts.size())
+					for v in range(base, verts.size()):
+						normals[v] = Vector3.UP
 				var own_index: Variant = arrays[Mesh.ARRAY_INDEX]
 				if own_index is PackedInt32Array and not (own_index as PackedInt32Array).is_empty():
 					for v: int in own_index:
@@ -2056,6 +2069,19 @@ static func hung_shadow(skeleton: Skeleton3D, attaches: Array, skip: Array = [])
 			used.append(piece)
 	if used.size() < 2:
 		return []
+	# Four bones a corner, of which only the first holds it.
+	var bones := PackedInt32Array()
+	bones.resize(verts.size() * 4)
+	bones.fill(0)
+	var weights := PackedFloat32Array()
+	weights.resize(verts.size() * 4)
+	weights.fill(0.0)
+	var slot := 0
+	for surface in bound:
+		for v in surface.y:
+			bones[slot] = surface.x
+			weights[slot] = 1.0
+			slot += 4
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = verts
@@ -2258,20 +2284,51 @@ static var _lod_meshes := {}
 ## makes them, or `mesh` itself when it is small. The same shape is made
 ## once (`_lod_meshes`).
 static func _with_lods(mesh: ArrayMesh) -> ArrayMesh:
+	var key := _lod_key(mesh)
+	if key < 0:
+		return mesh
+	if not _lod_meshes.has(key):
+		_lod_meshes[key] = _levels_of(MeshArrays.of(mesh, 0), mesh.surface_get_material(0), mesh.surface_get_format(0)).get_mesh()
+	return _lod_meshes[key]
+
+
+## `mesh` in `_lod_meshes`: its points and its material. -1 for a small one.
+static func _lod_key(mesh: ArrayMesh) -> int:
 	var arrays := MeshArrays.of(mesh, 0)
 	var index: Variant = arrays[Mesh.ARRAY_INDEX]
 	if index == null or (index as PackedInt32Array).size() / 3 <= LOD_FROM:
-		return mesh
+		return -1
 	var mat := mesh.surface_get_material(0)
-	var key := hash([arrays[Mesh.ARRAY_VERTEX], index, mat.get_instance_id() if mat != null else 0])
-	if _lod_meshes.has(key):
-		return _lod_meshes[key]
+	return hash([arrays[Mesh.ARRAY_VERTEX], index, mat.get_instance_id() if mat != null else 0])
+
+
+## The levels worked out, on any thread; `get_mesh` is the main thread's.
+static func _levels_of(arrays: Array, mat: Material, format: int) -> ImporterMesh:
 	var made := ImporterMesh.new()
-	made.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mat, "", mesh.surface_get_format(0))
+	made.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mat, "", format)
 	made.generate_lods(25.0, 0.0, [])
-	var out := made.get_mesh()
-	_lod_meshes[key] = out
-	return out
+	return made
+
+
+## `_with_lods` for each of `meshes`, in place, the levels nobody has made yet
+## worked out on another thread. Awaited; false if `root` went meanwhile.
+func _give_lods(root: Node, meshes: Array[ArrayMesh]) -> bool:
+	var due := {}
+	for mesh in meshes:
+		var key := _lod_key(mesh)
+		if key >= 0 and not _lod_meshes.has(key):
+			due[key] = _levels_of.bind(MeshArrays.of(mesh, 0), mesh.surface_get_material(0), mesh.surface_get_format(0))
+	if not due.is_empty():
+		var made: Variant = await off_thread(root, func() -> Array: return due.values().map(func(work: Callable) -> ImporterMesh: return work.call()))
+		if made == null:
+			return false
+		for i in due.size():
+			# The same shape may have been made for another meanwhile.
+			if not _lod_meshes.has(due.keys()[i]):
+				_lod_meshes[due.keys()[i]] = (made[i] as ImporterMesh).get_mesh()
+	for i in meshes.size():
+		meshes[i] = _with_lods(meshes[i])
+	return true
 
 
 ## A plain material by what it is set to (every stored property), so two
@@ -4632,10 +4689,36 @@ func dress_actor_now(actor: Actor) -> void:
 
 
 ## Has workers make what is slow about a person's look, and what their build
-## shares, before they are dressed in it (`Human.prepare`): ask for a whole crowd at once, then
-## again before dressing each. True when they can be dressed without a wait.
+## shares, before they are dressed in it (`Human.prepare`): ask for a whole
+## crowd ahead, then again before dressing each. True when they can be dressed
+## without a wait.
 func prepare_person(appearance: Dictionary) -> bool:
 	return not enabled or Human.prepare(self, appearance)
+
+
+## Waits, the frames going on, until other threads have shaped the face and hair
+## of whoever `body` is to be drawn as (`prepare_person`): up to 50 ms for each
+## soldier with ones nobody wore before. The plain shape it stands in for the
+## body with is not drawn meanwhile. For a body that is no person, or one with
+## nothing left to make, there is no wait.
+func _face_ready(body: Actor) -> void:
+	if body == null or body.has_node("Skin"):
+		return
+	var who := _person(SKINS.get(body.get_meta("look", DEFAULT_SKIN), SKINS[DEFAULT_SKIN]), body.get_meta("appearance", {}),
+			String(body.name), body.get_meta("uniform", {}))
+	if who.is_empty():
+		return
+	# Even asking for a face takes up to 8 ms the first time, and an army asks
+	# in one frame.
+	if spread_dressing:
+		await _turn()
+	if not is_instance_valid(body) or prepare_person(who):
+		return
+	ActorSkin.take_plain(body)
+	_off_frame += 1
+	while is_instance_valid(body) and on_workers() and not prepare_person(who):
+		await get_tree().process_frame
+	_off_frame -= 1
 
 
 func _dress_actor(actor: Actor) -> void:
@@ -4670,24 +4753,32 @@ func set_appearance(actor: Actor, appearance: Variant) -> void:
 	_dress_actor(actor)
 
 
+## The person a skin of people (`def`, its entry in `SKINS`) is drawn as: the
+## `appearance` chosen, or for anyone who has chosen none a steady random look
+## picked by `who`, in `uniform` when one is given ("top" and "bottom"
+## `Human.CLOTH_COLORS` indices, an army's). {} for a skin that is no person.
+static func _person(def: Dictionary, appearance: Dictionary, who: String, uniform: Dictionary) -> Dictionary:
+	if not def.has("people"):
+		return {}
+	if not appearance.is_empty():
+		return Human.sanitize(appearance)
+	var chosen := Human.for_name(who, def["people"])
+	if uniform.is_empty():
+		return chosen
+	chosen.merge(uniform, true)
+	return Human.sanitize(chosen)
+
+
 ## The model a skin wears, with its materials made: {"model": Node3D,
 ## "materials": Array[ShaderMaterial], "chosen": the person's appearance (empty
 ## for a skin that is not a person)}, or {} when the art is missing.
-## `appearance` only matters for skins of people; `who` picks a steady random
-## look for anyone who has not chosen one, dressed in `uniform` ("top" and
-## "bottom" `Human.CLOTH_COLORS` indices, an army's) when one is given.
+## `appearance` and `uniform` only matter for skins of people (`_person`);
+## `who` picks their look, or which of its models another skin wears.
 func character(skin_name: String, appearance: Dictionary = {}, who := "", uniform: Dictionary = {}) -> Dictionary:
 	var def: Dictionary = SKINS.get(skin_name, SKINS[DEFAULT_SKIN])
 	var model: Node3D
-	var chosen := {}
-	if def.has("people"):
-		if not appearance.is_empty():
-			chosen = Human.sanitize(appearance)
-		else:
-			chosen = Human.for_name(who, def["people"])
-			if not uniform.is_empty():
-				chosen.merge(uniform, true)
-				chosen = Human.sanitize(chosen)
+	var chosen := _person(def, appearance, who, uniform)
+	if not chosen.is_empty():
 		model = Human.build(self, chosen)
 	else:
 		var scenes: Array = def["scenes"]
@@ -8391,14 +8482,18 @@ func _dress_vehicle(vehicle: Node3D) -> void:
 		else:
 			mesh_node.material_override = _worn(source, wear, 0.7, vehicle_finish(source),
 					absf(_relative(model, mesh_node).basis.get_scale().x))
+	# One on show for good is baked whole instead, now it is dressed
+	# (`_dress_shown`).
+	if vehicle.has_meta("still"):
+		return
 	# A parked vehicle was a draw for every panel, strut and bolt (about fifty
 	# a bike): its still pieces are one mesh per material now. Named pieces
 	# (thrusters, engines, the canopy) and anything under a moving part (a
 	# walker's legs, an airship's weak spots) stay as they are.
-	merge_pieces(model, true, false, true)
+	merge_spread(model, true, false, true)
 	# A wheel or a steering pivot turns as one: its own pieces are merged
 	# among themselves ("merge", `VehicleModel._wheel_set`, `_pivot`).
 	var turning := model.find_children("*", "Node3D", true, false).filter(
 			func(part: Node) -> bool: return part.get_meta("merge", false))
 	for part: Node3D in turning:
-		merge_pieces(part, true, false, true)
+		merge_spread(part, true, false, true)
