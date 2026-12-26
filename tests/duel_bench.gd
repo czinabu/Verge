@@ -14,6 +14,8 @@ extends Node
 ##   bot but a scripted rusher, `Rusher`: it sprints at the nearest foe, opens
 ##   with a dash-strike, cuts as fast as its stamina lets it and goes on to
 ##   the next, the way a person charges a crowd)
+##   ... -- --melee blade_scrap --pressure 0.6 --parry-wear 40   (how fast
+##   the reference's blows and parries wear a guard, to tune by)
 ##   ... -- --gun rifle_cell   (the reference carries that primary instead)
 ##   ... -- --cover   (the ground between is broken up as Ashfront's open
 ##   field is, `_lay_cover`: no spot further than the map's `APPROACH_GAP`
@@ -135,6 +137,9 @@ var _melee := false
 ## The rows for this world: `TARGETS` for Ashfront, else `WORLD_TARGETS`.
 var _targets: Dictionary = TARGETS
 var _rush := false
+## The reference's `MeleeWeapon.pressure` and `parry_wear`, below zero for its own.
+var _pressure := -1.0
+var _parry_wear := -1.0
 var _cover := false
 var _smoke := false
 ## What `_lay_cover` put down for the matchup running, freed after it.
@@ -158,6 +163,8 @@ func _ready() -> void:
 		_melee = true
 		_ref_kit.assign([blade, "frame_trooper", "medkit"])
 	_rush = _melee and args.has("--rush")
+	_pressure = float(_arg(args, "--pressure", "-1"))
+	_parry_wear = float(_arg(args, "--parry-wear", "-1"))
 	_cover = args.has("--cover")
 	_smoke = args.has("--smoke")
 	var field := Field.new()
@@ -207,6 +214,7 @@ func _ready() -> void:
 ## returns the tallies.
 func _matchup(type: String, distance: float, count: int, seed_from: int, group := 1) -> Dictionary:
 	var pairs: Array[Dictionary] = []
+	var finishers := [0]
 	for i in count:
 		var row := Vector3((i % 6) * SPACING, 0.0, (i / 6) * SPACING)
 		var ref := _make_ref(row, seed_from + i)
@@ -219,6 +227,12 @@ func _matchup(type: String, distance: float, count: int, seed_from: int, group :
 			_face(foe, ref)
 			foes.append(foe)
 		_face(ref, foes[0])
+		ref.hit_confirmed.connect(func(_who: Actor, info: DamageInfo, _dead: bool) -> void:
+			finishers[0] += 1 if info.finisher else 0)
+		var held := ref.weapons[0] as MeleeWeapon if not ref.weapons.is_empty() else null
+		if held != null:
+			held.pressure = _pressure if _pressure >= 0.0 else held.pressure
+			held.parry_wear = _parry_wear if _parry_wear >= 0.0 else held.parry_wear
 		if _rush:
 			ref.get_node("Brain").free()
 			var rusher := Rusher.new()
@@ -259,7 +273,7 @@ func _matchup(type: String, distance: float, count: int, seed_from: int, group :
 				_stop(ref)
 				for f in foes:
 					_stop(f)
-	var out := {"win": 0, "loss": 0, "draw": 0, "ttk_win": 0.0, "ttk_loss": 0.0, "hp": 0.0, "closed": 0, "closed_hp": 0.0, "downed": 0}
+	var out := {"win": 0, "loss": 0, "draw": 0, "ttk_win": 0.0, "ttk_loss": 0.0, "hp": 0.0, "closed": 0, "closed_hp": 0.0, "downed": 0, "finishers": finishers[0]}
 	for pair in pairs:
 		out.downed += (pair.foes as Array).filter(func(f: Actor) -> bool: return f.is_dead).size()
 		if pair.has("closed"):
@@ -378,6 +392,8 @@ func _report(type: String, distance: float, r: Dictionary, kind := "") -> void:
 	# much health (`closed`, the crossing `--cover` is for).
 	var closed := ("  closed %3.0f%% at %3.0f%% hp" % [r.closed / total * 100.0,
 			r.closed_hp / maxf(r.closed, 1) * 100.0]) if _melee else ""
+	# Finishing blows landed a fight (`MeleeWeapon._finish_open`).
+	var finished: float = r.finishers / total
 	if kind != "":
 		closed += "  downed %.2f a fight" % (r.downed / total)
 	if kind != "":
@@ -388,10 +404,10 @@ func _report(type: String, distance: float, r: Dictionary, kind := "") -> void:
 		return
 	if _melee:
 		# Melee rows have no agreed band yet: the numbers and the role only.
-		print("%-14s %4.0fm  %5.0f%% %5.0f%% %5.0f%%  %7.1fs %7.1fs  %6.0f%%  melee (%s)" % [type, distance,
+		print("%-14s %4.0fm  %5.0f%% %5.0f%% %5.0f%%  %7.1fs %7.1fs  %6.0f%%  %.2f finishers  melee (%s)" % [type, distance,
 				share * 100.0, r.loss / total * 100.0, r.draw / total * 100.0,
 				r.ttk_win / maxf(r.win, 1), r.ttk_loss / maxf(r.loss, 1), r.hp / maxf(r.win, 1) * 100.0,
-				_targets[type].role])
+				finished, _targets[type].role])
 		return
 	var band: Vector2 = _targets[type].win
 	var verdict := "ok" if share >= band.x and share <= band.y else ("TOO HARD" if share < band.x else "TOO EASY")

@@ -18,6 +18,9 @@ static func run(t: Node) -> void:
 	var p := raid.player
 	var home := p.global_position + Vector3(12, 0.2, 14)
 	var foe := raid.spawn_bot("Foe", home + Vector3(0, 0, -2), 3, false, "blades", 1)
+	# Stands in for a person: an enemy bot's guard would break under all this
+	# and be finished (`tests/melee_pressure_tests.gd`).
+	foe.set_meta("raider_kit", [])
 	await t.frames(5)
 	Turn._mindless(foe)
 	await t.frames(2)

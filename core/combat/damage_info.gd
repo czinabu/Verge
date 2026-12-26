@@ -18,6 +18,8 @@ var guard_mult := 1.0
 ## How a string of melee blows ended with this one (`MeleeWeapon.ending`, or
 ## the weapon's own `MeleeWeapon.finish`), "" for any other blow.
 var ending := ""
+## The finishing blow on a broken guard (`MeleeWeapon.can_finish`).
+var finisher := false
 ## Share of this hit a guard lets through, timed or not (a late cut's
 ## `MeleeWeapon.late_bite`); a parry still stops it all.
 var guard_bite := 0.0
