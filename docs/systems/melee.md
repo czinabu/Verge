@@ -117,17 +117,34 @@ date in the same PR.
   and a body too far to plant its feet all give the legs back to the gait.
   The feet are planned in the world, never keyed (`core/visual/fight_steps.gd`):
   the foot on the side the body goes to reaches, the other closes up behind
-  and lands short of it, so they never pass each other; one on the ground
-  stays exactly where it stands, and comes up early once the body has gone
-  `trail_most` past it (a blow throws the body on at 10 m/s). While a blow
+  and lands short of it, so they never pass each other under a blow; one on
+  the ground stays exactly where it stands, and comes up early once the body
+  has gone `trail_most` past it (a blow throws the body on at 10 m/s).
+  Circling at speed with no blow on (`pass_from`, `pass_aside`) that shuffle
+  took seven steps a second and looked it, so there the feet pass each other
+  in long steps, four a second (`time_pass`): the hips turn into the travel
+  (`turn_pass`), the back turns the chest back onto the foe, each heel pushes
+  off, and a blow squares the body up again. Turned straight back, the foot
+  furthest out is planted and pushed off (`plant_under`); stopped, the body
+  comes up over its feet (`FightSteps.settle`) and each foot goes home from
+  where it is. With a foe in front every set that "steps" stands ready, blow
+  or no blow: with nothing shown there was neither gait nor steps, and the
+  legs were dragged behind the body (`_asked`). While a blow
   winds up the steps hurry or wait a little (`hurry`, `wait`) so it lands as
   its foot is set down ("back_foot" lists the blows off the right one). It
   never changes how fast the body goes or when a blow lands. Traps: knees
   bend the way the clip has them (`Locomotion._sink`), or they swing round as
   the clip gets the legs; a body put somewhere else (over 2 m) starts its
-  steps anew. Every melee weapon a person holds has clips with legs now
-  ("A set for each weapon"), so they all shuffle. Checks: `tests/fight_steps_tests.gd`; by eye with
-  `--melee-flow-only only=combo_jog,combo_back,combo_diagonal`.
+  steps anew; a foot goes across the other only as far as the hips have
+  turned (`cross_square`, `cross_turned`), or `JointLimits` pushes it into
+  the ground; the back's joints share the turn evenly (`spine_even`), or the
+  one the stance already turns is held back and the chest leaves its arms;
+  and the step a foot is on is changed through `FightSteps._go_to`, or the
+  head jumps. Every melee weapon a person holds has clips with legs now
+  ("A set for each weapon"), so they all shuffle. Checks: `tests/fight_steps_tests.gd` (under blows) and
+  `tests/duel_strafe_tests.gd` (circling a foe); by eye with
+  `--melee-flow-only only=combo_jog,combo_back,combo_diagonal` and
+  `--duel-strafe-only`.
 - A set for each weapon (Caleb's call: every weapon stands, blocks and
   strikes the way someone who really uses it would, and none looks like
   another). A person's katana, spear, hammer, axes and knife are shown by
