@@ -2623,6 +2623,27 @@ kill by range and armor with every round landing. Against a mid kit
 | Service Pistol | Accurate backup | 9, 1.28 s | 5, 0.64 s | 25 to 60 m, to 70% |
 | Hornet Machine Pistol | Close spray backup | 19, 0.99 s | 15, 0.77 s | 10 to 28 m, to 50% |
 | Warden Hand Cannon | Head and any second hit drops a bare target | 4, 1.65 s | 2, 0.55 s | 35 to 80 m, to 75% |
+| Skyguard Flak Launcher | People in the air, past about 25 m | 3 in the air, 1.70 s; 5 on the ground, 3.40 s and a reload | (a burst) | Never |
+
+The flak launcher (Caleb's pick, 2026-12-25) throws one slow shell a pull,
+four to a magazine, loading grenades. A shell bursts by itself beside someone
+flying (more than a jump off the ground, within 3.5 m) and hurts more the
+nearer it passed, up to 90: never a kill from full health. Anywhere else it
+bursts for under half of that. Fly under 2 m, put a wall between, or close in
+while it reloads, and it is a poor gun. The flak bench
+(`tests/flak_bench.tscn`) fires it at a mid kit circling on each rig, from an
+aim that wanders 1.5 degrees (time to down, carbine in brackets):
+
+| Target | 25 m | 45 m | 70 m |
+| --- | --- | --- | --- |
+| Jetpack | 4.6 s (5.8) | 7.7 s (13.2, 81% downed) | 11.2 s, 94% (18.8, 6%) |
+| Thruster boots | 3.2 s (6.1) | 6.7 s (12.5, 81%) | 8.8 s, 94% (15.9, 31%) |
+| Glide wings | 5.7 s (5.3) | 7.1 s (11.6) | 13.6 s, 94% (18.0, 19%) |
+| On foot | 6% in 20 s (3.7) | never (10.7) | never (13.8, 19%) |
+
+A much steadier hand (0.8 degrees) does as well with the carbine at 45 m (7.5 s
+against 7.9 s): the launcher forgives a poor aim, it does not beat a good one.
+The numbers are Claude's proposal, for Caleb to play.
 
 The Cell Rifle (Caleb's pick, one of two guns added before launch; the flak
 launcher is the other) trades places with the carbine as armor goes up. Its

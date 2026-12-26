@@ -94,7 +94,7 @@ static func is_at_bench(kind: String) -> bool:
 ## (`BaseHud.describe`): the first of its tags found in `TYPE_NAMES`, else
 ## its display kind's title.
 const TYPE_NAMES := [
-	["railgun", "Railgun"], ["launcher", "Launcher"], ["grenade_launcher", "Grenade launcher"], ["minigun", "Minigun"],
+	["railgun", "Railgun"], ["flak", "Flak launcher"], ["launcher", "Launcher"], ["grenade_launcher", "Grenade launcher"], ["minigun", "Minigun"],
 	["power", "Heavy weapon"], ["hand_cannon", "Hand cannon"], ["machine_pistol", "Machine pistol"], ["pistol", "Pistol"],
 	["sidearm", "Sidearm"], ["marksman", "Marksman rifle"], ["shotgun", "Shotgun"], ["smg", "SMG"], ["rifle", "Rifle"],
 	["firearm", "Gun"], ["knife", "Knife"], ["spear", "Spear"], ["hammer", "Hammer"], ["hookblade", "Hook blade"],
@@ -113,9 +113,9 @@ static func type_name(id: String) -> String:
 
 
 ## The order guns hang in on the armory's long-gun rack, so like stands by
-## like: rifles, then SMGs, shotguns and marksman rifles (anything else
+## like: rifles, then SMGs, shotguns, marksman rifles and flak launchers (anything else
 ## last). Within a class the dearest first, as everywhere.
-const GUN_CLASSES: Array[String] = ["rifle", "smg", "shotgun", "marksman"]
+const GUN_CLASSES: Array[String] = ["rifle", "smg", "shotgun", "marksman", "flak"]
 
 
 static func gun_class(id: String) -> int:

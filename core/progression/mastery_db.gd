@@ -48,6 +48,14 @@ const TRACKS := {
 			"desc": "Reloads much faster, holds two fewer shells.",
 			"mods": {"reload_time": ["mul", 0.6], "mag_size": ["add", -2], "ammo_in_mag": ["add", -2]}},
 	]},
+	"flak": {"name": "Flak launcher", "kind": "weapon", "variants": [
+		{"id": "wide_eye", "name": "Wide Eye", "level": 2,
+			"desc": "Shells burst from further off a flyer, and hit lighter.",
+			"mods": {"airburst": ["mul", 1.2], "splash_radius": ["mul", 1.2], "splash_damage": ["mul", 0.82]}},
+		{"id": "long_tube", "name": "Long Tube", "level": 4,
+			"desc": "Quicker shells that are easier to lead with, one fewer in the magazine.",
+			"mods": {"projectile_speed": ["mul", 1.2], "mag_size": ["add", -1], "ammo_in_mag": ["add", -1]}},
+	]},
 	# Melee
 	"blade": {"name": "Blade", "kind": "weapon", "variants": [
 		{"id": "duelist_grip", "name": "Duelist Grip", "level": 2,

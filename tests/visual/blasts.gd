@@ -4,7 +4,7 @@ extends RefCounted
 ## through the same code a real one runs.
 ##
 ##   godot --fixed-fps 60 ... visual_check.tscn -- <dir> --blasts-only
-##       [--tag before] [--what rocket,wall,arc,wreck,shell] [--film]
+##       [--tag before] [--what rocket,wall,arc,flak,wreck,shell] [--film]
 ##       [--against <tag>] [--air ashfront]
 ##
 ## saves `<dir>/blasts/<tag>/<what>_<seconds>.png` and a sheet of them all,
@@ -23,6 +23,7 @@ const CASES := {
 	"rocket": {"away": 17.0, "high": 1.7, "look": 2.6},
 	"wall": {"away": 15.0, "high": 1.7, "look": 2.6},
 	"arc": {"away": 15.0, "high": 1.7, "look": 2.4},
+	"flak": {"away": 15.0, "high": 1.7, "look": 8.0},
 	"wreck": {"away": 14.0, "high": 1.7, "look": 2.0},
 	"shell": {"away": 46.0, "high": 1.7, "look": 9.0},
 	"barrage": {"away": 380.0, "high": 2.0, "look": 55.0},
@@ -31,7 +32,7 @@ const CASES := {
 const MOMENTS := [0.05, 0.15, 0.35, 0.8, 1.6, 3.0]
 const SHELL_MOMENTS := [0.05, 0.2, 0.6, 1.4, 3.5, 9.0]
 const SLOW := ["shell", "barrage"]
-const FILM := {"rocket": 3.2, "wall": 3.2, "arc": 2.6, "wreck": 2.8, "shell": 4.6, "barrage": 8.0}
+const FILM := {"rocket": 3.2, "wall": 3.2, "arc": 2.6, "flak": 2.4, "wreck": 2.8, "shell": 4.6, "barrage": 8.0}
 const TILE := Vector2i(480, 270)
 
 
@@ -159,6 +160,25 @@ static func _set_off(v: Node, raid: Raid, shells: ShellView, what: String, foot:
 		# What `Vehicle._show_damage` does as a hull gives out.
 		ShotFx.wreck(raid, foot + Vector3(0.0, 0.8, 0.0), 3.0)
 		await _unseen(v, 1)
+		return
+	if what == "flak":
+		# Past someone hovering, near enough to go off by itself.
+		var foe := raid.spawn_bot("FlakFoe", foot + Vector3(0.0, 8.0, 0.0), 5, false, "foe", 0, ["jetpack_mk1", "frame_trooper"])
+		foe.set_physics_process(false)
+		foe.protected_left = 0.0
+		await _unseen(v, 20)
+		var flak := HomeBase.bench_gun("launcher_flak", [])
+		var shell := Gun.Round.new()
+		for stat in ["airburst", "ground_mult", "splash_radius", "splash_damage"]:
+			shell.set(stat, flak.get(stat))
+		shell.kind = flak.projectile
+		shell.color = flak.tracer_color
+		flak.free()
+		shell.velocity = Vector3(60.0, 0.0, 0.0)
+		raid.add_child(shell)
+		shell.global_position = foot + Vector3(-9.0, 10.6, 0.4)
+		while is_instance_valid(shell) and not shell.is_queued_for_deletion():
+			await _unseen(v, 1)
 		return
 	var gun: Dictionary = ItemDB.item_stats("power_arc_mortar" if what == "arc" else "power_helion")
 	var shot := Gun.Round.new()

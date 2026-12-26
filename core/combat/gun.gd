@@ -6,8 +6,9 @@ extends Weapon
 ## One class covers every gun; item stats pick the behavior. Most guns are
 ## hitscan. Power weapons (items tagged "power") turn on the rest:
 ## `charge_time` (hold to charge, fires when full), `pierce` and `wall_pierce`
-## (a shot that keeps going), `projectile` ("rocket" or "grenade": a moving
-## round that bursts with `splash_radius`), `heat_seek` (rockets lock onto a
+## (a shot that keeps going), `projectile` ("rocket", "grenade" or "flak": a
+## moving round that bursts with `splash_radius`), `airburst` (a round that
+## bursts by itself beside someone flying), `heat_seek` (rockets lock onto a
 ## thrusting jetpack) and `spin_up` (barrels spin before firing and slow you).
 
 signal fired(from: Vector3, to: Vector3)
@@ -171,6 +172,19 @@ var fuse_time := 4.0
 ## at the edge. Walls shelter whoever is behind them.
 var splash_radius := 0.0
 var splash_damage := 0.0
+## A round that bursts by itself (the flak launcher): how near it must pass
+## to someone in the air (`Gun.aloft`), metres, 0 for never. It bursts at its
+## nearest point to them, so a better aimed round hurts more. A round that
+## bursts with nobody in the air that near (on the ground, a wall, a body on
+## its feet, or out of time) does only `ground_mult` of its damage.
+var airburst := 0.0
+var ground_mult := 1.0
+## How far a round flies before it can burst by itself, so it never goes off
+## in its shooter's face.
+var airburst_arm := 8.0
+## The world this close under someone's feet (metres) means they are not
+## flying: more than any jump, so a hop or a rooftop never sets a round off.
+const ALOFT := 2.0
 ## Rockets steer onto a hostile actor whose flight rig is thrusting or hot,
 ## within this cone (degrees) of the aim when fired. 0 never locks.
 var heat_seek_cone := 0.0
@@ -1187,10 +1201,29 @@ func _launch(at: Vector3, dir: Vector3) -> void:
 	shot.splash_damage = splash_damage
 	shot.color = tracer_color
 	shot.turn_rate = heat_seek_turn
+	shot.airburst = airburst
+	shot.ground_mult = ground_mult
+	shot.arm = airburst_arm
+	shot.weapon_id = item_id
 	if heat_seek_cone > 0.0:
 		shot.target = heat_target(actor, dir, heat_seek_cone, heat_seek_range)
 	actor.get_parent().add_child(shot)
 	shot.global_position = at
+
+
+## True while `body` is off the ground by more than a jump (`ALOFT`): flying,
+## falling, or riding something that is. Read from the world, not from the
+## rig, so every machine sees the same.
+static func aloft(body: Actor) -> bool:
+	if body == null or not body.is_inside_tree():
+		return false
+	var feet := body.global_position + Vector3(0.0, 0.2, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(feet, feet + Vector3.DOWN * (ALOFT + 0.2),
+			Actor.LAYER_WORLD | Actor.LAYER_VEHICLES)
+	query.exclude = [body.get_rid()]
+	if body.vehicle is CollisionObject3D:
+		query.exclude = [body.get_rid(), (body.vehicle as CollisionObject3D).get_rid()]
+	return body.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 ## The hostile actor in front of `shooter` that a heat-seeker would lock
@@ -1300,6 +1333,14 @@ class Round extends Node3D:
 	var color := Color.WHITE
 	var target: Actor
 	var turn_rate := 2.0
+	## A round that bursts beside someone flying (`Gun.airburst`), what it is
+	## worth when it does not (`Gun.ground_mult`), and how far it flies first.
+	var airburst := 0.0
+	var ground_mult := 1.0
+	var arm := 0.0
+	## The item that fired it, or "".
+	var weapon_id := ""
+	var _flown := 0.0
 	var _age := 0.0
 	var _done := false
 	var _body: MeshInstance3D
@@ -1359,25 +1400,92 @@ class Round extends Node3D:
 				return
 			_burst(hit.position, null)
 			return
+		_flown += from.distance_to(to)
+		if airburst > 0.0 and _flown >= arm:
+			var near: Variant = _passing(from, to)
+			if near is Vector3:
+				global_position = near
+				_burst(near, null)
+				return
 		global_position = to
 		_face_along()
 		ShotFx.exhaust(get_parent(), kind, from, to, color)
 		if _age >= fuse:
 			_burst(global_position, null)
 
+	## Where on its way `from` one tick `to` the next it passes nearest to
+	## someone flying, or null: while it is still closing on them it flies on.
+	func _passing(from: Vector3, to: Vector3) -> Variant:
+		var way := to - from
+		var length := way.length()
+		if length < 0.001:
+			return null
+		for node: Node in ActorIndex.near(get_tree(), from, airburst + length):
+			var other := node as Actor
+			if other == null or other.is_dead:
+				continue
+			var along := (_chest(other) - from).dot(way) / (length * length)
+			# Not there yet, or behind it since before it could go off (a
+			# tick's grace for one who moved).
+			if along >= 1.0 or along < -1.0:
+				continue
+			var at := from + way * maxf(along, 0.0)
+			if _sets_off(other, at):
+				return at
+		return null
+
+	func _chest(other: Actor) -> Vector3:
+		return other.global_position + Vector3(0.0, other.body_height() * 0.5, 0.0)
+
+	## True when `other` is someone this round may hurt, in the air, within
+	## `airburst` of `at` and with nothing solid between.
+	func _sets_off(other: Actor, at: Vector3) -> bool:
+		var chest := _chest(other)
+		var source := gun_shooter if is_instance_valid(gun_shooter) else null
+		if other.is_dead or other == source or at.distance_to(chest) > airburst \
+				or other.protected_left > 0.0 or not Raid.together(self, other):
+			return false
+		var world := Worlds.of(other)
+		if world != null and (world.safe_zone or (source != null
+				and not world.can_damage(source, other, DamageInfo.make(0.0, source, damage_kind)))):
+			return false
+		if source != null and Combat.same_side(source, other):
+			return false
+		if not Gun.aloft(other):
+			return false
+		var query := PhysicsRayQueryParameters3D.create(at, chest, Actor.LAYER_WORLD)
+		return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+	## What a burst at `at` is worth: all of it beside someone flying (or for
+	## a round that does not care), `ground_mult` anywhere else.
+	func _worth(at: Vector3, struck: Actor) -> float:
+		if airburst <= 0.0 or (struck != null and Gun.aloft(struck)):
+			return 1.0
+		for node: Node in ActorIndex.near(get_tree(), at, airburst):
+			var other := node as Actor
+			if other != null and _sets_off(other, at):
+				return 1.0
+		return ground_mult
+
 	func _burst(at: Vector3, struck: Actor, zone := "", ride: Node = null, part := -1, ride_zone := "") -> void:
 		_done = true
+		var worth := _worth(at, struck)
 		var source := gun_shooter if is_instance_valid(gun_shooter) else null
 		if struck != null and direct_damage > 0.0:
-			var info := DamageInfo.make(direct_damage, source, damage_kind, at)
+			var info := DamageInfo.make(direct_damage * worth, source, damage_kind, at)
 			info.zone = zone
+			info.weapon_id = weapon_id
 			Combat.deal(struck, info)
 		if ride != null and is_instance_valid(ride) and direct_damage > 0.0:
-			var hull := DamageInfo.make(direct_damage, source, damage_kind, at)
+			var hull := DamageInfo.make(direct_damage * worth, source, damage_kind, at)
 			hull.zone = ride_zone
 			hull.part = part
 			Combat.deal(ride, hull)
-		Gun.splash(source, at, splash_radius, splash_damage, damage_kind, self)
-		ShotFx.blast(get_parent(), at, splash_radius, color)
-		Sfx.play("plasma_burst", at)
+		Gun.splash(source, at, splash_radius, splash_damage * worth, damage_kind, self)
+		if kind == "flak":
+			ShotFx.flak(get_parent(), at, splash_radius, velocity.normalized(), color)
+			Sfx.shot("flak_burst", at, self, false, 0.0, Gun.SHOT_REACH)
+		else:
+			ShotFx.blast(get_parent(), at, splash_radius, color)
+			Sfx.play("plasma_burst", at)
 		queue_free()

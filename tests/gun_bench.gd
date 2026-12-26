@@ -5,6 +5,10 @@ extends Node
 ## takes to drop 100 health behind each armor frame: body shots, then every
 ## round on the head. Built from `ItemDB` through `Loadout`, so tuning a gun's
 ## stats moves these. Spread is not counted: this is the gun at its best.
+## A gun that throws a bursting round has no headshots: its two columns are
+## a direct hit on someone flying, then on someone on the ground
+## (`Gun.ground_mult`). How it does against flyers who move is
+## `flak_bench.tscn`'s.
 ##
 ##   godot --headless --path . res://tests/gun_bench.tscn
 ##   ... -- --ranges 5,15,30,60 --only rifle_carbine,smg_stinger
@@ -80,7 +84,9 @@ static func make(id: String) -> Gun:
 
 ## [rounds, seconds] for `gun` to drop a 100-health target wearing `armor`,
 ## `dist` metres away, every round on the body or every one on the head.
-## Every pellet of a shotgun lands. Reloads are not counted.
+## Every pellet of a shotgun lands. Reloads are not counted. For a round that
+## bursts (`Gun.projectile`), `headshots` false is a direct hit in the air and
+## true one on the ground.
 static func time_to_kill(gun: Gun, armor: float, dist: float, headshots: bool) -> Vector2:
 	var health := HealthComponent.new()
 	health.set_armor(armor)
@@ -92,7 +98,9 @@ static func time_to_kill(gun: Gun, armor: float, dist: float, headshots: bool) -
 			info.armor_pierce = gun.armor_pierce
 			info.armor_mult = gun.armor_mult
 			info.flesh_mult = gun.flesh_mult
-			if headshots:
+			if gun.projectile != "":
+				info.amount = (gun.damage + gun.splash_damage) * (gun.ground_mult if headshots else 1.0)
+			elif headshots:
 				info.amount *= gun.headshot_mult
 			health.apply_damage(info)
 	health.free()

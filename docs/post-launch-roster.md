@@ -2,7 +2,8 @@
 
 Two new guns were taken out of this list's "later" and are built before launch
 (Caleb, 2026-12-25): the Cell Rifle, a Rare rifle that strips armor (built,
-DESIGN.md "Gun roles"), and a flak launcher for fliers (its own work).
+DESIGN.md "Gun roles"), and the Skyguard Flak
+Launcher, a Rare launcher for fliers (built, the same table).
 
 A written list for later updates, not a build order. Nothing below is built, and
 none of it settles an open decision: Caleb picks what ships. Every entry is
@@ -21,6 +22,7 @@ and the gun table in DESIGN.md "Gun roles". Re-measure with `gun_bench` and
 | SMG | none | Stinger | none | none | none |
 | Marksman / sniper | none | none | Longshot DMR | none | none |
 | Shotgun | none | none | Breacher | none | none |
+| Launcher | none | none | Skyguard Flak Launcher | none | none |
 | Sidearm | Service Pistol | Hornet | Warden Hand Cannon | none | none |
 | Power weapon | none | none | none | Rail Lance, Helion, Arc Mortar, Storm Cannon | none |
 | One-hand melee | Scrap Blade, Gutter Knife | Splitter Axe, Marsh Hookblade | none | none | none |

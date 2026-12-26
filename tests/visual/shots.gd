@@ -15,7 +15,7 @@ extends RefCounted
 const RangeShots := preload("res://tests/visual/range.gd")
 
 ## One gun of each effect family (`ShotFx.FAMILIES`).
-const GUNS := ["rifle_carbine", "smg_stinger", "dmr_longshot", "shotgun_breacher", "pistol_hand_cannon",
+const GUNS := ["rifle_carbine", "smg_stinger", "dmr_longshot", "shotgun_breacher", "launcher_flak", "pistol_hand_cannon",
 		"power_rail_lance", "power_helion", "power_arc_mortar", "power_storm_cannon"]
 const VIEWS := ["first", "third", "side"]
 const TILE := Vector2i(480, 270)

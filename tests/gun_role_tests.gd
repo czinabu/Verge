@@ -16,6 +16,10 @@ static func run(t: Node) -> void:
 	var cannon := Bench.make("pistol_hand_cannon")
 	for id in Bench.guns():
 		var gun := Bench.make(id)
+		if gun.projectile != "":
+			# A burst has no head to hit.
+			gun.free()
+			continue
 		t.check(gun.headshot_mult >= 1.0 and (gun.pellets > 1 or gun.headshot_mult > 1.0),
 				"%s: a headshot pays (x%.2f)" % [id, gun.headshot_mult])
 		gun.free()
@@ -49,6 +53,14 @@ static func run(t: Node) -> void:
 	t.check(Bench.time_to_kill(cell, 125.0, 15.0, false).y < Bench.time_to_kill(carbine, 125.0, 15.0, false).y,
 			"and the cell rifle on heavy plates")
 	cell.free()
+	# The flak launcher is for flyers: never a kill in one, and no gun to
+	# bring to a fight on the ground.
+	var flak := Bench.make("launcher_flak")
+	t.check(Bench.time_to_kill(flak, 0.0, 30.0, false).x == 2, "a direct flak hit never drops a bare flyer in one")
+	t.check(Bench.time_to_kill(flak, TROOPER, 30.0, false).x == 3, "three drop a mid kit out of the air")
+	t.check(Bench.time_to_kill(flak, TROOPER, 30.0, true).y > Bench.time_to_kill(carbine, TROOPER, 30.0, false).y * 3.0,
+			"on the ground the carbine wins by a mile")
+	flak.free()
 	# Armor pierce reaches the hit.
 	var health := HealthComponent.new()
 	health.set_armor(TROOPER)

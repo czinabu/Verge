@@ -22,7 +22,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - Half an hour on the reference PC to time third-person Ashfront (after #772) and the Concourse's new sky, traffic and shops.
 - Playtest the ship flight prototype (#730): does it feel like Neon Trench? (DESIGN.md section 16.)
 - Playtest Frostline's beacon run (#774): its numbers are placeholders.
-- Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, new guns, shorter portal trips.
+- Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, shorter portal trips.
 - Six Concourse and base lore notes invent or contradict canon Caleb has not settled.
 - Official server: none is running; Caleb chose to wait (2026-12-23).
 
@@ -48,6 +48,11 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 - 2026-12-25: The Stilled Engine's way into the Coil Galleries no longer looks sealed by a wall of ice.
 - 2026-12-25: #792 the jog reworked: taller, a full arm swing, shoulders that turn; #791 no more unseen enemies shooting after a respawn; #790 swords against guns: a melee kill gives stamina back, a sprinting heavy turns bullets aside; #789 melee footwork on the move (melee rework, piece 4) (Claude).
 - 2026-12-25: #788 the ground dodge (Alt): a leap into a roll that follows your speed and direction, and a step back; #787 jumps and landings (movement rebuild, piece 7, the last) (Claude).
+- 2026-12-25: #802 the Skyguard Flak Launcher, a carried gun for people in the air (the second new gun for launch) (Claude).
+- 2026-12-25: #806 the phone held out to the right, so the light it throws shows in third person; #805 Frostline's beacon sign-out cut from 20 s to 10 s (Claude).
+- 2026-12-25: #801 the Cell Rifle, an energy rifle that strips armor; #798 gun attachments made fair trade-offs, and spray spread that lasts until the trigger rests; #799 a reflex sight you can see through and wider scopes; #803 a new way to inspect what is in the hand (Claude).
+- 2026-12-25: #800 the Stilled Engine's inside redesigned as a frozen furnace (Caleb's pick): same rooms and fights, new models, light and air. Rules in `docs/systems/frostline.md` (Claude).
+- 2026-12-25: #797 a bigger sparring ring with AI bouts and bouts with friends; #796 the phone drawn from a thigh pocket; #795 more to practise in the flight hall (Claude).
 - 2026-12-24: #786 one-handed sword and hookblade swings that flow, #783 bare hands that flow (melee rework, pieces 2 and 1) (Claude).
 - 2026-12-24: #778 saved looks, locked rows and try-ons in the Mirror app (sharing a look not built); #775 phone polish: portraits, one button a person, clearer home screen (Claude).
 - 2026-12-24: #784 crouch and slide, #782 starts, stops and turns, #776 running backward and diagonals, #763 walk and slow run (movement rebuild, pieces 6, 5, 4 and 3) (Claude).

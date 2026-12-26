@@ -1600,7 +1600,9 @@ func cheeks(gun: Gun) -> bool:
 
 ## True for a gun aimed with its tube on the shoulder (`shoulder_fired_tags`).
 func on_shoulder(gun: Gun) -> bool:
-	if gun == null:
+	# A carried launcher with a stock (the flak launcher) is shouldered like
+	# a rifle; only a heavy's tube rides on top of the shoulder.
+	if gun == null or not ItemDB.has_tag(gun.item_id, "power"):
 		return false
 	for tag in shoulder_fired_tags:
 		if ItemDB.has_tag(gun.item_id, tag):

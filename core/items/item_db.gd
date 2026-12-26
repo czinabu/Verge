@@ -78,6 +78,14 @@ func _ready() -> void:
 			"mag_size": 28, "ammo_in_mag": 28, "reserve_ammo": 4, "reload_time": 1.9, "spread_deg": 0.9,
 			"recoil_kick_deg": 0.45, "falloff_start": 40.0, "falloff_end": 85.0, "falloff_min": 0.7},
 			"Fires bolts that strip armor and do less to the body under it. Its battery refills slowly by itself; an energy cell fills it at once.")
+	register("launcher_flak", "Skyguard Flak Launcher", Rarity.RARE, 900, ["weapon", "firearm", "launcher", "flak"],
+			{"recoil_pattern": "kick", "shot_sound": "shot_flak", "fx": "flak", "semi_auto": true, "projectile": "flak",
+			"projectile_speed": 60.0, "projectile_gravity": 0.1, "fuse_time": 2.2, "damage": 20.0, "headshot_mult": 1.0,
+			"splash_radius": 4.5, "splash_damage": 70.0, "airburst": 3.5, "ground_mult": 0.45, "damage_kind": "blast",
+			"fire_interval": 0.85, "mag_size": 4, "ammo_in_mag": 4, "reserve_ammo": 12, "reload_time": 2.6, "ads_time": 0.3,
+			"spread_deg": 0.5, "move_spread_deg": 1.5, "bloom_per_shot": 0.0, "recoil_kick_deg": 2.2, "max_range": 130.0,
+			"tracer_color": Color(1.0, 0.72, 0.38), "weight": 5.0},
+			"One slow shell at a time, each bursting by itself beside anyone flying. Lead them. Poor against people on the ground. Loads grenades.")
 
 	# Their crafted tiers (DESIGN.md section 10, "Weapon Mk cap"): the same
 	# gun handling a little better, from the same blueprint and upgrade data.

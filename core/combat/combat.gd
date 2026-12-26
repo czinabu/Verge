@@ -13,6 +13,19 @@ static var authoritative := true
 static var rewind := Callable()
 
 
+## True when `a` and `b` stand on one side: clanmates, a player signed on
+## with the other's army, or two bots of one faction (every player is a side
+## of their own).
+static func same_side(a: Actor, b: Actor) -> bool:
+	if a.clan != "" and a.clan == b.clan:
+		return true
+	if a.allegiance != "" and b.faction == a.allegiance:
+		return true
+	if b.allegiance != "" and a.faction == b.allegiance:
+		return true
+	return not BotBrain.is_person(a) and not BotBrain.is_person(b) and a.faction == b.faction
+
+
 static func deal(target: Object, info: DamageInfo) -> bool:
 	if target is Node and (target as Node).is_in_group("vehicles"):
 		return _deal_vehicle(target as Node, info)

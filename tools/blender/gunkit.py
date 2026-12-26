@@ -77,6 +77,11 @@ PALETTE = {
 	"Scrap": ((0.11, 0.105, 0.095), 0.7, 0.6, 0.0),
 	"Rust": ((0.11, 0.045, 0.022), 0.3, 0.85, 0.0),
 	"Tape": ((0.045, 0.042, 0.034), 0.0, 0.95, 0.0),
+	# The flak launcher's own paint (`flak.py`): cream armour over sage
+	# furniture, and the brass of a shell. `KIND_OF` says what each is made of.
+	"Cream": ((0.46, 0.42, 0.315), 0.05, 0.5, 0.0),
+	"Sage": ((0.27, 0.285, 0.215), 0.0, 0.62, 0.0),
+	"Brass": ((0.42, 0.26, 0.09), 1.0, 0.32, 0.0),
 	# Melee weapons (`melee.py`). `Look._tech_melee` reads each part's
 	# lightness (`Look.tech_part`): a light bare alloy is an edge or head
 	# (energy edge, folds away), a mid grey a fitting, a dark one a wrap.
@@ -84,6 +89,9 @@ PALETTE = {
 	"Fitting": ((0.115, 0.115, 0.125), 0.9, 0.4, 0.0),
 	"Wrap": ((0.012, 0.012, 0.014), 0.0, 0.85, 0.0),
 }
+
+## A paint of one gun's own, and which of `gunskin.KINDS` it wears like.
+KIND_OF = {"Cream": "Shell", "Sage": "Polymer", "Brass": "Steel"}
 
 
 # How solid each see-through material is.
