@@ -9,6 +9,7 @@ extends RefCounted
 const SkinScript := preload("res://core/visual/actor_skin.gd")
 const WornFit := preload("res://core/visual/worn_fit.gd")
 const VehicleScript := preload("res://core/vehicle/vehicle.gd")
+const LongJobs := preload("res://core/visual/long_jobs.gd")
 
 
 static func run(t: Node) -> void:
@@ -37,16 +38,22 @@ static func _until(t: Node, done: Callable, give_up_ms := 20000) -> bool:
 	return done.call()
 
 
-## Runs `ask` with every worker held up, so nothing it asks of them can be
-## there when it returns, however busy the computer is. Not for what waits for
-## a worker itself.
+## Runs `ask` with every other thread held up (the engine's workers and the
+## art's own), so nothing it asks of them can be there when it returns,
+## however busy the computer is. Not for what waits for one of them itself.
 static func _held(ask: Callable) -> void:
 	var gate := Semaphore.new()
 	var cores := OS.get_processor_count()
-	var holding := WorkerThreadPool.add_group_task(func(_worker: int) -> void: gate.wait(), cores, cores, true)
+	var workers := WorkerThreadPool.add_group_task(func(_worker: int) -> void: gate.wait(), cores, cores, true)
+	var ours: Array[LongJobs.Job] = []
+	for i in LongJobs.most:
+		ours.append(LongJobs.start(gate.wait, true))
 	ask.call()
-	gate.post(cores)
-	WorkerThreadPool.wait_for_group_task_completion(holding)
+	gate.post(cores + LongJobs.most)
+	WorkerThreadPool.wait_for_group_task_completion(workers)
+	# All past the gate before it goes: one still at it would never come back.
+	for job in ours:
+		LongJobs.finish(job)
 
 
 static func _check_noise(t: Node) -> void:
