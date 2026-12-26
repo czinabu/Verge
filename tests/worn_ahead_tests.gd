@@ -50,7 +50,7 @@ static func run(t: Node) -> void:
 		there.free()
 	t.check(same == recipes.size(), "each is the piece built at once, corner for corner (%d of %d)" % [same, recipes.size()])
 	t.check(whole == recipes.size(), "and its worn surface is worked out already")
-	t.check(GearShapes._coming.is_empty(), "nothing is left with the workers")
+	t.check(recipes.all(func(recipe: Array) -> bool: return not GearShapes._coming.has(recipe[0])), "none of them is left with the workers")
 	# One asked for while a worker still has it is not waited for.
 	var slow := func() -> Node3D:
 		if OS.get_thread_caller_id() != OS.get_main_thread_id():

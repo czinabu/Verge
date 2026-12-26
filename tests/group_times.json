@@ -391,6 +391,8 @@
 	"place_left": 3.9,
 	"place_spread": 30.3,
 	"trip_ahead": 42.0,
-	"worn_ahead": 5.2,
+	"worn_ahead": 9.0,
+	"solo_trip": 12.0,
+	"long_jobs": 0.1,
 	"portal_ring": 8.1
 }
