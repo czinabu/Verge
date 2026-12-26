@@ -766,11 +766,12 @@ The view (each frame, on the main thread):
   not in these numbers. Not timed on the reference PC.
 
   The same trips drawn in software (`xvfb`, 320x180, two of the four cores for
-  the drawing) show what a card is asked for, not how long it takes: no model
-  is read back and no file loaded in the frame. Leaving the place undrawn until
-  it stands (`Main._draw_place`) took the lane of a first trip to Ashfront from
-  101, 124 and 274 s to 45 and 33 s, and the 8 to 15 frames in it that held the
+  the drawing) show what a card is asked for, not how long it takes: no model is
+  read back, and no file is loaded in the frame but ten small ones of the base's
+  own on the way home. Leaving the place undrawn until it stands
+  (`Main._draw_place`) took the lane of a first trip to Ashfront from 101, 124
+  and 274 s to 45 and 33 s, and the 8 to 15 frames in it that held the
   renderer's own thread 0.15 to 1.1 s to none. The finished Concourse, first
   drawn all at once, holds it 25 ms, and 0.25 s more for each of three kinds of
-  prop just then fading out with distance (`smooth-trips.md`, "Not drawn until it
-  stands").
+  prop just then fading out with distance (`smooth-trips.md`, "Not drawn until
+  it stands").

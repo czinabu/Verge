@@ -245,6 +245,11 @@ nothing the Concourse loads for itself (soldiers' bodies and clothes) is there.
 godot --headless --verbose --path . res://tests/visual_check.tscn -- <dir> --trip-only --look --write-files --route plaza,<world>
 ```
 
+The list is in the order things were first asked for, and a new find goes at its
+end. What a map's own fields ask for (`@onready var WALL := Look.surface(...)`)
+is wanted the moment the map enters the tree, before anything waits for the
+files, so move those up to the top by hand.
+
 A file missing from the list is only slower (it loads as it is needed); one in
 the list that is gone is skipped. The same run writes the world's kinds of
 material (`art_kinds.json`, above). One run sees one roll of what raiders and
