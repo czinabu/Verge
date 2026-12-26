@@ -23,7 +23,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 - Half an hour on the reference PC to time third-person Ashfront (after #772), the Concourse's new sky, traffic and shops, and portal trips (#808).
 - Playtest the ship flight prototype (#730): does it feel like Neon Trench? (DESIGN.md section 16.)
 - Playtest Frostline's beacon run (#774): its numbers are placeholders.
-- Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, new guns.
+- Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, new guns, shorter portal trips.
 - Six Concourse and base lore notes invent or contradict canon Caleb has not settled.
 - Official server: none is running; Caleb chose to wait (2026-12-23).
 
