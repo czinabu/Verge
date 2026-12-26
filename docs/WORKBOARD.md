@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-26: Pressure and finishing blows: parries and clean hits wear an enemy's guard, and any melee weapon finishes a broken one (ideas 1 and 2 of the Sifu comparison).
+- 2026-12-26: The knife's blows rebuilt to be seen from third person, and a melee hit flinches the foe where it landed.
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
 - 2026-12-25: Frostline's beacon sign-out cut from 20 s to 10 s.
 - 2026-12-25: Gun attachments made fair trade-offs, and spray spread that lasts until the trigger rests.
@@ -47,6 +47,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-26: #810 pressure and finishing blows: parries and clean hits wear an enemy's guard, and any melee weapon finishes a broken one (Claude).
 - 2026-12-25: #794 the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword (melee rework, piece 3) (Claude).
 - 2026-12-25: The Stilled Engine's way into the Coil Galleries no longer looks sealed by a wall of ice.
 - 2026-12-25: #792 the jog reworked: taller, a full arm swing, shoulders that turn; #791 no more unseen enemies shooting after a respawn; #790 swords against guns: a melee kill gives stamina back, a sprinting heavy turns bullets aside; #789 melee footwork on the move (melee rework, piece 4) (Claude).
@@ -74,7 +75,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Melee rework, after every weapon has its own set: the one-handed sword (saber) and the bare hands brought up to the katana's body turn; hit reactions that follow the blow.
+1. Melee rework, after every weapon has its own set: the spear's shaft kept out of its owner's body on a thrust; then the bare hands and the one-handed sword (saber) brought up to the katana's body turn, staged for third person, with a sword parry for each side.
 2. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
 3. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
 4. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.

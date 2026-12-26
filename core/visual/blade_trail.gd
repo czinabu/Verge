@@ -15,6 +15,12 @@ var heavy_life := 0.13
 ## The tip's speed (m/s) at which the trail starts to show and is full, so
 ## the ends of a swing fade out rather than stop.
 var speeds := Vector2(5.0, 14.0)
+## A blade whose edge is shorter than this (metres; a knife) covers little
+## ground, and at the pace of a sword's its air hardly showed: it shows from
+## slower on and stays longer.
+var short_edge := 0.4
+var short_speeds := Vector2(2.5, 8.0)
+var short_life := 0.15
 ## Pieces drawn between two poses: a quick cut turns a quarter circle in a
 ## frame or two, and drawn straight across it would be a fan of corners.
 var steps := 8
@@ -24,6 +30,9 @@ var shoulder_share := 0.86
 var _actor: Actor
 var _blade: MeleeWeapon
 var _model: Node3D
+## Which line of the model the air is laid along, and whether it is a short one.
+var _line := "edge_line"
+var _short := false
 ## The poses still showing, newest last: [inner, tip, age, strength], places
 ## measured from the body, so the trail keeps with it through a lunge.
 var _poses: Array[Array] = []
@@ -59,6 +68,13 @@ func swing(blade: MeleeWeapon) -> void:
 	_blade = blade
 	_model = model
 	_stay = heavy_life if blade.is_two_handed() or blade.contact_weight > 0.0 or blade.shows_heavy() else life
+	var edge: Array = model.get_meta("edge_line")
+	_short = (edge[0] as Vector3).distance_to(edge[1]) < short_edge
+	if _short:
+		_stay = short_life
+	# (A thrust's air lies across the point, but a blade held reversed goes in
+	# edge on, swung down or across.)
+	_line = "edge_line_thrust" if blade.style_now() == "thrust" and not ActionPose.of(_actor).ready_reversed(blade) else "edge_line"
 	material_override = material_for(Look.energy_color(blade.item_id))
 	visible = true
 	set_process(true)
@@ -80,7 +96,7 @@ func _note() -> void:
 		return
 	if _blade.swing_arc() < 0.0 or _blade != _actor.get_active_weapon():
 		return
-	var line: Array = _model.get_meta("edge_line_thrust" if _blade.style_now() == "thrust" else "edge_line")
+	var line: Array = _model.get_meta(_line)
 	var from := _actor.global_position
 	var inner := _model.global_transform * (line[0] as Vector3) - from
 	var tip := _model.global_transform * (line[1] as Vector3) - from
@@ -126,7 +142,8 @@ func _draw() -> void:
 		if _poses[i][3] == 0.0:
 			var apart: float = maxf(_poses[i - 1][2] - _poses[i][2], 0.004)
 			var speed: float = ((_poses[i][1] as Vector3) - (_poses[i - 1][1] as Vector3)).length() / apart
-			_poses[i][3] = smoothstep(speeds.x, speeds.y, speed)
+			var paces := short_speeds if _short else speeds
+			_poses[i][3] = smoothstep(paces.x, paces.y, speed)
 	_poses[0][3] = _poses[1][3]
 	_shape.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	var last := _poses.size() - 1

@@ -575,7 +575,8 @@ date in the same PR.
   each hit on the body it lands on (`Actor.hit_mark`, packed by
   `Actor._mark_hit`): where it landed (a headshot is the head, under
   `HIT_STOMACH_SHARE` of the eyes' height the stomach, high and off the
-  middle a shoulder, else the chest), which way it came from (the
+  middle a shoulder, else the chest; a melee blow by the side it is swung
+  from, melee.md), which way it came from (the
   shooter, else the hit's place) and how hard (a share of full health, in
   four steps), under a count that changes with every hit. A hit with no
   place (the cold, a storm) or one a guard took marks nothing, and a
