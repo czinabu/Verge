@@ -24,9 +24,11 @@ a time, on another core, or before you left.
    (`Main._take_down`).
 4. The new place goes up a step at a time (below), once its files are in and
    its map worked out (`Look.awaited_place`; a file that never comes holds it
-   `file_patience_ms` at most).
-5. The lane clears once nothing is being dressed and the frames are even
-   (`Main._still_dressing`, `_settled`).
+   `file_patience_ms` at most). The view does not draw it meanwhile
+   (`Main._draw_place`, below).
+5. Once nothing is being dressed (`Main._still_dressing`) the place is drawn,
+   whole, still under the lane, which clears when the frames are even
+   (`_settled`).
 
 Home goes the same way: `HomeBase` raises itself a step a frame when it
 enters the tree under the lane (`rising`, `raised`), and is `Main.base` only
@@ -205,13 +207,39 @@ To count them, make a trip with the real renderer (below) and `--verbose`,
 which prints a "Shader cache miss" for each while the run has no store of its
 own.
 
+## Not drawn until it stands
+
+From the lane coming up until the place stands, the main view draws nothing in
+3D (`Main._draw_place`). It used to draw the half-built world behind the lane,
+unseen, and a frame waited each time something came into it before the
+renderer had the pipeline to draw it with. Godot makes those pipelines in the
+background as a thing enters the world, drawn or not, so once the place is
+whole they are there.
+
+- Nothing built under the lane may wait for the view to have drawn it: a
+  `GPUParticles3D` runs, a room's reflections are taken and a
+  `VisibleOnScreenNotifier3D` answers only once the place is drawn. A
+  `SubViewport` draws as ever.
+- Smoke or flakes that were in the air before you came have `preprocess`, or,
+  where they come and go with a storm or the war, are let go as the place is
+  first drawn (`Look.fill_air`), or you arrive in a storm with an empty sky.
+- Whatever judges the picture by what it costs to draw stops judging while
+  the view's `disable_3d` is on (`GameSettings.AutoScale`): it would find the
+  lane cheap, and ask for more just before a heavy place comes into view.
+- One pipeline Godot cannot make ahead: an opaque thing on its way out with
+  distance (`visibility_range_fade_mode`, `transparency`) is drawn as a
+  see-through one, and the frame that first shows it so makes it on the spot.
+  The Concourse meets three as it is first drawn.
+
 ## Files ahead
 
 A world's `art_files.json` beside its `world.gd` lists the files it is dressed
 from (`WorldDef.art_files`): path to whether its meshes' arrays are wanted.
 They load on the engine's own threads, `files_at_once` at a time, and are held
 until another place is asked for. After changing what a world is dressed from,
-have the trip bench add what it found loading in the frame:
+have the trip bench add what it found loading in the frame, once with
+`--route plaza,<world>` and once with `--route <world>`: straight from your base
+nothing the Concourse loads for itself (soldiers' bodies and clothes) is there.
 
 ```
 godot --headless --verbose --path . res://tests/visual_check.tscn -- <dir> --trip-only --look --write-files --route plaza,<world>

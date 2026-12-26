@@ -75,6 +75,8 @@ var _drift_left := 0.0
 ## makes it jump.
 var _shown_centre := Vector3.ZERO
 var _has_centre := false
+## Whether the view drew the place last frame (`Look.fill_air`).
+var _drawn := false
 
 
 func _ready() -> void:
@@ -185,6 +187,12 @@ func _process(delta: float) -> void:
 		(_billows.process_material as ParticleProcessMaterial).direction = drive.normalized()
 		_streaks.speed_scale = 1.0 + 0.3 * gust
 	_place_drifts(weather, camera, wind, delta)
+	var drawn := not get_viewport().disable_3d
+	if drawn and not _drawn:
+		# You come out of the lane into a storm that was blowing already.
+		for flakes: GPUParticles3D in [_streaks, _billows] + _drifts:
+			Look.fill_air(flakes)
+	_drawn = drawn
 	if _wind != null:
 		var volume := linear_to_db(maxf(here, 0.001)) - 8.0 + 5.0 * gust
 		_wind.volume_db = volume

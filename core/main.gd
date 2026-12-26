@@ -313,6 +313,8 @@ var _arrive_time := 0.0
 var _travel_to: WorldDef = null
 var _travel_text: Label
 var _travelling := false
+## Whether the place is left out of the view now (`_draw_place`).
+var _place_out := false
 ## Seconds since the passage began (the trip, then the arrival).
 var _travel_time := 0.0
 ## The passage's own look (the lane, the view between places over it, a
@@ -522,7 +524,10 @@ func _process(delta: float) -> void:
 			_watch_host_trip()
 	if _travel != null:
 		_travel.visible = hub.visible and hub.station == ""
-		_fade_travel(_travel.visible or _leaving or _still_dressing(delta), delta)
+		# On the way, or the place reached still going up under the lane.
+		var unbuilt := _travel.visible or _leaving or _still_dressing(delta)
+		_fade_travel(unbuilt or _still_settling(delta), delta)
+		_draw_place(not unbuilt)
 		_ahead_check -= delta
 		if _ahead_check <= 0.0:
 			_ahead_check = 0.5
@@ -556,6 +561,7 @@ func _cap_catch_up() -> void:
 func _exit_tree() -> void:
 	Engine.max_physics_steps_per_frame = ENGINE_CATCH_UP
 	Look.in_play = false
+	_draw_place(true)
 	while not _left_over.is_empty():
 		_free_left_over()
 
@@ -763,17 +769,36 @@ func _size_lane_view() -> void:
 		_lane_view.size = Vector2i(maxi(int(window.x * scale), 64), maxi(int(window.y * scale), 36))
 
 
+## Whether the view draws the place at all: not while the lane covers one
+## that is still going up. Nobody sees it there, yet every frame would draw
+## the half-built world behind the lane, and each new thing coming into it
+## held that frame until the renderer had what it draws it with (about ten
+## long frames in a first trip to Ashfront). By the time the place stands
+## all that has been made in the background, and it is drawn whole, still
+## under the lane until it runs smoothly (`_settled`). A trip that comes to
+## nothing draws the place you never left again.
+func _draw_place(drawn: bool) -> void:
+	var out := not drawn and _cover != null and _cover.color.a >= 1.0
+	if out == _place_out:
+		return
+	_place_out = out
+	get_viewport().disable_3d = out
+
+
 ## True while a trip has reached its place but the place's decoration is
-## still being built under the lane, for at most `dress_wait` seconds, and
-## then until the place draws smoothly (`_settled`).
+## still being built under the lane, for at most `dress_wait` seconds.
 func _still_dressing(delta: float) -> bool:
-	if not _travelling:
+	if not _travelling or not Look.is_dressing() or _dress_waited >= dress_wait:
 		return false
-	if Look.is_dressing() and _dress_waited < dress_wait:
-		_dress_waited += minf(delta, 1.0 / 30.0)
-		_settle_times.clear()
-		return true
-	return not _settled(delta)
+	_dress_waited += minf(delta, 1.0 / 30.0)
+	_settle_times.clear()
+	return true
+
+
+## True while the place stands dressed under the lane but does not draw
+## smoothly yet (`_settled`).
+func _still_settling(delta: float) -> bool:
+	return _travelling and not _settled(delta)
 
 
 ## True once the place under the lane has drawn `settle_frames` frames in a

@@ -426,7 +426,8 @@ date in the same PR.
   the new place. The lane runs on,
   cruising, until the place under it stands and is dressed
   (`Main._still_dressing`; `dress_wait`, 30 s, is only a safety for a build
-  that never ends) and then until it draws smoothly (Caleb: "the teleporting
+  that never ends), the view not drawing it before then
+  (`Main._draw_place`), and then until it draws smoothly (Caleb: "the teleporting
   screen should take as long as it needs to smoothly load up the next
   world"): `Main._settled` waits for `settle_frames` frames in a row each
   under `settle_ms`, or all within `settle_spread` of each other (a slower

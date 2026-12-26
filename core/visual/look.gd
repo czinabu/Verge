@@ -3041,6 +3041,16 @@ func _clear_storm_fog() -> void:
 		RenderingServer.global_shader_parameter_set("storm_haze_rim", 0.0)
 
 
+## Smoke and flakes only fly while the view draws them, which under the lane
+## between places it does not (`Main._draw_place`). Air that comes and goes
+## with the storm or the war has no head start of its own (`preprocess`), so
+## what was in it before you came is let go at once, as the place is first
+## drawn: `particles` gets a whole life's worth.
+static func fill_air(particles: GPUParticles3D) -> void:
+	if particles.emitting:
+		particles.request_particles_process(particles.lifetime)
+
+
 ## Smoke, ash and red light standing over the heaviest fighting.
 func _war_column() -> Node3D:
 	var column := Node3D.new()
@@ -3123,6 +3133,8 @@ class WarMood:
 	## How far into a storm the view is shown to be, 0 to 1.
 	var storm_shown := 0.0
 	var _ink_strength := -1.0
+	## Whether the view drew the place last frame (`Look.fill_air`).
+	var _drawn := false
 	## The (war, storm, close air) shown when the mood was last written.
 	var _applied := Vector3(-1.0, -1.0, -1.0)
 	## The smallest change in the mood worth redrawing the sky for: a blend
@@ -3144,10 +3156,14 @@ class WarMood:
 		# reached where it was going): any write to the sky's material, even
 		# of the same value, has the renderer redraw the sky's light map
 		# (radiance) that frame, a real cost on built-in graphics.
-		if not mood_moved(_applied, Vector3(shown, storm_shown, close_shown)):
+		if mood_moved(_applied, Vector3(shown, storm_shown, close_shown)):
+			show_intensity(shown, centre)
+		else:
 			_move_column(shown, centre)
-			return
-		show_intensity(shown, centre)
+		var drawn := not get_viewport().disable_3d
+		if drawn and not _drawn and column != null:
+			Look.fill_air(column.get_node("Smoke") as GPUParticles3D)
+		_drawn = drawn
 
 	## Whether a mood shown at `now` (war, storm, close air) is worth writing
 	## over the one written at `was`: a step of `MOOD_STEP` or more on any of

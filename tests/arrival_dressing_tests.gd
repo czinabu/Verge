@@ -145,6 +145,8 @@ static func run(t: Node) -> void:
 	main._show_travel("Travelling to %s..." % target.display_name, target)
 	await t.frames(2)
 	t.check(Look.spread_dressing, "stepping into the lane, any world built under it is dressed in slices")
+	var view: Viewport = main.get_viewport()
+	t.check(view.disable_3d, "and the view does not draw the place behind the lane")
 	var holder := Node3D.new()
 	t.add_child(holder)
 	var dressing := Look.dressing(holder)
@@ -153,10 +155,12 @@ static func run(t: Node) -> void:
 	var cover: ColorRect = main._cover
 	t.check(main._travelling and not main._lane._jumping and cover.color.a >= 0.99,
 			"the place stands but is still being dressed: the lane runs on")
+	t.check(view.disable_3d, "and the half-built place is still not drawn")
 	Look.dressed(dressing)
 	await t.frames(3)
 	t.check(main._lane._jumping and not Look.spread_dressing,
 			"dressed, the lane jumps, and spreading ends with the decoration")
+	t.check(not view.disable_3d and cover.color.a >= 0.99, "and the place is drawn before the lane clears")
 	t.check(await t._wait_until(func() -> bool: return cover.color.a < 0.01,
 			int((main.arrival_hold + main.arrival_fade) * 60.0) + 30), "then it clears onto the place")
 
@@ -166,8 +170,8 @@ static func run(t: Node) -> void:
 	await t.frames(2)
 	var stuck := Look.dressing(holder)
 	main.go_home()
-	t.check(await t._wait_until(func() -> bool: return main._lane._jumping, 60),
-			"past `dress_wait` the lane clears anyway")
+	t.check(await t._wait_until(func() -> bool: return main._lane._jumping, 60) and not view.disable_3d,
+			"past `dress_wait` the lane clears anyway, onto a place that is drawn")
 	await t.frames(5)
 	t.check(Look.spread_dressing, "and what is left goes on a slice a frame, never all in one frame")
 	Look.dressed(stuck)
@@ -175,6 +179,20 @@ static func run(t: Node) -> void:
 	t.check(not Look.spread_dressing, "once it is dressed, spreading ends")
 	holder.queue_free()
 	await t.frames(70)
+
+	# A trip that comes to nothing once its people have left, and one the
+	# game is closed in.
+	main._leaving = true
+	await t.frames(2)
+	var hidden := view.disable_3d
+	main._leaving = false
+	await t.frames(2)
+	t.check(hidden and not view.disable_3d and main.base != null, "a trip that comes to nothing draws the place you never left again")
+	await t.frames(70)
+	main._show_travel("Going home...")
+	await t.frames(2)
+	hidden = view.disable_3d
 	main.queue_free()
 	await t.frames(2)
-	t.check(not Look.spread_dressing, "with the game gone nothing is left spreading")
+	t.check(hidden and not view.disable_3d, "with the game gone in the lane, the view it drew into draws again")
+	t.check(not Look.spread_dressing, "and nothing is left spreading")

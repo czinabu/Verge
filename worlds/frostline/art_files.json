@@ -101,5 +101,14 @@
 	"res://assets/props/ice/engine/engine_shaft.glb": false,
 	"res://assets/props/ice/engine/engine_galleries.glb": false,
 	"res://assets/props/ice/engine/engine_descent.glb": false,
-	"res://assets/props/ice/engine/engine_heart.glb": false
+	"res://assets/props/ice/engine/engine_heart.glb": false,
+	"res://assets/textures/MetalPlates015A/Color.jpg": false,
+	"res://assets/textures/MetalPlates015A/NormalGL.jpg": false,
+	"res://assets/textures/MetalPlates015A/Roughness.jpg": false,
+	"res://assets/textures/CorrugatedSteel009/Color.jpg": false,
+	"res://assets/textures/CorrugatedSteel009/NormalGL.jpg": false,
+	"res://assets/textures/CorrugatedSteel009/Roughness.jpg": false,
+	"res://assets/textures/ConcreteCast/Color.jpg": false,
+	"res://assets/textures/ConcreteCast/NormalGL.jpg": false,
+	"res://assets/textures/ConcreteCast/Roughness.jpg": false
 }

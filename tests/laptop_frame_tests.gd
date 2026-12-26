@@ -41,6 +41,15 @@ static func run(t: Node) -> void:
 	var auto := root.get_node_or_null(GameSettings.AutoScale.NODE_NAME)
 	t.check(auto != null and is_equal_approx(root.scaling_3d_scale, GameSettings.AUTO_SCALES[start]),
 			"picking Auto starts the main view on its middle scale, with its timer running")
+	auto.set("_wait", 0.0)
+	auto.set("_time", 1.4)
+	auto.set("_gpu", 3.0)
+	auto.set("_frames", 6)
+	root.disable_3d = true
+	auto.call("_process", 0.2)
+	root.disable_3d = false
+	t.check(auto.get("_frames") == 0 and auto.get("_wait") == GameSettings.AutoScale.SETTLE and auto.get("step") == start,
+			"while the view draws no world (the lane between places) it judges nothing, and starts over once it does")
 	GameSettings.set_value("render_scale", 0)
 	GameSettings.apply_graphics()
 	await t.frames(1)
