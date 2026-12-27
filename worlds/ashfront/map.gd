@@ -1146,7 +1146,7 @@ func _ease_road(road: Array) -> void:
 
 
 ## How far `at` is from the middle of the nearest road.
-func _road_distance(at: Vector2) -> float:
+static func _road_distance(at: Vector2) -> float:
 	var best := INF
 	for road: Array in ROADS:
 		for i in road.size() - 1:

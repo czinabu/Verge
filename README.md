@@ -472,12 +472,15 @@ you have.
   It grows into the full-size vehicle where it lands (right click puts it
   back). It needs clear ground, or it jumps back to your watch. How long
   the watch waits depends on the vehicle: 12 seconds for the Scrapper bike,
+  14 for the Comet road bike,
   10 for the Raider hoverbike, 30 for the Warden Rover, 60 for the Bulwark
   Mech and the Kestrel jet. To pack one back, look at one nobody is riding,
   raise the watch and click. Toys on your watch go home when you sign out.
   Press F on any vehicle nobody is riding to take it, including someone
   else's. Sign out riding one and it goes to your stash; die or leave it
   behind and it is gone. The Scrapper is a motorbike (24 m/s, boost 32).
+  The Comet is a road bike (30 m/s, boost 40): the fastest thing on a road or
+  a floor, slower than the Scrapper off it, and it turns wide.
   The Raider is a two-seat hoverbike (26 m/s, boost 35): it drifts through
   turns and holds level over a short gap, and a passenger sits behind you.
   The rover, the mech and the jet are drivable too, still without their

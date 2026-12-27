@@ -542,8 +542,15 @@ var _lurch_size := 0.0
 var _lurch_left := 0.0
 var foot_down_rate := 3.0
 ## Riding, a weapon slung on the back rides this much higher up the back, so
-## its lower end clears the seat and the bike's tail.
+## its lower end clears the seat and the bike's tail. Bent further forward
+## than `x` radians it needs less, and none from `y`: the weapon lies along
+## the back, clear of the seat, and lifted would reach past the head.
 var ride_sling_lift := 0.28
+var ride_sling_flat := Vector2(0.8, 1.05)
+## Lying along a back bent that far, its lower end tips in by `x` radians to
+## follow the curve, about a point `y` metres up it from its middle (where it
+## rests on the shoulders). One strapped over a backpack stays on the pack.
+var ride_sling_tip := Vector2(0.38, 0.22)
 
 ## Holstered weapons are worn on the body instead of vanishing: a gun is
 ## slung across the back, muzzle up over the right shoulder, and over the
@@ -2718,6 +2725,12 @@ func _update_stowed() -> void:
 			_mark_storm()
 	# Riding, what is slung on the back moves up it, clear of the seat.
 	var lift := ride_sling_lift * (smoothstep(0.0, 1.0, locomotion.ride_weight) if locomotion else 0.0)
+	var tip := 0.0
+	if lift > 0.0 and actor.vehicle != null:
+		var bent := clampf(inverse_lerp(ride_sling_flat.x, ride_sling_flat.y,
+				float(actor.vehicle.call("ride_anchor", actor).get("rider_lean"))), 0.0, 1.0)
+		tip = ride_sling_tip.x * bent * lift / ride_sling_lift
+		lift *= 1.0 - bent
 	for weapon: Variant in _stowed:
 		var root: Node3D = _stowed[weapon]
 		if root == null or not root.get_meta("slung", false):
@@ -2726,6 +2739,11 @@ func _update_stowed() -> void:
 		if holder != null and holder.has_meta("rest"):
 			var rest: Transform3D = holder.get_meta("rest")
 			var slung := Transform3D(rest.basis, rest.origin + _fit_offset(holder) + (holder.get_meta("up") as Vector3) * lift)
+			if tip > 0.0 and str(root.get("bone_name")) != str(_def.get("hip_bone", "")):
+				var from_bone := (holder.get_meta("bone_at") as Transform3D).basis.inverse()
+				var pivot := slung.origin + from_bone * (Vector3.UP * ride_sling_tip.y)
+				var turn := Basis((from_bone * Vector3.RIGHT).normalized(), tip)
+				slung = Transform3D(turn * slung.basis, pivot + turn * (slung.origin - pivot))
 			if holder.transform != slung:
 				holder.transform = slung
 

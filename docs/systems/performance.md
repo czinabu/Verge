@@ -775,3 +775,10 @@ The view (each frame, on the main thread):
   drawn all at once, holds it 25 ms, and 0.25 s more for each of three kinds of
   prop just then fading out with distance (`smooth-trips.md`, "Not drawn until
   it stands").
+- Dec 2026, the Comet road bike on the Test Range, Forward+ drawn in software
+  (counts only, a vehicle shown and hidden from the same camera, shadows
+  included): 16 draws and 10,900 triangles up close, 9 and 5,400 from 36 m.
+  The Scrapper is 32 and 17,200, then 23 and 14,600; the Raider 22 and 5,400,
+  then 22 and 4,400. Swapping some parked Scrappers for it makes Ashfront
+  cheaper to draw. Its look down for the road (`Vehicle._rough_share`) is
+  2 µs a tick, only while someone rides one. Not timed on the reference PC.

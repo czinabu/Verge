@@ -23,6 +23,8 @@ extends RefCounted
 ##                         CC0 PBR materials (`assets/vehicles/verge/Verge_Scrapper.glb`,
 ##                         built by `tools/blender/vehicles/scrapper.py`).
 ##                         `Look` leaves its materials alone ("own_look").
+##              racer      our Blender-built road racer (the Comet's): low
+##                         and long, a faceted fairing, a one-sided front arm.
 ##                         The Scrapper.
 ##   hoverbike  ducted     one hull over two big open ducted fans whose rotors
 ##                         spin ("Rotor*"), a tall rudder over the rear one.
@@ -88,7 +90,7 @@ const WEAR := {"bike": 0.75}
 ## The bodies a bike, a hoverbike or a car can wear (`Vehicle.body`); the first is
 ## the one it gets when its item names none, or one this list lacks.
 const BODIES := {
-	"bike": ["scrambler", "street", "fighter", "junker", "enduro"],
+	"bike": ["scrambler", "street", "fighter", "junker", "enduro", "racer"],
 	"hoverbike": ["ducted", "pontoon", "manta", "lancer"],
 	"car": ["dart", "tourer"],
 }
@@ -449,14 +451,56 @@ const ENDURO_HEAD := Vector3(0, 1.06, -0.43)
 const ENDURO_AXLE := Vector3(0, 0.36, -0.75)
 
 func _enduro() -> Node3D:
-	var scene := load(ENDURO) as PackedScene if ResourceLoader.exists(ENDURO) else null
-	if scene == null:
+	var root := _own_bike(ENDURO, ENDURO_GRIPS, ENDURO_HEAD, ENDURO_AXLE, ENDURO_WHEEL)
+	if root == null:
 		return _scrambler()
+	# A headlight for `Look` to hang its beam on, over the model's own lamp.
+	var light := _into(root.get_node("Steer"),
+			_cyl(0.05, 0.05, 0.02, Vector3(0, 1.02, -0.58), lamp, Vector3(PI / 2.0 - 0.3, 0, 0), 16))
+	light.name = "Lamp"
+	return root
+
+
+# --- The racer (the Comet) --------------------------------------------------------
+
+const RACER := "res://assets/vehicles/verge/Verge_Comet.glb"
+## As built by `tools/blender/vehicles/comet.py`: axles 1.86 m apart. Its
+## front wheel hangs on a one-sided arm instead of a fork, so it steers about
+## the line from the bars' stem through its own hub and turns in place, the
+## arm staying on the body with the rest.
+const RACER_WHEEL := 0.37
+const RACER_GRIPS: Array[Vector3] = [Vector3(-0.32, 0.94, -0.46), Vector3(0.32, 0.94, -0.46)]
+const RACER_STEM := Vector3(0, 0.9, -0.5)
+const RACER_AXLE := Vector3(0, 0.37, -0.93)
+
+## The Comet: low and long, a faceted fairing over its front half, a tail
+## thrown up behind the seat. Without its file it wears the first Scrapper's
+## beaked body.
+func _racer() -> Node3D:
+	var root := _own_bike(RACER, RACER_GRIPS, RACER_STEM, RACER_AXLE, RACER_WHEEL)
+	if root == null:
+		return _street()
+	# The beam hangs on the light line across the nose.
+	var light := _box(Vector3(0.12, 0.014, 0.014), Vector3(0, 0.812, -1.005), lamp)
+	light.name = "Lamp"
+	root.add_child(light)
+	return root
+
+
+## One of our own bikes built in Blender (`tools/blender/vehicles/`), facing
+## -Z on y = 0, or null without its `file`: `Wheel_Front` and `Wheel_Back`
+## spin, and the front one turns on the "Steer" pivot at `head` with every
+## part named "Fork...", about the line down to `axle`. The rest is body. Its
+## materials are its own ("own_look"), and so are its `grips`.
+func _own_bike(file: String, grips: Array[Vector3], head: Vector3, axle: Vector3, radius: float) -> Node3D:
+	var scene := load(file) as PackedScene if ResourceLoader.exists(file) else null
+	if scene == null:
+		return null
 	var source := scene.instantiate() as Node3D
 	var root := Node3D.new()
 	root.set_meta("file", scene)  # Held, as `Look._instance` does.
-	root.set_meta("grip_points", ENDURO_GRIPS)
-	var fork := _pivot(root, "Steer", ENDURO_HEAD, ENDURO_HEAD - ENDURO_AXLE, 1.0, true)
+	root.set_meta("grip_points", grips)
+	var fork := _pivot(root, "Steer", head, head - axle, 1.0, true)
 	for node in source.find_children("*", "MeshInstance3D", true, false):
 		var part := node as MeshInstance3D
 		var at := _model_space(part, source)
@@ -469,7 +513,7 @@ func _enduro() -> Node3D:
 			var wheel := Node3D.new()
 			wheel.name = "WheelFront" if front else "WheelBack"
 			wheel.position = at.origin - (fork.position if front else Vector3.ZERO)
-			wheel.set_meta("radius", ENDURO_WHEEL)
+			wheel.set_meta("radius", radius)
 			wheel.set_meta("steers", false)
 			(fork if front else root).add_child(wheel)
 			var spin := Node3D.new()
@@ -486,11 +530,8 @@ func _enduro() -> Node3D:
 			root.add_child(part)
 	source.free()
 	# Rubber over the model's own grips, where the rider's hands close.
-	for grip: Vector3 in ENDURO_GRIPS:
+	for grip: Vector3 in grips:
 		_into(fork, _cyl(0.019, 0.019, 0.11, grip, trim, Vector3(0, 0, PI / 2.0), 10))
-	# A headlight for `Look` to hang its beam on, over the model's own lamp.
-	var light := _into(fork, _cyl(0.05, 0.05, 0.02, Vector3(0, 1.02, -0.58), lamp, Vector3(PI / 2.0 - 0.3, 0, 0), 16))
-	light.name = "Lamp"
 	return root
 
 
