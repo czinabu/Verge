@@ -9,6 +9,8 @@ const DECK := Vector3(26.0, 1.0, 26.0)
 ## Clear of the origin, where bodies pass their first tick.
 const PAD := Vector3(0.0, 0.0, -5.0)
 const ROCKS := 110
+## A ship's top speed, for how the dust shows it (m/s).
+const FAST := 190.0
 const ROCK_NEAR := 260.0
 const ROCK_FAR := 2150.0
 const DRONES := 8
@@ -22,6 +24,10 @@ var drones: Array[AnimatableBody3D] = []
 ## it goes round (rad/s).
 var _loops: Array[Dictionary] = []
 var _clock := 0.0
+var _dust: ShaderMaterial
+## The camera's place last frame, and its eased velocity: what the dust shows.
+var _seen_from := Vector3.INF
+var _seen_pace := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -42,12 +48,31 @@ func _physics_process(delta: float) -> void:
 	for i in drones.size():
 		var at := drone_at(i, _clock)
 		var ahead := drone_at(i, _clock + 0.1) - at
+		# What a ship behind it keeps pace with (`Vehicle._look_around`).
+		drones[i].set_meta("velocity", ahead / 0.1)
 		drones[i].global_transform = Transform3D(Basis.looking_at(ahead, Vector3.UP), at)
 	for node in get_tree().get_nodes_in_group("actors"):
 		var actor := node as Actor
 		if actor != null and actor.vehicle == null and actor.global_position.y < FALLEN and get_parent().is_ancestor_of(actor):
 			actor.global_position = Vector3(5.0, 0.05, 3.0)
 			actor.velocity = Vector3.ZERO
+
+
+## The dust brightens with speed, and past half of `FAST` draws out into streaks.
+func _process(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if _dust == null or camera == null or delta <= 0.0:
+		return
+	var moved := camera.global_position - _seen_from
+	_seen_from = camera.global_position
+	# A cut to another view is no speed.
+	if not moved.is_finite() or moved.length() > FAST * 3.0 * delta:
+		return
+	_seen_pace = _seen_pace.lerp(moved / delta, 1.0 - exp(-10.0 * delta))
+	var share := _seen_pace.length() / FAST
+	_dust.set_shader_parameter("way", _seen_pace.normalized() if share > 0.01 else Vector3.FORWARD)
+	_dust.set_shader_parameter("speed", minf(share, 1.0))
+	_dust.set_shader_parameter("streak", clampf((share - 0.5) * 1.1, 0.0, 1.0))
 
 
 ## Where drone `i` is `t` seconds in.
@@ -171,6 +196,7 @@ func _build_drones(rng: RandomNumberGenerator) -> void:
 		drone.collision_mask = 0
 		drone.sync_to_physics = false
 		drone.add_to_group("ship_target")
+		drone.set_meta("practice", true)
 		var ball := SphereShape3D.new()
 		ball.radius = 3.0
 		var col := CollisionShape3D.new()
@@ -194,6 +220,7 @@ func _build_drones(rng: RandomNumberGenerator) -> void:
 		# Placed before it enters: a tick at the origin would knock the ship
 		# off its pad.
 		drone.position = drone_at(i, 0.0)
+		drone.set_meta("velocity", (drone_at(i, 0.1) - drone.position) / 0.1)
 		add_child(drone)
 
 
@@ -230,6 +257,7 @@ func _build_dust(rng: RandomNumberGenerator) -> void:
 	dust.name = "Dust"
 	dust.multimesh = many
 	dust.material_override = mat
+	_dust = mat
 	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dust.custom_aabb = AABB(Vector3.ONE * -10000.0, Vector3.ONE * 20000.0)
 	add_child(dust)

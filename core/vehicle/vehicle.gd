@@ -74,7 +74,11 @@ var dock_speed := 6.0
 ## How fast an empty ship over a dock sinks onto it (m/s).
 var dock_settle := 1.0
 ## How far a ship rolls into a full turn in space, in radians (view only).
-var space_lean := 0.18
+var space_lean := 0.21
+## How far ahead a ship left to itself looks for something in its way (m).
+var space_look := 260.0
+## The target it was keeping pace with last tick.
+var _ahead: Node3D
 ## True for an item tagged "hover": it rides a cushion of thrust instead of
 ## wheels (see "Hover" below).
 var hovers := false
@@ -1364,6 +1368,65 @@ func _settle_on_deck(delta: float) -> void:
 	space_flight.velocity = Vector3.DOWN * minf(dock_settle, drop / delta) if drop > 0.01 else Vector3.ZERO
 
 
+## What `ShipFlight` steers by: the target ahead whose speed it keeps, the one
+## nearest the nose before the nearest (and the one it was on a little longer,
+## so it does not flit between two), and how far the way ahead is clear.
+## Targets are the "ship_target" group, moving at their meta "velocity"; one
+## with the meta "practice" never shoots back.
+func _look_around(cmd: ActorCommand) -> ShipFlight.Around:
+	var around := ShipFlight.Around.new()
+	var nose := -space_flight.basis.z
+	var skip: Array[RID] = [get_rid()]
+	for aboard in [rider] + passengers:
+		if aboard != null and is_instance_valid(aboard):
+			skip.append((aboard as Actor).get_rid())
+	var best := INF
+	var kept: Node3D = null
+	for node in get_tree().get_nodes_in_group("ship_target"):
+		var foe := node as CollisionObject3D
+		if foe == null or foe == self:
+			continue
+		skip.append(foe.get_rid())
+		var practice: bool = foe.get_meta("practice", false)
+		around.enemies = around.enemies or not practice
+		var to := foe.global_position - global_position
+		var far := to.length()
+		var facing := to.dot(nose) / maxf(far, 0.001)
+		if far > space_flight.match_range or facing < space_flight.match_cone:
+			continue
+		var score := far * (1.0 + 5.0 * acos(minf(facing, 1.0))) * (0.7 if foe == _ahead else 1.0)
+		if score >= best:
+			continue
+		best = score
+		kept = foe
+		var moving: Vector3 = foe.get_meta("velocity", Vector3.ZERO)
+		around.target = true
+		around.distance = far
+		around.facing = facing
+		around.practice = practice
+		around.pace = moving.length()
+		around.away = around.pace if practice else maxf(0.0, moving.dot(to) / maxf(far, 0.001))
+	_ahead = kept
+	if space_flight.feels_ahead(cmd):
+		around.room = _clear_path(velocity.normalized() if velocity.length() > 6.0 else nose, skip)
+	return around
+
+
+## Metres the hull can go along `way` before it hits something, INF if that is
+## further than it looks.
+func _clear_path(way: Vector3, skip: Array[RID]) -> float:
+	var ball := SphereShape3D.new()
+	ball.radius = 2.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = ball
+	query.transform = Transform3D(Basis.IDENTITY, global_position)
+	query.motion = way * space_look
+	query.collision_mask = Actor.LAYER_WORLD | LAYER_VEHICLES
+	query.exclude = skip
+	var share := get_world_3d().direct_space_state.cast_motion(query)[0]
+	return INF if share >= 1.0 else share * space_look
+
+
 ## A ship's tick in space: `ShipFlight` decides the velocity from the
 ## pilot's command, and the hull slides along and glances off what it hits.
 ## A knock costs speed but does no damage yet.
@@ -1371,12 +1434,13 @@ func _fly_space(delta: float) -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	if rider != null and not held:
 		var cmd := rider.cmd
-		space_flight.step(cmd, delta, global_position, _world.space_radius)
+		space_flight.step(cmd, delta, global_position, _world.space_radius, _look_around(cmd))
 		# Spent on the ship, never on the pilot's own kick, visor or rig.
 		cmd.kick_pressed = false
 		cmd.visor_pressed = false
 		cmd.weapon_ability_pressed = false
 		cmd.rig_special_pressed = false
+		cmd.dash = false
 	else:
 		space_flight.idle(delta)
 		if space_flight.velocity.length() < 0.5 and (global_position != _rest_at or velocity != Vector3.ZERO):
@@ -1405,6 +1469,8 @@ func _fly_space(delta: float) -> void:
 				crash_count += 1
 				Sfx.play("impact_metal", get_slide_collision(0).get_position(), lerpf(-6.0, 6.0, crash_strength), 70.0)
 	space_flight.velocity = velocity
+	if get_slide_collision_count() > 0:
+		space_flight.bumped()
 	speed = velocity.dot(-space_flight.basis.z)
 	heading = space_flight.basis.get_euler().y
 	airborne_time += delta
@@ -2115,7 +2181,8 @@ func _pose_model(delta: float) -> void:
 func _pose_ship(delta: float) -> void:
 	if _model == null:
 		return
-	lean = lerpf(lean, space_flight.turn.x / maxf(space_flight.turn_rate, 0.1) * space_lean, 1.0 - exp(-6.0 * delta))
+	var share := clampf(space_flight.turn.x / maxf(space_flight.turn_rate, 0.1), -1.0, 1.0)
+	lean = lerpf(lean, signf(share) * pow(absf(share), 1.25) * space_lean, 1.0 - exp(-4.5 * delta))
 	_model.transform = Transform3D(Basis(Vector3.BACK, -lean), Vector3.ZERO)
 
 
