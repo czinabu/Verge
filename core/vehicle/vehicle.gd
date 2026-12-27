@@ -105,6 +105,14 @@ var max_fall_speed := 50.0
 ## (`Terrain`) away from its roads (`WorldDef.on_road`). Floors, decks and
 ## roads are always smooth. 1 for a machine that does not care.
 var rough_speed := 1.0
+## Share of its top speed left on dry ground: anywhere that is not snow or
+## ice (`WorldDef.on_snow`), so a road, a floor and a deck too. 1 for a
+## machine that does not care.
+var dry_speed := 1.0
+## The least grip it has on snow and ice, whatever they leave a wheel
+## (`WorldDef.surface_grip`): a ski and a track bite where wheels slide.
+## 0 for wheels.
+var snow_grip := 0.0
 ## The steepest ground it can drive up, in degrees. Steeper is a wall.
 var max_slope := 40.0
 ## Wheels (and a hover's cushion) keep to the ground over a crest (a dune's
@@ -329,6 +337,9 @@ var drift_charge := 0.0
 var _boost_left := 0.0
 ## The world this vehicle is in, for its surface (`WorldDef.surface_grip`).
 var _world: WorldDef
+## The snow a track throws up (view only, `_throw_snow`), from this speed (m/s).
+var _spray: GPUParticles3D
+var snow_spray_from := 5.0
 ## Seconds to the next puff of tyre smoke or spray (view only).
 var _puff_wait := 0.0
 
@@ -565,6 +576,10 @@ var steer_view := 0.0
 ## from how the heading swings (so the same on every machine).
 var steer_seen := 0.0
 var _wheels: Array[Node3D] = []
+## A track's lugs, drawn a step further along the band each time (its model's
+## "Belt" node), and how far apart they stand (m).
+var _belt: Array[Node3D] = []
+var _belt_spacing := 0.1
 var _pivots: Array[Node3D] = []
 var _rotors: Array[Node3D] = []
 var _wheel_turn := 0.0
@@ -740,6 +755,11 @@ func build_visual() -> Node3D:
 	_mount = root.get_node_or_null("GunMount") as Node3D
 	_mount_gun = _mount.get_node_or_null("Gun") as Node3D if _mount != null else null
 	_wheels.clear()
+	_belt.clear()
+	var belt := root.get_node_or_null("Belt")
+	if belt != null:
+		_belt.assign(belt.get_children())
+		_belt_spacing = float(belt.get_meta("spacing"))
 	_pivots.clear()
 	_rotors.clear()
 	for node in root.find_children("*", "Node3D", true, false):
@@ -817,6 +837,7 @@ func _process(delta: float) -> void:
 		_pose_ship(step)
 	elif not resting:
 		_puff_slide(step)
+		_throw_snow()
 		_feel_crash()
 		_pose_model(step)
 	_view_job.done()
@@ -916,6 +937,26 @@ func _puff_slide(delta: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		var at := global_position + Basis(Vector3.UP, heading) * Vector3(side * body_size.x * 0.4, 0.15, back)
 		Fx.puff(get_parent(), at, 0.35 + absf(slip) * 0.5, color)
+
+
+## The snow a track throws up behind it, thicker the faster it goes (view
+## only, on every machine). It hangs on the vehicle and is made once, the first time
+## it runs on snow.
+func _throw_snow() -> void:
+	if snow_grip <= 0.0:
+		return
+	var on := absf(speed) > snow_spray_from and rider != null and _grounded() and _on_snow()
+	if _spray == null:
+		if not on:
+			return
+		_spray = Look.snow_spray(body_size.x * 0.25)
+		if _spray == null:
+			return
+		add_child(_spray)
+		_spray.position = Vector3(0.0, 0.12, body_size.z * 0.5)
+	_spray.emitting = on
+	if on:
+		_spray.speed_scale = lerpf(0.8, 1.3, clampf(absf(speed) / boost_speed, 0.0, 1.0))
 
 
 ## A crash, read from the motion jumping between frames (see `crash_from`),
@@ -2125,7 +2166,7 @@ func _drive(throttle: float, steer: float, boosting: bool, hand: bool, delta: fl
 	# Each wheel shot out drags it back and pulls it to that side.
 	var wheels := wheel_share()
 	steer = clampf(steer + wheel_drag(), -1.0, 1.0)
-	var top := (boost_speed if boosting else max_speed) * _laden(laden_speed) * wheels * _rough_share()
+	var top := (boost_speed if boosting else max_speed) * _laden(laden_speed) * wheels * _rough_share() * _dry_share()
 	var surface := _surface_grip()
 	# A slick surface gives the wheels less to push and brake against.
 	var push := accel * _laden(laden_accel) * surface * wheels
@@ -2222,17 +2263,35 @@ func _drift_exit(was_drifting: bool, throttle: float, top: float, delta: float) 
 
 
 ## How much grip the ground under the wheels gives, 1 on dry ground, less on
-## snow and ice (`WorldDef.surface_grip`). A hover rides a cushion, so it is
-## the same everywhere.
+## snow and ice (`WorldDef.surface_grip`), where a snow machine keeps its
+## `snow_grip`. A hover rides a cushion, so it is the same everywhere.
 func _surface_grip() -> float:
 	if hovers:
 		return 1.0
+	if not _find_world():
+		return 1.0
+	var ground := clampf(_world.surface_grip(global_position), 0.2, 1.0)
+	if snow_grip > ground and _world.on_snow(global_position):
+		return snow_grip
+	return ground
+
+
+## Looks up the world it is in, once; false outside one (the home base).
+func _find_world() -> bool:
 	if _world == null:
 		var raid := Raid.of(self)
-		if raid == null or raid.world == null:
-			return 1.0
-		_world = raid.world
-	return clampf(_world.surface_grip(global_position), 0.2, 1.0)
+		_world = raid.world if raid != null else null
+	return _world != null
+
+
+## Whether it stands on snow or ice.
+func _on_snow() -> bool:
+	return _find_world() and _world.on_snow(global_position)
+
+
+## Share of its top speed it keeps where it is: `dry_speed` off the snow.
+func _dry_share() -> float:
+	return 1.0 if dry_speed >= 1.0 or _on_snow() else dry_speed
 
 
 ## Share of its top speed the ground under it leaves (`rough_speed`): all of
@@ -2246,10 +2305,7 @@ func _rough_share() -> float:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty() or not hit.collider is Terrain:
 		return 1.0
-	if _world == null:
-		var raid := Raid.of(self)
-		_world = raid.world if raid != null else null
-	return 1.0 if _world != null and _world.on_road(global_position) else rough_speed
+	return 1.0 if _find_world() and _world.on_road(global_position) else rough_speed
 
 
 func _place_rider() -> void:
@@ -2336,7 +2392,15 @@ func _pose_ship(delta: float) -> void:
 func _turn_parts(delta: float) -> void:
 	if _wheels.is_empty() and _pivots.is_empty() and _rotors.is_empty():
 		return
-	_wheel_turn = wrapf(_wheel_turn - speed * delta, 0.0, TAU * 1000.0)
+	# Not wrapf: it takes anything within a few centimetres of its top for
+	# the top, so from a standstill the wheels stayed put until 4 m/s.
+	_wheel_turn = fposmod(_wheel_turn - speed * delta, TAU * 1000.0)
+	if not _belt.is_empty():
+		# Its lugs are drawn in a few places a step apart, one at a time.
+		var gone := fposmod(-_wheel_turn / _belt_spacing, 1.0)
+		var shown := mini(int(gone * _belt.size()), _belt.size() - 1)
+		for i in _belt.size():
+			_belt[i].visible = i == shown
 	for wheel in _wheels:
 		if wheel.get_meta("steers", false):
 			wheel.basis = Basis(Vector3.UP, steer_view)

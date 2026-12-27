@@ -557,6 +557,28 @@ def _beam(pb: Plates, a: Vector, b: Vector, tall_a: float, tall_b: float, wide: 
 	pb.solid(faces + [rings[0], list(reversed(rings[1]))], key)
 
 
+def _fold(pb: Plates, pts: list, key: str, out, back: str = "gunmetal", thick: float = 0.022,
+		gap: float = 0.006, lift: float = 0.008) -> None:
+	"""A wall of `back` with a plate of `key` on its outer face. Four corners
+	off one plane fold along the shorter way across, so nothing twists."""
+	pts = [Vector(p) for p in pts]
+	faces = [pts]
+	if len(pts) == 4 and abs((pts[3] - pts[0]).dot(Plates.normal(pts[:3]))) > 0.004:
+		a, b, c, d = pts
+		faces = [[a, b, c], [a, c, d]] if (a - c).length < (b - d).length else [[a, b, d], [b, c, d]]
+	for face in faces:
+		pb.slab(face, thick, back, out)
+		if key:
+			pb.clad(_flat(face), key, out, gap=gap, lift=lift)
+
+
+def _bolts(pb: Plates, at: list, out, size: float = 0.008) -> None:
+	way = Vector(out).normalized()
+	for p in at:
+		p = Vector(p)
+		pb.add_strut(p, p + way * 0.007, size, size * 0.8, "steel", segs=6)
+
+
 def report(name: str, objs: list[bpy.types.Object]) -> None:
 	"""Prints the model's evaluated triangles and bounds."""
 	dg = bpy.context.evaluated_depsgraph_get()

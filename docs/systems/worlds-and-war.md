@@ -86,7 +86,7 @@ date in the same PR.
   world. A world stands on one with `WorldDef.take_planet(id)` first in
   its `_init`, which sets `WorldDef.planet` and the type's rule defaults
   (`PlanetType.rules`: `cold`, `shot_carry`, `planet_grip`, which
-  `surface_grip` falls back to); only those and the ground's shape
+  `surface_grip` falls back to, and `snow`, which `on_snow` answers from); only those and the ground's shape
   (`PlanetTerrain`, thread safe) reach the simulation, the rest is view
   only through `Planet` and a no-op headless. Each ground layer wears a
   CC0 scan named in `PlanetType.surfaces` (detail only: the recipe's

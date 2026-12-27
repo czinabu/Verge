@@ -66,6 +66,10 @@ static func _check_body(t: Node, id: String, body: String) -> void:
 				and model.get_node_or_null("Fin0") != null,
 				tag + "no wheels, lift thrusters under it and a rudder fin")
 		t.check(low > 0.0, tag + "nothing hangs below its cushion (lowest %.3f m)" % low)
+	elif body == "sled":
+		t.check(model.get_node_or_null("WheelBack") != null and model.find_children("WheelFront", "Node3D", true, false).is_empty()
+				and model.get_node_or_null("Belt") != null, tag + "a track behind and a ski for a front wheel")
+		t.check(absf(low) < 0.012, tag + "it stands on the ground (lowest %.3f m)" % low)
 	else:
 		var wheels := model.find_children("Wheel*", "Node3D", true, false)
 		t.check(wheels.size() == 2 and steer != null and steer.get_node_or_null("WheelFront") != null,

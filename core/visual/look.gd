@@ -1109,6 +1109,7 @@ func warm_people() -> void:
 	files[OWN_VEHICLES + "Verge_Scrapper.glb"] = true  # `VehicleModel.ENDURO`
 	files[OWN_VEHICLES + "Verge_Comet.glb"] = true  # `VehicleModel.RACER`
 	files[OWN_VEHICLES + "Verge_Outrider.glb"] = true  # `VehicleModel.OUTRIDER`
+	files[OWN_VEHICLES + "Verge_Husky.glb"] = true  # `VehicleModel.SLED`
 	load_ahead(PEOPLE, files, true)
 
 
@@ -3537,6 +3538,44 @@ func rising_air(tall: float, wide: float, color: Color) -> GPUParticles3D:
 	air.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return air
+
+
+## The snow a track throws up behind it (`Vehicle._throw_snow`): soft puffs
+## flung back and up from a patch `wide` m either side, left hanging where
+## they were thrown. Null with nothing to draw on.
+func snow_spray(wide: float) -> GPUParticles3D:
+	if not enabled:
+		return null
+	var spray := GPUParticles3D.new()
+	spray.name = "SnowSpray"
+	spray.emitting = false
+	spray.amount = 110
+	spray.lifetime = 0.6
+	# A step a frame: at 30 a fast machine leaves them in clumps.
+	spray.fixed_fps = 60
+	spray.local_coords = false
+	var mat := ParticleProcessMaterial.new()
+	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	mat.emission_box_extents = Vector3(wide, 0.03, 0.3)
+	mat.direction = Vector3(0.0, 0.55, 1.0)
+	mat.spread = 16.0
+	mat.initial_velocity_min = 1.0
+	mat.initial_velocity_max = 4.5
+	mat.gravity = Vector3(0.0, -5.0, 0.0)
+	mat.scale_min = 0.4
+	mat.scale_max = 1.5
+	mat.scale_curve = life_curve([Vector2(0.0, 0.3), Vector2(1.0, 1.0)])
+	var snow := Color(0.7, 0.78, 0.9, 0.26)
+	mat.color_ramp = life_ramp([0.0, 0.1, 1.0], [Color(snow, 0.0), snow, Color(snow, 0.0)])
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 0.55
+	quad.material = smoke_card(0.8, 2.0)
+	spray.process_material = mat
+	spray.draw_pass_1 = quad
+	spray.visibility_aabb = AABB(Vector3(-4.0, -1.0, -3.0), Vector3(8.0, 5.0, 28.0))
+	spray.visibility_range_end = 90.0
+	spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return spray
 
 
 # --- Props --------------------------------------------------------------------
