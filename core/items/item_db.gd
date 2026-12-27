@@ -538,6 +538,29 @@ func _ready() -> void:
 			"max_health": 220.0, "small_arms_share": 0.6},
 			"Snow bike with a ski and a track. It holds its line on snow and ice where wheels slide. "
 			+ "On dry ground it drags and is slower than any other bike.")
+	# The Javelin, a solo hoverbike (DESIGN.md section 8, "New machines"): the
+	# fastest machine over open ground with no road, where the Comet bogs
+	# down. It pays for it with the least health of any vehicle, a turn far
+	# wider than the Raider's and no seat or crate behind. Its rider lies
+	# along the hull; the seat, bars and pegs are where its model has them
+	# (`tools/blender/vehicles/javelin.py`).
+	register("bike_javelin", "Javelin", Rarity.RARE, 1700, ["vehicle", "hover"],
+			{"model": "hoverbike", "body": "needle", "max_speed": 28.0, "boost_speed": 38.0, "accel": 17.0,
+			"turn_rate": 1.4, "full_turn_speed": 7.0, "pivot_turn": 0.6, "coast_decel": 2.5,
+			"brake_decel": 20.0, "max_slope": 30.0, "grip": 3.2, "max_slip": 0.4,
+			"hang_time": 0.45, "launch_keep": 0.6, "downforce": 1.6, "hover_height": 0.45,
+			"lean_amount": 0.5, "rider_lean": 1.38, "rider_hip_tip": 0.95, "rider_foot_level": 0.6, "rider_hang": 0.3, "steer_view_angle": 0.22,
+			"seat_offset": Vector3(0.0, -0.4, 0.0), "seat_point": Vector3(0.0, 0.83, 0.54),
+			"grip_points": [Vector3(-0.3, 0.99, -0.34), Vector3(0.3, 0.99, -0.34)] as Array[Vector3],
+			"peg_points": [Vector3(-0.25, 0.58, 0.9), Vector3(0.25, 0.58, 0.9)] as Array[Vector3],
+			"body_size": Vector3(0.7, 0.72, 2.9), "contact_span": Vector2(0.0, 0.9),
+			# What a shot strikes: the thin hull and the engine behind it.
+			"hull_boxes": [AABB(Vector3(-0.17, 0.42, -1.3), Vector3(0.34, 0.5, 2.15)),
+					AABB(Vector3(-0.21, 0.6, 0.85), Vector3(0.42, 0.52, 0.75))] as Array[AABB],
+			"body_color": Color(0.7, 0.61, 0.47), "footprint": Vector3(1.3, 1.3, 3.5), "watch_recharge": 12.0,
+			"max_health": 130.0, "small_arms_share": 0.6},
+			"Solo hoverbike. Nothing is faster over open ground with no road. "
+			+ "It turns wide, and a few good hits wreck it.")
 	# The rest of the agreed roster (DESIGN.md section 8). `max_health` and
 	# the rest of the damage stats are `Vehicle`'s (its "Damage").
 	# `watch_recharge` is the watch's wait after one is thrown (heavier is

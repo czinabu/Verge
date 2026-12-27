@@ -4611,7 +4611,7 @@ driven. Speeds are cruise and boost in m/s.
 | Comet | Motorbike | 1 | The fastest machine, on a road | Rough ground, banks over 25 degrees, tight turns | 30 / 40, 180 health (built; 70% of that off roads) |
 | Outrider | Motorbike | 2 | A sidecar whose passenger fires a mounted gun from cover | Wide, slower, stays flat in turns, no gun on its left | 22 / 27, 320 health (built; the gun swings from 20 degrees left of ahead to square right) |
 | Husky | Motorbike | 1 | A ski and a track: holds its line on Frostline's snow and ice | Slow on dry ground | 25 / 33 on snow, 19 / 25 dry, 220 health (built; found parked in Frostline) |
-| Javelin | Hoverbike | 1 | The fastest way over open ground with no road | Very fragile, turns wide | 28 / 38, 130 health |
+| Javelin | Hoverbike | 1 | The fastest way over open ground with no road | Very fragile, turns wide | 28 / 38, 130 health (built; the rider lies along the hull; found at Ashfront's strongpoints) |
 
 These four are for launch and fit its worlds, built in that order, one pull
 request each. They are ordinary `vehicle` items, so `LaunchScope` does not

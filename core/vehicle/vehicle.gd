@@ -143,6 +143,9 @@ var rider_hang := 0.0
 ## only): pegs set back behind the hips lay the shins flat, and a foot square
 ## to its shin would then stand on its toes.
 var rider_foot_level := 0.0
+## How far the rider's hips tip forward (radians), for one who lies along the
+## machine; 0 for one who sits.
+var rider_hip_tip := 0.0
 ## Where the rider lands when getting off, relative to the vehicle.
 var exit_offset := Vector3(1.4, 0.1, 0.0)
 var body_color := Color(0.85, 0.45, 0.15)
@@ -681,11 +684,11 @@ func _build_body() -> void:
 		# kerbs pass under it.
 		var cushion := CapsuleShape3D.new()
 		cushion.radius = hover_height
-		cushion.height = 2.3
+		cushion.height = maxf(2.3, body_size.z)
 		col.shape = cushion
 		col.rotation.x = PI / 2.0
 		col.position.y = hover_height
-		seat_shape.size = Vector3(0.9, 1.2, 2.4)
+		seat_shape.size = Vector3(0.9, 1.2, cushion.height + 0.1)
 		seat_col.position.y = 0.7
 	elif model == "bike":
 		# A capsule lying along the bike rolls over kerbs and ramp lips.

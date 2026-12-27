@@ -1110,6 +1110,7 @@ func warm_people() -> void:
 	files[OWN_VEHICLES + "Verge_Comet.glb"] = true  # `VehicleModel.RACER`
 	files[OWN_VEHICLES + "Verge_Outrider.glb"] = true  # `VehicleModel.OUTRIDER`
 	files[OWN_VEHICLES + "Verge_Husky.glb"] = true  # `VehicleModel.SLED`
+	files[OWN_VEHICLES + "Verge_Javelin.glb"] = true  # `VehicleModel.NEEDLE`
 	load_ahead(PEOPLE, files, true)
 
 

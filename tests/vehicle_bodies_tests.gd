@@ -60,7 +60,7 @@ static func _check_body(t: Node, id: String, body: String) -> void:
 			low = minf(low, (to_model * box.get_endpoint(i)).y)
 	if v.hovers:
 		var lying := model.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool:
-				return m.mesh is CylinderMesh and absf(m.basis.y.normalized().x) > 0.7)
+				return m.mesh is CylinderMesh and absf(m.basis.y.normalized().x) > 0.7 and m.get_parent().name != "Steer")
 		t.check(lying.is_empty() and model.find_children("Wheel*", "Node3D", true, false).is_empty()
 				and model.find_children("Thruster*", "MeshInstance3D", true, false).size() >= 2
 				and model.get_node_or_null("Fin0") != null,

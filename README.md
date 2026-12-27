@@ -471,7 +471,8 @@ you have.
   toys, and click to take one in your hand, then click again to throw it.
   It grows into the full-size vehicle where it lands (right click puts it
   back). It needs clear ground, or it jumps back to your watch. How long
-  the watch waits depends on the vehicle: 12 seconds for the Scrapper bike,
+  the watch waits depends on the vehicle: 12 seconds for the Scrapper bike
+  and the Javelin hoverbike,
   14 for the Comet road bike and the Husky snow bike, 20 for the Outrider sidecar,
   10 for the Raider hoverbike, 30 for the Warden Rover, 60 for the Bulwark
   Mech and the Shrike jet. To pack one back, look at one nobody is riding,
@@ -489,6 +490,9 @@ you have.
   Three stand parked in Frostline.
   The Raider is a two-seat hoverbike (26 m/s, boost 35): it drifts through
   turns and holds level over a short gap, and a passenger sits behind you.
+  The Javelin is a hoverbike for one (28 m/s, boost 38), ridden lying down:
+  the fastest thing over open ground with no road, but it turns wide and has
+  the least health of any vehicle. Ashfront's strongpoints sometimes hold one.
   The rover, the mech and the jet are drivable too, still without their
   weapons or their own armor. The rover can be found parked on Ashfront;
   the mech and the jet are crafted. Abandoned bikes wait at the rim, the
