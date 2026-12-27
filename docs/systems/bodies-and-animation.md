@@ -1541,6 +1541,9 @@ third person bend the same.
     has (`haft_stay`): without that the katana's main hand swapped between them
     in a held guard, its wrist going right round on the way.
   - A weapon for one hand still goes with the hand.
+  - In flight the rig on the back counts as the trunk does (`rig_near`,
+    `rig_depth`), and an elbow easing to a new place goes round it, never
+    through it (`_past_rig`): `flight_immersion_tests.gd`.
   - A gun's arms and a dead body's keep the older way above: `WristEase` has
     already seen to a gun's wrists.
   - `tests/natural_body_tests.gd` reads every melee weapon a tick at a time off
