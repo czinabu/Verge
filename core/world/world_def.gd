@@ -244,11 +244,13 @@ var depot_hold_time := 4.0
 ## The planet this world stands on (DESIGN.md "Planet kit"): a
 ## `PlanetTypes` id, or "" for a world that builds its own look. Set it with
 ## `take_planet` at the top of `_init`, which also gives the world the
-## planet's rule defaults (`PlanetType.rules`: `cold`, `shot_carry` and
-## `planet_grip`); anything the world sets after that is its own.
+## planet's rule defaults (`PlanetType.rules`: `cold`, `shot_carry`,
+## `planet_grip` and `planet_snow`); anything the world sets after that is its own.
 var planet := ""
 ## The ground's grip where the world's own `surface_grip` does not say.
 var planet_grip := 1.0
+## Whether its open ground is snow and ice (`on_snow`).
+var planet_snow := false
 ## The picture of this world a watch portal to it shows inside (`Portal`),
 ## taken with `--portal-views-only` where a portal lands you; "" shows only
 ## its light. `portal_reach` is how far off (m) its far wall is laid.
@@ -729,6 +731,7 @@ func take_planet(id: String) -> void:
 	cold = float(type.rules.get("cold", cold))
 	shot_carry = float(type.rules.get("shot_carry", shot_carry))
 	planet_grip = float(type.rules.get("surface_grip", planet_grip))
+	planet_snow = bool(type.rules.get("snow", planet_snow))
 
 
 ## The planet type this world stands on, or null.
@@ -966,6 +969,13 @@ func cold_at(_pos: Vector3) -> float:
 ## By default the planet's grip (`take_planet`), the same everywhere.
 func surface_grip(_pos: Vector3) -> float:
 	return planet_grip
+
+
+## Whether a point is on snow or ice, where a snow machine is at home
+## (`Vehicle.snow_grip`, `dry_speed`): everywhere out in the open on a snowy
+## planet. Run on every machine that simulates a ride, like `surface_grip`.
+func on_snow(pos: Vector3) -> bool:
+	return planet_snow and not sheltered_at(pos)
 
 
 ## Whether a point on the world's open ground (`Terrain`) is on a road, where a

@@ -480,6 +480,8 @@ var tracks := Tracks.new()
 ## Metres walked between two footprints, and driven between two wheel marks.
 const FOOT_STEP := 0.8
 const TREAD_STEP := 1.4
+## A belt's marks lie closer, so its line has no gaps (see `_track_belt`).
+const BELT_STEP := 0.7
 ## How often the authority looks for new marks, and how far off the ground a
 ## body may be and still print it (a roof or a hut floor leaves none).
 const TRACK_EVERY := 0.1
@@ -4537,8 +4539,26 @@ func _tick_tracks(delta: float) -> void:
 	for bot in bots:
 		_track_foot(bot)
 	for vehicle in vehicles:
-		if is_instance_valid(vehicle) and not vehicle.hovers and not vehicle.flies and vehicle.is_on_floor():
+		if not is_instance_valid(vehicle) or vehicle.hovers or vehicle.flies or not vehicle.is_on_floor():
+			continue
+		if vehicle.snow_grip > 0.0:
+			_track_belt(vehicle)
+		else:
 			_track_mark(vehicle, vehicle.global_position, Tracks.Kind.TREAD, TREAD_STEP)
+
+
+## The one line a snow machine's belt presses: unbroken at any speed, so what
+## it covered since its last mark is filled in, unless it was moved there.
+func _track_belt(vehicle: Node3D) -> void:
+	var at := vehicle.global_position
+	var last: Array = _last_mark.get(vehicle, [])
+	var from: Vector3 = at if last.is_empty() else last[0]
+	var gone := Vector2(at.x - from.x, at.z - from.z).length()
+	if last.is_empty() or gone > BELT_STEP * 10.0:
+		_track_mark(vehicle, at, Tracks.Kind.BELT, BELT_STEP)
+		return
+	for i in int(gone / BELT_STEP):
+		_track_mark(vehicle, from.lerp(at, BELT_STEP * (i + 1) / gone), Tracks.Kind.BELT, BELT_STEP * 0.99)
 
 
 func _track_foot(actor: Actor) -> void:
@@ -4566,7 +4586,7 @@ func _track_mark(body: Node3D, at: Vector3, kind: int, step: float) -> void:
 		return
 	var ground := float(map.call("ground_height", at.x, at.z))
 	var low := at.y - ground
-	if kind == Tracks.Kind.TREAD:
+	if kind >= Tracks.Kind.TREAD:
 		low = 0.0 if at.y >= ground - TRACK_GROUND and at.y - ground < 3.0 else 99.0
 	if absf(low) > TRACK_GROUND:
 		_last_mark[body] = [at, kind]
@@ -4578,7 +4598,7 @@ func _track_mark(body: Node3D, at: Vector3, kind: int, step: float) -> void:
 	heading = heading.normalized()
 	var yaw := atan2(-heading.x, -heading.z)
 	var spot := Vector3(at.x, ground, at.z)
-	if kind != Tracks.Kind.TREAD:
+	if kind < Tracks.Kind.TREAD:
 		# Feet fall either side of the line walked.
 		var side := heading.cross(Vector3.UP) * (0.13 if kind == Tracks.Kind.RIGHT else -0.13)
 		spot += side

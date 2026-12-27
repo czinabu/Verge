@@ -68,7 +68,8 @@ date in the same PR.
   pays `WorldDef.run_paint`, once. Checks: `tests/beacon_run_tests.gd`.
 - Tracks (DESIGN.md "Frostline"): with `WorldDef.tracks` the authority's
   `Raid._tick_tracks` lays footprints (alternate feet) and ground vehicles'
-  wheel tracks into `Raid.tracks` (a `Tracks` store in cells), only on open
+  wheel tracks (one belt-wide line without gaps for a machine with a
+  `snow_grip`, `_track_belt`) into `Raid.tracks` (a `Tracks` store in cells), only on open
   ground (`ground_height`, never a roof or a floor), and lets them go after
   `track_lifetime`. A mark is laid behind someone, never where they are, so
   it is a trail, not tracking. A client is sent only marks near its player
@@ -77,6 +78,9 @@ date in the same PR.
   `Raid` only where `Look` is on). A world's air carrying shots further is
   `WorldDef.shot_carry`, which scales both `Gun.noise_reach` (bots) and
   the shot's sound.
+- Huskies (`bike_husky`, `vehicles.md`) stand at three places in the valley:
+  at the mouth, by the lake and further up (`SLEDS` in the map), on snow with
+  clear ground ahead. One taken comes back after `SLED_RESPAWN` (10 min).
 - Thin ice (DESIGN.md "Frostline"): with `WorldDef.thin_ice` the ground
   where `thin_ice_at` says so bears a ground vehicle up to `ice_holds`
   tonnes (its `weight` stat; hovering never counts). Only the authority's

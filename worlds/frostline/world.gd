@@ -512,6 +512,9 @@ func roll_loot(source: String, rng: RandomNumberGenerator) -> Array[String]:
 		"feral":
 			table = FERAL_DROPS
 			count = rng.randi_range(1, 2)
+		"vehicle":
+			# The one machine made for this ground.
+			return ["bike_husky"]
 	var out: Array[String] = []
 	for i in count:
 		out.append(ItemDB.roll(table, rng))

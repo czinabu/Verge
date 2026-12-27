@@ -372,6 +372,16 @@ const BEACON_LIGHT := 11.0
 const BEACON_LIGHT_REACH := 22.0
 ## The glow of anything warm, in the air round it.
 const AMBER := Color(1.0, 0.5, 0.17)
+## Where a Husky stands (`WorldDef`'s "spawn_vehicle"), always on the valley
+## floor off the river: under Echo Post, on the lake's south shore and by
+## Drift Post (z, and how far off the middle), pointing up the valley.
+## Never at the mouth, so the first stretch is walked.
+const SLEDS := [
+	{"z": 152.0, "off": 16.0},
+	{"z": -44.0, "off": 16.0},
+	{"z": -146.0, "off": 18.0},
+]
+const SLED_RESPAWN := 600.0
 ## Old listening posts on the rims, reached only by flight.
 const LISTENING := [
 	{"z": 175.0, "side": 1.0},
@@ -476,7 +486,7 @@ func _ready() -> void:
 		Look.building(self)
 	for step: Callable in [_build_environment, _build_ground, _build_walls, _build_crest, _build_talus, _build_mouth,
 			_build_posts, _build_huts, _build_ruins, _build_listening_posts, _build_floor, _build_engine, _build_vents,
-			_build_beacons, _build_deep_beacon, _place_bot_spots, _place_lore]:
+			_build_beacons, _build_deep_beacon, _place_bot_spots, _place_sleds, _place_lore]:
 		if not await _pause():
 			return
 		await step.call()
@@ -2097,6 +2107,12 @@ func _build_beacons() -> void:
 		# Its anchored foot and the heat lamp on top (`_dress_beacons`).
 		SolidProp.box(nav_region, BEACON_FOOT[0], Transform3D(face, at + Vector3(0, BEACON_FOOT[1], 0)))
 		SolidProp.box(nav_region, BEACON_HEAD[0], Transform3D(face, at + Vector3(0, BEACON_HEAD[1], 0)))
+
+
+func _place_sleds() -> void:
+	for sled: Dictionary in SLEDS:
+		var z: float = sled["z"]
+		_add_marker("spawn_vehicle", _ground(Vector2(centre(z) + float(sled["off"]), z))).set_meta("respawn", SLED_RESPAWN)
 
 
 ## A place that gives body heat back (`WorldDef`'s "The cold").

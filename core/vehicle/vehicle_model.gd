@@ -26,6 +26,9 @@ extends RefCounted
 ##              racer      our Blender-built road racer (the Comet's): low
 ##                         and long, a faceted fairing, a one-sided front arm.
 ##                         The Scrapper.
+##              sled       our Blender-built snow bike (the Husky's): one ski
+##                         on two springs in front, a track under a long
+##                         tunnel behind, a tall screen.
 ##   sidecar               the Outrider's: a bike, a tub on a third wheel and
 ##                         a gun on a rail, built in Blender.
 ##   hoverbike  ducted     one hull over two big open ducted fans whose rotors
@@ -92,7 +95,7 @@ const WEAR := {"bike": 0.75}
 ## The bodies a bike, a hoverbike or a car can wear (`Vehicle.body`); the first is
 ## the one it gets when its item names none, or one this list lacks.
 const BODIES := {
-	"bike": ["scrambler", "street", "fighter", "junker", "enduro", "racer"],
+	"bike": ["scrambler", "street", "fighter", "junker", "enduro", "racer", "sled"],
 	"hoverbike": ["ducted", "pontoon", "manta", "lancer"],
 	"car": ["dart", "tourer"],
 }
@@ -486,6 +489,41 @@ func _racer() -> Node3D:
 		return _street()
 	# The beam hangs on the light line across the nose.
 	var light := _box(Vector3(0.12, 0.014, 0.014), Vector3(0, 0.812, -1.005), lamp)
+	light.name = "Lamp"
+	root.add_child(light)
+	return root
+
+
+# --- The sled (the Husky) -----------------------------------------------------------
+
+const SLED := "res://assets/vehicles/verge/Verge_Husky.glb"
+## As built by `tools/blender/vehicles/husky.py`: the ski turns with the bars
+## about the line from their stem through its own bolt.
+const SLED_GRIPS: Array[Vector3] = [Vector3(-0.34, 1.14, -0.36), Vector3(0.34, 1.14, -0.36)]
+const SLED_HEAD := Vector3(0, 0.98, -0.5)
+const SLED_SKI := Vector3(0, 0.1, -0.98)
+## The track's back roller, and how far apart its lugs stand (the tool prints it).
+const SLED_ROLLER := 0.145
+const SLED_LUGS := 0.1086
+
+## The Husky: a ski and a track. The track's lugs are four meshes under
+## "Belt", each a quarter of a lug's spacing further on, of which the vehicle
+## shows one (`Vehicle._turn_parts`). Without its file it is the scrambler.
+func _sled() -> Node3D:
+	var root := _own_bike(SLED, SLED_GRIPS, SLED_HEAD, SLED_SKI, SLED_ROLLER)
+	if root == null:
+		return _scrambler()
+	var belt := Node3D.new()
+	belt.name = "Belt"
+	belt.set_meta("spacing", SLED_LUGS)
+	for i in 4:
+		var lugs := root.get_node("Belt_%d" % i) as Node3D
+		root.remove_child(lugs)
+		lugs.visible = i == 0
+		belt.add_child(lugs)
+	root.add_child(belt)
+	# The beam hangs on the lamp under the screen.
+	var light := _box(Vector3(0.1, 0.036, 0.01), Vector3(0, 0.858, -0.922), lamp)
 	light.name = "Lamp"
 	root.add_child(light)
 	return root

@@ -788,3 +788,12 @@ The view (each frame, on the main thread):
   the same run is 51 and 17,100, then 51 and 11,800; the Comet 34 and 9,400,
   then 34 and 5,000. Turning its gun mount and the gunner's hands is 3 µs a
   tick (`Vehicle._pose_mount`). Not timed on the reference PC.
+- Dec 2026, the Husky snow bike, shown and hidden from the same camera on the
+  Test Range (Forward+ in software, every pass counted, so compare only within
+  this entry): 41 draws and 22,100 triangles at 6 m, 41 and 20,300 at 36 m.
+  The Scrapper in the same run is 101 and 34,500, then 101 and 31,400; the
+  Comet 67 and 23,900, then 67 and 13,600; the Outrider 66 and 44,800, then 66
+  and 39,100. Frostline has three, far apart, so one is in view at a time. The
+  snow it throws is one more draw (110 soft cards, gone past 90 m). Ridden, its
+  look for snow (`Vehicle._dry_share`) is 4 µs a tick and `_throw_snow` 11 µs a
+  frame. Not timed on the reference PC.

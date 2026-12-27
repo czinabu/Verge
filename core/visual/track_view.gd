@@ -13,6 +13,8 @@ const REFRESH := 0.25
 const FOOT_SIZE := Vector2(0.2, 0.38)
 const TREAD_WIDTH := 0.24
 const TREAD_GAP := 0.9
+## A snow machine's belt: one line, as wide as the belt.
+const BELT_WIDTH := 0.4
 ## How far over the ground a mark is drawn, so it never sinks into it.
 const LIFT := 0.05
 ## The pressed-in snow, at full strength on a fresh mark.
@@ -21,6 +23,7 @@ const COLOR := Color(0.3, 0.38, 0.56, 0.75)
 var raid: Raid
 var _feet: MultiMeshInstance3D
 var _treads: MultiMeshInstance3D
+var _belts: MultiMeshInstance3D
 var _refresh_in := 0.0
 
 
@@ -34,6 +37,7 @@ func _ready() -> void:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_feet = _layer(material)
 	_treads = _layer(material)
+	_belts = _layer(material)
 
 
 func _layer(material: Material) -> MultiMeshInstance3D:
@@ -64,10 +68,18 @@ func _process(delta: float) -> void:
 		marks = marks.slice(marks.size() - MAX_DRAWN)
 	var feet := []
 	var treads := []
+	var belts := []
 	for mark: Array in marks:
-		(treads if int(mark[3]) == Tracks.Kind.TREAD else feet).append(mark)
+		match int(mark[3]):
+			Tracks.Kind.TREAD:
+				treads.append(mark)
+			Tracks.Kind.BELT:
+				belts.append(mark)
+			_:
+				feet.append(mark)
 	_fill(_feet.multimesh, feet, 1, Vector3(FOOT_SIZE.x, 1, FOOT_SIZE.y), 0.0)
 	_fill(_treads.multimesh, treads, 2, Vector3(TREAD_WIDTH, 1, Raid.TREAD_STEP + 0.1), TREAD_GAP * 0.5)
+	_fill(_belts.multimesh, belts, 1, Vector3(BELT_WIDTH, 1, Raid.BELT_STEP + 0.02), 0.0)
 
 
 ## Puts `per` copies of the flat plane at each mark (two for wheel lines,

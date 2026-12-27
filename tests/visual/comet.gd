@@ -20,7 +20,7 @@ const VIEWS := [
 
 
 static func shoot(v: Node, out_dir: String, args: PackedStringArray) -> void:
-	var dir := out_dir.path_join("comet")
+	var dir := out_dir.path_join(RangeShots._arg(args, "--dir", "comet"))
 	DirAccess.make_dir_recursive_absolute(dir)
 	var ride_id: String = RangeShots._arg(args, "--ride", "bike_comet")
 	var staged: Dictionary = await RangeShots.stage(v, ["rifle_carbine", "pistol_service", "plate_light"])
