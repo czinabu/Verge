@@ -28,7 +28,7 @@ and the gun table in DESIGN.md "Gun roles". Re-measure with `gun_bench` and
 | One-hand melee | Scrap Blade, Gutter Knife | Splitter Axe, Marsh Hookblade | none | none | none |
 | Two-hand melee | none | Breaker Hammer, Reed Spear | Arc Blade, Lancer Spear | none | none |
 | Ground vehicle | none | Scrapper Bike | Raider Hoverbike, Warden Rover | Bulwark Mech | none |
-| Aircraft | none | none | none | Kestrel Jet | none |
+| Aircraft | none | none | none | Shrike Jet | none |
 
 Findings:
 
@@ -95,21 +95,35 @@ Twin dual wield (the watch and arm already carry one handed items, dual is new).
 | Name | Type | Rarity | Role | Stat sketch | Fits |
 | --- | --- | --- | --- | --- | --- |
 | Rustwheel Trike | Bike | Common | Starter ground option, everyone gets one | 18 m/s, boost 24, 160 health, one seat, loud; Scrapper is 24 / 32, 220 | Ashfront, Dunes |
-| Dune Skiff | Hover-skimmer | Uncommon | Fast over sand, weak on rock | 28 m/s on sand, 18 elsewhere, 180 health, passenger seat, sand grip bonus | Dunes |
 | Snowcat Tracker | Tracked | Uncommon | Frostline workhorse, ice-safe, slow | 16 m/s, weight 2.5 (holds thin ice), 400 health, 2 seats, 2 crates | Frostline |
-| Frost Sled | Sled-bike | Rare | Slick ground is its home, ignores the 35% ice grip | 27 m/s, grip x1 on snow and ice (others lose 25 to 65%), 190 health | Frostline |
-| Reaper Buggy | Rover | Rare | Light scout, fast and open; a cheaper rover | 27 m/s, 450 health, 2 seats plus roof gun, small arms share 0.4 | Dunes raiders |
 | Marsh Amphibian | Boat-rover | Rare | Crosses water and mud the Warden Rover bogs in | 17 m/s land, 14 m/s water, 600 health, 3 seats | Spore Marsh |
 | Skirmish Gunship Bike | Hover | Epic | Front gun on a Raider chassis | Raider stats with a fixed forward gun (mount 30 dmg, 0.1 interval, 120 rounds), 260 health | Legion |
-| Siege Crawler | Walker | Epic | Slow artillery platform, crew of two | 6 m/s, 1,400 health, a mortar seat (Arc Mortar like projectile, 2 s reload), weak flanks | Ashfront, Dunes |
 | Strider Scout | Walker | Epic | Lighter, faster mech sidegrade to the Bulwark | 14 m/s, 550 health, no jump-jets cooldown, one cannon, small arms share 0.3 | Rift |
 | Rift Wyvern | Aircraft | Epic | Slow gunship that can hover in the Rift's updrafts | 28 m/s, can hover, 600 health, gunner seat, no missiles | The Rift |
-| Titan Hauler | Truck | Epic | Moves a whole squad's cargo, trade-off target | 12 m/s, 8 crate points, 1,500 health, 4 seats, weight 8 | Dunes convoys |
 | Legion Command Walker | Walker | Relic | Squad-sized mech with shield; the endgame vehicle | 10 m/s, 2,200 health, 3 seats, front arc shield absorbs 1,500 damage then drops for 40 s, 120 s recharge | Ashfront Warlord |
-| Leviathan Skiff | Aircraft | Relic | Rift reward, built from Leviathan parts | Kestrel stats plus hover and a rear turret, 90 s recharge, one per account recharge | The Rift |
+| Leviathan Skiff | Aircraft | Relic | Rift reward, built from Leviathan parts | Shrike stats plus hover and a rear turret, 90 s recharge, one per account recharge | The Rift |
 
-Needs a mechanic: water driving (Marsh Amphibian), tracked handling, ice grip
-exemption, a walker shield, seat-borne artillery, hover on aircraft. The first
+Picked on 2026-12-27 for after launch, in build order (Caleb left the picks to
+Claude). Five candidates from the first list were folded into these and the
+launch bikes: the Frost Sled is now the Husky (DESIGN.md section 8, "New
+machines"), the Reaper Buggy the Dustrunner, the Titan Hauler the Longhorn,
+the Siege Crawler the Palisade and the Dune Skiff the Ferry. Speeds are cruise
+and boost in m/s; all numbers are first guesses.
+
+| Name | Type | Job | Weakness | Stat sketch | Still needs |
+| --- | --- | --- | --- | --- | --- |
+| Ferry | Hover deck | An open raft: a driver and three standing passengers who shoot and jet off from it | No cover, stops slowly | 22 / 27, 450 health, 4 crew, crates | Passengers standing on a moving deck |
+| Dustrunner | Rover | A two-seat buggy that hits and leaves | Light armor, big open wheels, its gun covers only the rear | 27 / 33, 450 health | A gun held to a rear arc |
+| Longhorn | Rover | A six-wheel hauler and moving wall | Slow, a thin rear ramp, no gun | 17 / 21, 1,600 health, 4 crew, 10 crates | Six wheels, a working ramp |
+| Swift | Aircraft | A cheap scout, the first step into flying | Unarmed, open cockpit | 32 / 42, 180 health | Slow flight checked |
+| Palisade | Walker | Four legs and a cannon that digs in and becomes a wall | Slowest, cannot jump, open from behind | 7 / 10, 1,400 health, fires only dug in and forward | Four-legged walking, a walker's gun |
+| Heron | Aircraft | A dropship for a squad; it may hover | Big, slow, loud, no guns of its own | 30 / 38, 700 health, pilot and 4 | Hover, a cabin of passengers |
+| Paladin | Walker | A sword-and-shield mech | No ranged weapon, slow swings anyone can parry | 10 / 15, 900 health | Walker-sized melee and its animation |
+
+The Bulwark's cannons and the Shrike's missiles come before any new walker or
+armed aircraft.
+
+Needs a mechanic: water driving (Marsh Amphibian), tracked handling, a walker shield, seat-borne artillery, hover on aircraft. The first
 batch to ship should be the data-only ones.
 
 ## Abilities and artifacts (reorganised, 2 December 2026)
@@ -203,12 +217,11 @@ doc. The rest is parked.
 ## Suggested first release order
 
 1. Common and Uncommon fillers (Revolver, Scattergun, Pipe SMG, Marksman Rifle,
-   Pipe Club, Chain Whip, Rustwheel Trike, Dune Skiff): cheap, fill the empty
-   cells, no new systems beyond the Skiff's sand rule.
-2. Rare diversity (Ridgeback, Vanguard BR, Cutlass, Frost Pick, Reaper Buggy,
-   Frost Sled): each a clear new role.
+   Pipe Club, Chain Whip, Rustwheel Trike): cheap, fill the empty cells, no new
+   systems.
+2. Rare diversity (Ridgeback, Vanguard BR, Cutlass, Frost Pick, Dustrunner): each a clear new role.
 3. Epic sidegrades and craftables (Warden Maul, Rift Greatsword, Strider Scout,
-   Siege Crawler): one Epic per world.
+   Palisade): one Epic per world.
 4. Relics last (Spine Cannon, Leviathan Tooth, Command Walker): boss and Rift
    rewards only, so they stay rare.
 
