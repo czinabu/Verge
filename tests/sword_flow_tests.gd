@@ -72,7 +72,7 @@ static func _once(t: Node, p: Actor, clips: Node) -> void:
 		p.cmd.move = way[1]
 		var rows: Array[Dictionary] = await Flow._play(t, p, [0, 14, 28], -1, 0, 60, way[1], 50)
 		p.cmd.move = Vector2.ZERO
-		_check_string(t, way[0], rows, way[1].x != 0.0)
+		_check_string(t, way[0], rows)
 
 	# A foe's slow windup, first on its own, then coming on from a cut.
 	var blade := p.get_active_weapon() as MeleeWeapon
@@ -98,7 +98,7 @@ static func _open(p: Actor) -> void:
 	p.velocity = Vector3.ZERO
 
 
-static func _check_string(t: Node, who: String, rows: Array[Dictionary], same_side := false) -> void:
+static func _check_string(t: Node, who: String, rows: Array[Dictionary]) -> void:
 	var order: Array[String] = []
 	var straightest := 0.0
 	var hang := INF
@@ -110,16 +110,18 @@ static func _check_string(t: Node, who: String, rows: Array[Dictionary], same_si
 		if i < 45 and clip != "" and i % 14 >= 6 and i % 14 <= 12:
 			straightest = maxf(straightest, Flow._straight(rows[i], "R"))
 			hang = minf(hang, rows[i]["Wrist.R"].distance_to(rows[i - 1]["Wrist.R"]))
-	# (A strafe picks the side of every cut.)
-	t.check(order.size() == (1 if same_side else 3), "%s: three taps are three cuts, one after the other (%s)" % [who, order])
-	t.check(straightest > 0.9 and straightest < (1.0 if same_side else 0.995), "%s: the cuts land on an arm that is out, not locked (%.3f of it)" % [who, straightest])
+	# (A strafe picks the side of the first cut, and the rest alternate from it.)
+	t.check(order.size() == 3, "%s: three taps are three cuts, one after the other (%s)" % [who, order])
+	t.check(straightest > 0.9 and straightest < 0.995, "%s: the cuts land on an arm that is out, not locked (%.3f of it)" % [who, straightest])
 	t.check(hang > 0.004, "%s: and never hang after the hit (%.3f m in a tick at least)" % [who, hang])
 	# As the next cut takes over, the hand is where the last one left it: it
 	# never comes home between them (ten ticks on it is on its way again).
-	if not same_side:
-		var join: float = maxf(Flow._jump(rows, 14, 16), Flow._jump(rows, 28, 30))
-		var home: float = minf(rows[17]["Wrist.R"].distance_to(rows[13]["Wrist.R"]), 1.0)
-		t.check(join < 0.12 and home < 0.2, "%s: each starts where the last one ended (%.3f m in a tick, %.2f m from there as it loads)" % [who, join, home])
+	var join: float = maxf(Flow._jump(rows, 14, 16), Flow._jump(rows, 28, 30))
+	# (A forehand after a backhand, a strafe to the right's second cut, is
+	# drawn on back from there as it loads.)
+	var most := 0.4 if order[0] == "Verge_Sword_Light_L" else 0.2
+	var home: float = minf(rows[17]["Wrist.R"].distance_to(rows[13]["Wrist.R"]), 1.0)
+	t.check(join < 0.12 and home < most, "%s: each starts where the last one ended (%.3f m in a tick, %.2f m from there as it loads)" % [who, join, home])
 
 
 ## The most the way a knee points off its leg's line turns in a tick, radians.

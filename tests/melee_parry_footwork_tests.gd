@@ -109,7 +109,8 @@ static func _one_answer(t: Node, p: Actor, foe: Actor, home: Vector3, id: String
 	var before := foe.health.health
 	var blows := 0
 	var last := before
-	for i in 110:
+	# (The parry's answer: mashed on for longer, an axe breaks the guard anyway.)
+	for i in 100:
 		Turn._face(p, foe)
 		foe.cmd.secondary = true
 		if heavy:

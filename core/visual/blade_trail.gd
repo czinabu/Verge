@@ -112,11 +112,11 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_blade) or not is_instance_valid(_actor):
 		_stop()
 		return
-	# A blow that lands holds the blade, and the air behind it, a moment.
-	var held := _blade.is_held_by_hit()
+	# A blow that lands slows the blade, and the air behind it, a moment.
+	var pace := _blade.shown_pace()
 	_draw()
 	for pose in _poses:
-		pose[2] += delta * (0.25 if held else 1.0)
+		pose[2] += delta * pace
 	while not _poses.is_empty() and _poses[0][2] >= _stay:
 		# The one before it still ends the last piece drawn.
 		if _poses.size() > 1 and _poses[1][2] < _stay:

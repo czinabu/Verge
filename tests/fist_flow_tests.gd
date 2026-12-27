@@ -100,8 +100,8 @@ static func _man(t: Node, p: Actor, clips: Node, stand: Array[Dictionary], strin
 	await t.frames(40)
 
 	for way: Array in [["at a run", Vector2(0, 1), Vector3(12.0, 0.05, 34.0), ["L", "R"]],
-			["strafing right", Vector2(1, 0), Vector3(2.0, 0.05, 30.0), ["R", "R"]],
-			["strafing left", Vector2(-1, 0), Vector3(16.0, 0.05, 30.0), ["L", "L"]]]:
+			["strafing right", Vector2(1, 0), Vector3(2.0, 0.05, 30.0), ["R", "L"]],
+			["strafing left", Vector2(-1, 0), Vector3(16.0, 0.05, 30.0), ["L", "R"]]]:
 		# (In open ground: a punch steps toward a dummy in reach.)
 		p.global_position = way[2]
 		p.velocity = Vector3.ZERO

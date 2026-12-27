@@ -1349,7 +1349,9 @@ func _guard_against(cmd: ActorCommand, blade: MeleeWeapon, foe_blade: MeleeWeapo
 		var habit := habit_share(kind)
 		if kind != "kick":
 			_note_swing(kind)
-		_read_left = guard_reaction if _rng.randf() < minf(guard_skill + habit_gain * habit, 0.95) else -1.0
+		# (A follow-up shows for less long, but the string is already read, so
+		# a bot meets it as well as it meets a string's first.)
+		_read_left = maxf(guard_reaction - foe_blade.tell_cut(), 0.0) if _rng.randf() < minf(guard_skill + habit_gain * habit, 0.95) else -1.0
 		if _rng.randf() < minf(parry_share + habit_gain * habit, 0.9):
 			_lead_now = parry_lead + _rng.randf_range(-guard_lead_jitter, guard_lead_jitter) * 0.5
 		else:
@@ -1457,7 +1459,7 @@ func _press_on(blade: MeleeWeapon, guarded: bool) -> void:
 		if not uses_kit and blade.combo_step > 0:
 			_melee_wait *= string_rest_mult
 		return
-	var free := blade.light_windup + blade.light_tell + blade.light_recover
+	var free := blade.light_windup + blade.next_tell() + blade.light_recover
 	if not uses_kit:
 		_melee_wait = free + _rng.randf_range(0.02, 0.15)
 	if guarded and _rng.randf() < late_cut_chance:

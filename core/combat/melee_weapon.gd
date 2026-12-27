@@ -97,6 +97,12 @@ const HEAVY_HITSTOP := 1.6
 ## How long a strike met by a guard holds still, while the two blades meet
 ## at one point (`ActionPose.bind`; view only).
 const BIND_HOLD := 0.12
+## How fast the shown swing still goes as a hold begins, of its own pace: a
+## clean blow bites and is through again by the end of its `hitstop`, steel
+## on steel presses on slowly for all of `BIND_HOLD`. Never 0: a blade
+## stopped dead at each hit cut a string into pieces (Caleb's call).
+const HIT_SLOW := 0.35
+const BIND_SLOW := 0.15
 ## Where the blade is held, relative to the hand, for each guard.
 const GUARD_OFFSET_OVERHEAD := Vector3(-0.25, 0.3, 0.0)
 const GUARD_OFFSET_LEFT := Vector3(-0.5, 0.05, 0.0)
@@ -131,8 +137,8 @@ var heavy_step := 1.0
 var lunge_stop := 0.6
 ## Foes within this cone of the aim are lunged at.
 var lunge_cone_deg := 60.0
-## How far sideways the move must lean (of 1) for a light to go to that
-## side instead of the combo's next (`next_stance`).
+## How far sideways the move must lean (of 1) for a string's first light to
+## go to that side instead of the combo's own (`next_stance`).
 var strafe_side := 0.5
 ## Online, a cut reaching a player whose guard is down waits up to this
 ## long (their `Actor.view_behind`) for the guard they may already have
@@ -144,8 +150,9 @@ var parry_slack := 0.15
 ## short this long after the strike (the blow's impact hold), so a combo
 ## runs pose to pose instead of settling back to the guard between blows.
 var light_cancel := 0.06
-## A landed blow holds the shown swing this long (a heavy `HEAVY_HITSTOP`
-## times it, a two-hander `TWO_HAND_HITSTOP`). Only the pose holds: the feet
+## A landed blow slows the shown swing for this long (`HIT_SLOW`; a heavy
+## `HEAVY_HITSTOP` times it, a two-hander `TWO_HAND_HITSTOP`). Only the pose
+## is slowed: the feet
 ## keep moving, and movement never reads the hold (view only).
 var hitstop := HITSTOP
 ## Each further blow of a light combo lands this much higher in pitch and
@@ -215,6 +222,11 @@ var hold_drain_ramp := 0.6
 ## blade drawn the cut stays quick, so a blade still beats a gun in reach
 ## (`facing_blade`).
 var light_tell := 0.2
+## The share of `light_tell` a follow-up keeps (Caleb's call: linked blows,
+## and less time to answer them). The first light of a string, a late cut
+## and whatever comes after a string's third keep all of it. Never 0: a
+## sword's cuts then landed 0.18 s apart, too quick for a parry to be timed.
+var chain_tell := 0.5
 ## A blade only turns aside part of a bullet.
 var bullet_block_fraction := 0.5
 ## False for a guard that stops no round at all (bare forearms, `fists`).
@@ -553,6 +565,19 @@ var string_hits := 0
 ## Seconds the weapon has stood ready with the string still running, for a
 ## late cut (`late_after`).
 var _pause := 0.0
+## The stance of this string's first light, and whether it was thrown
+## strafing: the others alternate from it (`next_stance`).
+var _string_from := Dir.LEFT
+var _string_strafed := false
+## This string began as a riposte: what follows it keeps its whole tell, or a
+## parry's answer lands a third cut before the foe is up and pays too much.
+var _string_answers := false
+var _from_was := Dir.LEFT
+var _strafed_was := false
+## How much of its `light_tell` the light now winding up shows, and how much
+## less that is than a string's first shows (`tell_cut`).
+var _tell := 0.0
+var _tell_cut := 0.0
 ## The string as it was before the blow under way (`hold_swing`).
 var _string_was := 0
 var _hits_was := 0
@@ -638,6 +663,8 @@ var _shown_kind := "light"
 ## The shown swing has begun (`_begin_swing`).
 var _swing_begun := false
 var _hitstop_left := 0.0
+var _hitstop_total := 0.0
+var _hitstop_slow := HIT_SLOW
 ## How hard the last strike that reached someone was, for the views that
 ## answer `contact`: 0 a light, 1 a heavy, more for a two-hander's heavy
 ## (`TWO_HAND_HITSTOP`). View only.
@@ -1297,18 +1324,24 @@ func facing_blade() -> bool:
 	return blade
 
 
-## The side the next swing goes toward: standing (or moving straight), a
-## combo runs left, right, then overhead (each swing starting on the other
-## side, `swing_from`); strafing past `strafe_side` (the command's
-## sideways move, -1 left to 1 right) the swing goes the way you move
-## (Caleb's call): moving left it is cocked on the right and cuts to the left,
-## and bare hands throw the hand on that side.
+## The side the next swing goes toward (each starts on the other side,
+## `swing_from`). Standing or moving straight, a string runs left, right, then
+## over the top. Begun strafing past `strafe_side` (the command's sideways
+## move, -1 left to 1 right) its first light goes the way you move and the
+## rest go from side to side for as long as it runs straight on, whichever way
+## you move by then (Caleb's calls): moving left it is cocked on the right and
+## cuts to the left, and bare hands throw the hand on that side.
 func next_stance(strafe := 0.0) -> int:
-	if strafe <= -strafe_side:
+	match combo_step % 3:
+		1:
+			return mirror(_string_from)
+		2:
+			return _string_from if _string_strafed else Dir.OVERHEAD
+	if absf(strafe) < strafe_side:
 		return Dir.LEFT
-	if strafe >= strafe_side:
-		return Dir.RIGHT
-	return [Dir.LEFT, Dir.RIGHT, Dir.OVERHEAD][combo_step % 3]
+	if combo_step == 3 and _string_strafed and _pause < late_after:
+		return mirror(_string_from)
+	return Dir.LEFT if strafe < 0.0 else Dir.RIGHT
 
 
 ## The side a guard raised now turns to: to meet the nearest foe's swing
@@ -1634,18 +1667,22 @@ func _light_attack(held: float) -> void:
 	_pause_was = _pause
 	# The time the button was held is part of the blow, not of the pause.
 	var late := combo_step in [1, 2] and _pause - held >= late_after
+	_from_was = _string_from
+	_strafed_was = _string_strafed
+	var tell := next_tell(late)
+	_tell_cut = light_tell - tell if _chains(late) and tell > 0.0 else 0.0
 	combo_step = combo_step % 3 + 1
 	if combo_step == 1:
 		string_hits = 0
+		_string_from = stance
+		_string_strafed = absf(actor.cmd.move.x) >= strafe_side
+		_string_answers = actor.riposte_left > 0.0
 	var finisher := combo_step == 3
-	# The hold before the release was already part of the windup. A
-	# riposte drops the tell: the foe is reeling from the parry, so the
-	# answer comes as quick as the weapon can throw it (Sifu's parry and
-	# punch as one motion), still with the weapon's own windup.
-	var tell := light_tell if facing_blade() and actor.riposte_left <= 0.0 else 0.0
+	# The hold before the release was already part of the windup.
 	var windup := maxf(light_windup + tell - held, light_windup * light_windup_floor)
 	_cooldown = windup + light_recover * (1.6 if finisher else 1.0)
 	_combo_timer = maxf(combo_window + windup, _cooldown + string_rest)
+	_tell = tell
 	_begin_windup("light", light_damage * (combo_finisher_mult if finisher else 1.0), windup)
 	_back_strike = _backing and back_strike_mult > 0.0 and _foe_behind()
 	if _back_strike:
@@ -1661,6 +1698,29 @@ func _light_attack(held: float) -> void:
 			_start_lunge(foe[2] * (gap / time), time)
 			return
 	_strike_step(foe, windup)
+
+
+## The extra windup the next light shows a foe with a blade. A riposte drops
+## it: the foe is reeling from the parry, so the answer comes as quick as the
+## weapon can throw it (Sifu's parry and punch as one motion), still with the
+## weapon's own windup. A follow-up shows `chain_tell` of it, unless it is
+## thrown `late` to catch a guard or the string began as a riposte.
+func next_tell(late := false) -> float:
+	if actor.riposte_left > 0.0 or not facing_blade():
+		return 0.0
+	return light_tell * (chain_tell if _chains(late) else 1.0)
+
+
+## True when the next light follows another of its string with no pause, and
+## comes sooner for it.
+func _chains(late := false) -> bool:
+	return combo_step in [1, 2] and not late and not _string_answers
+
+
+## Seconds less warning the light now winding up gives than a string's first
+## would. Whoever reads the string knows it is coming (`BotBrain`).
+func tell_cut() -> float:
+	return _tell_cut if _windup_kind == "light" else 0.0
 
 
 ## The light's own step forward through its windup (`strike_step`), on
@@ -2075,7 +2135,8 @@ func _begin_windup(kind: String, amount: float, time: float) -> void:
 	attack_dir = Dir.OVERHEAD if kind == "heavy" else swing_from(stance) as Dir
 	# Someone else's blow tells its coming (a light's tell, any heavy or
 	# ability), so what answers it is read off them: `Actor.telegraph`.
-	if not actor.is_player and kind != "vault" and (kind == "heavy" or time >= light_windup + light_tell * 0.5):
+	if not actor.is_player and kind != "vault" and (kind == "heavy" \
+			or time >= light_windup + (_tell if kind == "light" and _tell > 0.0 else light_tell) * 0.5):
 		actor.telegraph(time, tell_of(kind))
 
 
@@ -2105,6 +2166,9 @@ func hold_swing() -> void:
 		combo_step = _string_was
 		string_hits = _hits_was
 		_pause = _pause_was
+		if _windup_kind == "light":
+			_string_from = _from_was
+			_string_strafed = _strafed_was
 	ending = ""
 	_windup_left = 0.0
 	_windup_kind = ""
@@ -2409,8 +2473,10 @@ static func is_stunned_by_lights(other: Actor) -> bool:
 func _contact(other: Actor, at: Vector3, heavy := false) -> String:
 	var outcome := guess_outcome(other)
 	contact_weight = (TWO_HAND_HITSTOP if is_two_handed() else 1.0) if heavy else 0.0
+	_hitstop_slow = HIT_SLOW if outcome == "hit" else BIND_SLOW
 	_hitstop_left = hitstop * (HEAVY_HITSTOP if heavy else 1.0) * (TWO_HAND_HITSTOP if is_two_handed() else 1.0) \
 			if outcome == "hit" else BIND_HOLD
+	_hitstop_total = _hitstop_left
 	if _air_lunge and _lunge_left > 0.0:
 		# Arrived: the lunge has done its job.
 		_lunge_left = minf(_lunge_left, 0.0001)
@@ -2569,9 +2635,20 @@ func shows_heavy() -> bool:
 	return _shown_kind == "heavy"
 
 
-## True while a landed blow holds the shown swing still (`hitstop`).
+## True while a landed blow slows the shown swing (`hitstop`).
 func is_held_by_hit() -> bool:
 	return _hitstop_left > 0.0
+
+
+## How fast the shown swing goes now, of its own pace: slowed as a blow
+## lands, a clean one gathering speed again through the body. View only.
+func shown_pace() -> float:
+	if _hitstop_left <= 0.0:
+		return 1.0
+	if _hitstop_slow != HIT_SLOW:
+		return _hitstop_slow
+	var through := clampf(1.0 - _hitstop_left / maxf(_hitstop_total, 0.001), 0.0, 1.0)
+	return lerpf(HIT_SLOW, 1.0, through * through)
 
 
 ## How far into its windup the blade is drawn back (0 to 1, before the
@@ -2581,6 +2658,12 @@ func windup_coil() -> float:
 	if _windup_left <= 0.0 or span <= 0.0:
 		return 0.0
 	return clampf(1.0 - (_windup_left - _swing_lead) / span, 0.0, 1.0)
+
+
+## How long the blade is drawn back for in this windup, before the swing's
+## lead, seconds.
+func coil_time() -> float:
+	return maxf(_windup_total - _swing_lead, 0.0)
 
 
 ## True while a back strike is winding up or being shown.
@@ -2607,9 +2690,10 @@ func _animate(delta: float) -> void:
 	# The shown swing's clock runs for every weapon, the bare hands too
 	# (they have no model, but their clips are timed by it, `MeleeClips`).
 	if _hitstop_left > 0.0:
-		# A landed strike holds the swing still for a moment.
+		# A landed strike slows the swing for a moment, and never stops it.
+		var pace := shown_pace()
 		_hitstop_left -= delta
-		return
+		delta *= pace
 	var arc := swing_arc()
 	if arc < 0.0:
 		_swing_begun = false
