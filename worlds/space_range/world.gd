@@ -20,6 +20,8 @@ func _init() -> void:
 	planet = ""
 	space = true
 	space_radius = 2400.0
+	# A ship flies as far down as up: whoever falls off the dock, the map puts back.
+	void_y = -2.0 * space_radius
 	bot_count = 0
 	max_players = 8
 	war_scale = 0.0

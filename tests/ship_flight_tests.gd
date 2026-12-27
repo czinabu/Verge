@@ -1,19 +1,22 @@
 extends RefCounted
-## Ships in space (docs/systems/ships.md): `ShipFlight` ported from Neon
-## Trench, the dev-only prototype ship and the space sandbox it flies in, and
+## Ships in space (docs/systems/ships.md): `ShipFlight` ported from Kiru
+## Gate, the dev-only prototype ship and the space sandbox it flies in, and
 ## the pilot's stick and camera (`ShipView`).
 
 const ShipView := preload("res://core/player/ship_view.gd")
 const Crafting := preload("res://core/progression/crafting.gd")
 const DT := 1.0 / 60.0
+const TRACKS := "res://tests/data/kiru_tracks.json"
 
 
 static func run(t: Node) -> void:
 	print("Ships: flight in space, the prototype ship and the sandbox")
+	_check_kiru(t)
 	_check_assisted(t)
 	_check_newtonian(t)
 	_check_cruise(t)
 	_check_boost(t)
+	_check_drift(t)
 	_check_turning(t)
 	_check_same_line(t)
 	_check_item(t)
@@ -29,29 +32,160 @@ static func _fly(flight: ShipFlight, cmd: ActorCommand, seconds: float) -> void:
 		cmd.visor_pressed = false
 
 
+## Our flight beside Kiru Gate's own code flying the same keys
+## (`tools/ship_flight/kiru_tracks.js`): speed, place, slide and throttle every
+## half second.
+static func _check_kiru(t: Node) -> void:
+	var tracks: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TRACKS))
+	var flown := kiru_moves()
+	t.check(tracks.size() == flown.size() and tracks.size() > 10, "ship: every Kiru Gate manoeuvre is flown (%d)" % tracks.size())
+	for name: String in flown:
+		var rows: Array = tracks.get(name, [])
+		var ours := fly_move(flown[name], rows.size())
+		var worst := 0.0
+		var at := ""
+		for i in rows.size():
+			var a: Array = rows[i]
+			var b: Array = ours[i]
+			var apart := maxf(absf(float(a[1]) - float(b[1])), Vector3(a[2], a[3], a[4]).distance_to(Vector3(b[2], b[3], b[4])))
+			apart = maxf(apart, maxf(absf(float(a[5]) - float(b[5])) if float(a[1]) > 1.0 else 0.0, absf(float(a[6]) - float(b[6])) * 100.0))
+			if apart > worst:
+				worst = apart
+				at = "%s against %s" % [b, a]
+		t.check(not rows.is_empty() and worst < 1.0, "ship: %s flies as in Kiru Gate (at worst %.2f off, %s)" % [name, worst, at])
+
+
+## The manoeuvres, by name: the start speed, whether Newtonian, the target
+## ahead ([distance, its speed], or none), and the keys at a time and tick.
+static func kiru_moves() -> Dictionary:
+	return {
+		"hands_off": [0.0, false, [], func(_c: ActorCommand, _t: float, _i: int) -> Vector2: return Vector2.ZERO],
+		"full_turn": [190.0, false, [], func(c: ActorCommand, _t: float, _i: int) -> Vector2:
+			c.move.y = 1.0
+			return Vector2.RIGHT],
+		"hard_turn_held": [190.0, false, [], func(c: ActorCommand, _t: float, _i: int) -> Vector2:
+			c.move.y = 1.0
+			return Vector2.RIGHT],
+		"diagonal": [190.0, false, [], func(c: ActorCommand, _t: float, _i: int) -> Vector2:
+			c.move.y = 1.0
+			return Vector2.ONE],
+		"ease_out": [190.0, false, [], func(c: ActorCommand, at: float, _i: int) -> Vector2:
+			c.move.y = 1.0
+			return Vector2(1.0 if at < 1.5 else 0.25 if at < 1.7 else 0.0, 0.0)],
+		"strafe": [95.0, false, [], func(c: ActorCommand, at: float, _i: int) -> Vector2:
+			c.move.x = 1.0 if at < 1.5 else 0.0
+			c.jump = at < 1.5
+			return Vector2.ZERO],
+		"drift": [190.0, false, [], func(c: ActorCommand, at: float, _i: int) -> Vector2:
+			c.move.y = 1.0
+			c.dash = at < 1.1
+			return Vector2.RIGHT if at < 1.1 else Vector2.ZERO],
+		"boost": [0.0, false, [], func(c: ActorCommand, _t: float, _i: int) -> Vector2:
+			c.move.y = 1.0
+			c.sprint = true
+			return Vector2.ZERO],
+		"brake": [190.0, false, [], func(c: ActorCommand, at: float, _i: int) -> Vector2:
+			c.rig_special_pressed = at < 0.1
+			c.move.y = 1.0 if at > 3.0 else 0.0
+			return Vector2.ZERO],
+		"cruise_turn": [120.0, false, [], func(c: ActorCommand, at: float, i: int) -> Vector2:
+			c.visor_pressed = i == 0
+			return Vector2.RIGHT if at < 2.0 else Vector2.ZERO],
+		"match": [190.0, false, [300.0, 60.0], func(_c: ActorCommand, _t: float, _i: int) -> Vector2: return Vector2.ZERO],
+		"close_in": [190.0, false, [450.0, 60.0], func(c: ActorCommand, _t: float, _i: int) -> Vector2:
+			c.move.y = 1.0
+			return Vector2.ZERO],
+		"newtonian": [100.0, true, [], func(c: ActorCommand, at: float, _i: int) -> Vector2:
+			c.move = Vector2(1.0 if at >= 1.0 and at < 2.0 else 0.0, 1.0 if at < 1.0 else 0.0)
+			c.rig_special_pressed = at > 3.0
+			return Vector2(0.5 if at < 2.0 else 0.0, 0.0)],
+	}
+
+
+## Flies one of them for `count` half seconds, a row for each.
+static func fly_move(move: Array, count: int) -> Array:
+	var f := ShipFlight.new()
+	f.velocity = Vector3.FORWARD * float(move[0])
+	f.throttle = float(move[0]) / f.top_speed
+	f.assisted = not move[1]
+	f.braked = false
+	var target: Array = move[2]
+	var foe := Vector3.FORWARD * (float(target[0]) if not target.is_empty() else 0.0)
+	var at := Vector3.ZERO
+	var rows := []
+	for i in count * 30:
+		var cmd := ActorCommand.new()
+		var stick: Vector2 = (move[3] as Callable).call(cmd, i * DT, i)
+		cmd.aim_dir = f.aim_for(f.basis, stick)
+		var around := ShipFlight.Around.new()
+		if not target.is_empty():
+			foe += Vector3.FORWARD * float(target[1]) * DT
+			around.enemies = true
+			around.distance = foe.distance_to(at)
+			around.pace = target[1]
+			around.away = target[1]
+			around.target = around.distance < f.match_range
+		f.step(cmd, DT, Vector3.ZERO, 0.0, around)
+		at += f.velocity * DT
+		if (i + 1) % 30 == 0:
+			rows.append([(i + 1) * DT, f.velocity.length(), at.x, at.y, at.z,
+					rad_to_deg((-f.basis.z).angle_to(f.velocity)) if f.velocity.length() > 0.01 else 0.0, f.throttle])
+	return rows
+
+
 static func _check_assisted(t: Node) -> void:
 	var f := ShipFlight.new()
 	var cmd := ActorCommand.new()
+	_fly(f, cmd, 2.0)
+	t.check(f.velocity == Vector3.ZERO, "ship: just boarded it waits, brake on, until asked for speed")
 	cmd.move.y = 1.0
-	_fly(f, cmd, 4.0)
-	t.check(absf(f.velocity.length() - f.top_speed) < 0.5 and f.velocity.normalized().dot(Vector3.FORWARD) > 0.999,
-			"ship: full throttle settles at top speed along the nose (%.0f m/s)" % f.velocity.length())
-	f.basis = Basis(Vector3.UP, PI * 0.5)
 	_fly(f, cmd, 3.0)
-	t.check(f.velocity.normalized().dot(Vector3.LEFT) > 0.999, "ship: assisted, the velocity swings round to the new nose")
+	t.check(absf(f.velocity.length() - f.top_speed) < 0.5, "ship: full throttle settles at top speed (%.0f m/s)" % f.velocity.length())
 	cmd.move.y = 0.0
 	_fly(f, cmd, 4.0)
-	t.check(f.velocity.length() < 0.5, "ship: assisted, hands off coasts to a stop")
-	cmd.move = Vector2(1.0, 0.0)
-	cmd.jump = true
-	_fly(f, cmd, 3.0)
-	var local := f.basis.inverse() * f.velocity
-	t.check(absf(local.x - f.top_speed * f.strafe_share) < 1.0 and absf(local.y - local.x) < 1.0 and absf(local.z) < 1.0,
-			"ship: it strafes and lifts at %.0f%% of top speed" % (f.strafe_share * 100.0))
-	cmd.move = Vector2(0.0, -1.0)
-	cmd.jump = false
+	t.check(absf(f.velocity.length() - f.top_speed * f.turn_best) < 1.0,
+			"ship: hands off it keeps its best turning speed (%.0f m/s)" % f.velocity.length())
+	cmd.rig_special_pressed = true
+	_fly(f, cmd, 0.1)
+	cmd.rig_special_pressed = false
 	_fly(f, cmd, 4.0)
-	t.check(absf((f.basis.inverse() * f.velocity).z - f.top_speed * f.reverse_share) < 0.5, "ship: it backs up slower")
+	t.check(f.velocity.length() < 0.5, "ship: a tap of the brake stops it, and it stays stopped")
+	cmd.jump = true
+	_fly(f, cmd, 1.5)
+	t.check(absf(f.velocity.y - f.top_speed * f.side_share) < 1.0 and absf(f.velocity.z) < 0.5, "ship: braked, it still lifts and strafes")
+	cmd.jump = false
+	_fly(f, cmd, 2.0)
+	# Something in its way, and a practice target that hangs still.
+	f = ShipFlight.new()
+	f.braked = false
+	f.velocity = Vector3.FORWARD * 95.0
+	var gone := 0.0
+	for i in 600:
+		var around := ShipFlight.Around.new()
+		around.room = 260.0 - gone
+		f.step(cmd, DT, Vector3.ZERO, 0.0, around)
+		gone += f.velocity.length() * DT
+	t.check(f.velocity.length() < 1.0 and gone < 260.0 - f.clear_gap + 4.0 and gone > 200.0,
+			"ship: hands off it stops short of what is in its way (%.0f m short)" % (260.0 - gone))
+	f = ShipFlight.new()
+	cmd.move.y = 1.0
+	gone = 0.0
+	for i in 900:
+		var around := ShipFlight.Around.new()
+		around.target = true
+		around.practice = true
+		around.distance = 450.0 - gone
+		f.step(cmd, DT, Vector3.ZERO, 0.0, around)
+		gone += f.velocity.length() * DT
+	t.check(absf(450.0 - gone - f.close_practice) < 10.0, "ship: throttle held it settles close behind a practice target (%.0f m)" % (450.0 - gone))
+	# Leaning on a wall with the strafing thrusters builds no speed along it.
+	f = ShipFlight.new()
+	cmd.move = Vector2(1.0, 0.0)
+	for i in 180:
+		f.step(cmd, DT)
+		f.velocity.x = 0.0
+		f.bumped()
+	t.check(f.velocity.length() < 1.0, "ship: strafing into a wall goes nowhere (%.1f m/s)" % f.velocity.length())
 
 
 static func _check_newtonian(t: Node) -> void:
@@ -107,6 +241,30 @@ static func _check_boost(t: Node) -> void:
 	cmd.sprint = true
 	_fly(f, cmd, 0.1)
 	t.check(f.boosting, "ship: let go and refilled past %d, it burns again" % int(f.boost_unlock))
+
+
+## The drift: the nose swings free, the ship slides on, and let go it kicks
+## onto the new heading.
+static func _check_drift(t: Node) -> void:
+	var f := ShipFlight.new()
+	f.velocity = Vector3.FORWARD * 190.0
+	f.throttle = 1.0
+	var cmd := ActorCommand.new()
+	cmd.move.y = 1.0
+	cmd.dash = true
+	for i in 60:
+		cmd.aim_dir = f.aim_for(f.basis, Vector2.RIGHT)
+		f.step(cmd, DT)
+	t.check(f.drifting and f.velocity.normalized().dot(Vector3.FORWARD) > 0.999 and (-f.basis.z).angle_to(f.velocity) > 1.3
+			and absf(f.boost - 76.0) < 1.0, "ship: drifting, it slides on while the nose comes round, on the boost cell")
+	cmd.dash = false
+	cmd.aim_dir = Vector3.ZERO
+	_fly(f, cmd, 0.5)
+	t.check((-f.basis.z).angle_to(f.velocity) < 0.1 and f.velocity.length() > 150.0, "ship: let go, it kicks onto the new heading (%.0f m/s)" % f.velocity.length())
+	f.velocity = Vector3.FORWARD * 190.0
+	cmd.dash = true
+	_fly(f, cmd, 5.0)
+	t.check(not f.drifting and f.boost_locked, "ship: a drift ends with the cell, which locks")
 
 
 static func _check_turning(t: Node) -> void:
@@ -166,6 +324,8 @@ static func _check_same_line(t: Node) -> void:
 		cmd.jump = rng.randf() < 0.3
 		cmd.kick_pressed = rng.randf() < 0.02
 		cmd.visor_pressed = rng.randf() < 0.02
+		cmd.dash = rng.randf() < 0.2
+		cmd.rig_special_pressed = rng.randf() < 0.05
 		cmd.aim_dir = Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
 		var sent := ActorCommand.new()
 		sent.apply_array(cmd.to_array())
@@ -245,7 +405,7 @@ static func _check_sandbox(t: Node) -> void:
 	Input.action_press("sprint")
 	await t.frames(90)
 	var wide: float = controller.camera.fov - controller.wanted_base_fov()
-	t.check(wide > 8.0 and wide <= controller.ship_view.boost_fov + 0.01, "sandbox: boost widens the view, and only so far (%.0f degrees)" % wide)
+	t.check(wide > 8.0 and wide <= controller.ship_view.speed_fov + controller.ship_view.boost_fov + 0.01, "sandbox: boost widens the view, and only so far (%.0f degrees)" % wide)
 	Input.action_release("sprint")
 	t.check(ship.speed > 100.0, "sandbox: W flies it out (%.0f m/s)" % ship.speed)
 	t.check(me.global_position.distance_to(ship.global_position + flight.basis * (ship.seat_offset as Vector3)) < 0.01,
@@ -285,6 +445,11 @@ static func _check_sandbox(t: Node) -> void:
 		await t.frames(1)
 		furthest = maxf(furthest, ship.global_position.length())
 	t.check(furthest < raid.world.space_radius + 60.0, "sandbox: flat out at the edge, it is held in (%.0f m)" % furthest)
+	# There is no falling out of space: down is as good as up.
+	flight.velocity = Vector3.ZERO
+	ship.global_position = Vector3(0.0, -raid.world.space_radius + 200.0, 0.0)
+	await t.frames(5)
+	t.check(not me.is_dead and ship.rider == me, "sandbox: flown far below the dock, the pilot lives")
 	# A rock is solid.
 	var rock: Node3D = raid.map.get_children().filter(func(n: Node) -> bool: return n.is_in_group("space_rock"))[0]
 	ship.global_position = rock.global_position + Vector3(0.0, 0.0, 110.0)
@@ -292,6 +457,22 @@ static func _check_sandbox(t: Node) -> void:
 	var crashes: int = ship.crash_count
 	await t.frames(60)
 	t.check(ship.crash_count > crashes and ship.global_position.z > rock.global_position.z, "sandbox: a rock stops it at full speed")
+	# Left to itself it stops short of one, and falls in behind a target.
+	_let_go(me.cmd)
+	ship.global_position = rock.global_position + Vector3(0.0, 0.0, 250.0)
+	flight.basis = Basis.IDENTITY
+	flight.velocity = Vector3.FORWARD * 95.0
+	flight.braked = false
+	crashes = ship.crash_count
+	await t.frames(420)
+	t.check(ship.rider == me and ship.crash_count == crashes and flight.velocity.length() < 1.0 and ship.global_position.z > rock.global_position.z,
+			"sandbox: hands off, it stops short of a rock (%.0f m from its middle)" % ship.global_position.distance_to(rock.global_position))
+	var drone: Node3D = raid.map.drones[0]
+	flight.basis = Basis.looking_at(drone.get_meta("velocity"), Vector3.UP)
+	ship.global_position = drone.global_position + flight.basis.z * 200.0
+	flight.velocity = -flight.basis.z * 95.0
+	await t.frames(20)
+	t.check(flight.matching, "sandbox: hands off behind a target, it keeps pace with it")
 	# Home over the dock, slow, and off.
 	_let_go(me.cmd)
 	ship.global_position = Vector3(0.0, 4.0, 0.0)
@@ -305,7 +486,6 @@ static func _check_sandbox(t: Node) -> void:
 	me.global_position = Vector3(60.0, -30.0, 0.0)
 	await t.frames(30)
 	t.check(me.is_on_floor() and me.global_position.y > -0.5, "sandbox: fallen off the dock, you are put back on it")
-	var drone: Node3D = raid.map.drones[0]
 	var was := drone.global_position
 	await t.frames(30)
 	t.check(drone.global_position.distance_to(was) > 5.0, "sandbox: the targets drift")

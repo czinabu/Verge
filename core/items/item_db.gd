@@ -549,7 +549,9 @@ func _ready() -> void:
 			"max_health": 1000.0, "small_arms_share": 0.15, "weak_mult": 2.5},
 			"Compact walker. Slow and heavy, turns on the spot and hops on jump-jets. Its power unit "
 			+ "sits exposed on its back.")
-	register("jet_kestrel", "Kestrel Jet", Rarity.EPIC, 4600, ["vehicle", "aircraft"],
+	# Shown as the Shrike, so it no longer shares a name with the race car
+	# (the Kestrel). The id stays, or saved jets and blueprints would be lost.
+	register("jet_kestrel", "Shrike Jet", Rarity.EPIC, 4600, ["vehicle", "aircraft"],
 			{"model": "jet", "max_speed": 45.0, "boost_speed": 60.0, "accel": 10.0, "turn_rate": 1.3,
 			"full_turn_speed": 8.0, "takeoff_speed": 24.0, "stall_speed": 22.0, "climb_rate": 10.0, "handbrake": false,
 			"lean_amount": 0.0, "rider_lean": 0.1, "body_size": Vector3(1.3, 1.5, 6.4),
@@ -593,8 +595,8 @@ func _ready() -> void:
 			"Plans for the Breacher Shotgun. Craft one whenever you have the parts, and the Mk2 and Mk3 with upgrade data.")
 	_blueprint("bp_mech_bulwark", "Bulwark Mech Blueprint", Rarity.EPIC, 1200,
 			"Plans for the Bulwark Mech. The only way to own one.")
-	_blueprint("bp_jet_kestrel", "Kestrel Jet Blueprint", Rarity.EPIC, 1200,
-			"Plans for the Kestrel Jet. The only way to own one.")
+	_blueprint("bp_jet_kestrel", "Shrike Jet Blueprint", Rarity.EPIC, 1200,
+			"Plans for the Shrike Jet. The only way to own one.")
 	# Expedition blueprints (DESIGN.md "Frostline"): new options, never a
 	# higher Mk. Tagged "expedition", they turn up only where a world puts
 	# them in its own loot tables, never from `WorldDef.roll_crafting_loot`.
