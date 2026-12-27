@@ -32,7 +32,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## Waiting on ChatGPT / Gemini
 
-- 2026-12-27: Gemini: the rover concept sheet (Dustrunner and Longhorn). Prompt in the project folder, `vehicle-concepts/prompts/gemini_prompt_3_rovers.txt`.
+Nothing right now.
 
 When Claude hands one off, add a line: the task, the tool, the date, and where its prompt lives (a file under the project folder, or the repo path).
 
@@ -48,7 +48,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
-- 2026-12-27: Concept sheets for the new bikes, hoverbikes, mechs and aircraft, in the project folder `vehicle-concepts/concepts/` (Gemini).
+- 2026-12-27: Concept sheets for the new bikes, hoverbikes, rovers, mechs and aircraft, in the project folder `vehicle-concepts/concepts/` (Gemini).
 - 2026-12-25: #794 the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword (melee rework, piece 3) (Claude).
 - 2026-12-25: The Stilled Engine's way into the Coil Galleries no longer looks sealed by a wall of ice.
 - 2026-12-25: #792 the jog reworked: taller, a full arm swing, shoulders that turn; #791 no more unseen enemies shooting after a respawn; #790 swords against guns: a melee kill gives stamina back, a sprinting heavy turns bullets aside; #789 melee footwork on the move (melee rework, piece 4) (Claude).
