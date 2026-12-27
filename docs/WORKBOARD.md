@@ -9,7 +9,6 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 ## In progress (Claude)
 
 - 2026-12-27: New vehicles for launch, one at a time: the Comet road bike (#814), the Outrider sidecar (#815) and the Husky snow bike are built; next the Javelin hoverbike (DESIGN.md section 8, "New machines").
-- 2026-12-26: The knife's blows rebuilt to be seen from third person, a melee hit flinches the foe where it landed, and the empty hand beside every one-handed weapon swings with the body in its own style. No arm bends like it is dislocated in any melee weapon, and two-handers keep the path of the swing.
 - 2026-12-27: Ship flight brought up to the newest Kiru Gate (Neon Trench's new name); rules in `docs/systems/ships.md`.
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
 - 2026-12-25: Frostline's beacon sign-out cut from 20 s to 10 s.
@@ -49,6 +48,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-27: #811 knife blows seen from third person, a free hand that swings beside every one-handed weapon, and arms that never bend like they are dislocated in any melee weapon (Claude).
 - 2026-12-26: #810 pressure and finishing blows: parries and clean hits wear an enemy's guard, and any melee weapon finishes a broken one (Claude).
 - 2026-12-27: #814 the Comet, a road-racing motorbike: fastest on roads, found at Ashfront's strongpoints (Claude).
 - 2026-12-27: Concept sheets for the new bikes, hoverbikes, rovers, mechs and aircraft, in the project folder `vehicle-concepts/concepts/` (Gemini).

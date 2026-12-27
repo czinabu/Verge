@@ -441,6 +441,9 @@ var rig_clear_arm := 0.055
 var rig_clear_leg := 0.075
 var rig_clear_turn := 1.2
 var rig_clear_on := true
+## The rig's parts as the pose before the joint limits was kept clear of them,
+## empty on the ground.
+var _rig_kept := []
 ## Each rig's takeoff (Caleb's ask): a pose of its own for the first
 ## `rig_takeoff_time` seconds of a flight from the ground, laid over the
 ## flight pose and the same in both views. Directions are in the body's
@@ -1611,6 +1614,7 @@ func _process(delta: float) -> void:
 		joint_limits.wrists_give[0] = blade or joint_limits.eased_hands[0]
 		joint_limits.wrists_give[1] = blade
 		joint_limits.free_arms = blade and not actor.is_dead
+		joint_limits.trunk_depth = arm.trunk_depth if arm != null else Callable()
 		joint_limits.wrist_past[0] = 0.0 if held_now == null or one_hand else 0.25
 		joint_limits.wrist_past[1] = 0.0 if held_now == null else 0.25
 		joint_limits.trunk_slack = 0.0 if one_hand else (0.05 if held_now == null else 0.02)
@@ -1633,8 +1637,17 @@ func _process(delta: float) -> void:
 		beast_attack.step(step)
 
 
-func _trunk_depth(shoulder: Vector3, elbow: Vector3, hand: Vector3, chest: Transform3D) -> float:
-	return arm.trunk_depth(shoulder, elbow, hand, chest) if arm != null else 0.0
+## How deep an arm posed shoulder, elbow, wrist is in the rig worn, while the
+## flight's poses are kept clear of it (`_keep_clear_of_rig`).
+func _rig_depth(shoulder: Vector3, elbow: Vector3, hand: Vector3) -> float:
+	var deep := 0.0
+	var frame := _skeleton.global_transform
+	var root := frame * shoulder
+	for at: Vector3 in [shoulder.lerp(elbow, 0.75), elbow, elbow.lerp(hand, 0.5)]:
+		for shape: Dictionary in _rig_kept:
+			if shape.own < 0:
+				deep = maxf(deep, rig_push(shape, frame * at, rig_clear_arm - 0.01, root).length())
+	return deep
 
 
 ## Which way the handle of a weapon for both hands runs, in the skeleton's
@@ -7921,7 +7934,7 @@ func _add_joint_limits(skeleton: Skeleton3D, def: Dictionary) -> void:
 	joint_limits = limits
 	limits.on_hand_eased = _rehold
 	limits.haft_way = _haft_way
-	limits.trunk_depth = _trunk_depth
+	limits.rig_depth = _rig_depth
 
 
 ## [bones..., side] for a limb, or [] if the skeleton lacks any of them.
@@ -7957,6 +7970,8 @@ func _pose_glide() -> void:
 		arm.girdle.release(_flight_arm_share())
 	if rig_clear_on:
 		_keep_clear_of_rig()
+	else:
+		_keep_rig([])
 	if _side_w > 0.001 and arm != null:
 		# The arm has gone where the flight or the seat put it: the gun
 		# goes with the hand, never left where the arm's own hold was.
@@ -8303,12 +8318,20 @@ func rig_intrusion() -> float:
 var rig_worst := ""
 
 
+func _keep_rig(shapes: Array) -> void:
+	_rig_kept = shapes
+	if joint_limits != null:
+		joint_limits.rig_near = not shapes.is_empty()
+
+
 ## Turns any limb sunk into the rig out of it at its shoulder or hip, a
 ## few times over so a limb pushed off one part does not stay in another.
 func _keep_clear_of_rig() -> void:
+	_keep_rig([])
 	if _rig_holders.is_empty() or not (is_airborne() or _lead_w > 0.0 or _glide > 0.0):
 		return
 	var shapes := _rig_shapes()
+	_keep_rig(shapes)
 	if shapes.is_empty():
 		return
 	var to_skeleton := _skeleton.global_transform.basis.inverse()

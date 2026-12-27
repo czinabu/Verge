@@ -412,6 +412,11 @@ var free_arms := false
 ## Answers how deep an arm (shoulder, elbow, wrist in the skeleton's space, and
 ## the way into the chest's) is in the trunk and what is worn on it, 0 or less clear of it.
 var trunk_depth := Callable()
+## The same for a flight rig on the back while one is near (`rig_near`), or an
+## elbow laid another way goes back into the pack the flight's pose was kept
+## clear of. On its way there it goes round it too (`_past_rig`).
+var rig_depth := Callable()
+var rig_near := false
 ## Which hands are empty and swing loose, set by the skin; how a forearm like
 ## that is rolled, and how much of a clip's own turn of it is kept (radians).
 var loose: Array[bool] = [false, false, false, false]
@@ -1059,6 +1064,19 @@ func _solve_limb(skeleton: Skeleton3D, limb: Limb, index: int, target: Array, ro
 	skeleton.set_bone_pose_rotation(end.bone, best[3])
 
 
+## An elbow still easing to its place, brought on until it is out of the rig.
+func _past_rig(arm: ArmLay, elbow: Elbow, way: Vector3) -> Vector3:
+	if elbow.left == 0.0 or not rig_near:
+		return way
+	var meant := arm.body * elbow.meant
+	for i in 8:
+		if rig_depth.call(arm.hip, arm.centre + way * arm.radius, arm.hand) < 0.005:
+			break
+		elbow.left *= 0.7
+		way = meant.rotated(arm.along, elbow.left)
+	return way
+
+
 ## Lays an arm so its hand is where the pose put it, the elbow a true hinge in
 ## the one way a person's bends. From shoulder to hand the elbow can only go
 ## round in a circle, and where it is on it says everything else: how far the
@@ -1101,7 +1119,7 @@ func _solve_arm(skeleton: Skeleton3D, limb: Limb, index: int, target: Array, haf
 	var along := arm.along
 	var hint := arm.hangs(target[1])
 	var elbow := _elbows[index]
-	var way := _seek_bend(arm, elbow, hint)
+	var way := _past_rig(arm, elbow, _seek_bend(arm, elbow, hint))
 	if not clamp:
 		return
 	# (Laid that way already, most often: the clip's own.)
@@ -1535,6 +1553,8 @@ func _lay_cost(arm: ArmLay, way: Vector3, enough := INF) -> float:
 	if trunk_depth.is_valid() and cost <= enough:
 		var deep: float = trunk_depth.call(arm.hip, elbow, arm.hand, arm.chest)
 		cost += maxf(deep - trunk_slack, 0.0) * (arm_trunk_cost if trunk_slack <= 0.0 else arm_trunk_cost * 0.4)
+	if rig_near and cost <= enough:
+		cost += rig_depth.call(arm.hip, elbow, arm.hand) * arm_trunk_cost
 	return cost
 
 
