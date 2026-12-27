@@ -186,9 +186,9 @@ date in the same PR.
     in `_step_feet` (`step_lift_pace`), which lifts a foot that goes fast.
   - A blow that goes in point first is listed in the set's `thrusts`; the
     edge of any other must lead (`melee_orientation_tests.gd`).
-  - A pose has to be one the arms can hold: a blade held level points to the
-    left of a right hand over the brow (to the right the wrist is wrung 70
-    degrees), a hand slid along a shaft doesn't end on a straight arm that
+  - A pose has to be one the arms can hold: a blade hung level over the
+    brow points ahead more than aside (across to the right the weapon wrist is
+    past its range), a hand slid along a shaft doesn't end on a straight arm that
     folds the next frame, and a load across the chest keeps the elbow ahead of
     heavy plates. The game mends a pose that isn't
     (bodies-and-animation.md, "Joint limits"), but by moving it off what was

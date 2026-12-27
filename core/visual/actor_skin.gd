@@ -1630,14 +1630,18 @@ func _trunk_depth(shoulder: Vector3, elbow: Vector3, hand: Vector3, chest: Trans
 	return arm.trunk_depth(shoulder, elbow, hand, chest) if arm != null else 0.0
 
 
-## Which way the handle a weapon in both hands is held by runs, in the
-## skeleton's space, for the off hand's turn on it (`JointLimits._round_haft`).
+## Which way the handle of a weapon for both hands runs, in the skeleton's
+## space, for the hands' turn on it (`JointLimits._round_haft`).
 func _haft_way() -> Vector3:
-	if arm == null or arm._off_hold_point == null:
+	if arm == null:
 		return Vector3.ZERO
-	joint_limits.haft_fist = arm._off_hold_point
+	joint_limits.haft_both = arm.haft_both()
+	if joint_limits.haft_both:
+		joint_limits.haft_fist = arm._off_hold_point
+	var way: Vector3 = arm.haft_way()
 	joint_limits.haft_at = arm.haft_at()
-	return arm.haft_way()
+	joint_limits.haft_axis = arm.handle_axis()
+	return way
 
 
 ## The hand eased round (`JointLimits._steady_hand`): a blade in it goes with

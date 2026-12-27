@@ -1529,10 +1529,18 @@ third person bend the same.
   - An elbow doesn't cross to the other side for a pose only a little better
     (`arm_far`, `arm_far_cost`): it would swing through poses no arm can take
     and back a moment later. If a clip makes one want to, mend the clip.
-  - The weapon arm is laid first. The off hand then follows the handle as it is
-    really held (`haft_way`), turned round it as far as its wrist needs
-    (`_round_haft`), and after its wrist is kept in range the fist is put back
-    on the handle (`_hold_fist`).
+  - A weapon for both hands stays the way the clip swings it, whatever the
+    arms need (`WeaponArm.haft_way`, `_hold_shown`); carried off by a wrist
+    brought back into its range, a spear's thrust left with the point up. Each
+    fist turns round the handle as far as its wrist needs (`_round_haft`), and
+    is put back on it once the wrist is in range (`_hold_fist`). The weapon hand
+    is laid first: where its arm is too short, the weapon comes with it and the
+    off hand follows. That fist may lean on the handle only so far
+    (`haft_lean`), and a wrung wrist counts for more than that (`haft_wrung`).
+  - Of two ways round a handle as good as each other, a fist keeps the one it
+    has (`haft_stay`): without that the katana's main hand swapped between them
+    in a held guard, its wrist going right round on the way.
+  - A weapon for one hand still goes with the hand.
   - A gun's arms and a dead body's keep the older way above: `WristEase` has
     already seen to a gun's wrists.
   - `tests/natural_body_tests.gd` reads every melee weapon a tick at a time off

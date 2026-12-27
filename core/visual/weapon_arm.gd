@@ -201,6 +201,10 @@ var off_laid_gain := 0.25
 ## From the off wrist to its fist's middle, as last laid on a handle (the
 ## weapon's own frame); INF with none.
 var _off_laid := Vector3.INF
+## The hand node as the pose before the joint limits has it, and where the
+## weapon's own middle is in the wrist's frame then (`haft_way`); null once shown.
+var _kept: Variant = null
+var _kept_fist := Vector3.ZERO
 ## Where the off fist should be in a reload, and the same made up for there
 ## (`_settle_reload_hand`): the arm's reach turns the hand, so the fist's
 ## middle is not where it was reckoned from the pose before.
@@ -718,7 +722,7 @@ func setup(def: Dictionary, fist_animation: Animation) -> void:
 	grip_bone = skeleton.find_bone(def.get("grip_bone", ""))
 	if grip_bone < 0:
 		return
-	skeleton.skeleton_updated.connect(hold_weapon)
+	skeleton.skeleton_updated.connect(_hold_shown)
 	var arm: Array = def.get("arm", [])
 	if arm.size() != 3 or arm.any(func(bone: String) -> bool: return skeleton.find_bone(bone) < 0):
 		return
@@ -2827,13 +2831,41 @@ func off_hand_on_handle() -> bool:
 	return _off_weight > 0.5 or _clip_both(actor.get_active_weapon() as MeleeWeapon)
 
 
-## Which way the handle of a weapon a clip holds in both hands runs as it is
-## held now, in the skeleton's space; ZERO for any other.
+## Which way the handle of a weapon for both hands runs as it is held now, in
+## the skeleton's space; ZERO for any other.
 func haft_way() -> Vector3:
 	var melee := actor.get_active_weapon() as MeleeWeapon
-	if melee == null or melee.visual == null or _both_hold == null or not _clip_both(melee):
+	if melee == null or melee.visual == null or not melee.is_two_handed() or _wrist < 0:
 		return Vector3.ZERO
+	hold_weapon()
+	_kept = actor.hand.global_transform
+	_kept_fist = (skeleton.global_transform * skeleton.get_bone_global_pose(_wrist)).affine_inverse() * melee.visual.global_position
 	return (skeleton.global_basis.orthonormalized().inverse() * melee.visual.global_basis.y).normalized()
+
+
+## The weapon as the finished pose has it. One for both hands stays the way the
+## clip swings it whatever the joint limits did to the hand on it, which turns
+## on the handle instead (`haft_way`): carried off by a wrist brought back into
+## its range, a spear's thrust left with the point up.
+func _hold_shown() -> void:
+	var kept: Variant = _kept
+	_kept = null
+	if kept == null or actor.is_dead or not skeleton.is_inside_tree():
+		hold_weapon()
+		return
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	if melee == null or melee.visual == null:
+		hold_weapon()
+		return
+	var shown := kept as Transform3D
+	var fist := skeleton.global_transform * (skeleton.get_bone_global_pose(_wrist) * _kept_fist)
+	shown.origin += fist - shown * (melee.visual.transform.origin)
+	_show_hand(shown)
+
+
+## Whether a clip has both hands on it.
+func haft_both() -> bool:
+	return _both_hold != null and _off_hold_point != null and _clip_both(actor.get_active_weapon() as MeleeWeapon)
 
 
 ## Where that weapon is held, in the skeleton's space.
@@ -2943,7 +2975,12 @@ func hold_weapon() -> void:
 	if hold != null and _hold_point != null and _wrist >= 0:
 		var fist := skeleton.global_transform * (skeleton.get_bone_global_pose(_wrist) * (_hold_point as Vector3))
 		at = fist - turned * (gun.visual.transform * (hold as Transform3D).origin)
-	hand.global_transform = Transform3D(turned, at)
+	_show_hand(Transform3D(turned, at))
+
+
+func _show_hand(to: Transform3D) -> void:
+	var hand := actor.hand
+	hand.global_transform = to
 	var shown := hand.global_transform
 	hand.set_meta("shown", shown)
 	# The same, kept from the actor, for a view that follows it the next
