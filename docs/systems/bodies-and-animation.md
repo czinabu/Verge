@@ -1514,9 +1514,34 @@ third person bend the same.
   never flips over between frames; when that twist is all that is wrong,
   the forearm and hand are turned about the forearm's length and nothing
   is laid again (`_pass_twist`).
+- Arms with a blade or nothing in them, and every leg, are laid whole
+  (`JointLimits.free_arms`, `_solve_arm`, `_solve_leg`; Caleb: "the arm and
+  elbow are twitchy and bending like they are dislocated"). The way above
+  has no answer when the pose itself is one no arm can take, and left it
+  broken. Here the hand or foot stays put and the elbow or knee goes to the
+  place round the line to it that costs least (`_lay_cost`): how far the upper
+  arm is turned in its socket, how far the wrist is wrung once the forearm has
+  rolled, how deep the elbow is in the trunk or its armor (`trunk_depth`), how
+  far that is from where the pose had it and from where it was a frame ago.
+  - Where it goes is eased (`Elbow`): it speeds up only so much a frame and
+    what it is behind is given back over the next few, so it swings across and
+    never leaps. So do the forearm's roll and the wrist's turn.
+  - An elbow doesn't cross to the other side for a pose only a little better
+    (`arm_far`, `arm_far_cost`): it would swing through poses no arm can take
+    and back a moment later. If a clip makes one want to, mend the clip.
+  - The weapon arm is laid first. The off hand then follows the handle as it is
+    really held (`haft_way`), turned round it as far as its wrist needs
+    (`_round_haft`), and after its wrist is kept in range the fist is put back
+    on the handle (`_hold_fist`).
+  - A gun's arms and a dead body's keep the older way above: `WristEase` has
+    already seen to a gun's wrists.
+  - `tests/natural_body_tests.gd` reads every melee weapon a tick at a time off
+    the body as shown: no elbow off its hinge, no wrist wrung, no upper arm
+    turned past its socket, no arm shaking while a weapon is only carried, both
+    hands on the handle.
 - Then every limited bone is clamped into its range, and every bone but
   the hips keeps its length (a foot pushed off the end of its shin is put
-  back). An arm (`holds`) still past its range after it was laid is left
+  back). A gun's arm (`holds`) still past its range after it was laid is left
   as it is and only reported, since turning a shoulder, elbow or hand
   would take what it holds off its grip or aim: that is a hook to fix
   (as the wrists on a gun below are), not a clamp to lean on.

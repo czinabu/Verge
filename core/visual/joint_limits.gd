@@ -35,6 +35,10 @@ extends SkeletonModifier3D
 ## body's, as it stands at rest; "out" and "in" are away from and toward
 ## the middle for a bone named ".L" or ".R".
 ##
+## Arms free of a gun (`free_arms`) and legs are laid by a search instead
+## (`_seek_bend`): the elbow or knee goes where the whole limb is one a person
+## could hold, the least way from the pose and from the last frame, and eased.
+##
 ## The clamp is a safety net, not the animation: a pose that leans on it
 ## reads stiff. `tests/joint_limit_tests.gd` plays every clip a person uses
 ## and the states the hooks put a body in with `watch` on, and fails when a
@@ -168,6 +172,9 @@ class Joint:
 	## swing each way.
 	var reach_at := PackedFloat32Array()
 	var reach := PackedFloat32Array()
+	## 1 when a turn about the bone's length goes round from `toward` toward
+	## `across`, -1 the other way.
+	var round_sign := 1.0
 	var twist := Vector2.ZERO
 	## The rest's turn applied to the bone's own axes (in its parent's
 	## space): its flex axis, its length and its flex direction.
@@ -197,10 +204,33 @@ class Limb:
 	## Whether it hangs from the trunk's limited bones (an arm from the
 	## shoulder), so keeping the trunk moves its root.
 	var under_trunk := false
+	## An arm's own shape at rest (`_solve_arm`): the elbow's bend and length
+	## as the upper arm has them, and the body's left, up and forward as the
+	## bone the collar hangs from has them.
+	var bends := Basis.IDENTITY
+	var body := Basis.IDENTITY
+	## Which way the upper bone's own frame has the hinge fold.
+	var folds := Vector3.FORWARD
+	## 1 for the left arm, -1 for the right.
+	var out := 1.0
 	## The bones from below the body's root down to `parent`, to work out
 	## where the limb hangs from without asking the skeleton (which would
 	## pose every bone again after each change).
 	var chain: Array[int] = []
+
+
+## Where an arm's elbow was last meant to be (`_solve_arm`): which way it is
+## out from the line from shoulder to hand (in the body's frame), how fast it
+## goes round that line (radians a second), and how much of a leap round it is
+## still held back.
+class Elbow:
+	var meant := Vector3.ZERO
+	var speed := 0.0
+	var left := 0.0
+	## The forearm's roll as shown (radians), its speed and what is held back.
+	var over := 0.0
+	var over_speed := 0.0
+	var over_left := 0.0
 
 
 ## How one long bone was last turned about its length (`_steady_roll`): as
@@ -293,6 +323,88 @@ var eased_hands: Array[bool] = [false, false, false, false]
 var on_hand_eased := Callable()
 var hand_eased := false
 var _hands: Array[HandTurn] = []
+var _elbows: Array[Elbow] = []
+var _wrists: Array[HandTurn] = []
+## How an arm is laid (`_solve_arm`). How far (radians) the upper arm turns
+## about its length from a forearm that folds straight ahead: inward (a hand
+## to the belly), more with the arm raised ahead, and outward (a hand up beside
+## the head), more with it raised to the side.
+var arm_in := deg_to_rad(80.0)
+var arm_in_ahead := deg_to_rad(45.0)
+var arm_out := deg_to_rad(75.0)
+var arm_out_raised := deg_to_rad(20.0)
+## Against a radian of the shoulder past its range: a radian of the wrist past
+## its own, a radian the elbow goes round from where the pose had it, and the
+## elbow or forearm right in the middle of the trunk.
+var arm_wrist_cost := 0.7
+var arm_swing_cost := 0.12
+## (A centimetre in the trunk against a radian past a joint's range.)
+var arm_trunk_cost := 20.0
+## How deep (skeleton units) an arm may press in before that costs, and it costs
+## less then: two hands on one handle bring the arms against the chest, and arms
+## that only hang brush the ribs as they swing.
+var trunk_slack := 0.0
+var arm_stay_cost := 0.12
+## An elbow further round than this (radians) from where it was is on the other
+## side of poses no arm can take: it goes there only for that much better a one,
+## or it swings through them all and, a moment later, back.
+var arm_far := 1.6
+var arm_far_cost := 1.0
+## An elbow no better than this (radians) where it was is looked for all round.
+var arm_look := 0.25
+var leg_ankle_cost := 0.7
+## How much of the way a knee goes is where its thigh faces (a share of the
+## thigh's length): all there is to go by with the leg near straight.
+var knee_faces := 0.06
+## A pose this good (radians) is left as it is.
+var arm_good := 0.03
+## An elbow going round faster than it was by more than this (metres a second)
+## leapt; what that leaves out comes back over `elbow_settle` seconds.
+var elbow_leap := 1.8
+var elbow_least := 0.12
+var elbow_give := 13.0
+var elbow_settle := 0.07
+## Which hands (left, right) are turned back into a wrist's range for good and
+## not only reported: any but one on a gun or on a weapon in both hands.
+var wrists_give: Array[bool] = [true, true, false, false]
+## How far past its range (radians) each may stay: a fist round a handle lets
+## the handle lean in it, which bends the wrist less than it looks.
+var wrist_past: Array[float] = [0.0, 0.0, 0.0, 0.0]
+## With a weapon in both hands: answers which way its handle runs in the
+## skeleton's space (ZERO with none), and where the off fist's middle is in
+## its hand's frame. The off fist closes on the handle whatever way round
+## suits its arm (`_round_haft`).
+var haft_way := Callable()
+var haft_fist := Vector3.ZERO
+## A place on that handle as it was held before the limits (`haft_way` sets it).
+var haft_at := Vector3.ZERO
+var haft_most := deg_to_rad(110.0)
+var haft_cost := 0.05
+var haft_settle := 0.04
+## The most of the arm's length the off hand reaches along a handle.
+var haft_reach := 0.985
+var _fist_at := Vector3.ZERO
+var _haft_roll := 0.0
+var _haft_speed := 0.0
+## The weapon arm before the off one, whose hand goes on what it holds.
+var _order: Array[int] = [1, 0, 2, 3]
+## How much a forearm at one end of its range stays there (a share of the way
+## to the other).
+var roll_stays := 0.3
+var roll_leap := 13.0
+var wrist_leap := 16.0
+## Whether the arms go where a person's would (`_solve_arm`): with a blade or
+## nothing in the hands. A gun's stay as its hold placed them, clear of the
+## armor and the gun, and are only set right (`_solve_limb`).
+var free_arms := false
+## Answers how deep an arm (shoulder, elbow, wrist in the skeleton's space, and
+## the way into the chest's) is in the trunk and what is worn on it, 0 or less clear of it.
+var trunk_depth := Callable()
+## Which hands are empty and swing loose, set by the skin; how a forearm like
+## that is rolled, and how much of a clip's own turn of it is kept (radians).
+var loose: Array[bool] = [false, false, false, false]
+var loose_at := deg_to_rad(15.0)
+var loose_by := deg_to_rad(40.0)
 ## Seconds since the last pose, set by the skin; below 0 nothing is steadied.
 var step := -1.0
 var _rolls: Array[Roll] = []
@@ -329,8 +441,12 @@ func setup(skeleton: Skeleton3D, rig := "") -> bool:
 	_passed.fill(0.0)
 	_rolls.clear()
 	_hands.clear()
+	_elbows.clear()
+	_wrists.clear()
 	for i in _limbs.size():
 		_hands.append(HandTurn.new())
+		_elbows.append(Elbow.new())
+		_wrists.append(HandTurn.new())
 	for i in _limbs.size() * 2:
 		_rolls.append(Roll.new())
 	return true
@@ -416,6 +532,7 @@ static func _build(skeleton: Skeleton3D, limits: Dictionary, limbs: Array, frame
 			for way: Array in around:
 				joint.reach_at.append(way[0])
 				joint.reach.append(way[1])
+		joint.round_sign = signf(Vector3.UP.cross(joint.toward).dot(joint.across))
 		joint.axis = Vector3.UP.cross(joint.toward).normalized()
 		joint.rest_axis = joint.rest * joint.axis
 		joint.rest_up = joint.rest * Vector3.UP
@@ -464,6 +581,14 @@ static func _build(skeleton: Skeleton3D, limits: Dictionary, limbs: Array, frame
 				if joint.bone == parent:
 					limb.under_trunk = true
 			parent = skeleton.get_bone_parent(parent)
+		if limb.hinge.hinge:
+			var fold := _flat(limb.hinge.rest_toward)
+			limb.folds = fold
+			limb.bends = Basis(Vector3.UP.cross(fold), Vector3.UP, fold).inverse()
+			var hangs := skeleton.get_bone_parent(limb.parent) if limb.holds else limb.parent
+			limb.body = skeleton.get_bone_global_rest(hangs).basis.orthonormalized().inverse() \
+					* Basis(left, up, forward)
+			limb.out = 1.0 if limb.upper.name.ends_with(".L") else -1.0
 	return [trunk, built_limbs, after, root, _build_helpers(skeleton, built_limbs)]
 
 
@@ -631,16 +756,39 @@ func keep(skeleton: Skeleton3D) -> void:
 	for joint in _trunk:
 		if _limit(skeleton, joint):
 			trunk_moved = true
-	for i in _limbs.size():
+	var haft := Vector3.ZERO
+	for i in _order:
 		var limb := _limbs[i]
-		_solve_limb(skeleton, limb, i, targets[i], trunk_moved and limb.under_trunk)
-		_limit(skeleton, limb.upper, not limb.holds)
-		_limit(skeleton, limb.hinge, not limb.holds)
+		if limb.holds:
+			if i == 0 and haft_way.is_valid():
+				haft = haft_way.call()
+			if haft != Vector3.ZERO:
+				# The handle went with the weapon hand; so does this one's place on it.
+				var gone := skeleton.get_bone_global_pose(_limbs[1].end.bone).orthonormalized() \
+						* (targets[1][0] as Transform3D).orthonormalized().inverse()
+				haft = (gone.basis * haft).normalized()
+				targets[0][0] = gone * (targets[0][0] as Transform3D)
+				# Right on it, wherever the reach before this left it.
+				var off: Vector3 = (targets[0][0] as Transform3D) * haft_fist - gone * haft_at
+				targets[0][0] = (targets[0][0] as Transform3D).translated(haft * off.dot(haft) - off)
+			if free_arms:
+				_solve_arm(skeleton, limb, i, targets[i], haft)
+			else:
+				_elbows[i].meant = Vector3.ZERO
+				_solve_limb(skeleton, limb, i, targets[i], trunk_moved and limb.under_trunk)
+		else:
+			_solve_leg(skeleton, limb, i, targets[i])
+		_limit(skeleton, limb.upper, false)
+		_limit(skeleton, limb.hinge, false)
 		_limit(skeleton, limb.end, not limb.holds)
 		if clamp:
 			var above := _steady_turn(skeleton, limb, i)
 			if limb.holds:
 				_steady_hand(skeleton, limb, i, above)
+				if wrists_give[i]:
+					_give_wrist(skeleton, limb, i)
+				if i == 0 and haft != Vector3.ZERO:
+					_hold_fist(skeleton, limb)
 	for joint in _after:
 		_limit(skeleton, joint)
 
@@ -662,6 +810,11 @@ func _steady_turn(skeleton: Skeleton3D, limb: Limb, index: int) -> Quaternion:
 	var hinge := skeleton.get_bone_pose_rotation(limb.hinge.bone)
 	var upper_now := parent * upper
 	var hinge_now := upper_now * hinge
+	# (Laid with a true hinge, an arm or a leg is turned by where its elbow or
+	# knee is, which glides (`_seek_bend`): turned apart from it, it bent
+	# sideways.)
+	if not limb.holds or free_arms:
+		return hinge_now
 	var by_upper := _steady_roll(index * 2, upper_now)
 	var by_hinge := _steady_roll(index * 2 + 1, hinge_now)
 	if absf(by_upper) < 0.001 and absf(by_hinge) < 0.001:
@@ -885,6 +1038,457 @@ func _solve_limb(skeleton: Skeleton3D, limb: Limb, index: int, target: Array, ro
 	skeleton.set_bone_pose_rotation(limb.upper.bone, best[1])
 	skeleton.set_bone_pose_rotation(hinge.bone, best[2])
 	skeleton.set_bone_pose_rotation(end.bone, best[3])
+
+
+## Lays an arm so its hand is where the pose put it, the elbow a true hinge in
+## the one way a person's bends. From shoulder to hand the elbow can only go
+## round in a circle, and where it is on it says everything else: how far the
+## upper arm is turned in its socket, how far the forearm is rolled over and
+## what that leaves the wrist. So the poses' own place for it is weighed
+## (`_lay_cost`), and where a person could not hold it there it goes the least
+## way round to where one could. (A hinge set right only where the pose had the
+## elbow had no answer for many of them and left the arm broken: the elbow bent
+## sideways or right over, the hand wrung round.) An elbow that leaps round the
+## circle comes round over a few frames.
+func _solve_arm(skeleton: Skeleton3D, limb: Limb, index: int, target: Array, haft: Vector3) -> void:
+	var hinge := limb.hinge
+	var end := limb.end
+	var parent_pose := _root_pose
+	var parent_turn := _root_turn
+	var trunk_pose := _root_pose
+	var trunk_turn := _root_turn
+	for bone in limb.chain:
+		trunk_pose = parent_pose
+		trunk_turn = parent_turn
+		parent_pose = parent_pose * skeleton.get_bone_pose(bone)
+		parent_turn = parent_turn * skeleton.get_bone_pose_rotation(bone)
+	var arm := _arm
+	arm.limb = limb
+	arm.hip = parent_pose * skeleton.get_bone_pose_position(limb.upper.bone)
+	arm.to_parent = (limb.upper.to_rest * parent_turn.inverse()).normalized()
+	arm.body = Basis(trunk_turn) * limb.body
+	arm.chest = trunk_pose.affine_inverse()
+	arm.to_body = arm.body.inverse()
+	var end_pose: Transform3D = target[0]
+	if haft != Vector3.ZERO:
+		end_pose = _round_haft(arm, _within_reach(arm, end_pose, haft), target[1], haft)
+		_fist_at = end_pose * haft_fist
+	elif index == 0:
+		_haft_roll = 0.0
+	if not arm.reach_for(end_pose):
+		return
+	var along := arm.along
+	var hint := arm.hangs(target[1])
+	var elbow := _elbows[index]
+	var way := _seek_bend(arm, elbow, hint)
+	if not clamp:
+		return
+	_lay_cost(arm, way)
+	skeleton.set_bone_pose_rotation(limb.upper.bone, (parent_turn.inverse() * arm.upper).normalized())
+	var over := _nearest_roll(hinge, arm.twist, elbow.over)
+	if loose[index]:
+		# (Nothing in it to keep turned any way: near how a forearm hangs,
+		# however the clip has the hand. A sine has no seam half round.)
+		over = loose_at + loose_by * sin(arm.twist - loose_at)
+	over = clampf(_ease_roll(elbow, over), hinge.twist.x, hinge.twist.y)
+	var roll := Quaternion(Vector3.UP, over)
+	skeleton.set_bone_pose_rotation(hinge.bone, (arm.upper.inverse() * arm.lower * roll).normalized())
+	var wrist := ((arm.lower * roll).inverse() * arm.end_turn).normalized()
+	if loose[index]:
+		wrist = _loosely(end, wrist)
+	skeleton.set_bone_pose_rotation(end.bone, wrist)
+
+
+## Which way out from the line to its end a limb's elbow or knee goes: where the
+## pose has it (`hint`), or where that is past what a person can do the least
+## way round to where it is not (`_lay_cost`), eased where it leaps.
+func _seek_bend(arm: ArmLay, elbow: Elbow, hint: Vector3) -> Vector3:
+	var along := arm.along
+	var found := 0.0
+	# Where the elbow was a frame ago: of two places as good it stays by that.
+	var last := 0.0
+	var stays := 0.0
+	if elbow.meant != Vector3.ZERO and step >= 0.0 and step <= 0.1:
+		var before := arm.body * elbow.meant
+		before -= along * along.dot(before)
+		if before.length_squared() > 0.04:
+			last = hint.signed_angle_to(before, along)
+			stays = arm_stay_cost
+	var least := _lay_cost(arm, hint)
+	if least > arm_good:
+		if watch:
+			limbs_fixed += 1
+		least += absf(last) * stays
+		if stays > 0.0:
+			var there := _lay_cost(arm, hint.rotated(along, last)) + absf(last) * arm_swing_cost
+			if there < least:
+				least = there
+				found = last
+		# (All the way round only where the last frame's place has gone bad.)
+		for i in range(1, 12 if stays <= 0.0 or least > arm_look else 1):
+			var swing := TAU * float(i) / 12.0
+			swing = wrapf(swing, -PI, PI)
+			var off := absf(wrapf(swing - last, -PI, PI))
+			var cost := _lay_cost(arm, hint.rotated(along, swing)) + absf(swing) * arm_swing_cost + off * stays
+			if stays > 0.0 and off > arm_far:
+				cost += arm_far_cost
+			if cost < least:
+				least = cost
+				found = swing
+		var step_by := TAU / 24.0
+		while step_by > 0.03:
+			for way: float in [-step_by, step_by]:
+				var cost := _lay_cost(arm, hint.rotated(along, found + way)) + absf(wrapf(found + way, -PI, PI)) * arm_swing_cost \
+						+ absf(wrapf(found + way - last, -PI, PI)) * stays
+				if cost < least:
+					least = cost
+					found = wrapf(found + way, -PI, PI)
+					break
+			step_by *= 0.5
+	var meant := hint.rotated(along, found)
+	if step < 0.0 or step > 0.1 or elbow.meant == Vector3.ZERO:
+		elbow.speed = 0.0
+		elbow.left = 0.0
+	else:
+		var frame := maxf(step, 0.001)
+		var was := arm.body * elbow.meant
+		was -= along * along.dot(was)
+		var by := was.signed_angle_to(meant, along) if was.length_squared() > 1e-4 else 0.0
+		var most := elbow_leap / maxf(arm.radius, elbow_least) * frame
+		var goes := clampf(by, elbow.speed * frame - most, elbow.speed * frame + most)
+		elbow.left = wrapf(elbow.left + goes - by, -PI, PI)
+		elbow.speed = goes / frame
+		elbow.left -= clampf(elbow.left * (1.0 - exp(-frame / elbow_settle)), -elbow_give * frame, elbow_give * frame)
+	elbow.meant = arm.to_body * meant
+	return meant.rotated(along, elbow.left)
+
+
+## Lays a leg as `_solve_arm` does an arm: the foot stays where it is planted and
+## the knee is a true hinge, out to where neither the hip nor the ankle is past
+## its range. (Its thigh turned back into range on its own took the foot along:
+## a planted foot jumped 15 cm the frame its hip got there, and back.)
+func _solve_leg(skeleton: Skeleton3D, limb: Limb, index: int, target: Array) -> void:
+	var hinge := limb.hinge
+	var end := limb.end
+	var parent_pose := _root_pose
+	var parent_turn := _root_turn
+	for bone in limb.chain:
+		parent_pose = parent_pose * skeleton.get_bone_pose(bone)
+		parent_turn = parent_turn * skeleton.get_bone_pose_rotation(bone)
+	var leg := _arm
+	leg.limb = limb
+	leg.hip = parent_pose * skeleton.get_bone_pose_position(limb.upper.bone)
+	leg.to_parent = (limb.upper.to_rest * parent_turn.inverse()).normalized()
+	leg.body = Basis(parent_turn) * limb.body
+	leg.to_body = leg.body.inverse()
+	if not leg.reach_for(target[0]):
+		return
+	# Where the pose has the knee; near straight, where its thigh faces.
+	var faces := (parent_turn * skeleton.get_bone_pose_rotation(limb.upper.bone)) * -limb.folds
+	var hint: Vector3 = target[1] - leg.centre + faces * limb.hinge.at.length() * knee_faces
+	hint -= leg.along * leg.along.dot(hint)
+	if hint.length_squared() < 1e-8:
+		return
+	leg.rolls = clampf(_read(hinge, skeleton.get_bone_pose_rotation(hinge.bone)).z, hinge.twist.x, hinge.twist.y)
+	var way := _seek_bend(leg, _elbows[index], hint.normalized())
+	if not clamp:
+		return
+	_lay_cost(leg, way)
+	skeleton.set_bone_pose_rotation(limb.upper.bone, (parent_turn.inverse() * leg.upper).normalized())
+	var roll := Quaternion(Vector3.UP, clampf(leg.twist, hinge.twist.x, hinge.twist.y))
+	skeleton.set_bone_pose_rotation(hinge.bone, (leg.upper.inverse() * leg.lower * roll).normalized())
+	skeleton.set_bone_pose_rotation(end.bone, ((leg.lower * roll).inverse() * leg.end_turn).normalized())
+
+
+## The roll nearest `twist` a forearm can have (radians). Half a turn of it is
+## out of reach, so what is asked for past one end of its range stays at that
+## end until the other is clearly the nearer: a forearm goes back through all of
+## its range to get there, never on round.
+func _nearest_roll(hinge: Joint, twist: float, was: float) -> float:
+	var kept := clampf(twist, hinge.twist.x, hinge.twist.y)
+	if twist == kept:
+		return kept
+	var least := INF
+	for round: float in [-TAU, 0.0, TAU]:
+		var at := clampf(twist + round, hinge.twist.x, hinge.twist.y)
+		var cost := absf(twist + round - at) + absf(at - was) * roll_stays
+		if cost < least:
+			least = cost
+			kept = at
+	return kept
+
+
+## A forearm whose roll leaps on from the last frame's comes round over a few.
+func _ease_roll(elbow: Elbow, over: float) -> float:
+	if step < 0.0 or step > 0.1:
+		elbow.over = over
+		elbow.over_speed = 0.0
+		elbow.over_left = 0.0
+		return over
+	var frame := maxf(step, 0.001)
+	var by := over + elbow.over_left - elbow.over
+	by = clampf(by, (elbow.over_speed - roll_leap) * frame, (elbow.over_speed + roll_leap) * frame)
+	elbow.over_left = elbow.over + by - over
+	elbow.over_speed = by / frame
+	elbow.over_left -= clampf(elbow.over_left * (1.0 - exp(-frame / turn_settle)), -elbow_give * frame, elbow_give * frame)
+	elbow.over = over + elbow.over_left
+	return elbow.over
+
+
+## An off hand a turned weapon has taken its handle out of reach of slides along
+## it to where the arm still gets.
+func _within_reach(arm: ArmLay, end: Transform3D, haft: Vector3) -> Transform3D:
+	var most := (arm.limb.hinge.at.length() + arm.limb.end.at.length()) * haft_reach
+	var from := end.origin - arm.hip
+	if from.length() <= most:
+		return end
+	var by := from.dot(haft)
+	var gap := by * by - from.length_squared() + most * most
+	# (Where the handle comes nearest, with none of it in reach.)
+	var slide := -by + (signf(by) * sqrt(gap) if gap > 0.0 else 0.0)
+	return Transform3D(end.basis, end.origin + haft * slide)
+
+
+## The off arm laid again with its hand turned as the wrist lets it be
+## (`_give_wrist`): the hand turns about the wrist, which took the fist off the
+## handle by as much as the hand is long.
+func _hold_fist(skeleton: Skeleton3D, limb: Limb) -> void:
+	var arm := _arm
+	var hinge := limb.hinge
+	var fore := skeleton.get_bone_pose_rotation(hinge.bone)
+	var turn := (arm.upper * fore * skeleton.get_bone_pose_rotation(limb.end.bone)).normalized()
+	# (The elbow out the same way as before, not where it was: a hand turned
+	# far back moves further than the arm is bent.)
+	var way := arm.out
+	if not arm.reach_for(Transform3D(Basis(turn), _fist_at - turn * haft_fist)):
+		return
+	var over := _read(hinge, fore).z
+	way = (way - arm.along * arm.along.dot(way)).normalized()
+	_lay_cost(arm, way)
+	var roll := Quaternion(Vector3.UP, over)
+	skeleton.set_bone_pose_rotation(limb.upper.bone, (limb.upper.rest * arm.to_parent * arm.upper).normalized())
+	skeleton.set_bone_pose_rotation(hinge.bone, (arm.upper.inverse() * arm.lower * roll).normalized())
+	skeleton.set_bone_pose_rotation(limb.end.bone, ((arm.lower * roll).inverse() * turn).normalized())
+
+
+## The off hand's place on a handle running along `haft`, its fist turned round
+## it as far as suits the arm: posed as the clip had it, a pull of the chest or
+## a blend between two blows left it closed on the handle from a side no wrist
+## reaches round to.
+func _round_haft(arm: ArmLay, end: Transform3D, elbow: Vector3, haft: Vector3) -> Transform3D:
+	var fist := end * haft_fist
+	var best := 0.0
+	var least := INF
+	var at := 0.0
+	var tries := 1
+	# The clip's own way first, and only that while it does.
+	while tries <= 13:
+		if absf(at) <= haft_most:
+			var turn := Basis(haft, at)
+			if arm.reach_for(Transform3D(turn * end.basis, fist + turn * (end.origin - fist))):
+				var hint := arm.hangs(elbow)
+				var cost := absf(at) * haft_cost
+				for swing: float in [0.0, 0.6, -0.6]:
+					var this := _lay_cost(arm, hint.rotated(arm.along, swing)) + absf(swing) * arm_swing_cost + absf(at) * haft_cost
+					cost = this if swing == 0.0 else minf(cost, this)
+				if cost < least:
+					least = cost
+					best = at
+		if tries == 1 and least < arm_good and absf(_haft_roll) < 0.01:
+			_haft_roll = 0.0
+			_haft_speed = 0.0
+			return end
+		at = 0.3 * float((tries + 1) / 2) * (1.0 if tries % 2 == 1 else -1.0)
+		tries += 1
+	if step < 0.0 or step > 0.1:
+		_haft_roll = best
+		_haft_speed = 0.0
+	else:
+		# (A damped spring's own answer, so no long frame throws it off.)
+		var pull := 1.0 / haft_settle
+		var off := _haft_roll - best
+		var going := _haft_speed + pull * off
+		var fade := exp(-pull * step)
+		_haft_roll = best + (off + going * step) * fade
+		_haft_speed = (_haft_speed - pull * going * step) * fade
+	var turn := Basis(haft, _haft_roll)
+	return Transform3D(turn * end.basis, fist + turn * (end.origin - fist))
+
+
+## An empty hand's wrist: bent as the pose has it but never near as far as it
+## goes, and not wrung.
+func _loosely(end: Joint, wrist: Quaternion) -> Quaternion:
+	var read := _read(end, wrist)
+	var swung := Vector2(read.x, read.y)
+	var far := swung.length()
+	if far > 1e-4:
+		swung *= 0.6 * sin(minf(far, PI)) / far
+	return end.rest * _swing_of(end, swung.x, swung.y)
+
+
+## The last thing done to a hand free to give (`wrists_give`): turned back
+## into what a wrist does.
+func _give_wrist(skeleton: Skeleton3D, limb: Limb, index: int) -> void:
+	var end := limb.end
+	var past := wrist_past[index]
+	var wrist := skeleton.get_bone_pose_rotation(end.bone)
+	var read := _read(end, wrist)
+	var swung := Vector2(read.x, read.y)
+	var most := _reach(end, atan2(read.y, read.x)) + past
+	if swung.length() > most:
+		swung *= most / swung.length()
+	var turned := clampf(read.z, end.twist.x - past, end.twist.y + past)
+	var given := wrist
+	if swung.x != read.x or swung.y != read.y or turned != read.z:
+		given = (end.rest * _swing_of(end, swung.x, swung.y) * Quaternion(Vector3.UP, turned)).normalized()
+	given = _ease_wrist(_wrists[index], given)
+	if absf(given.dot(wrist)) < 0.999999:
+		skeleton.set_bone_pose_rotation(end.bone, given)
+		hand_eased = true
+
+
+## A wrist whose turn on its forearm leaps comes round over a few frames, as an
+## elbow does (`_solve_arm`).
+func _ease_wrist(hand: HandTurn, turn: Quaternion) -> Quaternion:
+	if step < 0.0 or step > 0.1:
+		hand.shown = turn
+		hand.speed = Vector3.ZERO
+		hand.left = Quaternion.IDENTITY
+		return turn
+	var frame := maxf(step, 0.001)
+	var goes := _turn_vector((turn * (hand.left.inverse() * hand.shown).inverse()).normalized())
+	var limited := hand.speed * frame + (goes - hand.speed * frame).limit_length(wrist_leap * frame)
+	hand.speed = limited / frame
+	if limited.length_squared() > 1e-10:
+		hand.left = (Quaternion(limited.normalized(), limited.length()) * hand.shown * turn.inverse()).normalized()
+	else:
+		hand.left = (hand.shown * turn.inverse()).normalized()
+	var owed := _turn_vector(hand.left).length()
+	if owed > 0.001:
+		hand.left = hand.left.slerp(Quaternion.IDENTITY, minf(1.0 - exp(-frame / turn_settle), elbow_give * frame / owed))
+	hand.shown = (hand.left * turn).normalized()
+	return hand.shown
+
+
+## What `_lay_cost` weighs, and how it last laid the arm.
+class ArmLay:
+	var limb: Limb
+	var hip := Vector3.ZERO
+	var hand := Vector3.ZERO
+	var centre := Vector3.ZERO
+	var radius := 0.0
+	var to_parent := Quaternion.IDENTITY
+	var body := Basis.IDENTITY
+	var to_body := Basis.IDENTITY
+	var end_turn := Quaternion.IDENTITY
+	## Into the frame of the bone its collar hangs from.
+	var chest := Transform3D.IDENTITY
+	var along := Vector3.DOWN
+	## Which way its elbow is out from that line, as last laid.
+	var out := Vector3.ZERO
+	## How the pose has a shin turned about its length (radians).
+	var rolls := 0.0
+
+	## Sets the line from the shoulder to where a hand posed `end` is, and the
+	## circle the elbow goes round. False with the hand in the shoulder.
+	func reach_for(end: Transform3D) -> bool:
+		var long := limb.hinge.at.length()
+		var short := limb.end.at.length()
+		var line := end.origin - hip
+		var reach := line.length()
+		if reach < 1e-5:
+			return false
+		along = line / reach
+		reach = clampf(reach, absf(long - short) + 0.001, (long + short) * 0.9985)
+		var out := (long * long - short * short + reach * reach) / (2.0 * reach)
+		hand = hip + along * reach
+		centre = hip + along * out
+		radius = sqrt(maxf(long * long - out * out, 0.0))
+		end_turn = end.basis.get_rotation_quaternion()
+		return true
+
+	## Which way from that line an elbow at `elbow` is (down and back for one
+	## right on it).
+	func hangs(elbow: Vector3) -> Vector3:
+		var way := elbow - centre
+		way -= along * along.dot(way)
+		if way.length_squared() < 1e-6:
+			way = -body.y - body.z * 0.4
+			way -= along * along.dot(way)
+		return way.normalized()
+
+	## The upper arm's and the forearm's turns, the forearm not yet rolled,
+	## and how far the hand asks it to be (radians).
+	var upper := Quaternion.IDENTITY
+	var lower := Quaternion.IDENTITY
+	var twist := 0.0
+
+
+var _arm := ArmLay.new()
+
+
+## Lays `arm` with its elbow out toward `way` from the line to the hand, and
+## answers how far past what a person can do that is (radians, 0 inside).
+func _lay_cost(arm: ArmLay, way: Vector3) -> float:
+	var limb := arm.limb
+	var elbow := arm.centre + way * arm.radius
+	var upper := (elbow - arm.hip).normalized()
+	var fore := (arm.hand - elbow).normalized()
+	var fold := -(way - upper * upper.dot(way)).normalized()
+	arm.upper = Quaternion((Basis(upper.cross(fold), upper, fold) * limb.bends).orthonormalized())
+	arm.out = way
+	var flat := (arm.upper * limb.hinge.rest).normalized()
+	arm.lower = (Quaternion(flat * Vector3.UP, fore) * flat).normalized()
+	if not limb.holds:
+		return _leg_cost(arm)
+	# How the upper arm is turned in its socket, from a forearm that folds
+	# straight ahead with the arm hanging, the arm lifted the shortest way from
+	# there to where it points.
+	var at := arm.to_body * upper
+	var fold_at := arm.to_body * fold
+	var ahead := Vector3.BACK
+	if at.y < 0.9999:
+		ahead = Quaternion(Vector3.DOWN, at) * Vector3.BACK if at.y > -0.9999 else Vector3.BACK
+	var inward := ahead.signed_angle_to(fold_at, at) * -limb.out
+	# (Straight up there is no telling which way that is.)
+	var loose := smoothstep(0.5, 0.95, at.y) * 1.6
+	var cost := maxf(inward - arm_in - arm_in_ahead * maxf(at.z, 0.0) - loose, 0.0)
+	cost += maxf(-inward - arm_out - arm_out_raised * maxf(1.0 - absf(at.y), 0.0) - loose, 0.0)
+	cost += _excess(limb.upper, _read(limb.upper, limb.upper.rest * arm.to_parent * arm.upper)) * 0.5
+	# What is left for the forearm's roll and the wrist.
+	var end := limb.end
+	var hand := _read(end, (arm.lower.inverse() * arm.end_turn).normalized())
+	var middle := (limb.hinge.twist.x + limb.hinge.twist.y) * 0.5
+	arm.twist = middle + wrapf(hand.z - middle, -PI, PI)
+	var rolled := clampf(arm.twist, limb.hinge.twist.x, limb.hinge.twist.y)
+	var wrung := maxf(absf(arm.twist - rolled) - end.twist.y, 0.0)
+	var bent := Vector2(hand.x, hand.y).length()
+	if bent > end.least:
+		# (The forearm rolled under the hand, the hand bends another way of
+		# it: `_read`'s ways go round from "toward" to "across".)
+		var round_by := atan2(hand.y, hand.x)
+		wrung += maxf(bent - _reach(end, wrapf(round_by - rolled * end.round_sign, -PI, PI)), 0.0)
+	cost += wrung * arm_wrist_cost
+	if trunk_depth.is_valid():
+		var deep: float = trunk_depth.call(arm.hip, elbow, arm.hand, arm.chest)
+		cost += maxf(deep - trunk_slack, 0.0) * (arm_trunk_cost if trunk_slack <= 0.0 else arm_trunk_cost * 0.4)
+	return cost
+
+
+## The same of a leg just laid: its hip, and its ankle once the shin has turned
+## as far as a knee lets it.
+func _leg_cost(leg: ArmLay) -> float:
+	var limb := leg.limb
+	var end := limb.end
+	var cost := _excess(limb.upper, _read(limb.upper, limb.upper.rest * leg.to_parent * leg.upper))
+	var shin := leg.lower * Quaternion(Vector3.UP, leg.rolls)
+	var foot := _read(end, (shin.inverse() * leg.end_turn).normalized())
+	leg.twist = leg.rolls + foot.z - clampf(foot.z, end.twist.x, end.twist.y)
+	cost += maxf(absf(leg.twist) - limb.hinge.twist.y, 0.0) * leg_ankle_cost
+	var bent := Vector2(foot.x, foot.y).length()
+	if bent > end.least:
+		cost += maxf(bent - _reach(end, atan2(foot.y, foot.x)), 0.0) * leg_ankle_cost
+	return cost
 
 
 ## How far (radians) the forearm takes of a hand twisted `twist` past

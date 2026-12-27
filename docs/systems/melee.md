@@ -186,6 +186,13 @@ date in the same PR.
     in `_step_feet` (`step_lift_pace`), which lifts a foot that goes fast.
   - A blow that goes in point first is listed in the set's `thrusts`; the
     edge of any other must lead (`melee_orientation_tests.gd`).
+  - A pose has to be one the arms can hold: a blade held level points to the
+    left of a right hand over the brow (to the right the wrist is wrung 70
+    degrees), a hand slid along a shaft doesn't end on a straight arm that
+    folds the next frame, and a load across the chest keeps the elbow ahead of
+    heavy plates. The game mends a pose that isn't
+    (bodies-and-animation.md, "Joint limits"), but by moving it off what was
+    keyed: `natural_body_tests.gd` and `arm_clear_tests.gd` tell.
   - A low blow rises into view as it lands, and after a cut the head of the
     weapon is back in the first-person view within about 0.2 s.
   Checks: `tests/weapon_flow_tests.gd` (no part of the body goes there and

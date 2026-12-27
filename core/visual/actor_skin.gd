@@ -1600,6 +1600,14 @@ func _process(delta: float) -> void:
 		# Never through a cut: the edge leads it (`WeaponArm.clip_hands`).
 		joint_limits.eased_hands[1] = held_now == null or (one_hand and not arm.cutting() \
 				and (not (held_now as MeleeWeapon).is_busy() or (clips != null and clips.covers(held_now))))
+		var blade := held_now == null or held_now is MeleeWeapon
+		joint_limits.wrists_give[0] = blade or joint_limits.eased_hands[0]
+		joint_limits.wrists_give[1] = blade
+		joint_limits.free_arms = blade and not actor.is_dead
+		joint_limits.wrist_past[0] = 0.0 if held_now == null or one_hand else 0.25
+		joint_limits.wrist_past[1] = 0.0 if held_now == null else 0.25
+		joint_limits.trunk_slack = 0.0 if one_hand else (0.05 if held_now == null else 0.02)
+		joint_limits.loose[0] = one_hand and arm != null and arm.swings_free()
 		if not joint_limits.active:
 			joint_limits.active = true
 	_update(step)
@@ -1616,6 +1624,20 @@ func _process(delta: float) -> void:
 		clips.step(step)
 	if beast_attack != null:
 		beast_attack.step(step)
+
+
+func _trunk_depth(shoulder: Vector3, elbow: Vector3, hand: Vector3, chest: Transform3D) -> float:
+	return arm.trunk_depth(shoulder, elbow, hand, chest) if arm != null else 0.0
+
+
+## Which way the handle a weapon in both hands is held by runs, in the
+## skeleton's space, for the off hand's turn on it (`JointLimits._round_haft`).
+func _haft_way() -> Vector3:
+	if arm == null or arm._off_hold_point == null:
+		return Vector3.ZERO
+	joint_limits.haft_fist = arm._off_hold_point
+	joint_limits.haft_at = arm.haft_at()
+	return arm.haft_way()
 
 
 ## The hand eased round (`JointLimits._steady_hand`): a blade in it goes with
@@ -7873,6 +7895,8 @@ func _add_joint_limits(skeleton: Skeleton3D, def: Dictionary) -> void:
 	skeleton.add_child(limits)
 	joint_limits = limits
 	limits.on_hand_eased = _rehold
+	limits.haft_way = _haft_way
+	limits.trunk_depth = _trunk_depth
 
 
 ## [bones..., side] for a limb, or [] if the skeleton lacks any of them.

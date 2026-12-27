@@ -172,12 +172,13 @@ def _guard(name: str, held: dict) -> dict:
 
 
 # The held guards, each one of the longsword chart's: close by either side
-# with the blade slanting up and out, hanging over the brow with the point low,
+# with the blade slanting up and out, hanging over the brow with the point low
+# by the left (to the right the hilt wrings the weapon wrist past its range),
 # and on the move a short steep one going back and the point levelled from the
 # shoulder going in.
 _SET_R = pose((0.12, -0.13, -0.35), (0.16, 0.88, -0.44), chest=(-0.50, 0.0, 0.0), pelvis=(-0.10, 0.0), hips=(0.01, -0.04, 0.03))
 _SET_L = pose((-0.12, -0.13, -0.35), (-0.24, 0.86, -0.44), chest=(0.40, 0.0, 0.0), pelvis=(0.08, 0.0), hips=(-0.01, -0.04, 0.03))
-_SET_UP = pose((-0.05, 0.13, -0.33), (0.80, -0.14, -0.58), chest=(0.14, 0.04, 0.0), hips=(0.0, -0.05, 0.03))
+_SET_UP = pose((0.21, 0.15, -0.31), (-0.84, -0.16, -0.52), chest=(0.14, 0.04, 0.0), hips=(0.0, -0.05, 0.03))
 _SET_BACK = pose((0.02, -0.19, -0.33), (-0.05, 0.82, -0.57), chest=(-0.06, 0.05, 0.0), hips=(0.0, -0.05, 0.05))
 _SET_IN = pose((0.10, -0.02, -0.38), (-0.16, 0.06, -0.98), chest=(-0.36, -0.02, 0.0), pelvis=(-0.08, 0.0), hips=(0.01, -0.06, -0.02))
 GUARD_R = _guard("Guard_R", _SET_R)
@@ -195,7 +196,7 @@ def _caught(name: str, held: dict, given: dict) -> dict:
 
 BLOCK_R = _caught("Block_R", _SET_R, pose((0.07, -0.12, -0.22), (0.02, 0.96, -0.26), base=_SET_R, chest=(-0.62, 0.06, 0.02), hips=(0.0, -0.075, 0.07)))
 BLOCK_L = _caught("Block_L", _SET_L, pose((-0.07, -0.12, -0.22), (-0.06, 0.96, -0.26), base=_SET_L, chest=(0.54, 0.06, -0.02), hips=(0.0, -0.075, 0.07)))
-BLOCK_UP = _caught("Block_Up", _SET_UP, pose((-0.05, 0.07, -0.29), (0.84, -0.26, -0.46), base=_SET_UP, chest=(0.10, 0.08, 0.0), hips=(0.0, -0.10, 0.05)))
+BLOCK_UP = _caught("Block_Up", _SET_UP, pose((0.21, 0.09, -0.27), (-0.88, -0.24, -0.42), base=_SET_UP, chest=(0.10, 0.08, 0.0), hips=(0.0, -0.10, 0.05)))
 
 
 def _turned(name: str, held: dict, beat: dict, drawn: dict, by=None) -> dict:
@@ -215,9 +216,9 @@ PARRY_L = _turned("Parry_L", _SET_L,
 		pose((-0.14, -0.10, -0.35), (-0.50, 0.72, -0.48), chest=(0.54, -0.02, 0.0), pelvis=(0.12, 0.0), hips=(-0.02, -0.035, -0.03)),
 		pose((-0.10, 0.09, -0.24), (-0.22, 0.88, 0.30), chest=(0.40, 0.04, -0.02), pelvis=(0.08, 0.0), hips=(-0.01, -0.01, 0.01)))
 PARRY_UP = _turned("Parry_Up", _SET_UP,
-		pose((-0.04, 0.17, -0.34), (0.82, -0.32, -0.38), chest=(0.20, 0.07, 0.0), hips=(0.0, -0.02, 0.0)),
+		pose((0.20, 0.19, -0.32), (-0.86, -0.32, -0.38), chest=(0.20, 0.07, 0.0), hips=(0.0, -0.02, 0.0)),
 		pose((0.02, 0.26, -0.22), (0.06, 0.80, 0.52), chest=(-0.08, 0.09, 0.0), hips=(0.0, 0.01, 0.01)),
-		pose((0.02, 0.22, -0.28), (0.74, 0.38, 0.34), chest=(0.04, 0.08, 0.0), hips=(0.0, 0.0, 0.01)))
+		pose((0.14, 0.24, -0.27), (-0.74, 0.42, 0.34), chest=(0.04, 0.08, 0.0), hips=(0.0, 0.0, 0.01)))
 
 CLIPS = [LIGHT_RIGHT, LIGHT_LEFT, OVERHEAD, HEAVY, OPENER, FINISH, STAND, GUARD_R, GUARD_L, GUARD_UP, GUARD_BACK, GUARD_IN,
 		BLOCK_R, BLOCK_L, BLOCK_UP, PARRY_R, PARRY_L, PARRY_UP]

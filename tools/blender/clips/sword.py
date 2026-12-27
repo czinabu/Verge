@@ -104,7 +104,7 @@ LIGHT_RIGHT = clip("Verge_Sword_Light_R", 28, {"windup_start": 0, "lead": 5, "hi
 
 # The backhand: from where the forehand ends, up across the chest and out
 # high to the right.
-_L_LOAD = pose(arm=((-0.32, -0.62, -0.72), (-0.84, -0.12, -0.52), (-0.78, -0.12, 0.42)), shoulder=(0.42, 0.0), **FREE_FALLS,
+_L_LOAD = pose(arm=((-0.20, -0.42, -0.88), (-0.76, -0.04, -0.65), (-0.86, -0.08, 0.16)), shoulder=(0.42, 0.0), **FREE_FALLS,
 		chest=(0.88, -0.12, -0.03), pelvis=(0.22, 0.0), hips=(-0.04, -0.045, -0.02), foot_R_turn=(0.55, 0.30))
 _L_HIT = pose(arm=((0.06, 0.06, -0.99), (0.20, 0.26, -0.94), (0.36, 0.50, -0.78)), shoulder=(0.22, 0.08), **FREE_WIDE,
 		chest=(0.06, -0.07, 0.02), pelvis=(-0.12, 0.0), hips=(0.02, -0.03, -0.09), foot_L_turn=(-0.25, 0.10), foot_R_turn=(0.15, 0.12))
