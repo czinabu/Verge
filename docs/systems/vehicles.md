@@ -83,6 +83,31 @@ date in the same PR.
   wheels and a hover hangs nothing below its cushion
   (`tests/vehicle_bodies_tests.gd`). About 20 draws a Scrapper, 18 a
   Raider.
+  The Comet wears "racer", its own Blender model (`Verge_Comet.glb`, built by
+  `tools/blender/vehicles/comet.py`; "street" without the file). Both Blender
+  bikes are put together by `VehicleModel._own_bike` and share their
+  materials, part builder and exporter in `tools/blender/vehicles/bikekit.py`:
+  the next one is a script there, a file, and a few constants. A material's
+  tint never reaches the `.glb`, so a colour is baked into the picture
+  (`comet.py` `_paint`), and the exporter strips the colour profile Blender
+  puts in a JPEG, which Godot cannot read.
+- The Comet (`bike_comet`) is the road bike: the fastest machine on a road,
+  a floor or a deck (30 m/s, boost 40) and slower than the Scrapper anywhere
+  else. That is `rough_speed` (0.7): the share of its top speed left on a
+  world's open ground (`Terrain`) away from its roads. A world says where its
+  roads are with `WorldDef.on_road` (none by default; Ashfront's supply roads,
+  `ROAD_REACH` either side of the middle). Only a machine with a
+  `rough_speed` under 1 pays for the look down, one ray a tick while ridden.
+  It turns wide (`turn_rate` 1.45), a bank over 25 degrees is a wall to it
+  (`max_slope`), and it is found parked at Ashfront's strongpoints, never
+  sold. A bike's capsule is as long as its `body_size` (2 m by default).
+  `tests/bike_comet_tests.gd`; pictures: `visual_check.tscn -- <dir>
+  --comet-only` (`--ride <id>` for another vehicle).
+- A rider bent far forward over pegs set back: `rider_foot_level` turns the
+  feet back toward level (0 leaves them square to the shins), and the lift
+  that keeps a slung gun off an upright rider's back fades with the lean
+  (`ActorSkin.ride_sling_flat`), or the gun would pass over the head; its
+  lower end then tips in along the bent back (`ride_sling_tip`).
 - A car (`model` "car", the Circuit class's, Caleb's call: DESIGN.md
   section 9) wears "dart" (the Kestrel: an open-wheel single-seater, every
   wheel on its wishbones in view, a front and a rear wing, the driver's

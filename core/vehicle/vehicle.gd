@@ -74,7 +74,11 @@ var dock_speed := 6.0
 ## How fast an empty ship over a dock sinks onto it (m/s).
 var dock_settle := 1.0
 ## How far a ship rolls into a full turn in space, in radians (view only).
-var space_lean := 0.18
+var space_lean := 0.21
+## How far ahead a ship left to itself looks for something in its way (m).
+var space_look := 260.0
+## The target it was keeping pace with last tick.
+var _ahead: Node3D
 ## True for an item tagged "hover": it rides a cushion of thrust instead of
 ## wheels (see "Hover" below).
 var hovers := false
@@ -97,6 +101,10 @@ var full_turn_speed := 6.0
 var aero_turn := 0.0
 var gravity := 20.0
 var max_fall_speed := 50.0
+## Share of its top speed left on rough ground: a world's open ground
+## (`Terrain`) away from its roads (`WorldDef.on_road`). Floors, decks and
+## roads are always smooth. 1 for a machine that does not care.
+var rough_speed := 1.0
 ## The steepest ground it can drive up, in degrees. Steeper is a wall.
 var max_slope := 40.0
 ## Wheels (and a hover's cushion) keep to the ground over a crest (a dune's
@@ -123,14 +131,18 @@ var rider_lean := 0.8
 ## `steer_seen`): a bike's rider drops the hips to the inside and rolls the
 ## back over. 0 sits upright in the seat.
 var rider_hang := 0.0
+## How far the rider's feet turn back toward level on the pegs, 0 to 1 (view
+## only): pegs set back behind the hips lay the shins flat, and a foot square
+## to its shin would then stand on its toes.
+var rider_foot_level := 0.0
 ## Where the rider lands when getting off, relative to the vehicle.
 var exit_offset := Vector3(1.4, 0.1, 0.0)
 var body_color := Color(0.85, 0.45, 0.15)
 ## How far the body leans into a turn at full speed, in radians. A bike leans
 ## in; a heavy body rolls a little the other way (negative).
 var lean_amount := 0.35
-## The collision box of anything but the bike (the bike has its capsule),
-## width, height and length, standing on the ground.
+## The collision box, width, height and length, standing on the ground (a bike
+## has a capsule of that length instead).
 var body_size := Vector3(0.7, 0.72, 2.0)
 ## Tonnes, for what thin ice bears (`WorldDef.ice_holds`) and how hard a
 ## bump with another vehicle throws each one (`_bump_vehicle`).
@@ -645,7 +657,7 @@ func _build_body() -> void:
 		# A capsule lying along the bike rolls over kerbs and ramp lips.
 		var shape := CapsuleShape3D.new()
 		shape.radius = 0.35
-		shape.height = 2.0
+		shape.height = body_size.z
 		col.shape = shape
 		col.rotation.x = PI / 2.0
 		col.position.y = 0.36
@@ -1364,6 +1376,65 @@ func _settle_on_deck(delta: float) -> void:
 	space_flight.velocity = Vector3.DOWN * minf(dock_settle, drop / delta) if drop > 0.01 else Vector3.ZERO
 
 
+## What `ShipFlight` steers by: the target ahead whose speed it keeps, the one
+## nearest the nose before the nearest (and the one it was on a little longer,
+## so it does not flit between two), and how far the way ahead is clear.
+## Targets are the "ship_target" group, moving at their meta "velocity"; one
+## with the meta "practice" never shoots back.
+func _look_around(cmd: ActorCommand) -> ShipFlight.Around:
+	var around := ShipFlight.Around.new()
+	var nose := -space_flight.basis.z
+	var skip: Array[RID] = [get_rid()]
+	for aboard in [rider] + passengers:
+		if aboard != null and is_instance_valid(aboard):
+			skip.append((aboard as Actor).get_rid())
+	var best := INF
+	var kept: Node3D = null
+	for node in get_tree().get_nodes_in_group("ship_target"):
+		var foe := node as CollisionObject3D
+		if foe == null or foe == self:
+			continue
+		skip.append(foe.get_rid())
+		var practice: bool = foe.get_meta("practice", false)
+		around.enemies = around.enemies or not practice
+		var to := foe.global_position - global_position
+		var far := to.length()
+		var facing := to.dot(nose) / maxf(far, 0.001)
+		if far > space_flight.match_range or facing < space_flight.match_cone:
+			continue
+		var score := far * (1.0 + 5.0 * acos(minf(facing, 1.0))) * (0.7 if foe == _ahead else 1.0)
+		if score >= best:
+			continue
+		best = score
+		kept = foe
+		var moving: Vector3 = foe.get_meta("velocity", Vector3.ZERO)
+		around.target = true
+		around.distance = far
+		around.facing = facing
+		around.practice = practice
+		around.pace = moving.length()
+		around.away = around.pace if practice else maxf(0.0, moving.dot(to) / maxf(far, 0.001))
+	_ahead = kept
+	if space_flight.feels_ahead(cmd):
+		around.room = _clear_path(velocity.normalized() if velocity.length() > 6.0 else nose, skip)
+	return around
+
+
+## Metres the hull can go along `way` before it hits something, INF if that is
+## further than it looks.
+func _clear_path(way: Vector3, skip: Array[RID]) -> float:
+	var ball := SphereShape3D.new()
+	ball.radius = 2.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = ball
+	query.transform = Transform3D(Basis.IDENTITY, global_position)
+	query.motion = way * space_look
+	query.collision_mask = Actor.LAYER_WORLD | LAYER_VEHICLES
+	query.exclude = skip
+	var share := get_world_3d().direct_space_state.cast_motion(query)[0]
+	return INF if share >= 1.0 else share * space_look
+
+
 ## A ship's tick in space: `ShipFlight` decides the velocity from the
 ## pilot's command, and the hull slides along and glances off what it hits.
 ## A knock costs speed but does no damage yet.
@@ -1371,12 +1442,13 @@ func _fly_space(delta: float) -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	if rider != null and not held:
 		var cmd := rider.cmd
-		space_flight.step(cmd, delta, global_position, _world.space_radius)
+		space_flight.step(cmd, delta, global_position, _world.space_radius, _look_around(cmd))
 		# Spent on the ship, never on the pilot's own kick, visor or rig.
 		cmd.kick_pressed = false
 		cmd.visor_pressed = false
 		cmd.weapon_ability_pressed = false
 		cmd.rig_special_pressed = false
+		cmd.dash = false
 	else:
 		space_flight.idle(delta)
 		if space_flight.velocity.length() < 0.5 and (global_position != _rest_at or velocity != Vector3.ZERO):
@@ -1405,6 +1477,8 @@ func _fly_space(delta: float) -> void:
 				crash_count += 1
 				Sfx.play("impact_metal", get_slide_collision(0).get_position(), lerpf(-6.0, 6.0, crash_strength), 70.0)
 	space_flight.velocity = velocity
+	if get_slide_collision_count() > 0:
+		space_flight.bumped()
 	speed = velocity.dot(-space_flight.basis.z)
 	heading = space_flight.basis.get_euler().y
 	airborne_time += delta
@@ -1931,7 +2005,7 @@ func _drive(throttle: float, steer: float, boosting: bool, hand: bool, delta: fl
 	# Each wheel shot out drags it back and pulls it to that side.
 	var wheels := wheel_share()
 	steer = clampf(steer + wheel_drag(), -1.0, 1.0)
-	var top := (boost_speed if boosting else max_speed) * _laden(laden_speed) * wheels
+	var top := (boost_speed if boosting else max_speed) * _laden(laden_speed) * wheels * _rough_share()
 	var surface := _surface_grip()
 	# A slick surface gives the wheels less to push and brake against.
 	var push := accel * _laden(laden_accel) * surface * wheels
@@ -2041,6 +2115,23 @@ func _surface_grip() -> float:
 	return clampf(_world.surface_grip(global_position), 0.2, 1.0)
 
 
+## Share of its top speed the ground under it leaves (`rough_speed`): all of
+## it on a road, a floor or a deck. Only a machine that minds pays for the
+## look down, a ray a tick while it is ridden.
+func _rough_share() -> float:
+	if rough_speed >= 1.0 or hovers or rider == null:
+		return 1.0
+	var from := global_position + Vector3.UP * 0.5
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 1.5, Actor.LAYER_WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or not hit.collider is Terrain:
+		return 1.0
+	if _world == null:
+		var raid := Raid.of(self)
+		_world = raid.world if raid != null else null
+	return 1.0 if _world != null and _world.on_road(global_position) else rough_speed
+
+
 func _place_rider() -> void:
 	if rider != null and is_instance_valid(rider):
 		rider.global_position = global_position + hull_basis() * seat_offset
@@ -2115,7 +2206,8 @@ func _pose_model(delta: float) -> void:
 func _pose_ship(delta: float) -> void:
 	if _model == null:
 		return
-	lean = lerpf(lean, space_flight.turn.x / maxf(space_flight.turn_rate, 0.1) * space_lean, 1.0 - exp(-6.0 * delta))
+	var share := clampf(space_flight.turn.x / maxf(space_flight.turn_rate, 0.1), -1.0, 1.0)
+	lean = lerpf(lean, signf(share) * pow(absf(share), 1.25) * space_lean, 1.0 - exp(-4.5 * delta))
 	_model.transform = Transform3D(Basis(Vector3.BACK, -lean), Vector3.ZERO)
 
 

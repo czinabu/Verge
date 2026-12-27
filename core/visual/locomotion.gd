@@ -3244,6 +3244,7 @@ func _ride_pose() -> void:
 				skeleton.set_bone_global_pose(bone, pose)
 
 	var pegs: Array = _ride_on.get("peg_points")
+	var level_feet: float = _ride_on.get("rider_foot_level") if "rider_foot_level" in _ride_on else 0.0
 	for leg in [_lead, _trail]:
 		if leg.size() != 3 or pegs.size() != 2:
 			continue
@@ -3261,6 +3262,10 @@ func _ride_pose() -> void:
 		_bend(leg, _foot_on_shin[leg[2]].origin, ankle, knee, w)
 		var foot := skeleton.get_bone_global_pose(leg[2])
 		var on_shin: Transform3D = skeleton.get_bone_global_pose(leg[1]) * _foot_on_shin[leg[2]]
+		if level_feet > 0.0:
+			# The shin lies back: the toes come up toward level on the peg.
+			var shin := to_skeleton.basis.inverse() * (skeleton.get_bone_global_pose(leg[1]).origin - on_shin.origin)
+			on_shin.basis = Basis(right, atan2(-shin.z, shin.y) * level_feet) * on_shin.basis
 		skeleton.set_bone_global_pose(leg[2], foot.interpolate_with(on_shin, w))
 
 	# The bars (or wheel) turn with the steering, and the hands with them.

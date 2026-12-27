@@ -4,11 +4,13 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 **Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: stopped as of 2026-12-17; its work was handed to Claude (see below).
 
-**Last updated:** 2026-12-26. Keep it to about one page; one line per entry, newest first, dated.
+**Last updated:** 2026-12-27. Keep it to about one page; one line per entry, newest first, dated.
 
 ## In progress (Claude)
 
-- 2026-12-26: The knife's blows rebuilt to be seen from third person, a melee hit flinches the foe where it landed, and the empty hand beside every one-handed weapon swings with the body in its own style.
+- 2026-12-26: The knife's blows rebuilt to be seen from third person, a melee hit flinches the foe where it landed, and the empty hand beside every one-handed weapon swings with the body in its own style. No arm bends like it is dislocated in any melee weapon, and two-handers keep the path of the swing.
+- 2026-12-27: New vehicles for launch, one at a time: the Comet road bike is built (#814); next the Outrider sidecar, the Husky snow bike and the Javelin hoverbike (DESIGN.md section 8, "New machines").
+- 2026-12-27: Ship flight brought up to the newest Kiru Gate (Neon Trench's new name); rules in `docs/systems/ships.md`.
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
 - 2026-12-25: Frostline's beacon sign-out cut from 20 s to 10 s.
 - 2026-12-25: Gun attachments made fair trade-offs, and spray spread that lasts until the trigger rests.
@@ -23,7 +25,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 ## Waiting on Caleb
 
 - Half an hour on the reference PC to time third-person Ashfront (after #772), the Concourse's new sky, traffic and shops, and portal trips (#808).
-- Playtest the ship flight prototype (#730): does it feel like Neon Trench? (DESIGN.md section 16.)
+- Playtest the ship flight prototype again, now flying like the newest Kiru Gate: does it feel right? (DESIGN.md section 16.)
 - Playtest Frostline's beacon run (#774): its numbers are placeholders.
 - Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, shorter portal trips.
 - Six Concourse and base lore notes invent or contradict canon Caleb has not settled.
@@ -48,6 +50,8 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 ## Recently delivered
 
 - 2026-12-26: #810 pressure and finishing blows: parries and clean hits wear an enemy's guard, and any melee weapon finishes a broken one (Claude).
+- 2026-12-27: #814 the Comet, a road-racing motorbike: fastest on roads, found at Ashfront's strongpoints (Claude).
+- 2026-12-27: Concept sheets for the new bikes, hoverbikes, rovers, mechs and aircraft, in the project folder `vehicle-concepts/concepts/` (Gemini).
 - 2026-12-25: #794 the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword (melee rework, piece 3) (Claude).
 - 2026-12-25: The Stilled Engine's way into the Coil Galleries no longer looks sealed by a wall of ice.
 - 2026-12-25: #792 the jog reworked: taller, a full arm swing, shoulders that turn; #791 no more unseen enemies shooting after a respawn; #790 swords against guns: a melee kill gives stamina back, a sprinting heavy turns bullets aside; #789 melee footwork on the move (melee rework, piece 4) (Claude).

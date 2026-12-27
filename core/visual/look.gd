@@ -1107,6 +1107,7 @@ func warm_people() -> void:
 	# The Scrapper's enduro model too: painted PBR textures, which the
 	# first showroom that shows it otherwise loads in its frame.
 	files[OWN_VEHICLES + "Verge_Scrapper.glb"] = true  # `VehicleModel.ENDURO`
+	files[OWN_VEHICLES + "Verge_Comet.glb"] = true  # `VehicleModel.RACER`
 	load_ahead(PEOPLE, files, true)
 
 

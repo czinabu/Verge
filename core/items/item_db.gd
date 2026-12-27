@@ -464,6 +464,24 @@ func _ready() -> void:
 			"max_health": 200.0, "small_arms_share": 0.6},
 			"Two-seat hoverbike. Floats over rough ground and short gaps and drifts through turns. "
 			+ "Brakes and climbs worse than wheels, and carries a passenger behind you.")
+	# The Comet, a road racer (DESIGN.md section 8, "New machines"): the
+	# fastest machine there is while the ground is smooth. Off a road
+	# (`rough_speed`) it is slower than the Scrapper, a bank over 25 degrees
+	# stops it, kerbs bump it, and it turns twice as wide. No crate rides on
+	# its tail. Its bars, seat and pegs are where its model has them
+	# (`tools/blender/vehicles/comet.py`).
+	register("bike_comet", "Comet", Rarity.RARE, 1600, ["vehicle"],
+			{"body": "racer", "max_speed": 30.0, "boost_speed": 40.0, "accel": 15.0, "turn_rate": 1.45,
+			"full_turn_speed": 8.0, "max_slope": 25.0, "step_height": 0.15, "rough_speed": 0.7,
+			"lean_amount": 0.55, "rider_lean": 1.05, "rider_foot_level": 0.6, "rider_hang": 0.45, "steer_view_angle": 0.2,
+			"seat_offset": Vector3(0.0, -0.2, -0.05), "seat_point": Vector3(0.0, 0.8, 0.32),
+			"grip_points": [Vector3(-0.32, 0.94, -0.46), Vector3(0.32, 0.94, -0.46)] as Array[Vector3],
+			"peg_points": [Vector3(-0.25, 0.36, 0.34), Vector3(0.25, 0.36, 0.34)] as Array[Vector3],
+			"body_size": Vector3(0.7, 0.72, 2.5), "contact_span": Vector2(0.0, 0.93),
+			"body_color": Color(0.7, 0.61, 0.47), "footprint": Vector3(1.3, 1.2, 2.9), "watch_recharge": 14.0,
+			"max_health": 180.0, "small_arms_share": 0.6},
+			"Road racer. Nothing on the ground is faster on a road or a runway. Off it the Comet bogs down, "
+			+ "cannot climb a steep bank and turns wide, and it is fragile.")
 	# The rest of the agreed roster (DESIGN.md section 8). `max_health` and
 	# the rest of the damage stats are `Vehicle`'s (its "Damage").
 	# `watch_recharge` is the watch's wait after one is thrown (heavier is
@@ -531,7 +549,9 @@ func _ready() -> void:
 			"max_health": 1000.0, "small_arms_share": 0.15, "weak_mult": 2.5},
 			"Compact walker. Slow and heavy, turns on the spot and hops on jump-jets. Its power unit "
 			+ "sits exposed on its back.")
-	register("jet_kestrel", "Kestrel Jet", Rarity.EPIC, 4600, ["vehicle", "aircraft"],
+	# Shown as the Shrike, so it no longer shares a name with the race car
+	# (the Kestrel). The id stays, or saved jets and blueprints would be lost.
+	register("jet_kestrel", "Shrike Jet", Rarity.EPIC, 4600, ["vehicle", "aircraft"],
 			{"model": "jet", "max_speed": 45.0, "boost_speed": 60.0, "accel": 10.0, "turn_rate": 1.3,
 			"full_turn_speed": 8.0, "takeoff_speed": 24.0, "stall_speed": 22.0, "climb_rate": 10.0, "handbrake": false,
 			"lean_amount": 0.0, "rider_lean": 0.1, "body_size": Vector3(1.3, 1.5, 6.4),
@@ -575,8 +595,8 @@ func _ready() -> void:
 			"Plans for the Breacher Shotgun. Craft one whenever you have the parts, and the Mk2 and Mk3 with upgrade data.")
 	_blueprint("bp_mech_bulwark", "Bulwark Mech Blueprint", Rarity.EPIC, 1200,
 			"Plans for the Bulwark Mech. The only way to own one.")
-	_blueprint("bp_jet_kestrel", "Kestrel Jet Blueprint", Rarity.EPIC, 1200,
-			"Plans for the Kestrel Jet. The only way to own one.")
+	_blueprint("bp_jet_kestrel", "Shrike Jet Blueprint", Rarity.EPIC, 1200,
+			"Plans for the Shrike Jet. The only way to own one.")
 	# Expedition blueprints (DESIGN.md "Frostline"): new options, never a
 	# higher Mk. Tagged "expedition", they turn up only where a world puts
 	# them in its own loot tables, never from `WorldDef.roll_crafting_loot`.

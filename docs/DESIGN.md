@@ -2172,7 +2172,7 @@ yards, and Dune Burrowers lie under the sand of every other wreck field.
   from the Dune Sea's salvage table, worth several caches together:
   Salvaged Gearboxes and Drive Coils (vehicle parts), alloy, cells and
   boards, and now and then a reactor core or a vehicle blueprint (the
-  Bulwark Mech's or the Kestrel Jet's). What is inside is only seen once
+  Bulwark Mech's or the Shrike Jet's). What is inside is only seen once
   it is banked.
 - **Death.** You keep what you wear; the pack drops in a bag, and every
   crate you haul falls to the sand where you die, the one in your hands
@@ -4600,6 +4600,30 @@ More on each:
   pull away and brake on that share, break loose and slide wide in a plain
   turn, and grip back slower. A hover's cushion does not care.
 
+#### New machines (picked 2026-12-27; Caleb left the picks to Claude)
+
+More than one machine for each type, each with a job the first one cannot do
+and a weakness you can see. Names and numbers are placeholders until they are
+driven. Speeds are cruise and boost in m/s.
+
+| Machine | Type | Crew | Job | Weakness | First numbers |
+| --- | --- | --- | --- | --- | --- |
+| Comet | Motorbike | 1 | The fastest machine, on a road | Rough ground, banks over 25 degrees, tight turns | 30 / 40, 180 health (built; 70% of that off roads) |
+| Outrider | Motorbike | 2 | A sidecar whose passenger fires a mounted gun from cover | Wide, slower, stays flat in turns, no gun on its left | 22 / 27, 320 health |
+| Husky | Motorbike | 1 | A ski and a track: holds its line on Frostline's snow and ice | Slow on dry ground | 25 / 33 on snow, 19 / 25 dry, 220 health |
+| Javelin | Hoverbike | 1 | The fastest way over open ground with no road | Very fragile, turns wide | 28 / 38, 130 health |
+
+These four are for launch and fit its worlds, built in that order, one pull
+request each. They are ordinary `vehicle` items, so `LaunchScope` does not
+hold them back. Their look: workshop-built flat plates with cut corners,
+sand and olive over gunmetal, small orange handles, thin white light lines,
+and an outline nobody mistakes for another machine's.
+
+The rovers, mechs and aircraft that follow after launch are in
+`docs/post-launch-roster.md`. One of them, the Heron dropship, may hover: it
+carries a squad and has no guns of its own. Every other aircraft picked so far
+keeps the rule that it cannot.
+
 ## 9. Racing (a later mode)
 
 A racing mode, built after the friends playtest. It uses what the game
@@ -5051,7 +5075,7 @@ shared by solo and online play like the money rules.
 | Mk2 Longshot DMR or Breacher Shotgun | That gun's (the same one) | 3 | 2 power cells, 1 alloy ingot, 1 cryo core | 400 |
 | Mk3 Longshot DMR or Breacher Shotgun | That gun's (the same one) | 8 | 2 alloy ingots, 1 reactor core, 2 glacial alloy, 1 engine coil | 1,200 |
 | Bulwark Mech | Its own | none | 1 reactor core, 3 alloy ingots, 2 power cells | 2,000 |
-| Kestrel Jet | Its own | none | 1 reactor core, 2 alloy ingots, 4 circuit boards | 2,000 |
+| Shrike Jet | Its own | none | 1 reactor core, 2 alloy ingots, 4 circuit boards | 2,000 |
 | Thermal Frame | Its own (Frostline) | none | 1 glacial alloy, 1 cryo core, 2 scrap metal | 350 |
 | Glacier Grip | Its own (Frostline) | none | 1 glacial alloy, 1 circuit board | 250 |
 | Cryo-Vent Barrel | Its own (Frostline) | none | 1 cryo core, 2 scrap metal | 250 |
