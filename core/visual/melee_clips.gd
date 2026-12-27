@@ -103,6 +103,9 @@ static var SETS := {
 ## The set of each weapon with a technique of its own (`ActionPose.technique`).
 const WEAPON_SETS := {"slash": "sword", "cut": "katana", "thrust2": "spear", "chop2": "hammer", "chop": "axe",
 		"knife": "knife"}
+## The sets held in one hand with nothing in the other: between fights that
+## arm swings with the walk like anyone's (`WeaponArm.free_hand`).
+const FREE_HANDED := ["sword", "axe", "knife"]
 
 ## A set made whole for one weapon (`tools/blender/clips/<name>.py`), its
 ## clips named alike: a cut from each side, the heavy and a string's two
@@ -551,6 +554,7 @@ func step(delta: float) -> void:
 	legs = move_toward(legs, weight if still else 0.0, delta * (take if still else 1.0 / maxf(legs_give_time, 0.001)))
 	if arm != null:
 		arm.clip_weight = weight
+		arm.free_hand = set_for(melee) in FREE_HANDED
 		arm.clip_lean = _fades()
 		arm.clip_edge = -1.0 if _set != "" and clip in SETS[_set]["backhands"] else 1.0
 		arm.clip_thrust = _set != "" and clip in SETS[_set].get("thrusts", [])

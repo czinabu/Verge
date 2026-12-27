@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-26: The knife's blows rebuilt to be seen from third person, and a melee hit flinches the foe where it landed.
+- 2026-12-26: The knife's blows rebuilt to be seen from third person, a melee hit flinches the foe where it landed, and the empty hand beside every one-handed weapon swings with the body in its own style.
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
 - 2026-12-25: Frostline's beacon sign-out cut from 20 s to 10 s.
 - 2026-12-25: Gun attachments made fair trade-offs, and spray spread that lasts until the trigger rests.

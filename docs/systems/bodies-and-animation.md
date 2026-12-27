@@ -1028,8 +1028,10 @@ date in the same PR.
   past it (`WeaponArm._soft_reach`), except the weapon arm through the cut
   itself (`_cutting`, from the swing's lead to well past the hit), which
   drives out as far as the cut takes it so its path keeps the edge
-  leading, and an empty off hand held up as a
-  guard closes into a loose fist (`guard_curl`), never a flat open palm.
+  leading, and the empty hand a clip swings, which goes as far out as it is
+  keyed (beside a one-handed blade, axe or knife: `melee.md`, "The empty hand
+  beside a one-handed weapon"). Any other empty off hand held up as a guard
+  closes into a loose fist (`guard_curl`), never a flat open palm.
   A weapon hand asked for right in front of the face (a backhand's windup
   drawn across the chin) is taken down under it (`WeaponArm._clear_of_face`,
   a zone in the eyes' frame, `face_clear_*`, eased at every edge), so the

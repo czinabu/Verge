@@ -17,30 +17,30 @@ a guard by the empty hand slapping it aside, and ends by going round: ducked
 under, the ribs drawn across on the way, and the point put in backhand from
 the side. Frames at 30 a second, metres; `at` is where the fist is, from
 the middle of the shoulders as the fighter sees it, and the forearm's roll
-says where the knife points (`_handle`); the empty hand in the actor's own frame ("off").
+says where the knife points (`_handle`); the empty arm swings (`blocking._free_arm`).
 """
 import math
 
 import numpy as np
 
 from clips import blocking
+from clips.blocking import FOE
 
 WEAPON = ""
 # Low, the feet well apart, over the balls of them, the knife hand's shoulder back.
 STANCE = dict(blocking.STANCE, chest=(-0.34, -0.15, 0.0), hips=(0.0, -0.15, 0.0),
 		foot_L=(-0.10, 0.0, -0.22), foot_R=(0.13, 0.0, 0.25), foot_L_turn=(-0.10, 0.0, 0.0), foot_R_turn=(-0.55, 0.24, 0.0))
 # The empty hand: open, thumb up, laid on the foe's arm ("feel"), slapping
-# across it, drawn back to the ribs or the heart, tucked under the knife's end
-# at the belly with the elbow behind (from behind, the knife shows over it), and
-# out for balance.
-PALM = ((0.10, 0.90, 0.40), (0.25, 0.45, -0.86))
-FEEL = {"off": ((-0.13, 1.33, -0.46),) + PALM, "off_elbow": (-0.36, 1.00, -0.16), "off_shoulder": (0.18, 0.03)}
-REACH = {"off": ((-0.12, 1.34, -0.56),) + PALM, "off_elbow": (-0.34, 1.02, -0.22), "off_shoulder": (0.26, 0.04)}
-SLAP = {"off": ((0.10, 1.20, -0.42),) + PALM, "off_elbow": (-0.24, 0.98, -0.18), "off_shoulder": (0.26, 0.0)}
-RIBS = {"off": ((-0.17, 1.16, -0.09),) + PALM, "off_elbow": (-0.40, 0.90, 0.18), "off_shoulder": (0.0, 0.0)}
-HEART = {"off": ((-0.10, 1.19, -0.28),) + PALM, "off_elbow": (-0.35, 0.94, -0.02), "off_shoulder": (0.10, 0.0)}
-BELLY = {"off": ((-0.16, 1.07, -0.02),) + PALM, "off_elbow": (-0.10, 1.00, 0.27), "off_shoulder": (0.0, 0.0)}
-WIDE = {"off": ((-0.42, 1.26, -0.16),) + PALM, "off_elbow": (-0.48, 1.00, 0.06), "off_shoulder": (-0.02, 0.05)}
+# across it, drawn back to the ribs, low at the belly (from behind, the knife
+# shows over it), and out for balance.
+# (Which way its two halves go, in the chest's frame: `blocking._free_arm`.)
+FEEL = {"free": ((-0.20, -0.86, -0.46), (0.34, 0.42, -0.84))}
+REACH = {"free": ((-0.30, -0.62, -0.72), (0.10, 0.24, -0.97), FOE)}
+SLAP = {"free": ((-0.16, -0.62, -0.77), (0.62, -0.04, -0.78), FOE)}
+RIBS = {"free": ((-0.44, -0.88, 0.16), (0.26, 0.06, -0.96))}
+HEART = {"free": ((-0.26, -0.94, -0.14), (0.66, 0.36, -0.66))}
+BELLY = {"free": ((-0.36, -0.92, 0.12), (0.52, -0.18, -0.84))}
+WIDE = {"free": ((-0.76, -0.62, 0.14), (-0.52, 0.10, -0.85))}
 
 
 ## The right arm (metres): half the shoulders' width, the upper arm, and the
@@ -87,8 +87,7 @@ def clip(name: str, frames: int, marks: tuple, poses: list, **more) -> dict:
 
 
 _AT, _ROLL = (0.21, 0.08, -0.38), 20.0
-READY = pose(_AT, _ROLL, {"off_by_head": (1.0, 1.0)}, lean=14.0, **FEEL, chest=(0.0, 0.0, 0.0), pelvis=(0.0, 0.0), hips=(0.0, 0.0, 0.0), foot_L=(0.0, 0.0, 0.0), foot_R=(0.0, 0.0, 0.0))
-READY["off_by_head"] = (1.0, 1.0)
+READY = pose(_AT, _ROLL, {"pelvis": (0.0, 0.0)}, lean=14.0, **FEEL, chest=(0.0, 0.0, 0.0), pelvis=(0.0, 0.0), hips=(0.0, 0.0, 0.0), foot_L=(0.0, 0.0, 0.0), foot_R=(0.0, 0.0, 0.0))
 
 SAT = dict(foot_L=(0.0, 0.0, 0.04), foot_L_turn=(0.0, -0.10, 0.0))
 STEP = dict(foot_L=(0.0, 0.0, -0.26), foot_R=(0.0, 0.0, 0.02), foot_R_turn=(0.36, 0.28, 0.0))
@@ -162,7 +161,7 @@ HEAVY = clip("Heavy", 38, (0, 10, 14, 20, 38), [
 # knife cuts in over the top of it and out past the left side.
 OPENER = clip("Opener", 36, (0, 9, 12, 17, 36), [
 	(0, READY, "inout"),
-	(3.2, pose((0.36, 0.06, -0.20), 12, off=((-0.30, 1.42, -0.40),) + PALM, off_elbow=(-0.46, 1.08, -0.10), off_shoulder=(0.10, 0.06),
+	(3.2, pose((0.36, 0.06, -0.20), 12, free=((-0.52, -0.62, -0.58), (-0.22, 0.52, -0.82)),
 			chest=(-0.14, 0.03, 0.02), pelvis=(-0.06, 0.0), hips=(0.0, -0.01, 0.02)), "inout"),
 	(6.4, pose((0.45, 0.15, -0.05), 5, **SLAP, chest=(-0.70, -0.03, 0.03), pelvis=(-0.28, 0.0), hips=(0.02, -0.04, -0.02)), "in"),
 	(9, pose((0.46, 0.27, 0.03), 0, **SLAP, chest=(-0.92, 0.02, 0.05), pelvis=(-0.42, 0.0), hips=(0.04, -0.07, 0.05)), "out"),
@@ -206,12 +205,10 @@ def _breathe(frame: float) -> dict:
 	t = math.tau * frame / READY_FRAMES
 	bounce, sway = 0.5 - 0.5 * math.cos(2.0 * t), math.sin(t)
 	x, y, z = _AT
-	(ox, oy, oz), up, knuckles = FEEL["off"]
-	out = pose((x + 0.014 * sway, y + 0.010 * bounce, z - 0.012 * math.sin(2.0 * t)), _ROLL + 5.0 * math.cos(t), lean=14.0,
+	(ux, uy, uz), (fx, fy, fz) = FEEL["free"]
+	return pose((x + 0.014 * sway, y + 0.010 * bounce, z - 0.012 * math.sin(2.0 * t)), _ROLL + 5.0 * math.cos(t), lean=14.0,
 			chest=(0.03 * sway, 0.012 * bounce, 0.0), hips=(0.012 * sway, -0.014 * bounce, -0.010 * sway), foot_R_turn=(0.0, 0.05 * bounce),
-			off=((ox - 0.018 * sway, oy + 0.014 * math.cos(t), oz - 0.018 * sway), up, knuckles))
-	out["off_by_head"] = (1.0, 1.0)
-	return out
+			free=((ux, uy, uz - 0.05 * sway), (fx - 0.10 * sway, fy + 0.10 * math.cos(t), fz)))
 
 
 STAND = clip("Ready", READY_FRAMES, {"loop": READY_FRAMES}, [(f, _breathe(f), "linear") for f in range(0, READY_FRAMES + 1, 2)])
@@ -225,10 +222,10 @@ def _guard(name: str, held: dict) -> dict:
 # blade hung in front of it, the empty hand backing the wrist; over the brow it
 # lies across. Backing off, the open hand is out to keep him away; going in,
 # both are tucked under the chin.
-BACKED = {"off": ((-0.06, 1.34, -0.30),) + PALM, "off_elbow": (-0.34, 1.02, -0.08), "off_shoulder": (0.14, 0.03)}
+BACKED = {"free": ((-0.24, -0.88, -0.40), (0.50, 0.44, -0.74))}
 _SET_R = pose((0.29, 0.16, -0.37), 0, **BACKED, chest=(-0.22, 0.0, 0.0), pelvis=(-0.04, 0.0), hips=(0.01, -0.04, 0.02))
-_SET_L = pose((-0.21, 0.13, -0.37), 8, **dict(BACKED, off=((-0.20, 1.26, -0.20),) + PALM), chest=(0.76, 0.0, 0.0), pelvis=(0.20, 0.0), hips=(-0.01, -0.05, 0.02))
-_SET_UP = pose((0.07, 0.35, -0.32), 95, lean=4.0, **dict(BACKED, off=((-0.09, 1.30, -0.27),) + PALM), chest=(0.22, 0.04, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.08, 0.03))
+_SET_L = pose((-0.21, 0.13, -0.37), 8, **HEART, chest=(0.76, 0.0, 0.0), pelvis=(0.20, 0.0), hips=(-0.01, -0.05, 0.02))
+_SET_UP = pose((0.07, 0.35, -0.32), 95, lean=4.0, **BACKED, chest=(0.22, 0.04, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.08, 0.03))
 _SET_BACK = pose((0.28, 0.02, -0.26), 24, **REACH, chest=(-0.14, 0.04, 0.0), hips=(0.01, -0.05, 0.05))
 _SET_IN = pose((0.22, 0.11, -0.35), 12, **BACKED, chest=(0.16, -0.05, 0.0), pelvis=(0.06, 0.0), hips=(0.0, -0.08, -0.04))
 GUARD_R = _guard("Guard_R", _SET_R)
@@ -256,12 +253,12 @@ def _turned(name: str, held: dict, beat: dict, drawn: dict) -> dict:
 
 _ANSWER = pose((0.45, 0.25, -0.03), 0, **REACH, chest=(-0.70, 0.05, 0.04), pelvis=(-0.32, 0.0), hips=(0.03, -0.08, 0.08), **SAT)
 PARRY_R = _turned("Parry_R", _SET_R,
-		pose((0.46, 0.08, -0.25), 34, **dict(SLAP, off=((0.12, 1.30, -0.44),) + PALM), chest=(-0.62, -0.04, 0.05), pelvis=(-0.22, 0.0), hips=(0.03, -0.06, -0.04)), _ANSWER)
+		pose((0.46, 0.08, -0.25), 34, **SLAP, chest=(-0.62, -0.04, 0.05), pelvis=(-0.22, 0.0), hips=(0.03, -0.06, -0.04)), _ANSWER)
 PARRY_L = _turned("Parry_L", _SET_L,
-		pose((-0.27, -0.02, -0.37), 24, off=((-0.45, 1.30, -0.24),) + PALM, off_elbow=(-0.52, 1.04, 0.0), off_shoulder=(0.06, 0.05),
+		pose((-0.27, -0.02, -0.37), 24, **WIDE,
 				chest=(1.02, -0.06, -0.05), pelvis=(0.30, 0.0), hips=(-0.03, -0.07, -0.04)), _ANSWER)
 PARRY_UP = _turned("Parry_Up", _SET_UP,
-		pose((0.25, 0.42, -0.27), 80, **dict(REACH, off=((-0.10, 1.46, -0.44),) + PALM), chest=(-0.16, 0.13, 0.03), hips=(0.0, 0.03, -0.05)), _ANSWER)
+		pose((0.25, 0.42, -0.27), 80, free=((-0.20, -0.40, -0.90), (0.10, 0.62, -0.78)), chest=(-0.16, 0.13, 0.03), hips=(0.0, 0.03, -0.05)), _ANSWER)
 
 CLIPS = [LIGHT_RIGHT, LIGHT_LEFT, OVERHEAD, HEAVY, OPENER, FINISH, STAND, GUARD_R, GUARD_L, GUARD_UP, GUARD_BACK, GUARD_IN,
 		BLOCK_R, BLOCK_L, BLOCK_UP, PARRY_R, PARRY_L, PARRY_UP]

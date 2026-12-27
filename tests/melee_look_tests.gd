@@ -1,9 +1,8 @@
 extends RefCounted
 ## The melee feel pass (Caleb: the melee looked janky). Through a three-cut
 ## combo and a heavy, in armor: no arm locks out straight outside the cut
-## itself (`WeaponArm._soft_reach`), the empty off hand stays a bent-arm guard
-## riding the chest instead of folding into the shoulder or reaching out
-## flat (`_ride_off` every frame, `soft_most_off`), and the weapon hand
+## itself (`WeaponArm._soft_reach`), the empty hand its clip swings neither
+## folds into the shoulder nor locks out (`soft_most`), and the weapon hand
 ## never crosses right in front of the eyes (`_clear_of_face`). A body
 ## struck by a blade is knocked away from it and springs back
 ## (`WeaponArm.flinch`). The arms are measured inside `skeleton_updated`,
@@ -11,7 +10,7 @@ extends RefCounted
 
 
 static func run(t: Node) -> void:
-	print("Melee look: bent arms, a guarding off hand, a clear face, a flinch")
+	print("Melee look: bent arms, a free arm that swings, a clear face, a flinch")
 	Look.enabled = true
 	var raid := Raid.new()
 	t.add_child(raid)
@@ -45,7 +44,9 @@ static func run(t: Node) -> void:
 		# it; everywhere else (ready, windup, follow-through) it stays bent.
 		if arm._cutting < 0.05:
 			seen["main"] = maxf(seen["main"], main)
-		seen["off_most"] = maxf(seen["off_most"], off)
+		# (Hanging beside a blade only carried it is the stand's own arm.)
+		if arm.clip_weight > 0.99:
+			seen["off_most"] = maxf(seen["off_most"], off)
 		seen["off_least"] = minf(seen["off_least"], off)
 		seen["frames"] += 1
 		# The weapon wrist in the eyes' frame: in the middle of the view,
@@ -72,8 +73,8 @@ static func run(t: Node) -> void:
 	t.check(seen["frames"] > 100, "the arms were measured through the combo (%d frames)" % seen["frames"])
 	t.check(seen["main"] <= arm.soft_most + 0.03,
 			"out of the cut the weapon arm never locks out straight (at most %.2f of its length)" % seen["main"])
-	t.check(seen["off_most"] <= arm.soft_most_off + 0.03 and seen["off_least"] >= 0.45,
-			"the off hand stays a bent-arm guard, never reaching out flat or folded into the shoulder (%.2f to %.2f)"
+	t.check(seen["off_most"] <= arm.soft_most + 0.03 and seen["off_least"] >= 0.45,
+			"the free arm swings without locking out straight or folding into the shoulder (%.2f to %.2f)"
 			% [seen["off_least"], seen["off_most"]])
 	t.check(seen["face"] == 0, "the weapon hand never crosses in front of the eyes (%d frames did)" % seen["face"])
 

@@ -205,7 +205,7 @@ date in the same PR.
   - The body says it as well: each light has a level of its own (down and
     across, up and open, up on the toes and down to a knee), and the heavy
     sinks before it leaps.
-  - The free hand is tucked in lower than the knife's end, never across it.
+  - The empty hand checks low, by the belly, never across the knife's end.
   - First person is the same clip, so an end past the hip stays ahead of the
     shoulders (0.3 m or more) and high enough to be in view.
   - A parry goes to the side it met: out with the knife to the right, the
@@ -215,6 +215,27 @@ date in the same PR.
   tip on and for longer (`short_speeds`, `short_life`), and one held reversed
   lays it along its edge in a stab too. Checks: `tests/melee_seen_tests.gd`,
   from the game's own camera; a set reworked this way goes in its `SHOWN`.
+- The empty hand beside a one-handed weapon (Caleb: natural and fluid for its
+  weapon type; it was a boxer's fist held still at the chest). Every set in
+  `MeleeClips.FREE_HANDED` (sword, axe, knife) swings it from the shoulder:
+  - A pose says which way its upper arm and forearm go, in the chest's frame
+    ("free", or as the fighter faces with `FOE` after them), and two springs
+    carry them there, the forearm after the upper arm
+    (`tools/blender/clips/blocking.py`, `_free_arm`). So the arm lags the
+    chest, whips and settles, with a key every frame. Never key its hand.
+  - Each weapon uses it its own way. The saber's rests low behind the hip,
+    goes out ahead as the cut is drawn and is thrown back as it goes in, a
+    counterweight. The axe's reaches for the foe and is ripped back as the axe
+    bites. The knife's checks: by the belly, slapping the foe's arm down before
+    the blade comes, swept wide under a backhand.
+  - The hand is loosely cupped ("loose_fist"), neither a fist nor spread.
+  - Out of a fight the gait has the whole arm (`WeaponArm.free_hand`): it hangs
+    and swings with the walk, and is not steered round the trunk, which made
+    its elbow leap at the back of each stride. Letting go of the stance it goes
+    straight there, never by way of the handle.
+  - In heavy plates an overhead bows the chest onto the arm, so there it is
+    thrown wider (`arm_clear_tests.gd`).
+  Checks: `tests/free_hand_tests.gd`, `hold_steady_tests.gd`.
 - The bare hands in front of the eyes. The guard is keyed with the fists at
   the chin in both views, never a first-person offset, and the arms frame
   the first-person view rather than fill it (Caleb, backing up through a
