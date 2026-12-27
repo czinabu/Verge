@@ -473,7 +473,7 @@ you have.
   back). It needs clear ground, or it jumps back to your watch. How long
   the watch waits depends on the vehicle: 12 seconds for the Scrapper bike,
   10 for the Raider hoverbike, 30 for the Warden Rover, 60 for the Bulwark
-  Mech and the Kestrel jet. To pack one back, look at one nobody is riding,
+  Mech and the Shrike jet. To pack one back, look at one nobody is riding,
   raise the watch and click. Toys on your watch go home when you sign out.
   Press F on any vehicle nobody is riding to take it, including someone
   else's. Sign out riding one and it goes to your stash; die or leave it
