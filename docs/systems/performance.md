@@ -782,3 +782,9 @@ The view (each frame, on the main thread):
   then 22 and 4,400. Swapping some parked Scrappers for it makes Ashfront
   cheaper to draw. Its look down for the road (`Vehicle._rough_share`) is
   2 µs a tick, only while someone rides one. Not timed on the reference PC.
+- Dec 2026, the Outrider sidecar bike, counted the same way but with each
+  vehicle's label and shadows in every pass, so compare only within this entry:
+  33 draws and 21,400 triangles at 6 m, 33 and 13,800 at 36 m. The Scrapper in
+  the same run is 51 and 17,100, then 51 and 11,800; the Comet 34 and 9,400,
+  then 34 and 5,000. Turning its gun mount and the gunner's hands is 3 µs a
+  tick (`Vehicle._pose_mount`). Not timed on the reference PC.

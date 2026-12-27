@@ -17,6 +17,7 @@ import tempfile
 
 import bpy
 import bmesh  # After bpy: the pip module only knows it once Blender is up.
+import numpy as np
 from mathutils import Euler, Matrix, Vector
 
 PI = math.pi
@@ -163,6 +164,51 @@ def _solid_mat(name: str, color, metal: float, rough: float,
 		if hasattr(mat, "blend_method"):
 			mat.blend_method = "BLEND"
 	_MAT_CACHE[name] = mat
+	return mat
+
+
+def _paint(name: str, srgb: tuple, grain_of: str, uv_scale: float, chips: float = -1.0) -> bpy.types.Material:
+	"""One of the game's own surfaces (`assets/textures/gear/<grain_of>`) in one
+	flat colour. The colour is painted here, not left to a tint: a tint never
+	reaches the `.glb`, and could not be lighter than the grey map under it.
+	With dust, and with `chips` at 0 a few chips down to primer (more above)."""
+	mat = _pbr_mat(name, os.path.join("gear", grain_of), uv_scale=uv_scale)
+	src = _load_image(os.path.join("gear", grain_of, "Color.png"), "sRGB")
+	w, h = src.size
+	px = np.empty(w * h * 4, dtype=np.float32)
+	src.pixels.foreach_get(px)
+	grain = px.reshape(h, w, 4)[::2, ::2, 0]
+	h, w = grain.shape
+	grain = grain / grain.mean()
+	rng = np.random.default_rng(7)
+
+	def cloud(cells: int) -> np.ndarray:
+		"""Smooth noise that tiles, 0 to 1."""
+		grid = rng.random((cells, cells))
+		at = np.arange(w) * cells / w
+		i = at.astype(int)
+		f = at - i
+		f = f * f * (3.0 - 2.0 * f)
+		j = (i + 1) % cells
+		rows = grid[:, i] * (1.0 - f) + grid[:, j] * f
+		return rows[i, :] * (1.0 - f)[:, None] + rows[j, :] * f[:, None]
+
+	dust = cloud(5) * 0.6 + cloud(13) * 0.4
+	fine = cloud(61) * 0.55 + cloud(127) * 0.45
+	chip = np.clip((fine + dust * 0.25 - (0.98 - chips)) / 0.03, 0.0, 1.0)
+	base = np.array(srgb)
+	color = base * (np.clip(grain, 0.7, 1.3) ** 0.6)[..., None] * (0.88 + 0.2 * dust)[..., None]
+	primer = np.array((0.27, 0.26, 0.24))
+	color = color * (1.0 - chip[..., None]) + primer * chip[..., None]
+	out = np.ones((h, w, 4), dtype=np.float32)
+	out[..., :3] = np.clip(color, 0.0, 1.0)
+	img = bpy.data.images.new(name + "Color", w, h)
+	img.pixels.foreach_set(out.ravel())
+	img.pack()
+	nt = mat.node_tree
+	for node in nt.nodes:
+		if node.type == "TEX_IMAGE" and node.image == src:
+			node.image = img
 	return mat
 
 
@@ -395,10 +441,127 @@ class PartBuilder:
 		return obj
 
 
+# ----------------------------------------------------------------- plates
+
+class Plates(PartBuilder):
+	"""A part made of flat plates standing off a dark hull."""
+
+	def slab(self, pts: list, thick: float, mat_key: str, up=None) -> None:
+		"""A flat plate: `pts` round its outer face, `thick` deep behind it."""
+		pts = [Vector(p) for p in pts]
+		n = self.normal(pts)
+		if up is not None and n.dot(Vector(up)) < 0.0:
+			pts.reverse()
+			n = -n
+		mi = self._mat_idx(mat_key)
+		# The rim is chamfered, so a plate catches the light along its edge.
+		mid = sum(pts, Vector()) / len(pts)
+		cut = min(thick * 0.5, 0.004)
+		rings = [
+			[p + (mid - p).normalized() * cut for p in pts],
+			[p - n * cut for p in pts],
+			[p - n * thick for p in pts],
+		]
+		vs = [[self.bm.verts.new(self._local(p)) for p in ring] for ring in rings]
+		faces = [self.bm.faces.new(vs[0]), self.bm.faces.new(list(reversed(vs[2])))]
+		k = len(pts)
+		for a, b in ((0, 1), (1, 2)):
+			for i in range(k):
+				j = (i + 1) % k
+				faces.append(self.bm.faces.new((vs[a][i], vs[b][i], vs[b][j], vs[a][j])))
+		for f in faces:
+			f.material_index = mi
+			f.smooth = False
+
+	@staticmethod
+	def normal(pts: list) -> Vector:
+		n = Vector()
+		for i, p in enumerate(pts):
+			n += Vector(p).cross(Vector(pts[(i + 1) % len(pts)]))
+		return n.normalized()
+
+	def solid(self, faces: list, mat_key: str) -> None:
+		"""The dark hull under the plates, from its faces."""
+		mi = self._mat_idx(mat_key)
+		for pts in faces:
+			f = self.bm.faces.new([self.bm.verts.new(self._local(p)) for p in pts])
+			f.material_index = mi
+			f.smooth = False
+
+	def clad(self, pts: list, mat_key: str, out, gap: float = 0.008, lift: float = 0.010) -> None:
+		"""A plate over the hull's face `pts`: drawn in by `gap` along every
+		edge, its corners as they fall, standing `lift` proud."""
+		pts = [Vector(p) for p in pts]
+		n = self.normal(pts)
+		if n.dot(Vector(out)) < 0.0:
+			pts.reverse()
+			n = -n
+		k = len(pts)
+		inner = []
+		for i in range(k):
+			before = (pts[i] - pts[i - 1]).normalized()
+			after = (pts[(i + 1) % k] - pts[i]).normalized()
+			into_a = n.cross(before)
+			into_b = n.cross(after)
+			way = (into_a + into_b)
+			way.normalize()
+			reach = gap / max(way.dot(into_a), 0.35)
+			inner.append(pts[i] + way * reach + n * lift)
+		self.slab(inner, lift + 0.004, mat_key, n)
+
+	def both(self, pts: list) -> list:
+		return [[Vector((p[0] * s, p[1], p[2])) for p in pts] for s in (1.0, -1.0)]
+
+	def lathe(self, profile: list, axle: Vector, mat_key: str, segs: int = 40) -> None:
+		"""Turns a closed (x, radius) profile about the axle."""
+		rings = []
+		for i in range(segs + 1):
+			a = TAU * i / segs
+			rings.append([Vector((axle.x + x, axle.y + math.cos(a) * r, axle.z + math.sin(a) * r)) for x, r in profile])
+		self.add_loft(rings, mat_key, closed_u=True, cap_ends=False)
+
+	def finish(self) -> bpy.types.Object:
+		"""Soft only across shallow angles, so turned parts are round and
+		plates stay flat."""
+		bmesh.ops.remove_doubles(self.bm, verts=self.bm.verts[:], dist=0.00002)
+		for e in self.bm.edges:
+			e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(PI) < math.radians(32.0)
+		return self.build()
+
+
+def _flat(pts: list) -> list:
+	"""`pts` pressed onto the plane that fits them."""
+	n = Plates.normal(pts)
+	mid = sum(pts, Vector()) / len(pts)
+	return [p - n * (p - mid).dot(n) for p in pts]
+
+
+def _strip(a: Vector, b: Vector, wide: float, out: Vector, lift: float) -> list:
+	"""A long thin plate from `a` to `b`, its ends cut on a slant."""
+	along = (b - a).normalized()
+	across = out.cross(along).normalized() * (wide * 0.5)
+	up = out.normalized() * lift
+	slant = along * wide * 0.6
+	return [a + across + up + slant, a - across + up, b - across + up - slant, b + across + up]
+
+
+def _beam(pb: Plates, a: Vector, b: Vector, tall_a: float, tall_b: float, wide: float, key: str) -> None:
+	"""A box beam that tapers in height, its long edges cut."""
+	rings = []
+	cut = 0.010
+	for p, h in ((a, tall_a * 0.5), (b, tall_b * 0.5)):
+		w = wide * 0.5
+		rings.append([p + Vector((x, 0, z)) for x, z in (
+				(w - cut, h), (w, h - cut), (w, -h + cut), (w - cut, -h), (-w + cut, -h), (-w, -h + cut), (-w, h - cut), (-w + cut, h))])
+	faces = [[rings[0][i], rings[0][(i + 1) % 8], rings[1][(i + 1) % 8], rings[1][i]] for i in range(8)]
+	pb.solid(faces + [rings[0], list(reversed(rings[1]))], key)
+
+
 def report(name: str, objs: list[bpy.types.Object]) -> None:
 	"""Prints the model's evaluated triangles and bounds."""
 	dg = bpy.context.evaluated_depsgraph_get()
 	total_tris = 0
+	sizes = []
 	mn = Vector((1e9, 1e9, 1e9))
 	mx = Vector((-1e9, -1e9, -1e9))
 	for obj in objs:
@@ -406,12 +569,14 @@ def report(name: str, objs: list[bpy.types.Object]) -> None:
 		me = ev.to_mesh()
 		me.calc_loop_triangles()
 		total_tris += len(me.loop_triangles)
+		sizes.append("%s %d" % (obj.name, len(me.loop_triangles)))
 		for v in me.vertices:
 			w = obj.matrix_world @ v.co
 			mn.x = min(mn.x, w.x); mn.y = min(mn.y, w.y); mn.z = min(mn.z, w.z)
 			mx.x = max(mx.x, w.x); mx.y = max(mx.y, w.y); mx.z = max(mx.z, w.z)
 		ev.to_mesh_clear()
 	print("%s: %d parts, %d evaluated triangles" % (name, len(objs), total_tris))
+	print("  " + ", ".join(sizes))
 	print("  bounds Blender: X[%.3f, %.3f] Y[%.3f, %.3f] Z[%.3f, %.3f]" % (mn.x, mx.x, mn.y, mx.y, mn.z, mx.z))
 
 

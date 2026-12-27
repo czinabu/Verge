@@ -170,6 +170,14 @@ func _ready() -> void:
 			"recoil_kick_deg": 0.25, "max_range": 140.0, "tracer_color": Color(1.0, 0.8, 0.4)},
 			"A rover's roof gun: heavy rounds, a long belt, and the gunner's head and shoulders out in the open.")
 
+	# The Outrider's (DESIGN.md section 8, "New machines"): lighter than the
+	# rover's, on a rail round the tub. Between a carbine and the roof gun.
+	register("mount_sidecar_gun", "Sidecar Gun", Rarity.RARE, 0, ["mounted"],
+			{"damage": 15.0, "headshot_mult": 1.0, "fire_interval": 0.1, "mag_size": 90, "ammo_in_mag": 90,
+			"reserve_ammo": 9999, "reload_time": 3.2, "spread_deg": 1.3, "bloom_per_shot": 0.0,
+			"recoil_kick_deg": 0.2, "max_range": 130.0, "tracer_color": Color(1.0, 0.8, 0.4)},
+			"The Outrider's gun: it swings from straight ahead round to the right, behind a shield that turns with it.")
+
 	# Attachments for primaries. Each fits one slot on the gun (its second tag:
 	# optic, muzzle, grip or magazine) and fits every primary. `Gun.fit` reads
 	# the stats: "mult" scales the gun's own tuning values, "zoom" is how far an
@@ -482,6 +490,35 @@ func _ready() -> void:
 			"max_health": 180.0, "small_arms_share": 0.6},
 			"Road racer. Nothing on the ground is faster on a road or a runway. Off it the Comet bogs down, "
 			+ "cannot climb a steep bank and turns wide, and it is fragile.")
+	# The Outrider, a sidecar bike (DESIGN.md section 8, "New machines"): the
+	# driver on the left, and a gunner low in the tub on the right with a
+	# mounted gun behind a shield. It is wide and slower than the other bikes
+	# and stays flat in turns, and its gun stops short of the driver
+	# ("arc"): nothing covers its left or its back. The seats, bars and gun are
+	# where its model has them (`tools/blender/vehicles/outrider.py`).
+	register("bike_outrider", "Outrider", Rarity.RARE, 1800, ["vehicle"],
+			{"model": "sidecar", "max_speed": 22.0, "boost_speed": 27.0, "accel": 11.0, "turn_rate": 1.7,
+			"full_turn_speed": 6.0, "brake_decel": 28.0, "max_slope": 35.0, "lean_amount": -0.04,
+			"rider_lean": 0.18, "steer_view_angle": 0.35, "weight": 1.3,
+			"seat_offset": Vector3(-0.5, 0.03, 0.22), "seat_point": Vector3(-0.5, 0.86, 0.22),
+			"grip_points": [Vector3(-0.82, 1.12, -0.36), Vector3(-0.18, 1.12, -0.36)] as Array[Vector3],
+			"peg_points": [Vector3(-0.75, 0.38, 0.0), Vector3(-0.25, 0.38, 0.0)] as Array[Vector3],
+			"exit_offset": Vector3(-1.5, 0.1, 0.2), "body_size": Vector3(1.75, 1.0, 2.3), "contact_span": Vector2(0.65, 0.76),
+			"passenger_seat": true, "seats": [{"offset": Vector3(0.36, -0.37, 0.55), "point": Vector3(0.36, 0.46, 0.55),
+					"grips": [Vector3(0.222, 0.935, 0.26), Vector3(0.498, 0.935, 0.26)] as Array[Vector3],
+					"pegs": [Vector3(0.24, 0.3, -0.15), Vector3(0.48, 0.3, -0.15)] as Array[Vector3],
+					"lean": 0.05, "exit": Vector3(1.6, 0.1, 0.5), "gun": "mount_sidecar_gun",
+					"arc": Vector2(-20.0, 90.0), "swivel": 0.75,
+					"shield": AABB(Vector3(-0.3, 0.88, -0.58), Vector3(0.6, 0.33, 0.16))}],
+			"laden_speed": 0.97, "laden_accel": 0.92, "laden_turn": 0.95,
+			# What a shot strikes: the bike, the tub and the third wheel's guard.
+			"hull_boxes": [AABB(Vector3(-0.68, 0.1, -1.2), Vector3(0.36, 0.8, 2.15)),
+					AABB(Vector3(0.06, 0.2, -0.92), Vector3(0.6, 0.6, 2.04)),
+					AABB(Vector3(0.66, 0.0, 0.1), Vector3(0.24, 0.78, 0.84))] as Array[AABB],
+			"body_color": Color(0.7, 0.61, 0.47), "footprint": Vector3(2.1, 1.3, 2.9), "watch_recharge": 20.0, "bay_scale": 0.9,
+			"max_health": 320.0, "small_arms_share": 0.6},
+			"Sidecar motorbike for two. Whoever rides in the tub fires a mounted gun from behind a shield. "
+			+ "It is wide and slower than the other bikes, and the gun does not reach its left side.")
 	# The rest of the agreed roster (DESIGN.md section 8). `max_health` and
 	# the rest of the damage stats are `Vehicle`'s (its "Damage").
 	# `watch_recharge` is the watch's wait after one is thrown (heavier is

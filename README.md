@@ -472,7 +472,7 @@ you have.
   It grows into the full-size vehicle where it lands (right click puts it
   back). It needs clear ground, or it jumps back to your watch. How long
   the watch waits depends on the vehicle: 12 seconds for the Scrapper bike,
-  14 for the Comet road bike,
+  14 for the Comet road bike, 20 for the Outrider sidecar,
   10 for the Raider hoverbike, 30 for the Warden Rover, 60 for the Bulwark
   Mech and the Shrike jet. To pack one back, look at one nobody is riding,
   raise the watch and click. Toys on your watch go home when you sign out.
@@ -481,6 +481,9 @@ you have.
   behind and it is gone. The Scrapper is a motorbike (24 m/s, boost 32).
   The Comet is a road bike (30 m/s, boost 40): the fastest thing on a road or
   a floor, slower than the Scrapper off it, and it turns wide.
+  The Outrider is a sidecar bike for two (22 m/s, boost 27): wide and flat in
+  turns, and whoever rides in the sidecar fires a mounted gun from behind a
+  shield, ahead and to the right but never past the driver.
   The Raider is a two-seat hoverbike (26 m/s, boost 35): it drifts through
   turns and holds level over a short gap, and a passenger sits behind you.
   The rover, the mech and the jet are drivable too, still without their

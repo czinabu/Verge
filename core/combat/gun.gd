@@ -967,8 +967,10 @@ func noise_reach() -> float:
 ## itself always leaves the eyes, and nothing here changes the simulation.
 func muzzle_point(fallback: Vector3) -> Vector3:
 	# A body whose gun is built into it (an android's arm, `ActorSkin`)
-	# names the barrel's end it draws: shots are drawn leaving there.
-	var drawn: Variant = visual.get_meta("drawn_muzzle") if visual != null and visual.has_meta("drawn_muzzle") else null
+	# names the barrel's end it draws: shots are drawn leaving there. So does
+	# a vehicle that draws a mounted gun itself (`Vehicle._arm_seat`).
+	var shown: Object = visual if visual != null else self
+	var drawn: Variant = shown.get_meta("drawn_muzzle") if shown.has_meta("drawn_muzzle") else null
 	if drawn is Node3D and is_instance_valid(drawn) and (drawn as Node3D).is_inside_tree():
 		return (drawn as Node3D).global_position
 	var marker := visual.get_node_or_null("Muzzle") as Node3D if visual != null else null

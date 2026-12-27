@@ -26,6 +26,8 @@ extends RefCounted
 ##              racer      our Blender-built road racer (the Comet's): low
 ##                         and long, a faceted fairing, a one-sided front arm.
 ##                         The Scrapper.
+##   sidecar               the Outrider's: a bike, a tub on a third wheel and
+##                         a gun on a rail, built in Blender.
 ##   hoverbike  ducted     one hull over two big open ducted fans whose rotors
 ##                         spin ("Rotor*"), a tall rudder over the rear one.
 ##                         The Raider.
@@ -129,6 +131,8 @@ static func build(vehicle) -> Node3D:
 			root = maker._jet()
 		"airship":
 			root = maker._airship()
+		"sidecar":
+			root = maker._outrider()
 		"bike", "hoverbike", "car":
 			root = maker.call("_" + body_of(vehicle.model, vehicle.body))
 			root.set_meta("body", body_of(vehicle.model, vehicle.body))
@@ -487,9 +491,66 @@ func _racer() -> Node3D:
 	return root
 
 
+# --- The Outrider (the sidecar) -----------------------------------------------------
+
+const OUTRIDER := "res://assets/vehicles/verge/Verge_Outrider.glb"
+## As built by `tools/blender/vehicles/outrider.py`: the bike's middle stands
+## left of the machine's, the tub and its wheel right of it.
+const OUTRIDER_BIKE := -0.5
+const OUTRIDER_WHEEL := 0.36
+const OUTRIDER_GRIPS: Array[Vector3] = [Vector3(-0.82, 1.12, -0.36), Vector3(-0.18, 1.12, -0.36)]
+const OUTRIDER_HEAD := Vector3(OUTRIDER_BIKE, 0.98, -0.5)
+const OUTRIDER_AXLE := Vector3(OUTRIDER_BIKE, 0.36, -0.86)
+## The gunner's own axis, which the gun's mount turns about, where the gun
+## tips on it, and how far ahead of that its muzzle is.
+const OUTRIDER_GUNNER := Vector3(0.36, 0.0, 0.55)
+const OUTRIDER_TRUNNION := Vector3(0.36, 1.05, 0.06)
+const OUTRIDER_MUZZLE := Vector3(0.0, 0.0, -0.79)
+
+## The Outrider: a bike, a tub on a third wheel, and a gun with a shield on a
+## rail round its gunner ("GunMount", with the "Gun" that tips on it; the
+## vehicle turns both, `Vehicle._pose_mount`). Without its file it is the
+## scrambler beside a plain box.
+func _outrider() -> Node3D:
+	var root := _own_bike(OUTRIDER, OUTRIDER_GRIPS, OUTRIDER_HEAD, OUTRIDER_AXLE, OUTRIDER_WHEEL)
+	if root == null:
+		root = _scrambler()
+		for node in root.get_children():
+			if node is Node3D:
+				(node as Node3D).position.x += OUTRIDER_BIKE
+		root.add_child(_box(Vector3(0.6, 0.5, 1.9), Vector3(OUTRIDER_GUNNER.x, 0.5, 0.1), paint))
+		_wheel_set(root, Vector3(0.8, 0.36, 0.52), 0.36, 0.14, seam, 0.0).name = "WheelSide"
+		return root
+	var mount := Node3D.new()
+	mount.name = "GunMount"
+	mount.position = OUTRIDER_GUNNER
+	root.add_child(mount)
+	var gun := Node3D.new()
+	gun.name = "Gun"
+	gun.position = OUTRIDER_TRUNNION - OUTRIDER_GUNNER
+	gun.set_meta("rest", gun.position)
+	for piece: Array in [["Mount", mount], ["Gun", gun]]:
+		var part := root.get_node_or_null(str(piece[0])) as Node3D
+		if part != null:
+			root.remove_child(part)
+			part.transform = Transform3D(part.basis, Vector3.ZERO)
+			part.name = str(piece[0]) + "Mesh"
+			(piece[1] as Node3D).add_child(part)
+	mount.add_child(gun)
+	var muzzle := Node3D.new()
+	muzzle.name = "Muzzle"
+	muzzle.position = OUTRIDER_MUZZLE
+	gun.add_child(muzzle)
+	# The beam hangs on the lamp on the third wheel's guard.
+	var light := _box(Vector3(0.06, 0.036, 0.01), Vector3(0.79, 0.562, 0.054), lamp)
+	light.name = "Lamp"
+	root.add_child(light)
+	return root
+
+
 ## One of our own bikes built in Blender (`tools/blender/vehicles/`), facing
 ## -Z on y = 0, or null without its `file`: `Wheel_Front` and `Wheel_Back`
-## spin, and the front one turns on the "Steer" pivot at `head` with every
+## (and a sidecar's `Wheel_Side`) spin, and the front one turns on the "Steer" pivot at `head` with every
 ## part named "Fork...", about the line down to `axle`. The rest is body. Its
 ## materials are its own ("own_look"), and so are its `grips`.
 func _own_bike(file: String, grips: Array[Vector3], head: Vector3, axle: Vector3, radius: float) -> Node3D:
@@ -508,10 +569,11 @@ func _own_bike(file: String, grips: Array[Vector3], head: Vector3, axle: Vector3
 		part.owner = null
 		part.set_meta("own_look", true)
 		var piece := str(part.name)
-		if "_Front" in piece or "_Back" in piece:
+		if "_Front" in piece or "_Back" in piece or "_Side" in piece:
 			var front := "_Front" in piece
+			var end := "Front" if front else ("Back" if "_Back" in piece else "Side")
 			var wheel := Node3D.new()
-			wheel.name = "WheelFront" if front else "WheelBack"
+			wheel.name = "Wheel" + end
 			wheel.position = at.origin - (fork.position if front else Vector3.ZERO)
 			wheel.set_meta("radius", radius)
 			wheel.set_meta("steers", false)
@@ -519,7 +581,7 @@ func _own_bike(file: String, grips: Array[Vector3], head: Vector3, axle: Vector3
 			var spin := Node3D.new()
 			spin.name = "Spin"
 			wheel.add_child(spin)
-			part.name = "TireFront" if front else "TireBack"
+			part.name = "Tire" + end
 			part.transform = Transform3D(at.basis, Vector3.ZERO)
 			spin.add_child(part)
 		elif piece.begins_with("Fork"):

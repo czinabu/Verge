@@ -39,8 +39,8 @@ const LAYER_VEHICLES := Actor.LAYER_VEHICLES
 
 var item_id := ""
 var display_name := "Vehicle"
-## Which greybox body to build: "bike", "hoverbike", "car", "rover", "mech",
-## "jet" or "airship".
+## Which greybox body to build: "bike", "sidecar", "hoverbike", "car",
+## "rover", "mech", "jet" or "airship".
 var model := "bike"
 ## Which of its model's bodies a bike, a hoverbike or a car wears
 ## (`VehicleModel.BODIES`, "" for the first): the Scrapper is an "enduro",
@@ -233,6 +233,9 @@ var health := 0.0
 var small_arms_share := 1.0
 ## Height of the hull a shot strikes, 0 for all of `body_size`.
 var hull_height := 0.0
+## The boxes a shot strikes, for a machine one box would not fit (a sidecar:
+## its bike, its tub and its third wheel). Empty: one box, `hull_box`.
+var hull_boxes: Array[AABB] = []
 ## Health of each wheel, as zones a shot can strike; 0 for none.
 var wheel_health := 0.0
 var wheels_left: Array[float] = []
@@ -355,7 +358,13 @@ var _felt_moving := Vector3.INF
 # "offset", "point", "grips", "pegs", "lean" and "exit". A seat with a
 # "gun" (an item id, tagged "mounted") is a gunner's: whoever sits there
 # has that gun drawn (`_arm_seat`), on every machine, and loses it when
-# they get off.
+# they get off. A gun on a mount of its own ("arc") is not carried in the
+# hands: the model draws it (its "GunMount" node), the gunner holds the bars
+# on it ("grips"), and it swings round their own axis with their aim, only
+# as far as "arc" lets it (degrees right of straight ahead, least and most).
+# Aimed past that it holds its fire (`gun_stopped`). "shield" is the box, in
+# the mount's frame about that axis, that takes shots for the gunner and
+# swings with it (its top is below their eyes); "swivel" is the share of the swing their hips follow.
 var passenger_seat := false
 var seats: Array = []
 var pillion_offset := Vector3(0.0, 0.24, 0.95)
@@ -459,6 +468,16 @@ var race := {}
 var _seat: Seat
 ## Each passenger seat's anchors, riding on the model (`ride_anchor`).
 var _pillions: Array[Pillion] = []
+## The model's own gun mount and the gun that tips on it (null without), how
+## far they are turned (view only), and how far the gun is drawn tipping.
+var _mount: Node3D
+var _mount_gun: Node3D
+var _mount_view := Vector2.ZERO
+var mount_pitch := Vector2(-0.3, 0.6)
+## How fast the drawn gun follows the aim (per second), and how far a shot
+## kicks it back (m).
+var mount_rate := 30.0
+var mount_kick := 0.03
 ## Seconds of hover bob, for the look only.
 var _bob_time := 0.0
 
@@ -718,6 +737,8 @@ func build_visual() -> Node3D:
 	# A bought-in body's bars stand where its model has them (`VehicleModel._enduro`).
 	if root.has_meta("grip_points"):
 		grip_points = root.get_meta("grip_points")
+	_mount = root.get_node_or_null("GunMount") as Node3D
+	_mount_gun = _mount.get_node_or_null("Gun") as Node3D if _mount != null else null
 	_wheels.clear()
 	_pivots.clear()
 	_rotors.clear()
@@ -985,6 +1006,8 @@ func get_prompt() -> String:
 		return "%s (wrecked)" % display_name
 	if rider == null:
 		return "[F] Ride %s" % display_name
+	if free_seat() >= 0 and (seats[free_seat()] as Dictionary).has("arc"):
+		return "[F] Man the gun on %s" % display_name
 	if free_seat() >= 0:
 		return ("[F] Ride behind on %s" if seats.size() == 1 else "[F] Ride in %s") % display_name
 	return "%s (ridden)" % display_name
@@ -1138,6 +1161,12 @@ func _arm_seat(actor: Actor, seat: int) -> bool:
 	gun.set_meta("mounted", true)
 	actor.set_meta("unmounted_draw", actor.active_weapon_index)
 	actor.equip_weapon(gun)
+	if (seats[seat] as Dictionary).has("arc") and gun.visual != null:
+		# On a mount of its own the vehicle's model draws it, never the hands.
+		gun.visual.free()
+		gun.visual = null
+		if _mount_gun != null:
+			gun.set_meta("drawn_muzzle", _mount_gun.get_node_or_null("Muzzle"))
 	actor.draw_weapon(actor.weapons.size() - 1)
 	actor.call("_refresh_weapon_visuals")
 	return true
@@ -1158,6 +1187,78 @@ func _disarm_seat(actor: Actor) -> void:
 			# They had nothing in hand: nothing in hand again.
 			actor.active_weapon_index = -1
 			actor.call("_refresh_weapon_visuals")
+
+
+## How far right of straight ahead whoever sits on `seat` aims, in radians
+## (left is negative); 0 with nobody there.
+func gun_bearing(seat: int) -> float:
+	var gunner: Variant = passengers[seat] if seat >= 0 and seat < passengers.size() else null
+	if gunner == null or not is_instance_valid(gunner):
+		return 0.0
+	return wrapf(heading - (gunner as Actor).global_rotation.y, -PI, PI)
+
+
+## How far round `seat`'s mounted gun is turned: the gunner's aim, stopped at
+## the ends of its arc.
+func mount_turn(seat: int) -> float:
+	var arc: Vector2 = (seats[seat] as Dictionary).get("arc", Vector2(-180.0, 180.0))
+	return clampf(gun_bearing(seat), deg_to_rad(arc.x), deg_to_rad(arc.y))
+
+
+## True when `actor` is on a mounted gun and aims past the end of its arc:
+## it does not fire. Read by the actor's own tick on every machine.
+func gun_stopped(actor: Actor) -> bool:
+	var seat := seat_of(actor)
+	return seat >= 0 and (seats[seat] as Dictionary).has("arc") \
+			and absf(gun_bearing(seat) - mount_turn(seat)) > 0.01
+
+
+## How far the hips of whoever is on `actor`'s seat are turned from the way
+## the vehicle points (radians, left positive, as headings go).
+func seat_turn(actor: Actor) -> float:
+	var anchor := ride_anchor(actor)
+	return anchor.rotation.y if anchor is Pillion else 0.0
+
+
+## Turns the model's gun mount, the gun on it and the gunner's hips to the
+## gunner's aim (view only). Left alone, it swings back to straight ahead.
+func _pose_mount(delta: float) -> void:
+	if _mount == null:
+		return
+	for i in seats.size():
+		if not (seats[i] as Dictionary).has("arc"):
+			continue
+		var gunner: Variant = passengers[i]
+		var want := Vector2.ZERO
+		var kick := 0.0
+		if gunner != null and is_instance_valid(gunner):
+			want = Vector2(-mount_turn(i), clampf((gunner as Actor).cmd.pitch, mount_pitch.x, mount_pitch.y))
+			var gun := (gunner as Actor).get_active_weapon() as Gun
+			if gun != null and gun.has_meta("mounted"):
+				kick = mount_kick * exp(-20.0 * gun.since_fire())
+		_mount_view = _mount_view.lerp(want, 1.0 - exp(-(mount_rate if gunner != null else 4.0) * delta))
+		_mount.rotation.y = _mount_view.x
+		if _mount_gun != null:
+			var rest: Vector3 = _mount_gun.get_meta("rest")
+			_mount_gun.basis = Basis(Vector3.RIGHT, _mount_view.y)
+			_mount_gun.position = rest + _mount_gun.basis * Vector3(0.0, 0.0, kick)
+		if i < _pillions.size():
+			# About the seat, so the gunner turns where they sit.
+			var hub := Vector3(seats[i].point) * Vector3(1.0, 0.0, 1.0)
+			var turn := Basis(Vector3.UP, _mount_view.x * float((seats[i] as Dictionary).get("swivel", 0.0)))
+			_pillions[i].transform = Transform3D(turn, hub - turn * hub)
+		return
+
+
+## Where the hands go on the mounted gun's bars as it is turned, in the
+## model's frame; `grips` are given for it pointing straight ahead.
+func _mount_grips(grips: Array[Vector3]) -> Array[Vector3]:
+	if _mount == null or _mount_gun == null:
+		return grips
+	var out: Array[Vector3] = []
+	for grip in grips:
+		out.append(_mount.transform * (_mount_gun.transform * (grip - _mount.position - (_mount_gun.get_meta("rest") as Vector3))))
+	return out
 
 
 func _on_rider_died(actor: Actor, _info: DamageInfo) -> void:
@@ -1659,7 +1760,7 @@ func _hurt_aboard(jolt: float, source: Node, at: Vector3, moving := Vector3.ZERO
 ## True for a machine that throws its riders off in a hard crash (bikes
 ## and hoverbikes: nothing round them holds them in).
 func throws_off() -> bool:
-	return model == "bike" or model == "hoverbike"
+	return model == "bike" or model == "hoverbike" or model == "sidecar"
 
 
 ## Throws `actor` off over the front in a crash at `moving` (see
@@ -1703,15 +1804,29 @@ func hull_hit(from: Vector3, to: Vector3, shift := Vector3.ZERO) -> Dictionary:
 	var b := back * to
 	var best := {}
 	var best_d := INF
-	var box := hull_box()
-	var entry: Variant = box.intersects_segment(a, b)
-	if entry is Vector3:
+	for box: AABB in (hull_boxes if not hull_boxes.is_empty() else [hull_box()]):
+		var entry: Variant = box.intersects_segment(a, b)
+		if not entry is Vector3:
+			continue
 		var point := at * (entry as Vector3)
+		if from.distance_to(point) >= best_d:
+			continue
 		best_d = from.distance_to(point)
 		var zone := "hull"
 		if weak_mult > 0.0 and (entry as Vector3).z >= box.end.z - 0.4 and (entry as Vector3).y >= box.size.y * 0.4:
 			zone = "weak"
 		best = {"distance": best_d, "position": point, "zone": zone, "wheel": -1}
+	for i in seats.size():
+		if not (seats[i] as Dictionary).has("shield"):
+			continue
+		# The gunner's shield, turned with the gun about their seat.
+		var turned := Transform3D(Basis(Vector3.UP, -mount_turn(i)), Vector3(seats[i].point) * Vector3(1.0, 0.0, 1.0))
+		var struck: Variant = (seats[i].shield as AABB).intersects_segment(turned.affine_inverse() * a, turned.affine_inverse() * b)
+		if struck is Vector3:
+			var point := at * (turned * (struck as Vector3))
+			if from.distance_to(point) < best_d:
+				best_d = from.distance_to(point)
+				best = {"distance": best_d, "position": point, "zone": "hull", "wheel": -1}
 	for i in wheels_left.size():
 		var ball := Geometry3D.segment_intersects_sphere(a, b, wheel_point(i), wheel_radius)
 		if ball.is_empty():
@@ -1726,6 +1841,11 @@ func hull_hit(from: Vector3, to: Vector3, shift := Vector3.ZERO) -> Dictionary:
 
 ## The box a shot strikes, in its frame (x right, y up, z back).
 func hull_box() -> AABB:
+	if not hull_boxes.is_empty():
+		var all := hull_boxes[0]
+		for box in hull_boxes:
+			all = all.merge(box)
+		return all
 	match model:
 		"bike":
 			return AABB(Vector3(-0.25, 0.15, -0.95), Vector3(0.5, 0.75, 1.9))
@@ -2200,6 +2320,7 @@ func _pose_model(delta: float) -> void:
 		lock = 0.0
 	steer_view = lerpf(steer_view, lock, 1.0 - exp(-10.0 * delta))
 	_turn_parts(delta)
+	_pose_mount(delta)
 
 
 ## A ship in space rolls a little into its turns (view only).
@@ -2364,10 +2485,21 @@ class Pillion extends Node3D:
 	var peg_points: Array[Vector3]:
 		get:
 			var out: Array[Vector3] = []
-			out.assign(vehicle.seats[index].pegs)
+			# The feet stay where they are while the hips turn on the seat.
+			for peg: Vector3 in vehicle.seats[index].pegs:
+				out.append(transform.affine_inverse() * peg)
 			return out
 	var rider_lean: float:
 		get: return vehicle.seats[index].lean
+
+	## The hands: on a mounted gun's bars, wherever it is turned to.
+	func posed_grips() -> Array[Vector3]:
+		if not (vehicle.seats[index] as Dictionary).has("arc"):
+			return grip_points
+		var out: Array[Vector3] = []
+		for grip: Vector3 in vehicle._mount_grips(grip_points):
+			out.append(transform.affine_inverse() * grip)
+		return out
 
 
 class Seat extends Interactable:

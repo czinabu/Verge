@@ -1108,6 +1108,7 @@ func warm_people() -> void:
 	# first showroom that shows it otherwise loads in its frame.
 	files[OWN_VEHICLES + "Verge_Scrapper.glb"] = true  # `VehicleModel.ENDURO`
 	files[OWN_VEHICLES + "Verge_Comet.glb"] = true  # `VehicleModel.RACER`
+	files[OWN_VEHICLES + "Verge_Outrider.glb"] = true  # `VehicleModel.OUTRIDER`
 	load_ahead(PEOPLE, files, true)
 
 

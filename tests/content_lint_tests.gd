@@ -46,7 +46,7 @@ const READ_ELSEWHERE := {
 ## What a vehicle seat (`Vehicle.seats`) may hold.
 ## "part", "piece" and "turn" make the seat an airship's weak spot (`Raid`,
 ## `VehicleModel`).
-const SEAT_KEYS := ["offset", "point", "grips", "pegs", "lean", "exit", "gun", "part", "piece", "turn"]
+const SEAT_KEYS := ["offset", "point", "grips", "pegs", "lean", "exit", "gun", "part", "piece", "turn", "arc", "shield", "swivel"]
 ## What a contract row may hold (`core/economy/contracts.gd`; a favor's
 ## "ask" is what Rook says, `PlazaLocals`), and must.
 const CONTRACT_KEYS := ["title", "stat", "goal", "kind", "scrip", "items", "reward_tag", "ask", "alone"]
