@@ -3,30 +3,40 @@ hand and nothing in the other.
 
 It is a chopping, hooking thing, so nothing here is a sword's cut. It waits
 cocked by the right ear over the back leg, the empty hand out in front to feel
-for the foe, and that hand is thrown back as the axe goes out so the whole
-trunk turns behind it. From the right a chop over the shoulder and down across
+for the foe, and that hand is ripped back as the axe goes out, elbow first and
+then flung open behind, so the whole trunk turns behind it
+(`blocking._free_arm`). From the right a chop over the shoulder and down across
 the body, from the left a backhand raked up from the hip on a passing step,
 from above a chop straight down on a stamp; the heavy is hung down the back
 and thrown over with the back foot leaping through. The beard does the rest: a
 string opens a guard by hooking over it and ripping it aside, and ends with
 the axe swung a full circle at the end of the arm, sunk into the foe, and the
 foe hauled in on it. Frames at 30 a second, metres; the fist from the middle
-of the shoulders, as the fighter sees it (`blocking.holding`); the empty one
-in the actor's own frame ("off").
+of the shoulders, as the fighter sees it (`blocking.holding`); the empty arm
+by which way its halves go in the chest's frame ("free").
 """
 import math
 
 from clips import blocking
+from clips.blocking import FOE
 
 WEAPON = ""
 STANCE = dict(blocking.STANCE, chest=(-0.40, -0.10, 0.0), hips=(0.0, -0.10, 0.03),
 		foot_L=(-0.10, 0.0, -0.24), foot_R=(0.14, 0.0, 0.25), foot_L_turn=(-0.12, 0.0, 0.0), foot_R_turn=(-0.70, 0.20, 0.0))
-FIST_L = ((0.30, 0.55, 0.78), (0.0, 0.80, -0.60))
-# The empty hand: out towards the foe, drawn in to the ribs as the axe goes
-# out, and flung wide behind a backhand.
-AHEAD = {"off": ((-0.15, 1.30, -0.42),) + FIST_L, "off_elbow": (-0.38, 1.02, -0.14), "off_shoulder": (0.16, 0.02)}
-BACK = {"off": ((-0.30, 1.16, 0.00),) + FIST_L, "off_elbow": (-0.46, 0.98, 0.26), "off_shoulder": (-0.14, 0.02)}
-WIDE = {"off": ((-0.46, 1.24, -0.04),) + FIST_L, "off_elbow": (-0.52, 1.00, 0.12), "off_shoulder": (-0.08, 0.06)}
+# The free arm: out towards the foe, stretched after him as the axe is drawn,
+# let down as it starts, the elbow ripped back as it bites and the hand flung
+# open after it; wide behind a backhand and on round after it; gathered in
+# by the hip before one; out to its side under a blow from above.
+AHEAD = {"free": ((-0.36, -0.76, -0.54), (0.04, 0.14, -0.99), FOE)}
+AFTER = {"free": ((-0.26, -0.44, -0.86), (0.04, 0.22, -0.97), FOE)}
+DROPS = {"free": ((-0.62, -0.72, -0.16), (-0.24, -0.36, -0.90))}
+BACK = {"free": ((-0.52, -0.40, 0.76), (-0.36, -0.62, -0.56))}
+FLUNG = {"free": ((-0.76, -0.36, 0.54), (-0.78, -0.48, 0.32))}
+GATHERED = {"free": ((-0.50, -0.84, 0.16), (0.02, -0.70, -0.71))}
+ASIDE = {"free": ((-0.74, -0.46, -0.34), (-0.46, 0.06, -0.88))}
+WIDE = {"free": ((-0.90, -0.34, -0.10), (-0.80, -0.10, -0.60))}
+SWEPT = {"free": ((-0.84, -0.36, 0.40), (-0.92, -0.26, 0.20))}
+CLOSE = {"free": ((-0.40, -0.84, -0.32), (0.34, 0.36, -0.87))}
 
 
 def pose(at=None, blade=None, base=None, **changes) -> dict:
@@ -36,13 +46,12 @@ def pose(at=None, blade=None, base=None, **changes) -> dict:
 def clip(name: str, frames: int, marks: tuple, poses: list, **more) -> dict:
 	keys = ("windup_start", "lead", "hit", "follow_end", "ready")
 	return blocking.clip("Verge_Axe_" + name, frames, dict(zip(keys, marks)) if isinstance(marks, tuple) else marks, poses,
-			stance=STANCE, tip=0.66, hinged_legs=True, picks_feet_up=True, loose_fist=0.7, **more)
+			stance=STANCE, tip=0.66, hinged_legs=True, picks_feet_up=True, loose_fist=0.4, **more)
 
 
 _AT, _WAY = (0.28, -0.11, -0.25), (0.16, 0.84, -0.52)
-READY = blocking.holding(STANCE, {"off_by_head": (1.0, 1.0)}, _AT, _WAY, **AHEAD,
+READY = blocking.holding(STANCE, {}, _AT, _WAY, **AHEAD,
 		chest=(0.0, 0.0, 0.0), pelvis=(0.0, 0.0), hips=(0.0, 0.0, 0.0), foot_L=(0.0, 0.0, 0.0), foot_R=(0.0, 0.0, 0.0))
-READY["off_by_head"] = (1.0, 1.0)
 
 # How each blow steps, as the hammer's do but lighter.
 SAT = dict(foot_L=(0.0, 0.0, 0.05), foot_L_turn=(0.0, -0.12, 0.0))
@@ -61,12 +70,12 @@ LUNGE = dict(foot_L=(0.0, 0.0, -0.42), foot_R=(0.0, 0.0, 0.06), foot_R_turn=(0.4
 LIGHT_RIGHT = clip("Light_R", 32, (0, 7, 10, 15, 32), [
 	(0, READY, "inout"),
 	(2.2, pose((0.36, 0.04, -0.08), (0.24, 0.92, 0.30), chest=(-0.26, 0.04, 0.02), pelvis=(-0.12, 0.0), hips=(0.01, -0.01, 0.04)), "in"),
-	(4.8, pose((0.40, 0.17, 0.08), (0.18, 0.58, 0.79), chest=(-0.56, 0.08, 0.04), pelvis=(-0.26, 0.0), hips=(0.03, -0.03, 0.09), **SAT), "out"),
-	(7, pose((0.41, 0.19, 0.11), (0.14, 0.42, 0.90), chest=(-0.66, 0.10, 0.05), pelvis=(-0.32, 0.0), hips=(0.03, -0.04, 0.11), **SAT), "inout"),
-	(8.6, pose((0.35, 0.18, -0.26), (0.40, 0.88, 0.24), **WIDE, chest=(-0.12, -0.02, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.05, -0.05)), "in"),
+	(4.8, pose((0.40, 0.17, 0.08), (0.18, 0.58, 0.79), **AFTER, chest=(-0.56, 0.08, 0.04), pelvis=(-0.26, 0.0), hips=(0.03, -0.03, 0.09), **SAT), "out"),
+	(7, pose((0.41, 0.19, 0.11), (0.14, 0.42, 0.90), **AFTER, chest=(-0.66, 0.10, 0.05), pelvis=(-0.32, 0.0), hips=(0.03, -0.04, 0.11), **SAT), "inout"),
+	(8.6, pose((0.35, 0.18, -0.26), (0.40, 0.88, 0.24), **DROPS, chest=(-0.12, -0.02, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.05, -0.05)), "in"),
 	(10, pose((0.08, 0.00, -0.55), (-0.12, 0.30, -0.95), **BACK, chest=(0.50, -0.12, 0.0), pelvis=(0.34, 0.0), hips=(-0.01, -0.07, -0.18), **STEP), "linear"),
-	(12, pose((-0.20, -0.24, -0.46), (-0.62, -0.42, -0.66), **BACK, chest=(0.96, -0.20, -0.04), pelvis=(0.50, 0.0), hips=(-0.03, -0.10, -0.21), **STEP), "linear"),
-	(16, pose((-0.32, -0.33, -0.24), (-0.82, -0.52, 0.22), **BACK, chest=(1.22, -0.22, -0.06), pelvis=(0.58, 0.0), hips=(-0.04, -0.11, -0.21), **STEP), "out"),
+	(12, pose((-0.20, -0.24, -0.46), (-0.62, -0.42, -0.66), **FLUNG, chest=(0.96, -0.20, -0.04), pelvis=(0.50, 0.0), hips=(-0.03, -0.10, -0.21), **STEP), "linear"),
+	(16, pose((-0.32, -0.33, -0.24), (-0.82, -0.52, 0.22), **FLUNG, chest=(1.22, -0.22, -0.06), pelvis=(0.58, 0.0), hips=(-0.04, -0.11, -0.21), **STEP), "out"),
 	(23, pose((-0.02, -0.20, -0.42), (-0.34, 0.52, -0.78), chest=(0.56, -0.08, -0.02), pelvis=(0.22, 0.0), hips=(-0.02, -0.05, -0.09)), "inout"),
 	(32, READY, "out"),
 ], cut=(8, 13))
@@ -76,12 +85,12 @@ LIGHT_RIGHT = clip("Light_R", 32, (0, 7, 10, 15, 32), [
 LIGHT_LEFT = clip("Light_L", 32, (0, 7, 10, 15, 32), [
 	(0, READY, "inout"),
 	(2.2, pose((-0.10, -0.18, -0.38), (-0.62, 0.32, -0.71), chest=(0.66, -0.06, 0.0), pelvis=(0.16, 0.0), hips=(-0.01, -0.02, 0.02)), "in"),
-	(4.8, pose((-0.30, -0.27, -0.22), (-0.84, -0.26, 0.48), **BACK, chest=(1.12, -0.12, -0.04), pelvis=(0.34, 0.0), hips=(-0.03, -0.07, 0.05)), "out"),
-	(7, pose((-0.32, -0.29, -0.18), (-0.76, -0.36, 0.54), **BACK, chest=(1.24, -0.14, -0.05), pelvis=(0.40, 0.0), hips=(-0.03, -0.09, 0.06)), "inout"),
-	(8.6, pose((-0.16, -0.24, -0.46), (-0.95, -0.24, -0.16), **BACK, chest=(0.76, -0.10, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.09, -0.08), **PASSING), "in"),
+	(4.8, pose((-0.30, -0.27, -0.22), (-0.84, -0.26, 0.48), **GATHERED, chest=(1.12, -0.12, -0.04), pelvis=(0.34, 0.0), hips=(-0.03, -0.07, 0.05)), "out"),
+	(7, pose((-0.32, -0.29, -0.18), (-0.76, -0.36, 0.54), **GATHERED, chest=(1.24, -0.14, -0.05), pelvis=(0.40, 0.0), hips=(-0.03, -0.09, 0.06)), "inout"),
+	(8.6, pose((-0.16, -0.24, -0.46), (-0.95, -0.24, -0.16), **GATHERED, chest=(0.76, -0.10, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.09, -0.08), **PASSING), "in"),
 	(10, pose((0.14, -0.07, -0.56), (-0.34, 0.18, -0.92), **WIDE, chest=(0.16, -0.06, 0.0), pelvis=(-0.28, 0.0), hips=(0.01, -0.06, -0.24), **PASS), "linear"),
-	(12, pose((0.44, 0.06, -0.43), (0.36, 0.42, -0.83), **WIDE, chest=(-0.32, 0.02, 0.03), pelvis=(-0.44, 0.0), hips=(0.03, -0.05, -0.28), **PASS), "linear"),
-	(16, pose((0.61, 0.17, -0.14), (0.70, 0.66, -0.26), **WIDE, chest=(-0.68, 0.08, 0.05), pelvis=(-0.52, 0.0), hips=(0.04, -0.05, -0.27), **PASS), "out"),
+	(12, pose((0.44, 0.06, -0.43), (0.36, 0.42, -0.83), **SWEPT, chest=(-0.32, 0.02, 0.03), pelvis=(-0.44, 0.0), hips=(0.03, -0.05, -0.28), **PASS), "linear"),
+	(16, pose((0.61, 0.17, -0.14), (0.70, 0.66, -0.26), **SWEPT, chest=(-0.68, 0.08, 0.05), pelvis=(-0.52, 0.0), hips=(0.04, -0.05, -0.27), **PASS), "out"),
 	(23, pose((0.36, -0.02, -0.24), (0.34, 0.90, -0.27), chest=(-0.24, 0.02, 0.02), pelvis=(-0.18, 0.0), hips=(0.02, -0.03, -0.11)), "inout"),
 	(32, READY, "out"),
 ], cut=(8, 13))
@@ -90,13 +99,13 @@ LIGHT_LEFT = clip("Light_L", 32, (0, 7, 10, 15, 32), [
 OVERHEAD = clip("Overhead", 34, (0, 8, 11, 15, 34), [
 	(0, READY, "inout"),
 	(2.5, pose((0.27, 0.16, -0.22), (0.08, 0.97, 0.22), chest=(0.0, 0.08, 0.0), pelvis=(-0.04, 0.0), hips=(0.0, 0.02, 0.02)), "in"),
-	(5.4, pose((0.25, 0.40, -0.08), (0.02, 0.48, 0.88), chest=(-0.06, 0.18, 0.02), pelvis=(-0.08, 0.0), hips=(0.0, 0.05, 0.03), **LIFTED), "out"),
-	(8, pose((0.27, 0.41, -0.04), (0.04, 0.26, 0.96), chest=(-0.08, 0.22, 0.02), pelvis=(-0.08, 0.0), hips=(0.0, 0.05, 0.04), **LIFTED), "inout"),
-	(9.6, pose((0.20, 0.33, -0.36), (0.0, 0.88, 0.47), **WIDE, chest=(0.16, 0.0, 0.0), pelvis=(0.06, 0.0), hips=(0.0, -0.02, -0.06), **COMING), "in"),
+	(5.4, pose((0.25, 0.40, -0.08), (0.02, 0.48, 0.88), **ASIDE, chest=(-0.06, 0.18, 0.02), pelvis=(-0.08, 0.0), hips=(0.0, 0.05, 0.03), **LIFTED), "out"),
+	(8, pose((0.27, 0.41, -0.04), (0.04, 0.26, 0.96), **ASIDE, chest=(-0.08, 0.22, 0.02), pelvis=(-0.08, 0.0), hips=(0.0, 0.05, 0.04), **LIFTED), "inout"),
+	(9.6, pose((0.20, 0.33, -0.36), (0.0, 0.88, 0.47), **DROPS, chest=(0.16, 0.0, 0.0), pelvis=(0.06, 0.0), hips=(0.0, -0.02, -0.06), **COMING), "in"),
 	(11, pose((0.09, -0.05, -0.55), (-0.04, 0.46, -0.89), **BACK, chest=(0.46, -0.20, 0.0), pelvis=(0.18, 0.0), hips=(0.0, -0.09, -0.19), **STAMP), "linear"),
-	(13, pose((0.05, -0.32, -0.47), (-0.06, -0.24, -0.97), **BACK, chest=(0.56, -0.34, 0.0), pelvis=(0.22, 0.0), hips=(0.0, -0.16, -0.22), **STAMP), "linear"),
-	(16, pose((0.04, -0.42, -0.41), (-0.06, -0.46, -0.89), **BACK, chest=(0.58, -0.38, 0.0), pelvis=(0.22, 0.0), hips=(0.0, -0.18, -0.22), **STAMP), "out"),
-	(20.5, pose((0.07, -0.27, -0.46), (-0.02, -0.06, -0.998), **BACK, chest=(0.48, -0.26, 0.0), pelvis=(0.18, 0.0), hips=(0.0, -0.14, -0.19), **STAMP), "inout"),
+	(13, pose((0.05, -0.32, -0.47), (-0.06, -0.24, -0.97), **FLUNG, chest=(0.56, -0.34, 0.0), pelvis=(0.22, 0.0), hips=(0.0, -0.16, -0.22), **STAMP), "linear"),
+	(16, pose((0.04, -0.42, -0.41), (-0.06, -0.46, -0.89), **FLUNG, chest=(0.58, -0.38, 0.0), pelvis=(0.22, 0.0), hips=(0.0, -0.18, -0.22), **STAMP), "out"),
+	(20.5, pose((0.07, -0.27, -0.46), (-0.02, -0.06, -0.998), **DROPS, chest=(0.48, -0.26, 0.0), pelvis=(0.18, 0.0), hips=(0.0, -0.14, -0.19), **STAMP), "inout"),
 	(27, pose((0.20, -0.17, -0.34), (0.10, 0.62, -0.78), chest=(0.16, -0.10, 0.0), pelvis=(0.06, 0.0), hips=(0.0, -0.06, -0.09)), "inout"),
 	(34, READY, "out"),
 ], cut=(9, 14))
@@ -108,13 +117,13 @@ OVERHEAD = clip("Overhead", 34, (0, 8, 11, 15, 34), [
 HEAVY = clip("Heavy", 42, {"windup_start": 0, "lead": 13, "hit": 17, "follow_end": 23, "ready": 42}, [
 	(0, READY, "inout"),
 	(4, pose((0.35, 0.10, -0.24), (0.20, 0.93, 0.30), chest=(-0.30, 0.05, 0.02), pelvis=(-0.18, 0.0), hips=(0.01, -0.03, 0.06)), "in"),
-	(8.5, pose((0.31, 0.22, -0.18), (0.16, 0.66, 0.73), chest=(-0.44, 0.08, 0.04), pelvis=(-0.36, 0.0), hips=(0.03, -0.09, 0.13), **SAT), "linear"),
-	(13, pose((0.30, 0.25, -0.18), (0.15, 0.60, 0.79), chest=(-0.52, 0.12, 0.05), pelvis=(-0.44, 0.0), hips=(0.04, -0.13, 0.15), **SAT), "out"),
-	(15.2, pose((0.26, 0.31, -0.29), (0.12, 0.90, 0.42), **WIDE, chest=(-0.20, 0.06, 0.0), pelvis=(-0.02, 0.0), hips=(0.01, 0.02, -0.08), **LEAPING), "in"),
+	(8.5, pose((0.31, 0.22, -0.18), (0.16, 0.66, 0.73), **AFTER, chest=(-0.44, 0.08, 0.04), pelvis=(-0.36, 0.0), hips=(0.03, -0.09, 0.13), **SAT), "linear"),
+	(13, pose((0.30, 0.25, -0.18), (0.15, 0.60, 0.79), **AFTER, chest=(-0.52, 0.12, 0.05), pelvis=(-0.44, 0.0), hips=(0.04, -0.13, 0.15), **SAT), "out"),
+	(15.2, pose((0.26, 0.31, -0.29), (0.12, 0.90, 0.42), **DROPS, chest=(-0.20, 0.06, 0.0), pelvis=(-0.02, 0.0), hips=(0.01, 0.02, -0.08), **LEAPING), "in"),
 	(17, pose((0.09, -0.02, -0.56), (-0.10, 0.42, -0.90), **BACK, chest=(0.56, -0.16, 0.0), pelvis=(0.34, 0.0), hips=(-0.01, -0.09, -0.28), **LONG_PASS), "linear"),
-	(19.4, pose((-0.18, -0.32, -0.46), (-0.55, -0.58, -0.60), **BACK, chest=(1.06, -0.30, -0.04), pelvis=(0.54, 0.0), hips=(-0.03, -0.16, -0.33), **LONG_PASS), "linear"),
-	(24, pose((-0.31, -0.39, -0.26), (-0.78, -0.58, 0.22), **BACK, chest=(1.34, -0.32, -0.06), pelvis=(0.62, 0.0), hips=(-0.04, -0.19, -0.33), **LONG_PASS), "out"),
-	(28.5, pose((-0.15, -0.28, -0.44), (-0.42, -0.10, -0.90), **BACK, chest=(1.0, -0.24, -0.04), pelvis=(0.46, 0.0), hips=(-0.03, -0.15, -0.28), **LONG_PASS), "inout"),
+	(19.4, pose((-0.18, -0.32, -0.46), (-0.55, -0.58, -0.60), **FLUNG, chest=(1.06, -0.30, -0.04), pelvis=(0.54, 0.0), hips=(-0.03, -0.16, -0.33), **LONG_PASS), "linear"),
+	(24, pose((-0.31, -0.39, -0.26), (-0.78, -0.58, 0.22), **FLUNG, chest=(1.34, -0.32, -0.06), pelvis=(0.62, 0.0), hips=(-0.04, -0.19, -0.33), **LONG_PASS), "out"),
+	(28.5, pose((-0.15, -0.28, -0.44), (-0.42, -0.10, -0.90), **DROPS, chest=(1.0, -0.24, -0.04), pelvis=(0.46, 0.0), hips=(-0.03, -0.15, -0.28), **LONG_PASS), "inout"),
 	(34.5, pose((0.10, -0.18, -0.38), (-0.10, 0.68, -0.73), chest=(0.38, -0.08, -0.01), pelvis=(0.16, 0.0), hips=(-0.01, -0.07, -0.12)), "inout"),
 	(42, READY, "out"),
 ], cut=(14, 20))
@@ -124,11 +133,11 @@ HEAVY = clip("Heavy", 42, {"windup_start": 0, "lead": 13, "hit": 17, "follow_end
 _HOOKED = dict(STEP, foot_L=(0.0, 0.0, -0.24))
 OPENER = clip("Opener", 38, (0, 9, 13, 18, 38), [
 	(0, READY, "inout"),
-	(4.5, pose((0.37, 0.05, -0.12), (0.40, 0.84, 0.36), chest=(-0.36, 0.03, 0.02), pelvis=(-0.18, 0.0), hips=(0.01, -0.03, 0.06)), "inout"),
-	(9, pose((0.43, 0.11, 0.08), (0.62, 0.42, 0.66), chest=(-0.72, 0.05, 0.04), pelvis=(-0.36, 0.0), hips=(0.03, -0.09, 0.12), **SAT), "out"),
-	(11.3, pose((0.40, 0.08, -0.28), (0.82, 0.36, -0.44), **WIDE, chest=(-0.14, -0.02, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.08, -0.07)), "in"),
+	(4.5, pose((0.37, 0.05, -0.12), (0.40, 0.84, 0.36), **AHEAD, chest=(-0.36, 0.03, 0.02), pelvis=(-0.18, 0.0), hips=(0.01, -0.03, 0.06)), "inout"),
+	(9, pose((0.43, 0.11, 0.08), (0.62, 0.42, 0.66), **AFTER, chest=(-0.72, 0.05, 0.04), pelvis=(-0.36, 0.0), hips=(0.03, -0.09, 0.12), **SAT), "out"),
+	(11.3, pose((0.40, 0.08, -0.28), (0.82, 0.36, -0.44), **DROPS, chest=(-0.14, -0.02, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.08, -0.07)), "in"),
 	(13, pose((0.14, 0.03, -0.55), (-0.34, 0.20, -0.92), **BACK, chest=(0.52, -0.08, 0.0), pelvis=(0.32, 0.0), hips=(-0.01, -0.08, -0.20), **_HOOKED), "linear"),
-	(14.6, pose((0.12, -0.05, -0.50), (-0.50, 0.10, -0.86), **BACK, chest=(0.50, -0.06, 0.0), pelvis=(0.26, 0.0), hips=(0.0, -0.09, -0.16), **_HOOKED), "linear"),
+	(14.6, pose((0.12, -0.05, -0.50), (-0.50, 0.10, -0.86), **FLUNG, chest=(0.50, -0.06, 0.0), pelvis=(0.26, 0.0), hips=(0.0, -0.09, -0.16), **_HOOKED), "linear"),
 	(19.5, pose((0.40, -0.19, 0.02), (-0.42, 0.22, -0.88), chest=(-0.62, 0.06, 0.04), pelvis=(-0.34, 0.0), hips=(0.03, -0.12, 0.12), **SAT), "out"),
 	(28, pose((0.34, -0.14, -0.16), (0.02, 0.70, -0.71), chest=(-0.30, 0.03, 0.02), pelvis=(-0.14, 0.0), hips=(0.01, -0.05, 0.05)), "inout"),
 	(38, READY, "out"),
@@ -141,15 +150,15 @@ OPENER = clip("Opener", 38, (0, 9, 13, 18, 38), [
 FINISH = clip("Finish", 56, (0, 14, 18, 25, 56), [
 	(0, READY, "inout"),
 	(2.5, pose((0.24, 0.10, -0.50), (0.08, 0.60, -0.79), chest=(0.06, -0.04, 0.0), pelvis=(0.0, 0.0), hips=(0.0, 0.0, -0.02)), "in"),
-	(5, pose((0.32, -0.16, -0.50), (0.06, -0.62, -0.78), chest=(0.06, -0.12, 0.0), pelvis=(0.02, 0.0), hips=(0.0, -0.05, -0.02)), "linear"),
+	(5, pose((0.32, -0.16, -0.50), (0.06, -0.62, -0.78), **DROPS, chest=(0.06, -0.12, 0.0), pelvis=(0.02, 0.0), hips=(0.0, -0.05, -0.02)), "linear"),
 	(7.2, pose((0.48, -0.36, -0.04), (0.18, -0.84, 0.50), chest=(-0.40, -0.06, 0.02), pelvis=(-0.18, 0.0), hips=(0.02, -0.08, 0.07)), "linear"),
-	(9.4, pose((0.50, -0.10, 0.18), (0.14, 0.16, 0.98), chest=(-0.74, 0.04, 0.04), pelvis=(-0.36, 0.0), hips=(0.03, -0.10, 0.13), **SAT), "linear"),
-	(11.6, pose((0.38, 0.18, -0.06), (0.10, 0.64, 0.76), chest=(-0.56, 0.12, 0.05), pelvis=(-0.36, 0.0), hips=(0.03, -0.08, 0.14), **SAT), "linear"),
-	(14, pose((0.30, 0.25, -0.18), (0.13, 0.60, 0.79), chest=(-0.46, 0.15, 0.05), pelvis=(-0.36, 0.0), hips=(0.03, -0.06, 0.13), **SAT), "out"),
-	(16.3, pose((0.24, 0.31, -0.31), (0.10, 0.88, 0.46), **WIDE, chest=(-0.06, 0.02, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.02, -0.08)), "in"),
+	(9.4, pose((0.50, -0.10, 0.18), (0.14, 0.16, 0.98), **AFTER, chest=(-0.74, 0.04, 0.04), pelvis=(-0.36, 0.0), hips=(0.03, -0.10, 0.13), **SAT), "linear"),
+	(11.6, pose((0.38, 0.18, -0.06), (0.10, 0.64, 0.76), **AFTER, chest=(-0.56, 0.12, 0.05), pelvis=(-0.36, 0.0), hips=(0.03, -0.08, 0.14), **SAT), "linear"),
+	(14, pose((0.30, 0.25, -0.18), (0.13, 0.60, 0.79), **AFTER, chest=(-0.46, 0.15, 0.05), pelvis=(-0.36, 0.0), hips=(0.03, -0.06, 0.13), **SAT), "out"),
+	(16.3, pose((0.24, 0.31, -0.31), (0.10, 0.88, 0.46), **DROPS, chest=(-0.06, 0.02, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.02, -0.08)), "in"),
 	(18, pose((0.09, -0.04, -0.56), (-0.07, 0.46, -0.89), **BACK, chest=(0.50, -0.18, 0.0), pelvis=(0.34, 0.0), hips=(-0.01, -0.10, -0.28), **LUNGE), "linear"),
-	(19.6, pose((0.04, -0.20, -0.54), (-0.12, -0.04, -0.99), **BACK, chest=(0.66, -0.26, 0.0), pelvis=(0.42, 0.0), hips=(-0.02, -0.14, -0.32), **LUNGE), "linear"),
-	(21.4, pose((0.05, -0.21, -0.52), (-0.12, -0.06, -0.99), **BACK, chest=(0.64, -0.26, 0.0), pelvis=(0.40, 0.0), hips=(-0.02, -0.14, -0.31), **LUNGE), "inout"),
+	(19.6, pose((0.04, -0.20, -0.54), (-0.12, -0.04, -0.99), **FLUNG, chest=(0.66, -0.26, 0.0), pelvis=(0.42, 0.0), hips=(-0.02, -0.14, -0.32), **LUNGE), "linear"),
+	(21.4, pose((0.05, -0.21, -0.52), (-0.12, -0.06, -0.99), **FLUNG, chest=(0.64, -0.26, 0.0), pelvis=(0.40, 0.0), hips=(-0.02, -0.14, -0.31), **LUNGE), "inout"),
 	(28, pose((0.40, -0.24, 0.04), (-0.24, 0.10, -0.97), chest=(-0.68, 0.06, 0.04), pelvis=(-0.36, 0.0), hips=(0.03, -0.16, 0.15), **SAT), "inout"),
 	(35, pose((0.40, -0.23, 0.05), (-0.22, 0.14, -0.965), chest=(-0.70, 0.06, 0.04), pelvis=(-0.36, 0.0), hips=(0.03, -0.15, 0.14), **SAT), "inout"),
 	(45, pose((0.34, -0.14, -0.14), (0.04, 0.72, -0.69), chest=(-0.28, 0.03, 0.02), pelvis=(-0.14, 0.0), hips=(0.01, -0.05, 0.05)), "inout"),
@@ -162,10 +171,10 @@ FINISH = clip("Finish", 56, (0, 14, 18, 25, 56), [
 HOOK = clip("Hook", 34, (0, 13, 14, 20, 34), [
 	(0, READY, "inout"),
 	(4, pose((0.38, 0.06, -0.10), (0.44, 0.82, 0.37), chest=(-0.44, 0.04, 0.02), pelvis=(-0.22, 0.0), hips=(0.01, -0.04, 0.07)), "inout"),
-	(8, pose((0.44, 0.12, 0.10), (0.62, 0.42, 0.66), chest=(-0.84, 0.06, 0.05), pelvis=(-0.42, 0.0), hips=(0.03, -0.12, 0.14), **SAT), "out"),
-	(10.8, pose((0.42, 0.09, -0.26), (0.84, 0.34, -0.42), **WIDE, chest=(-0.18, -0.02, 0.0), pelvis=(0.02, 0.0), hips=(0.0, -0.09, -0.08)), "in"),
+	(8, pose((0.44, 0.12, 0.10), (0.62, 0.42, 0.66), **AFTER, chest=(-0.84, 0.06, 0.05), pelvis=(-0.42, 0.0), hips=(0.03, -0.12, 0.14), **SAT), "out"),
+	(10.8, pose((0.42, 0.09, -0.26), (0.84, 0.34, -0.42), **DROPS, chest=(-0.18, -0.02, 0.0), pelvis=(0.02, 0.0), hips=(0.0, -0.09, -0.08)), "in"),
 	(13, pose((0.12, 0.02, -0.55), (-0.40, 0.14, -0.91), **BACK, chest=(0.60, -0.10, 0.0), pelvis=(0.36, 0.0), hips=(-0.01, -0.10, -0.24), **LUNGE), "out"),
-	(14.4, pose((0.12, -0.04, -0.52), (-0.50, 0.06, -0.86), **BACK, chest=(0.56, -0.08, 0.0), pelvis=(0.32, 0.0), hips=(0.0, -0.11, -0.22), **LUNGE), "inout"),
+	(14.4, pose((0.12, -0.04, -0.52), (-0.50, 0.06, -0.86), **FLUNG, chest=(0.56, -0.08, 0.0), pelvis=(0.32, 0.0), hips=(0.0, -0.11, -0.22), **LUNGE), "inout"),
 	(20, pose((0.41, -0.18, 0.06), (-0.42, 0.24, -0.87), chest=(-0.76, 0.08, 0.05), pelvis=(-0.40, 0.0), hips=(0.03, -0.12, 0.06), **SAT), "out"),
 	(26, pose((0.36, -0.15, -0.08), (-0.12, 0.60, -0.79), chest=(-0.44, 0.05, 0.02), pelvis=(-0.22, 0.0), hips=(0.02, -0.09, 0.08)), "inout"),
 	(34, READY, "out"),
@@ -181,12 +190,10 @@ def _breathe(frame: float) -> dict:
 	breath, sway = 0.5 - 0.5 * math.cos(2.0 * t), math.sin(t)
 	x, y, z = _AT
 	bx, by, bz = _WAY
-	(ox, oy, oz), up, knuckles = AHEAD["off"]
-	out = pose((x + 0.006 * sway, y + 0.012 * breath, z), (bx + 0.03 * sway, by, bz + 0.05 * sway),
+	(ux, uy, uz), (fx, fy, fz), _ = AHEAD["free"]
+	return pose((x + 0.006 * sway, y + 0.012 * breath, z), (bx + 0.03 * sway, by, bz + 0.05 * sway),
 			chest=(0.025 * sway, 0.014 * breath, 0.0), hips=(0.006 * sway, -0.008 * breath, -0.014 * sway), foot_R_turn=(0.0, 0.03 * sway),
-			off=((ox + 0.012 * sway, oy + 0.010 * breath, oz - 0.010 * sway), up, knuckles))
-	out["off_by_head"] = (1.0, 1.0)
-	return out
+			free=((ux, uy, uz - 0.05 * sway), (fx + 0.07 * sway, fy + 0.08 * breath, fz), FOE))
 
 
 STAND = clip("Ready", READY_FRAMES, {"loop": READY_FRAMES}, [(f, _breathe(f), "linear") for f in range(0, READY_FRAMES + 1, 3)])
@@ -200,7 +207,6 @@ def _guard(name: str, held: dict) -> dict:
 # head over the fist, or laid across over the brow; the empty hand held in
 # close behind it. Backing off, the head hangs low in front to keep the foe
 # off; going in, it leads high.
-CLOSE = {"off": ((-0.13, 1.28, -0.30),) + FIST_L, "off_elbow": (-0.38, 1.00, -0.08), "off_shoulder": (0.10, 0.02)}
 _SET_R = pose((0.31, -0.10, -0.32), (-0.08, 0.95, -0.30), **CLOSE, chest=(-0.14, 0.0, 0.0), pelvis=(-0.04, 0.0), hips=(0.01, -0.03, 0.03))
 _SET_L = pose((-0.05, -0.12, -0.42), (-0.22, 0.93, -0.30), **CLOSE, chest=(0.62, 0.0, 0.0), pelvis=(0.14, 0.0), hips=(-0.01, -0.03, 0.03))
 _SET_UP = pose((0.27, 0.19, -0.34), (-0.92, 0.20, -0.34), **CLOSE, chest=(0.12, 0.05, 0.0), pelvis=(0.04, 0.0), hips=(0.0, -0.06, 0.04))
@@ -233,7 +239,7 @@ _ANSWER = pose((0.39, 0.12, 0.02), (0.20, 0.74, 0.64), **AHEAD, chest=(-0.50, 0.
 PARRY_R = _turned("Parry_R", _SET_R,
 		pose((0.40, -0.06, -0.38), (0.36, 0.84, -0.41), **CLOSE, chest=(-0.36, -0.02, 0.0), pelvis=(-0.10, 0.0), hips=(0.02, -0.03, -0.03)), _ANSWER)
 PARRY_L = _turned("Parry_L", _SET_L,
-		pose((-0.14, -0.08, -0.44), (-0.56, 0.74, -0.37), **BACK, chest=(0.86, -0.02, 0.0), pelvis=(0.22, 0.0), hips=(-0.02, -0.03, -0.03)), _ANSWER)
+		pose((-0.14, -0.08, -0.44), (-0.56, 0.74, -0.37), **SWEPT, chest=(0.86, -0.02, 0.0), pelvis=(0.22, 0.0), hips=(-0.02, -0.03, -0.03)), _ANSWER)
 PARRY_UP = _turned("Parry_Up", _SET_UP,
 		pose((0.29, 0.25, -0.38), (-0.72, 0.60, -0.35), **CLOSE, chest=(0.20, 0.08, 0.0), hips=(0.0, -0.01, -0.02)), _ANSWER)
 

@@ -39,6 +39,20 @@ static func _hit(raid: Raid, p: Actor, from: Vector3, height: float, side := 0.0
 	return info
 
 
+## A melee blow swung from side `dir` by someone in `from`, as
+## `MeleeWeapon` deals it.
+static func _blow(raid: Raid, p: Actor, from: Vector3, dir: MeleeWeapon.Dir) -> void:
+	var fighter := Node3D.new()
+	raid.add_child(fighter)
+	fighter.global_position = p.global_position + p.global_basis * (from * 1.6)
+	var info := DamageInfo.make(30.0, fighter, "melee", p.global_position)
+	info.direction = dir
+	p.health.health = p.health.max_health
+	p.protected_left = 0.0
+	Combat.deal(p, info)
+	fighter.free()
+
+
 static func _marks(t: Node) -> void:
 	print("Hit flinch: the mark")
 	var raid := _quiet_raid(t)
@@ -66,6 +80,18 @@ static func _marks(t: Node) -> void:
 	t.check(absf(Actor.hit_way(p.hit_mark) - PI) < 0.01, "a shot from behind comes from behind")
 	_hit(raid, p, Vector3(-1, 0, 0), 0.72)
 	t.check(absf(Actor.hit_way(p.hit_mark) - PI * 1.5) < 0.01, "and one from the left from the left")
+	# A blow is dealt where its foe stands, at the feet; the side it is swung
+	# from says where it lands (the attacker's right is this body's left).
+	_blow(raid, p, Vector3(0, 0, -1), MeleeWeapon.Dir.RIGHT)
+	t.check(Actor.hit_zone(p.hit_mark) == Actor.HIT_LEFT and wrapf(Actor.hit_way(p.hit_mark), -PI, PI) < -0.3,
+			"a cut from the attacker's right lands on the left shoulder and rocks the body away from there")
+	_blow(raid, p, Vector3(0, 0, -1), MeleeWeapon.Dir.LEFT)
+	t.check(Actor.hit_zone(p.hit_mark) == Actor.HIT_RIGHT and wrapf(Actor.hit_way(p.hit_mark), -PI, PI) > 0.3,
+			"one from the left on the right")
+	_blow(raid, p, Vector3(0, 0, -1), MeleeWeapon.Dir.OVERHEAD)
+	t.check(Actor.hit_zone(p.hit_mark) == Actor.HIT_HEAD and is_zero_approx(Actor.hit_way(p.hit_mark)), "one from above on the head")
+	_blow(raid, p, Vector3(0, 0, 1), MeleeWeapon.Dir.RIGHT)
+	t.check(Actor.hit_zone(p.hit_mark) == Actor.HIT_RIGHT, "and from behind the attacker's right is the body's own")
 	_hit(raid, p, Vector3(0, 0, -1), 0.72, 0.0, 5.0)
 	t.check(Actor.hit_strength(p.hit_mark) == 0, "a graze is the lightest step")
 	var kept := p.hit_mark
