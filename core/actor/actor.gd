@@ -486,6 +486,10 @@ const HIT_NONE := 7
 const HIT_STOMACH_SHARE := 0.6
 const HIT_SHOULDER_SHARE := 0.8
 const HIT_SHOULDER_SIDE := 0.1
+## How high a blow swung from a side lands, as a share of the eyes' height,
+## and how far round to that side it is felt to come from.
+const BLOW_SHARE := 0.88
+const BLOW_ASIDE := 0.8
 ## The vehicle this actor is riding, or null. While riding, the vehicle moves
 ## the actor; weapons, healing and abilities still work.
 var vehicle: Node3D = null
@@ -4044,17 +4048,30 @@ func take_hit_mark(mark: int) -> void:
 func _mark_hit(info: DamageInfo) -> int:
 	var to_local := global_basis.orthonormalized().inverse()
 	var at := to_local * (info.position - global_position)
+	var source := info.source as Node3D
+	var from := to_local * ((source.global_position if source != null and is_instance_valid(source) \
+			else info.position) - global_position)
+	if info.kind == "melee" and info.direction >= 0:
+		# A blow's place is only where its foe stands, at the feet: where on
+		# the body it lands is told by the side it is swung from, and it rocks
+		# the body away from there. (Every blow doubled the foe over at the
+		# stomach.)
+		var side := Vector3.UP.cross(Vector3(from.x, 0.0, from.z).normalized())
+		if info.direction == MeleeWeapon.Dir.OVERHEAD:
+			side = Vector3.ZERO
+			at = Vector3.UP * eye_height
+		else:
+			side *= 1.0 if info.direction == MeleeWeapon.Dir.RIGHT else -1.0
+			at = Vector3.UP * eye_height * BLOW_SHARE + side * HIT_SHOULDER_SIDE * 2.0
+		from += side * from.length() * BLOW_ASIDE
 	var zone := HIT_CHEST
 	var share := at.y / maxf(eye_height, 0.5)
-	if info.headshot:
+	if info.headshot or info.kind == "melee" and info.direction == MeleeWeapon.Dir.OVERHEAD:
 		zone = HIT_HEAD
 	elif share < HIT_STOMACH_SHARE:
 		zone = HIT_STOMACH
 	elif share > HIT_SHOULDER_SHARE and absf(at.x) > HIT_SHOULDER_SIDE:
 		zone = HIT_LEFT if at.x < 0.0 else HIT_RIGHT
-	var source := info.source as Node3D
-	var from := to_local * ((source.global_position if source != null and is_instance_valid(source) \
-			else info.position) - global_position)
 	var way := 0
 	if Vector2(from.x, from.z).length_squared() > 0.0001:
 		way = posmod(roundi(atan2(from.x, -from.z) / TAU * 32.0), 32)

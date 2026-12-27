@@ -186,12 +186,63 @@ date in the same PR.
     in `_step_feet` (`step_lift_pace`), which lifts a foot that goes fast.
   - A blow that goes in point first is listed in the set's `thrusts`; the
     edge of any other must lead (`melee_orientation_tests.gd`).
+  - A pose has to be one the arms can hold: a blade hung level over the
+    brow points ahead more than aside (across to the right the weapon wrist is
+    past its range), a hand slid along a shaft doesn't end on a straight arm that
+    folds the next frame, and a load across the chest keeps the elbow ahead of
+    heavy plates. The game mends a pose that isn't
+    (bodies-and-animation.md, "Joint limits"), but by moving it off what was
+    keyed: `natural_body_tests.gd` and `arm_clear_tests.gd` tell.
   - A low blow rises into view as it lands, and after a cut the head of the
     weapon is back in the first-person view within about 0.2 s.
   Checks: `tests/weapon_flow_tests.gd` (no part of the body goes there and
   back in a frame, no foot slides, the off hand stays on, a finish follows
   two lights that landed), `melee_guard_move_tests.gd`; by eye with
   `--melee-flow-only held=<id> only=combo,heavy,finish views=side,front,first`.
+- A blow is staged for the camera behind its owner (Caleb: the knife looked
+  weak in third person). That camera looks over the player's back, and what a
+  short weapon does in front of the chest is hidden by it: half of each knife
+  blow was. So the knife's set (`clips/knife.py`) is keyed on these:
+  - A blow is drawn out past the right shoulder or the left hip and followed
+    through past the other side, clear of the body; only the moment between
+    crosses behind it. The chest turns side on to the foe under a cut to the
+    left, or the arm can't get clear of the trunk.
+  - It lands a little right of the middle with the trunk tipped to the left,
+    so the fist shows over the shoulder as it meets the foe.
+  - The body says it as well: each light has a level of its own (down and
+    across, up and open, up on the toes and down to a knee), and the heavy
+    sinks before it leaps.
+  - The empty hand checks low, by the belly, never across the knife's end.
+  - First person is the same clip, so an end past the hip stays ahead of the
+    shoulders (0.3 m or more) and high enough to be in view.
+  - A parry goes to the side it met: out with the knife to the right, the
+    empty hand sweeping to the left, both up from above, then drawn back where
+    the next cut starts.
+  A blade shorter than `BladeTrail.short_edge` shows its cut air from a slower
+  tip on and for longer (`short_speeds`, `short_life`), and one held reversed
+  lays it along its edge in a stab too. Checks: `tests/melee_seen_tests.gd`,
+  from the game's own camera; a set reworked this way goes in its `SHOWN`.
+- The empty hand beside a one-handed weapon (Caleb: natural and fluid for its
+  weapon type; it was a boxer's fist held still at the chest). Every set in
+  `MeleeClips.FREE_HANDED` (sword, axe, knife) swings it from the shoulder:
+  - A pose says which way its upper arm and forearm go, in the chest's frame
+    ("free", or as the fighter faces with `FOE` after them), and two springs
+    carry them there, the forearm after the upper arm
+    (`tools/blender/clips/blocking.py`, `_free_arm`). So the arm lags the
+    chest, whips and settles, with a key every frame. Never key its hand.
+  - Each weapon uses it its own way. The saber's rests low behind the hip,
+    goes out ahead as the cut is drawn and is thrown back as it goes in, a
+    counterweight. The axe's reaches for the foe and is ripped back as the axe
+    bites. The knife's checks: by the belly, slapping the foe's arm down before
+    the blade comes, swept wide under a backhand.
+  - The hand is loosely cupped ("loose_fist"), neither a fist nor spread.
+  - Out of a fight the gait has the whole arm (`WeaponArm.free_hand`): it hangs
+    and swings with the walk, and is not steered round the trunk, which made
+    its elbow leap at the back of each stride. Letting go of the stance it goes
+    straight there, never by way of the handle.
+  - In heavy plates an overhead bows the chest onto the arm, so there it is
+    thrown wider (`arm_clear_tests.gd`).
+  Checks: `tests/free_hand_tests.gd`, `hold_steady_tests.gd`.
 - The bare hands in front of the eyes. The guard is keyed with the fists at
   the chin in both views, never a first-person offset, and the arms frame
   the first-person view rather than fill it (Caleb, backing up through a
@@ -579,7 +630,10 @@ date in the same PR.
   sparks on through the body the way it travels (`cut_along`, `Fx.slash`,
   bigger for a heavy); the struck body is lit along its rim only, its own
   colours kept (`character.gdshader`), and a blade's hit flinches the body a
-  step harder than a round of the same damage (`Actor._mark_hit`).
+  step harder than a round of the same damage, at the shoulder the blow is
+  swung at and away from it, or at the head from above (`Actor._mark_hit`,
+  from `DamageInfo.direction`: a blow is dealt where its foe stands, at the
+  feet, which used to double every foe over at the stomach).
 - The trail. A swing leaves a thin sheet of cut air along the way its edge
   really went (`core/visual/blade_trail.gd`, `blade_trail.gdshader`), read
   each pose off the model as it is shown (its "edge_line" meta,

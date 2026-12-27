@@ -271,8 +271,10 @@ date in the same PR.
   last field of `Look.MELEE_MODELS`): a straight sword with the elbow bent,
   the fist by the hip and the point up toward a foe's face, a katana
   leaning in with the off hand under the weapon hand, a knife lying flat in
-  a reverse grip. An empty off hand stays up as a guard
-  (`ActionPose.off_guard`) through every swing and guard, and on the ground
+  a reverse grip. The empty hand beside a one-handed weapon hangs and swings
+  with the walk out of a fight and is its clips' own in one
+  (`WeaponArm.free_hand`); any other stays up as a guard
+  (`ActionPose.off_guard`) through every swing and guard. On the ground
   the legs take a fighting stance while a blade is out (`Locomotion.fight`:
   knees bent, feet staggered standing still). Attacks start from the
   hold and ease back into it (`ActionPose.held_ready`). A blade lies along the closed fist

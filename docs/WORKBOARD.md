@@ -9,8 +9,8 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 ## In progress (Claude)
 
 - 2026-12-27: New vehicles for launch, one at a time: the Comet road bike (#814) and the Outrider sidecar are built; next the Husky snow bike and the Javelin hoverbike (DESIGN.md section 8, "New machines").
+- 2026-12-26: The knife's blows rebuilt to be seen from third person, a melee hit flinches the foe where it landed, and the empty hand beside every one-handed weapon swings with the body in its own style. No arm bends like it is dislocated in any melee weapon, and two-handers keep the path of the swing.
 - 2026-12-27: Ship flight brought up to the newest Kiru Gate (Neon Trench's new name); rules in `docs/systems/ships.md`.
-- 2026-12-26: Pressure and finishing blows: parries and clean hits wear an enemy's guard, and any melee weapon finishes a broken one (ideas 1 and 2 of the Sifu comparison).
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
 - 2026-12-25: Frostline's beacon sign-out cut from 20 s to 10 s.
 - 2026-12-25: Gun attachments made fair trade-offs, and spray spread that lasts until the trigger rests.
@@ -49,6 +49,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-26: #810 pressure and finishing blows: parries and clean hits wear an enemy's guard, and any melee weapon finishes a broken one (Claude).
 - 2026-12-27: #814 the Comet, a road-racing motorbike: fastest on roads, found at Ashfront's strongpoints (Claude).
 - 2026-12-27: Concept sheets for the new bikes, hoverbikes, rovers, mechs and aircraft, in the project folder `vehicle-concepts/concepts/` (Gemini).
 - 2026-12-25: #794 the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword (melee rework, piece 3) (Claude).
@@ -78,7 +79,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Melee rework, after every weapon has its own set: the one-handed sword (saber) and the bare hands brought up to the katana's body turn; hit reactions that follow the blow.
+1. Melee rework, after every weapon has its own set: the spear's shaft kept out of its owner's body on a thrust; then the bare hands and the one-handed sword (saber) brought up to the katana's body turn, staged for third person, with a sword parry for each side.
 2. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
 3. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
 4. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.

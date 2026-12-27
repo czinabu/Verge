@@ -193,6 +193,18 @@ var _carry := 0.0
 ## frame, in the actor's frame.
 var _off_spot := Vector3.INF
 var _off_fix := Vector3.ZERO
+## How much of a miss is made up, and of a hand laid another way taken on, in
+## one pose: the hand turns with the forearm as the reach moves it, so taken
+## whole each answer overshot the last.
+var off_fix_gain := 0.2
+var off_laid_gain := 0.25
+## From the off wrist to its fist's middle, as last laid on a handle (the
+## weapon's own frame); INF with none.
+var _off_laid := Vector3.INF
+## The hand node as the pose before the joint limits has it, and where the
+## weapon's own middle is in the wrist's frame then (`haft_way`); null once shown.
+var _kept: Variant = null
+var _kept_fist := Vector3.ZERO
 ## Where the off fist should be in a reload, and the same made up for there
 ## (`_settle_reload_hand`): the arm's reach turns the hand, so the fist's
 ## middle is not where it was reckoned from the pose before.
@@ -277,6 +289,9 @@ var grip_bone := -1
 ## weapon back in their hand (`hold_weapon`), and the shoulder turn here
 ## gives way to the turn keyed into their spine.
 var clip_weight := 0.0
+## Set with it: the empty hand beside this weapon is its clips' own in a fight
+## and the gait's out of one, never a fist held at the chest (`off_guard`).
+var free_hand := false
 ## How a clip's fist holds a blade, as the clips were keyed in Blender
 ## (`tools/blender/vb.py` `grip_frame`, `GRIP_TILT`): the handle runs out of
 ## the thumb side tilted this far from across the knuckles toward the way
@@ -542,7 +557,8 @@ var _shoulder_turn := 0.0
 var soft_most := 0.93
 var soft_most_off := 0.74
 ## How far an empty off hand held up as a guard closes into a fist (0 open,
-## 1 a tight fist): a fighter's loose fist, never a flat open palm.
+## 1 a tight fist): a fighter's loose fist, never a flat open palm. A clip
+## closes its own hand (its spec's "loose_fist").
 var guard_curl := 0.85
 var clear_bins := 24
 var clear_band := 0.06
@@ -706,7 +722,7 @@ func setup(def: Dictionary, fist_animation: Animation) -> void:
 	grip_bone = skeleton.find_bone(def.get("grip_bone", ""))
 	if grip_bone < 0:
 		return
-	skeleton.skeleton_updated.connect(hold_weapon)
+	skeleton.skeleton_updated.connect(_hold_shown)
 	var arm: Array = def.get("arm", [])
 	if arm.size() != 3 or arm.any(func(bone: String) -> bool: return skeleton.find_bone(bone) < 0):
 		return
@@ -1129,7 +1145,7 @@ func step(delta: float) -> void:
 	var off_hold := shared.ready_off(melee) if holding else ""
 	# An empty off hand stays up as a guard through attacks and guards too,
 	# as a fighter's does (it used to drop to the side on every swing).
-	_guard = move_toward(_guard, 1.0 if off_hold == "guard" else 0.0, delta * 8.0)
+	_guard = move_toward(_guard, 1.0 if off_hold == "guard" and not free_hand else 0.0, delta * 8.0)
 	# A katana's cuts keep the off hand on the handle all the way through
 	# (`ActionPose.cut_grip`); held ready it is there too.
 	var hilt_to := maxf(shared.held_ready if off_hold == "hilt" else 0.0, shared.cut_grip if holding else 0.0)
@@ -1830,6 +1846,7 @@ func _place_weapon() -> void:
 	_off_spot = Vector3.INF
 	if _off_weight <= 0.0 and _hilt <= 0.0 and _blade_rest <= 0.0:
 		_off_fix = Vector3.ZERO
+		_off_laid = Vector3.INF
 	_blade_rest = 0.0
 	_inspect_wrist()
 	_bend_to_grip()
@@ -1945,7 +1962,13 @@ func _place_weapon() -> void:
 			handle += up * clampf(slide, 0.0, absf(along) - Look.HAND_WIDTH * 0.8)
 	_off_spot = handle
 	if _off_hold_point != null and _off_wrist >= 0:
-		handle -= skeleton.global_basis * (skeleton.get_bone_global_pose(_off_wrist).basis * (_off_hold_point as Vector3))
+		# From the wrist as it was last laid on this handle. The walk's own arm,
+		# swinging under the hold, has the hand turned another way every pose,
+		# and followed through that the fist shook to and fro along the grip.
+		var fist := skeleton.global_basis * (skeleton.get_bone_global_pose(_off_wrist).basis * (_off_hold_point as Vector3))
+		if _off_laid != Vector3.INF:
+			fist = melee.visual.global_basis.orthonormalized() * _off_laid
+		handle -= fist
 		handle += actor.global_basis.orthonormalized() * _off_fix
 	if _guard > 0.0:
 		handle = handle.lerp(actor.global_transform * _pose().off_guard, _guard)
@@ -2275,7 +2298,12 @@ func _turn_off_hand() -> void:
 	# spot on the handle goes onto the next frame's reach, so it settles on.
 	if _off_spot != Vector3.INF and _off_hold_point != null and _off_wrist >= 0 and _watch <= 0.0:
 		var fist := skeleton.global_transform * (skeleton.get_bone_global_pose(_off_wrist) * (_off_hold_point as Vector3))
-		_off_fix = (_off_fix + actor.global_basis.orthonormalized().inverse() * (_off_spot - fist) * 0.5).limit_length(0.15)
+		_off_fix = (_off_fix + actor.global_basis.orthonormalized().inverse() * (_off_spot - fist) * off_fix_gain).limit_length(0.15)
+		var held := actor.get_active_weapon() as MeleeWeapon
+		if held != null and held.visual != null:
+			var laid := held.visual.global_basis.orthonormalized().inverse() \
+					* (fist - skeleton.global_transform * skeleton.get_bone_global_pose(_off_wrist).origin)
+			_off_laid = laid if _off_laid == Vector3.INF or _both_turns[1] != null else _off_laid.lerp(laid, off_laid_gain)
 	if _blade_rest > 0.0 and _off_wrist >= 0:
 		_turn_wrist(_off_wrist, _palm_up(), _blade_rest)
 	var gun := actor.get_active_weapon() as Gun
@@ -2480,7 +2508,7 @@ func _close_grip() -> void:
 		_curl(_lean_grip[0], _leaning())
 	_curl(_off_fist, maxf(maxf(maxf(maxf(maxf(_off_weight, _support * (1.0 - _watch)), ride_grip.x),
 			maxf(watch_curl * _watch * (1.0 - _relic), relic_curl * _relic_curl)),
-			guard_curl * _guard * (1.0 - _watch) * (1.0 - _blade_rest)),
+			guard_curl * _guard * (1.0 - _watch) * (1.0 - _blade_rest) * (1.0 - _clip_carries())),
 			reload_motion.grip_curl() * reload_motion.weight * (1.0 - _watch)))
 
 
@@ -2650,9 +2678,12 @@ func clip_reach_off(weight: float) -> void:
 	if off_ik == null or _clip_off[0] == Vector3.INF:
 		return
 	# (On a weapon in both hands it goes where the weapon is, `_place_weapon`.)
+	# (A free hand has no place on the weapon to come from: pulled toward one as
+	# the clip let go, it swam in to the hilt and back on its way to the side.)
+	var own := maxf(weight, 1.0 - _watch) if free_hand else weight
 	if _both_turns[1] == null:
-		_off_target.global_position = _off_target.global_position.lerp(_clip_off[0], weight)
-	_off_pole.global_position = _off_pole.global_position.lerp(_clip_off[1], weight)
+		_off_target.global_position = _off_target.global_position.lerp(_clip_off[0], own)
+	_off_pole.global_position = _off_pole.global_position.lerp(_clip_off[1], own)
 	off_ik.influence = lerpf(off_ik.influence, 1.0, weight)
 
 
@@ -2800,6 +2831,62 @@ func off_hand_on_handle() -> bool:
 	return _off_weight > 0.5 or _clip_both(actor.get_active_weapon() as MeleeWeapon)
 
 
+## Which way the handle of a weapon for both hands runs as it is held now, in
+## the skeleton's space; ZERO for any other.
+func haft_way() -> Vector3:
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	if melee == null or melee.visual == null or not melee.is_two_handed() or _wrist < 0:
+		return Vector3.ZERO
+	hold_weapon()
+	_kept = actor.hand.global_transform
+	_kept_fist = (skeleton.global_transform * skeleton.get_bone_global_pose(_wrist)).affine_inverse() * melee.visual.global_position
+	return (skeleton.global_basis.orthonormalized().inverse() * melee.visual.global_basis.y).normalized()
+
+
+## The weapon as the finished pose has it. One for both hands stays the way the
+## clip swings it whatever the joint limits did to the hand on it, which turns
+## on the handle instead (`haft_way`): carried off by a wrist brought back into
+## its range, a spear's thrust left with the point up.
+func _hold_shown() -> void:
+	var kept: Variant = _kept
+	_kept = null
+	if kept == null or actor.is_dead or not skeleton.is_inside_tree():
+		hold_weapon()
+		return
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	if melee == null or melee.visual == null:
+		hold_weapon()
+		return
+	var shown := kept as Transform3D
+	var fist := skeleton.global_transform * (skeleton.get_bone_global_pose(_wrist) * _kept_fist)
+	shown.origin += fist - shown * (melee.visual.transform.origin)
+	_show_hand(shown)
+
+
+## Whether a clip has both hands on it.
+func haft_both() -> bool:
+	return _both_hold != null and _off_hold_point != null and _clip_both(actor.get_active_weapon() as MeleeWeapon)
+
+
+## Where that weapon is held, in the skeleton's space.
+func haft_at() -> Vector3:
+	var melee := actor.get_active_weapon() as MeleeWeapon
+	if melee == null or melee.visual == null:
+		return Vector3.ZERO
+	return skeleton.global_transform.affine_inverse() * melee.visual.global_position
+
+
+## How deep an arm posed shoulder, elbow, wrist is in the trunk as it is now
+## (`_posed_depth`), 0 with no outline of it learned.
+func trunk_depth(shoulder: Vector3, elbow: Vector3, hand: Vector3, chest: Transform3D) -> float:
+	return 0.0 if _trunk.is_empty() else _posed_depth(shoulder, elbow, hand, chest)
+
+
+## Whether the empty hand is the one its clip swings, with nothing to hold.
+func swings_free() -> bool:
+	return free_hand and clip_weight > 0.5 and _watch < 0.05 and _helm < 0.05
+
+
 ## Puts the actor's hand node, which carries the weapon, on the model's hand.
 ## A body taken out of the world is updated once more on its way out
 ## (`Main._take_down`), with nowhere to stand by then.
@@ -2888,7 +2975,12 @@ func hold_weapon() -> void:
 	if hold != null and _hold_point != null and _wrist >= 0:
 		var fist := skeleton.global_transform * (skeleton.get_bone_global_pose(_wrist) * (_hold_point as Vector3))
 		at = fist - turned * (gun.visual.transform * (hold as Transform3D).origin)
-	hand.global_transform = Transform3D(turned, at)
+	_show_hand(Transform3D(turned, at))
+
+
+func _show_hand(to: Transform3D) -> void:
+	var hand := actor.hand
+	hand.global_transform = to
 	var shown := hand.global_transform
 	hand.set_meta("shown", shown)
 	# The same, kept from the actor, for a view that follows it the next
@@ -3512,6 +3604,10 @@ func _keep_clear_now(which: int) -> void:
 	if not on:
 		want = Vector3i.ZERO
 	var held := ik.influence if ik != null else 0.0
+	# The empty hand beside a carried weapon swings as the gait keyed it, clear
+	# of the trunk, as a gun's does: taken over to be cleared at the back of
+	# each stride, its elbow leapt 45 degrees in a frame.
+	var hangs := which == 1 and free_hand and not gun and held <= 0.0
 	var dt := maxf(_clear_dt, 1.0 / 240.0)
 	var to_skeleton := skeleton.global_transform.affine_inverse()
 	var shoulder := Vector3.ZERO
@@ -3638,7 +3734,9 @@ func _keep_clear_now(which: int) -> void:
 		if which == 1 and gun:
 			forths = mini(forths, gun_off_forth_steps)
 			want.z = mini(want.z, forths)
-		if fine and not (which == 0 and _gun_settled):
+		if hangs:
+			want = Vector3i.ZERO
+		elif fine and not (which == 0 and _gun_settled):
 			want = _clear_search(want, arm, pushes, forths)
 		if gun and on_handle:
 			# The off shoulder comes forward round its collar bone until
@@ -3696,7 +3794,9 @@ func _keep_clear_now(which: int) -> void:
 		if taken > held and not on_handle and not sighted:
 			ik.influence = taken
 			at = hand + bulk if free_off else hand
-		if on_handle and not gun and (in_both or _off_weight > 0.5):
+		# (A katana carried with both hands on its hilt too: held in like a free
+		# hand it was 10 cm short, but not while there was anything to clear.)
+		if on_handle and not gun and (in_both or maxf(_off_weight, _hilt) > 0.5):
 			target.global_position = skeleton.global_transform * _hand_on_haft(at, shoulder, upper_len_now(upper, fore, wrist))
 			return
 		if gun and on_handle:
@@ -3741,7 +3841,7 @@ func _keep_clear_now(which: int) -> void:
 		target.global_position = from * to_hand
 	elif gun:
 		target.global_position = from * _short_of_straight(to_skeleton * target.global_position, shoulder, _clear_reach / 0.97)
-	elif in_both or _off_weight > 0.5:
+	elif in_both or maxf(_off_weight, _hilt) > 0.5:
 		# As with nothing in the way (above): left out here, the hand jumped
 		# and the elbow with it each time the clear came in or let go.
 		target.global_position = from * _hand_on_haft(to_skeleton * target.global_position, shoulder, _clear_reach / 0.97)
@@ -3749,6 +3849,10 @@ func _keep_clear_now(which: int) -> void:
 	# (Not through a cut: the swing carries the arm into the armor in a
 	# few frames, and eased in it was through before the reach had it,
 	# `tests/arm_clear_tests.gd`.)
+	if hangs:
+		_clear_take[which] = move_toward(_clear_take[which], 0.0, dt * clear_take_rate)
+		ik.influence = _clear_take[which]
+		return
 	_clear_take[which] = 1.0 if _quick() else maxf(move_toward(_clear_take[which], 1.0, dt * clear_take_rate), held)
 	ik.influence = _clear_take[which]
 
@@ -3911,7 +4015,9 @@ func _eye_clear(at: Vector3, to_world: Transform3D, fist: bool) -> Vector3:
 func _soft_reach(at: Vector3, shoulder: Vector3, length: float, which: int) -> Vector3:
 	# Bare hands punch with both: the off fist goes out as far as the other.
 	var striker := which == 0 or _boxing()
-	var most := soft_most if striker else soft_most_off
+	# (A clip that swings the free arm has it as far out as it is keyed: held in
+	# to `soft_most_off` it kept one bend however it was thrown.)
+	var most := soft_most if striker else lerpf(soft_most_off, soft_most, _clip_carries())
 	var knee := minf(soft_from, most - 0.12) * length
 	var top := most * length
 	var d := at.distance_to(shoulder)

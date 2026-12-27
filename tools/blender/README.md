@@ -21,8 +21,10 @@ source, and every clip file is rebuilt from it.
   and shoulders, so one set of keys fits all four builds), "hinged_legs"
   (each knee just the way its keys point it; the IK threw a back knee from
   side to side in a long lunge), "fist_past" (how far a straight arm's fist
-  reaches past its wrist, for a thrust) and "steps" (a foot picked up over
-  the ground it crosses).
+  reaches past its wrist, for a thrust), "steps" (a foot picked up over
+  the ground it crosses) and "off_from_shoulder" (the empty hand and its elbow
+  placed from this body's own shoulder; `clips/blocking.py` sets it when the
+  poses say where a "free" arm goes, and springs swing it there).
 - `clips/<set>.py`: the specs, one file per weapon or set.
 - `clips/blocking.py`: what sets blocked from whole-body poses share (the bare
   hands' and the one-handed blade's): the fighting stance, a pose written as

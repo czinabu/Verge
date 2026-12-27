@@ -59,6 +59,114 @@ def placed(chest: tuple, stance: dict, at: tuple, blade: tuple) -> tuple:
 	return into(at), into(blade)
 
 
+def turned(chest: tuple, stance: dict, v: tuple) -> tuple:
+	"""A way in the chest's own frame turned out into the actor's: the other
+	way round from `placed`."""
+	yaw, pitch, roll = (a + b for a, b in zip(tuple(chest) + (0.0,) * (3 - len(chest)), stance["chest"]))
+	x, y, z = v
+	c, s = math.cos(roll), math.sin(roll)
+	x, y = x * c + y * s, y * c - x * s
+	c, s = math.cos(pitch), math.sin(pitch)
+	y, z = y * c - z * s, z * c + y * s
+	c, s = math.cos(yaw), math.sin(yaw)
+	return (x * c + z * s, y, z * c - x * s)
+
+
+# The free arm of a one-handed weapon ("free" in a pose: which way the upper
+# arm and the forearm go, in the chest's frame, or with `FOE` after them as the
+# fighter faces, for a hand held at the foe whatever way the chest is) hangs from a shoulder that the
+# blow throws about, so it is swung and not placed: each half is drawn to
+# where the pose has it by a spring, the forearm's the looser, so the elbow
+# goes first, the hand trails it, runs on a little and comes back. Placed by
+# keys it stood still in the air between them while the body turned (Caleb:
+# the off hand has to look natural and fluid).
+# (How fast each follows, radians a second, and how much of its swing it
+# keeps to itself.)
+FOE = "foe"
+UPPER_SPRING = (27.0, 0.85)
+FORE_SPRING = (21.0, 0.62)
+# Frames the arm sets out before the pose it goes to, for what it trails by.
+FREE_LEAD = 1.6
+FREE_SLICES = 6
+# The upper arm, and the elbow to the middle of the hand, of the arm the
+# keyer scales to each body's (`keyer.ABSOLUTE_ARM`).
+FREE_UPPER, FREE_FORE = 0.25, 0.305
+
+
+def _norm(v) -> tuple:
+	far = math.sqrt(sum(c * c for c in v)) or 1.0
+	return tuple(c / far for c in v)
+
+
+def _between(a, b, t: float) -> tuple:
+	return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def _across(v, way) -> tuple:
+	"""What of `v` is square to `way`."""
+	along = sum(a * b for a, b in zip(v, way))
+	return tuple(a - b * along for a, b in zip(v, way))
+
+
+def _free_arm(poses: list, frames: int, stance: dict, loops: bool) -> dict:
+	"""The free arm's tracks, a key a frame, from its shoulder (the spec's
+	"off_from_shoulder")."""
+	poses = [(p[0], dict(p[1], free=placed(p[1]["chest"], stance, *p[1]["free"][:2])) if len(p[1]["free"]) > 2 else p[1]) + tuple(p[2:])
+			for p in poses]
+	eases = {"linear": lambda t: t, "in": lambda t: t ** 1.5, "out": lambda t: 1.0 - (1.0 - t) ** 1.5,
+			"out2": lambda t: 1.0 - (1.0 - t) ** 2, "inout": lambda t: t * t * (3.0 - 2.0 * t)}
+
+	def asked(frame: float, what: str, part=None) -> tuple:
+		for a, b in zip(poses, poses[1:]):
+			if frame <= b[0]:
+				t = eases[b[2]](max(frame - a[0], 0.0) / (b[0] - a[0]))
+				one, two = (p[1][what] if part is None else p[1][what][part] for p in (a, b))
+				return _between(tuple(one) + (0.0,) * (3 - len(one)), tuple(two) + (0.0,) * (3 - len(two)), t)
+		last = poses[-1][1][what] if part is None else poses[-1][1][what][part]
+		return tuple(last) + (0.0,) * (3 - len(last))
+
+	def wanted(frame: float, lead: float) -> list:
+		ahead = (frame + lead) % frames if loops else min(frame + lead, frames)
+		return [_norm(turned(asked(frame, "chest"), stance, _norm(asked(ahead, "free", part)))) for part in (0, 1)]
+
+	at = wanted(0.0, 0.0)
+	going = [(0.0, 0.0, 0.0), (0.0, 0.0, 0.0)]
+	shown = []
+	for lap in range(2 if loops else 1):
+		shown = [list(at)]
+		for i in range(frames * FREE_SLICES):
+			dt = 1.0 / (30.0 * FREE_SLICES)
+			goal = wanted((i + 1) / FREE_SLICES, FREE_LEAD)
+			for part, (quick, own) in enumerate((UPPER_SPRING, FORE_SPRING)):
+				going[part] = tuple(v + (quick * quick * (g - x) - 2.0 * own * quick * v) * dt
+						for v, g, x in zip(going[part], goal[part], at[part]))
+				at[part] = _norm(tuple(x + v * dt for x, v in zip(at[part], going[part])))
+			if (i + 1) % FREE_SLICES == 0:
+				shown.append(list(at))
+	# Home exactly by the last frame, where the next clip starts.
+	home = shown[0] if loops else wanted(frames, 0.0)
+	settle = max(frames * 0.35, 3.0)
+	tracks = {"off": [], "off_elbow": [], "off_shoulder": []}
+	for frame, (upper, fore) in enumerate(shown):
+		t = min(max((frame - frames + settle) / settle, 0.0), 1.0)
+		t = t * t * (3.0 - 2.0 * t)
+		off_by = [tuple(h - s for h, s in zip(home[part], shown[-1][part])) for part in (0, 1)]
+		upper, fore = (_norm(tuple(v + o * t for v, o in zip(way, by))) for way, by in zip((upper, fore), off_by))
+		# The way the elbow folds: the thumb is on that side of the forearm.
+		fold = _across(fore, upper)
+		meant = wanted(frame, 0.0)
+		fold = _norm(_between(_across(meant[1], meant[0]), fold, min(math.sqrt(sum(c * c for c in fold)) / 0.35, 1.0)))
+		thumb = _norm(_across(tuple(a - 0.9 * b for a, b in zip(fold, upper)), fore))
+		elbow = tuple(FREE_UPPER * c for c in upper)
+		hand = tuple(e + FREE_FORE * c for e, c in zip(elbow, fore))
+		bow = _norm(tuple(a - 0.05 * b for a, b in zip(_across(elbow, _norm(hand)), fold)))
+		tracks["off"].append((frame, hand, thumb, fore, "linear"))
+		tracks["off_elbow"].append((frame, tuple(h * 0.5 + b * 0.6 for h, b in zip(hand, bow)), "linear"))
+		(x, y, z), _ = placed(asked(frame, "chest"), stance, hand, hand)
+		tracks["off_shoulder"].append((frame, (min(max((-z - 0.05) * 0.6, -0.22), 0.26), min(max((y + 0.12) * 0.5, -0.03), 0.25), 0.0), "linear"))
+	return tracks
+
+
 def _feet(stance: dict, chest: float, pelvis: float) -> dict:
 	"""How the feet pivot under hips turned by a blow: the back one drives up
 	on its ball as they come round over the lead one, which pivots as they go
@@ -108,6 +216,8 @@ def clip(name: str, frames: int, marks: dict, poses: list, stance: dict = STANCE
 		frame, at, ease = entry[:3]
 		fists = entry[3] if len(entry) > 3 else ease
 		for channel, value in at.items():
+			if channel == "free":
+				continue
 			if channel.endswith("_by_head"):
 				by_head.setdefault(channel.split("_")[0], []).append((frame, value + (0.0,), fists))
 				continue
@@ -131,6 +241,9 @@ def clip(name: str, frames: int, marks: dict, poses: list, stance: dict = STANCE
 	spec = {"name": name, "frames": frames, "marks": marks, "keys": keys, "arm_reach": 0.985, "soft_reach": 0.93,
 			"keyed_elbows": True, "loose_fist": 1.0, "knees_follow": True, "knee_out": 0.12, "tuck": 0.2,
 			"feet_flat": True, "by_head": by_head, "soft_wrist": 8.0, "wrist_most": 20.0, "fit_body": True}
+	if "free" in poses[0][1]:
+		keys.update(_free_arm(poses, frames, stance, "loop" in marks))
+		spec["off_from_shoulder"] = True
 	spec.update(more)
 	if spec.pop("picks_feet_up", False):
 		spec["steps"] = _picked_up(keys, marks.get("hit", marks.get("beat", 0)))

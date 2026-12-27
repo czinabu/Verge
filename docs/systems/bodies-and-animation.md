@@ -575,7 +575,8 @@ date in the same PR.
   each hit on the body it lands on (`Actor.hit_mark`, packed by
   `Actor._mark_hit`): where it landed (a headshot is the head, under
   `HIT_STOMACH_SHARE` of the eyes' height the stomach, high and off the
-  middle a shoulder, else the chest), which way it came from (the
+  middle a shoulder, else the chest; a melee blow by the side it is swung
+  from, melee.md), which way it came from (the
   shooter, else the hit's place) and how hard (a share of full health, in
   four steps), under a count that changes with every hit. A hit with no
   place (the cold, a storm) or one a guard took marks nothing, and a
@@ -1027,8 +1028,10 @@ date in the same PR.
   past it (`WeaponArm._soft_reach`), except the weapon arm through the cut
   itself (`_cutting`, from the swing's lead to well past the hit), which
   drives out as far as the cut takes it so its path keeps the edge
-  leading, and an empty off hand held up as a
-  guard closes into a loose fist (`guard_curl`), never a flat open palm.
+  leading, and the empty hand a clip swings, which goes as far out as it is
+  keyed (beside a one-handed blade, axe or knife: `melee.md`, "The empty hand
+  beside a one-handed weapon"). Any other empty off hand held up as a guard
+  closes into a loose fist (`guard_curl`), never a flat open palm.
   A weapon hand asked for right in front of the face (a backhand's windup
   drawn across the chin) is taken down under it (`WeaponArm._clear_of_face`,
   a zone in the eyes' frame, `face_clear_*`, eased at every edge), so the
@@ -1511,9 +1514,42 @@ third person bend the same.
   never flips over between frames; when that twist is all that is wrong,
   the forearm and hand are turned about the forearm's length and nothing
   is laid again (`_pass_twist`).
+- Arms with a blade or nothing in them, and every leg, are laid whole
+  (`JointLimits.free_arms`, `_solve_arm`, `_solve_leg`; Caleb: "the arm and
+  elbow are twitchy and bending like they are dislocated"). The way above
+  has no answer when the pose itself is one no arm can take, and left it
+  broken. Here the hand or foot stays put and the elbow or knee goes to the
+  place round the line to it that costs least (`_lay_cost`): how far the upper
+  arm is turned in its socket, how far the wrist is wrung once the forearm has
+  rolled, how deep the elbow is in the trunk or its armor (`trunk_depth`), how
+  far that is from where the pose had it and from where it was a frame ago.
+  - Where it goes is eased (`Elbow`): it speeds up only so much a frame and
+    what it is behind is given back over the next few, so it swings across and
+    never leaps. So do the forearm's roll and the wrist's turn.
+  - An elbow doesn't cross to the other side for a pose only a little better
+    (`arm_far`, `arm_far_cost`): it would swing through poses no arm can take
+    and back a moment later. If a clip makes one want to, mend the clip.
+  - A weapon for both hands stays the way the clip swings it, whatever the
+    arms need (`WeaponArm.haft_way`, `_hold_shown`); carried off by a wrist
+    brought back into its range, a spear's thrust left with the point up. Each
+    fist turns round the handle as far as its wrist needs (`_round_haft`), and
+    is put back on it once the wrist is in range (`_hold_fist`). The weapon hand
+    is laid first: where its arm is too short, the weapon comes with it and the
+    off hand follows. That fist may lean on the handle only so far
+    (`haft_lean`), and a wrung wrist counts for more than that (`haft_wrung`).
+  - Of two ways round a handle as good as each other, a fist keeps the one it
+    has (`haft_stay`): without that the katana's main hand swapped between them
+    in a held guard, its wrist going right round on the way.
+  - A weapon for one hand still goes with the hand.
+  - A gun's arms and a dead body's keep the older way above: `WristEase` has
+    already seen to a gun's wrists.
+  - `tests/natural_body_tests.gd` reads every melee weapon a tick at a time off
+    the body as shown: no elbow off its hinge, no wrist wrung, no upper arm
+    turned past its socket, no arm shaking while a weapon is only carried, both
+    hands on the handle.
 - Then every limited bone is clamped into its range, and every bone but
   the hips keeps its length (a foot pushed off the end of its shin is put
-  back). An arm (`holds`) still past its range after it was laid is left
+  back). A gun's arm (`holds`) still past its range after it was laid is left
   as it is and only reported, since turning a shoulder, elbow or hand
   would take what it holds off its grip or aim: that is a hook to fix
   (as the wrists on a gun below are), not a clamp to lean on.

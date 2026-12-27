@@ -458,12 +458,17 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			if spec.get("hands_from_shoulder", False):
 				pos = Vector(_from_blender(arm.matrix_world.inverted() @ vb.bone_world(arm, "UpperArm." + s).translation)) \
 						+ pos * arm_scale
+			# "off_from_shoulder": the same for the empty hand alone (a free arm
+			# swung by `blocking._free_arm`), so its elbow is the pole's to say.
+			swung = s == "L" and spec.get("off_from_shoulder", False)
+			if swung:
+				pos = Vector(_from_blender(arm.matrix_world.inverted() @ vb.bone_world(arm, "UpperArm.L").translation)) + pos * arm_scale
 			with_head = Vector()
 			if key in by_head:
 				along, up = sample_point(by_head[key], frame).to_tuple()[:2]
 				gone = head - head_home
 				with_head = Vector((gone.x * along, gone.y * up, gone.z * along))
-			pos = pos + with_head + fit_hand
+			pos = pos if swung else pos + with_head + fit_hand
 			grip.translation = arm.matrix_world @ to_blender(pos)
 			wrist = grip @ grip_in_wrist[s].inverted()
 			# The wrist never past `ARM_REACH` of the arm's length from the
@@ -484,11 +489,13 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 			if pole_key in keys:
 				# The elbow runs a little ahead of the hand, so it leads the
 				# cut and the forearm follows.
-				pole_at = sample_point(keys[pole_key], frame + ELBOW_LEAD)
+				pole_at = sample_point(keys[pole_key], frame if swung else frame + ELBOW_LEAD)
+				if swung:
+					pole_at = Vector(_from_blender(arm.matrix_world.inverted() @ vb.bone_world(arm, "UpperArm.L").translation)) + pole_at * arm_scale
 				if spec.get("hands_from_shoulder", False):
 					pole_at = Vector(_from_blender(arm.matrix_world.inverted() @ vb.bone_world(arm, "UpperArm." + s).translation)) \
 							+ pole_at * arm_scale
-				poles[s].location = arm.matrix_world @ to_blender(pole_at + with_head + fit_elbow[s])
+				poles[s].location = arm.matrix_world @ to_blender(pole_at if swung else pole_at + with_head + fit_elbow[s])
 		for s in ("R", "L"):
 			fk = "foot_" + s
 			if fk in keys:
