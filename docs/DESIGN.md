@@ -4608,7 +4608,7 @@ driven. Speeds are cruise and boost in m/s.
 
 | Machine | Type | Crew | Job | Weakness | First numbers |
 | --- | --- | --- | --- | --- | --- |
-| Comet | Motorbike | 1 | The fastest machine, on a road | Rough ground, banks over 25 degrees, tight turns | 30 / 40, 180 health |
+| Comet | Motorbike | 1 | The fastest machine, on a road | Rough ground, banks over 25 degrees, tight turns | 30 / 40, 180 health (built; 70% of that off roads) |
 | Outrider | Motorbike | 2 | A sidecar whose passenger fires a mounted gun from cover | Wide, slower, stays flat in turns, no gun on its left | 22 / 27, 320 health |
 | Husky | Motorbike | 1 | A ski and a track: holds its line on Frostline's snow and ice | Slow on dry ground | 25 / 33 on snow, 19 / 25 dry, 220 health |
 | Javelin | Hoverbike | 1 | The fastest way over open ground with no road | Very fragile, turns wide | 28 / 38, 130 health |

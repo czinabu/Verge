@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-27: New vehicles for launch, one at a time: the Comet road bike, the Outrider sidecar, the Husky snow bike and the Javelin hoverbike (DESIGN.md section 8, "New machines").
+- 2026-12-27: New vehicles for launch, one at a time: the Comet road bike is built (#814); next the Outrider sidecar, the Husky snow bike and the Javelin hoverbike (DESIGN.md section 8, "New machines").
 - 2026-12-27: Ship flight brought up to the newest Kiru Gate (Neon Trench's new name); rules in `docs/systems/ships.md`.
 - 2026-12-26: Pressure and finishing blows: parries and clean hits wear an enemy's guard, and any melee weapon finishes a broken one (ideas 1 and 2 of the Sifu comparison).
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
@@ -49,6 +49,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-27: #814 the Comet, a road-racing motorbike: fastest on roads, found at Ashfront's strongpoints (Claude).
 - 2026-12-27: Concept sheets for the new bikes, hoverbikes, rovers, mechs and aircraft, in the project folder `vehicle-concepts/concepts/` (Gemini).
 - 2026-12-25: #794 the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword (melee rework, piece 3) (Claude).
 - 2026-12-25: The Stilled Engine's way into the Coil Galleries no longer looks sealed by a wall of ice.

@@ -108,10 +108,14 @@ const VEHICLE_RIM_TABLE := [
 	{"id": "bike_scrapper", "weight": 1.0},
 ]
 const VEHICLE_SITE_TABLE := [
-	{"id": "bike_scrapper", "weight": 60.0},
-	{"id": "bike_raider", "weight": 25.0},
+	{"id": "bike_scrapper", "weight": 50.0},
+	{"id": "bike_raider", "weight": 20.0},
+	{"id": "bike_comet", "weight": 15.0},
 	{"id": "rover_warden", "weight": 15.0},
 ]
+## How far from the middle of a supply road still counts as on it, in metres:
+## the packed bed and a wheel's width of shoulder either side.
+const ROAD_REACH := 4.0
 
 ## The two armies that fight over the field, and each other. Most of each
 ## army are soldiers with rifles, and one in a few of those is a heavy with
@@ -536,6 +540,10 @@ func prepare_map() -> void:
 func starter_loadout() -> Array[String]:
 	return ["rifle_scrap", "blade_scrap", "pistol_service", "jetpack_mk1", "plate_light", "visor_scav",
 			"field_dressing"]
+
+
+func on_road(pos: Vector3) -> bool:
+	return MapScript._road_distance(Vector2(pos.x, pos.z)) <= ROAD_REACH
 
 
 func roll_loot(source: String, rng: RandomNumberGenerator) -> Array[String]:

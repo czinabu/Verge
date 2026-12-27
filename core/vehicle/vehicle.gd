@@ -101,6 +101,10 @@ var full_turn_speed := 6.0
 var aero_turn := 0.0
 var gravity := 20.0
 var max_fall_speed := 50.0
+## Share of its top speed left on rough ground: a world's open ground
+## (`Terrain`) away from its roads (`WorldDef.on_road`). Floors, decks and
+## roads are always smooth. 1 for a machine that does not care.
+var rough_speed := 1.0
 ## The steepest ground it can drive up, in degrees. Steeper is a wall.
 var max_slope := 40.0
 ## Wheels (and a hover's cushion) keep to the ground over a crest (a dune's
@@ -127,14 +131,18 @@ var rider_lean := 0.8
 ## `steer_seen`): a bike's rider drops the hips to the inside and rolls the
 ## back over. 0 sits upright in the seat.
 var rider_hang := 0.0
+## How far the rider's feet turn back toward level on the pegs, 0 to 1 (view
+## only): pegs set back behind the hips lay the shins flat, and a foot square
+## to its shin would then stand on its toes.
+var rider_foot_level := 0.0
 ## Where the rider lands when getting off, relative to the vehicle.
 var exit_offset := Vector3(1.4, 0.1, 0.0)
 var body_color := Color(0.85, 0.45, 0.15)
 ## How far the body leans into a turn at full speed, in radians. A bike leans
 ## in; a heavy body rolls a little the other way (negative).
 var lean_amount := 0.35
-## The collision box of anything but the bike (the bike has its capsule),
-## width, height and length, standing on the ground.
+## The collision box, width, height and length, standing on the ground (a bike
+## has a capsule of that length instead).
 var body_size := Vector3(0.7, 0.72, 2.0)
 ## Tonnes, for what thin ice bears (`WorldDef.ice_holds`) and how hard a
 ## bump with another vehicle throws each one (`_bump_vehicle`).
@@ -649,7 +657,7 @@ func _build_body() -> void:
 		# A capsule lying along the bike rolls over kerbs and ramp lips.
 		var shape := CapsuleShape3D.new()
 		shape.radius = 0.35
-		shape.height = 2.0
+		shape.height = body_size.z
 		col.shape = shape
 		col.rotation.x = PI / 2.0
 		col.position.y = 0.36
@@ -1997,7 +2005,7 @@ func _drive(throttle: float, steer: float, boosting: bool, hand: bool, delta: fl
 	# Each wheel shot out drags it back and pulls it to that side.
 	var wheels := wheel_share()
 	steer = clampf(steer + wheel_drag(), -1.0, 1.0)
-	var top := (boost_speed if boosting else max_speed) * _laden(laden_speed) * wheels
+	var top := (boost_speed if boosting else max_speed) * _laden(laden_speed) * wheels * _rough_share()
 	var surface := _surface_grip()
 	# A slick surface gives the wheels less to push and brake against.
 	var push := accel * _laden(laden_accel) * surface * wheels
@@ -2105,6 +2113,23 @@ func _surface_grip() -> float:
 			return 1.0
 		_world = raid.world
 	return clampf(_world.surface_grip(global_position), 0.2, 1.0)
+
+
+## Share of its top speed the ground under it leaves (`rough_speed`): all of
+## it on a road, a floor or a deck. Only a machine that minds pays for the
+## look down, a ray a tick while it is ridden.
+func _rough_share() -> float:
+	if rough_speed >= 1.0 or hovers or rider == null:
+		return 1.0
+	var from := global_position + Vector3.UP * 0.5
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 1.5, Actor.LAYER_WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or not hit.collider is Terrain:
+		return 1.0
+	if _world == null:
+		var raid := Raid.of(self)
+		_world = raid.world if raid != null else null
+	return 1.0 if _world != null and _world.on_road(global_position) else rough_speed
 
 
 func _place_rider() -> void:

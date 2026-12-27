@@ -968,6 +968,14 @@ func surface_grip(_pos: Vector3) -> float:
 	return planet_grip
 
 
+## Whether a point on the world's open ground (`Terrain`) is on a road, where a
+## road machine keeps its speed (`Vehicle.rough_speed`). Run on every machine
+## that simulates a ride, so answer from the map's fixed layout. A world with
+## no roads has none.
+func on_road(_pos: Vector3) -> bool:
+	return false
+
+
 ## What a footstep on the open ground at `pos` sounds like (`Footsteps`):
 ## ground slick enough to be ice (`surface_grip` under half) is hard,
 ## anywhere else the world's own `footsteps`, or its planet's. View only.
