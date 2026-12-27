@@ -3496,7 +3496,12 @@ func _simulate_weapons(delta: float) -> void:
 		if gun and _reload_ask > 0.0:
 			gun.start_reload()
 			_reload_ask = 0.0
-		if not wings_block(weapon):
+		if gun != null and vehicle != null and vehicle.has_method("gun_stopped") and vehicle.call("gun_stopped", self):
+			# A mounted gun at the end of its arc.
+			weapon.drop_aim()
+			if cmd.primary_pressed:
+				notice.emit("The gun does not turn that far")
+		elif not wings_block(weapon):
 			if fire_safe:
 				_handle_input_safe(weapon, delta)
 			else:

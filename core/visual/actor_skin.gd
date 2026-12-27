@@ -7828,15 +7828,18 @@ func _update_ride() -> void:
 			and locomotion.ride == vehicle and float(vehicle.get("airborne_time")) <= 0.0
 	locomotion.ride_foot_down = move_toward(locomotion.ride_foot_down, 1.0 if stopped else 0.0,
 			foot_down_rate * get_process_delta_time())
-	var free := _in_hand == null and _plan.is_empty() and not phone_busy()
+	# A gun on its own mount is held by its bars, like handlebars.
+	var on_mount := _in_hand != null and _in_hand.visual == null and _in_hand.has_meta("mounted")
+	var free := (_in_hand == null or on_mount) and _plan.is_empty() and not phone_busy()
 	locomotion.ride_hands = Vector2(1.0, 1.0 if free else 0.0)
 	# A gun in hand is held out toward the aim, where it would be on foot.
-	var gun := _in_hand as Gun
+	var gun := _in_hand as Gun if not on_mount else null
 	locomotion.ride_gun_wrist = null
 	if gun != null and _plan.is_empty():
 		var aim := Basis(Vector3.RIGHT, actor.cmd.pitch)
 		locomotion.ride_gun_wrist = actor.global_transform * (Actor.HAND_REST + aim * ride_gun_wrist)
-	locomotion.ride_turn = clampf(wrapf(actor.global_rotation.y - vehicle.global_rotation.y, -PI, PI), -ride_head_turn, ride_head_turn)
+	locomotion.ride_turn = clampf(wrapf(actor.global_rotation.y - vehicle.global_rotation.y
+			- float(vehicle.call("seat_turn", actor)), -PI, PI), -ride_head_turn, ride_head_turn)
 
 
 ## Where the model goes while riding, in the actor's frame: facing along the

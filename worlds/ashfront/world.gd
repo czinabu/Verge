@@ -111,6 +111,7 @@ const VEHICLE_SITE_TABLE := [
 	{"id": "bike_scrapper", "weight": 50.0},
 	{"id": "bike_raider", "weight": 20.0},
 	{"id": "bike_comet", "weight": 15.0},
+	{"id": "bike_outrider", "weight": 12.0},
 	{"id": "rover_warden", "weight": 15.0},
 ]
 ## How far from the middle of a supply road still counts as on it, in metres:

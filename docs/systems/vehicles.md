@@ -84,12 +84,12 @@ date in the same PR.
   (`tests/vehicle_bodies_tests.gd`). About 20 draws a Scrapper, 18 a
   Raider.
   The Comet wears "racer", its own Blender model (`Verge_Comet.glb`, built by
-  `tools/blender/vehicles/comet.py`; "street" without the file). Both Blender
+  `tools/blender/vehicles/comet.py`; "street" without the file). The Blender
   bikes are put together by `VehicleModel._own_bike` and share their
   materials, part builder and exporter in `tools/blender/vehicles/bikekit.py`:
   the next one is a script there, a file, and a few constants. A material's
   tint never reaches the `.glb`, so a colour is baked into the picture
-  (`comet.py` `_paint`), and the exporter strips the colour profile Blender
+  (`bikekit.py` `_paint`), and the exporter strips the colour profile Blender
   puts in a JPEG, which Godot cannot read.
 - The Comet (`bike_comet`) is the road bike: the fastest machine on a road,
   a floor or a deck (30 m/s, boost 40) and slower than the Scrapper anywhere
@@ -103,6 +103,30 @@ date in the same PR.
   sold. A bike's capsule is as long as its `body_size` (2 m by default).
   `tests/bike_comet_tests.gd`; pictures: `visual_check.tscn -- <dir>
   --comet-only` (`--ride <id>` for another vehicle).
+- The Outrider (`bike_outrider`, `model` "sidecar") is a bike and a tub on a
+  third wheel, for two: 22 m/s, boost 27, 320 health, about 1.8 m wide. It
+  never leans or puts a foot down like a "bike", but throws its riders in a
+  crash like one (`throws_off`). Its Blender model (`Verge_Outrider.glb`,
+  `tools/blender/vehicles/outrider.py`) has its origin midway between the bike
+  and the tub, so the driver sits left of it, and its third wheel is
+  `Wheel_Side`. Found at Ashfront's strongpoints, never sold.
+  - The passenger's seat is a gunner's with a gun the machine carries: the
+    seat's "arc" (degrees right of straight ahead, least and most: -20 to 90).
+    The model's "GunMount" turns with their aim and the "Gun" on it tips
+    (`Vehicle._pose_mount`, view only); the held `Gun` has no `visual`, its
+    shots are drawn from the model's "Muzzle" (the "drawn_muzzle" meta), and
+    the gunner's hands stay on its bars (`Pillion.posed_grips`) while "swivel"
+    of the turn goes to their hips. Aimed past the arc the gun follows as far
+    as it goes and holds its fire (`Vehicle.gun_stopped`, asked in
+    `Actor._simulate_weapons` on every machine), with a line saying why.
+    A shot still leaves the gunner's eyes, like any other.
+  - The seat's "shield" is a box that stops shots and turns with the gun
+    (`Vehicle.hull_hit`), up to just under the gunner's eyes: their head shows,
+    and nothing covers their left or back. `hull_boxes` (any vehicle may have
+    them) are the boxes a shot strikes when one would not fit: the bike, the
+    tub and the third wheel's guard, so the driver is as open as on any bike.
+  - `tests/bike_outrider_tests.gd`; pictures: `visual_check.tscn -- <dir>
+    --outrider-only`.
 - A rider bent far forward over pegs set back: `rider_foot_level` turns the
   feet back toward level (0 leaves them square to the shins), and the lift
   that keeps a slung gun off an upright rider's back fades with the lean
