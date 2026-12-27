@@ -49,7 +49,6 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
-- 2026-12-27: The Outrider, a sidecar motorbike for two whose passenger fires a turning gun from behind a shield (Claude).
 - 2026-12-27: #814 the Comet, a road-racing motorbike: fastest on roads, found at Ashfront's strongpoints (Claude).
 - 2026-12-27: Concept sheets for the new bikes, hoverbikes, rovers, mechs and aircraft, in the project folder `vehicle-concepts/concepts/` (Gemini).
 - 2026-12-25: #794 the katana, spear, hammer, axes and knife each get a stance, blocks, string and finisher of their own, and the hammer fights like a great sword (melee rework, piece 3) (Claude).
