@@ -243,7 +243,7 @@ python3 tools/perf_gate/perf_gate.py --godot <godot> --base <older checkout> --h
 godot --headless --fixed-fps 60 --path . res://tests/feel_bench.tscn   # how each rig answers, in numbers
 godot --headless --fixed-fps 60 --path . res://tests/anim_bench.tscn -- --kits blade   # how smoothly the body moves between poses: snaps, foot slide, first answer, per move and weapon
 godot --headless --fixed-fps 60 --path . res://tests/duel_bench.tscn   # how each enemy type fights a reference player (DESIGN.md "Enemy balance")
-godot --headless --fixed-fps 60 --path . res://tests/ship_bench.tscn   # how each ship flies in space, beside Neon Trench's own formulas
+godot --headless --fixed-fps 60 --path . res://tests/ship_bench.tscn   # how each ship flies in space, in numbers
 godot --headless --path . res://tests/gun_bench.tscn   # every gun's time to kill by range and armor (DESIGN.md "Gun roles")
 godot --headless --fixed-fps 60 --path . res://tests/flak_bench.tscn   # the flak launcher against someone flying each rig, beside the other guns (DESIGN.md "Gun roles")
 godot --path . res://tests/equip_bench.tscn -- --walk   # what an equip costs in the base, and whether you keep moving
