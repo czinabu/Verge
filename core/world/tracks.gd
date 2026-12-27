@@ -11,8 +11,9 @@ extends RefCounted
 ## cell in the order they were made (oldest first), which is also the order
 ## of their ids, so a server can send a cell's new marks by the last id sent.
 
-## What made a mark: a left or right foot, or a ground vehicle's wheels.
-enum Kind { LEFT, RIGHT, TREAD }
+## What made a mark: a left or right foot, a ground vehicle's wheels, or
+## a snow machine's one wide belt.
+enum Kind { LEFT, RIGHT, TREAD, BELT }
 
 ## Metres along a side of a cell.
 const CELL := 24.0
@@ -138,6 +139,6 @@ static func pack(marks: Array, now: float) -> PackedFloat32Array:
 ## Adds packed marks (see `pack`), aged from the clock `now`.
 func unpack(data: PackedFloat32Array, now: float) -> void:
 	for k in range(0, data.size() - 5, 6):
-		var kind := clampi(int(data[k + 4]), 0, Kind.TREAD)
+		var kind := clampi(int(data[k + 4]), 0, Kind.BELT)
 		var age := clampf(data[k + 5], 0.0, lifetime)
 		add(Vector3(data[k], data[k + 1], data[k + 2]), data[k + 3], kind, now - age)

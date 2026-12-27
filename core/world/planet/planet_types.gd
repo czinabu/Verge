@@ -189,7 +189,7 @@ static func glacier() -> PlanetType:
 		{"kind": "boulder", "per_ha": 3.0, "size": Vector2(0.8, 3.0), "max_slope": 0.6},
 		{"kind": "shard", "per_ha": 1.2, "size": Vector2(1.5, 5.0), "max_slope": 0.35, "low": -1.0},
 	]
-	t.rules = {"cold": 1.2, "surface_grip": 0.55, "shot_carry": 1.3}
+	t.rules = {"cold": 1.2, "surface_grip": 0.55, "shot_carry": 1.3, "snow": true}
 	t.footsteps = "snow"
 	t.dust = Color(0.92, 0.95, 1.0)
 	return t

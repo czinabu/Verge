@@ -92,7 +92,11 @@ static func _breaking(t: Node) -> void:
 	# The bike driven into the open hole sinks, light as it is.
 	var hole: Vector3 = raid.ice_holes[0][0]
 	bike.global_position = hole + Vector3(0, 0.3, 0)
-	var sank := func() -> bool: return raid.vehicles.size() == 1
+	# Asked by id: the valley has Huskies of its own parked in it, and a sunk one is freed.
+	var bike_id := bike.get_instance_id()
+	var sank := func() -> bool:
+		return not raid.vehicles.any(func(v: Variant) -> bool: return is_instance_valid(v) and v.get_instance_id() == bike_id) \
+				and shore in raid.vehicles
 	await _wait(t, sank, 120)
 	t.check(sank.call() and raid.ice_holes.size() == 1, "anything driven into the open hole sinks")
 	# The holes go over the wire and come back the same.

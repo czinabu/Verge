@@ -75,6 +75,7 @@ and add a row for each new source.
 | `assets/vehicles/verge/Verge_Scrapper.glb` | Scrapper off-road enduro motorcycle (`Verge_Scrapper.glb`, 13 parts, procedural PBR materials in Blender) | Project Verge (`tools/blender/vehicles/scrapper.py`) | CC0 1.0 | Original project work |
 | `assets/vehicles/verge/Verge_Comet.glb` | Comet road-racing motorcycle (`Verge_Comet.glb`, 9 parts, procedural PBR materials in Blender) | Project Verge (`tools/blender/vehicles/comet.py`) | CC0 1.0 | Original project work |
 | `assets/vehicles/verge/Verge_Outrider.glb` | Outrider sidecar motorcycle (`Verge_Outrider.glb`, 7 parts, procedural PBR materials in Blender) | Project Verge (`tools/blender/vehicles/outrider.py`) | CC0 1.0 | Original project work |
+| `assets/vehicles/verge/Verge_Husky.glb` | Husky snow bike (`Verge_Husky.glb`, 7 parts, procedural PBR materials in Blender) | Project Verge (`tools/blender/vehicles/husky.py`) | CC0 1.0 | Original project work |
 | `assets/props/debris/`, `assets/props/scans/`, `assets/props/rocks/cliff_*.glb` | Battlefield debris (21 meshes), set pieces (19 meshes), and stratified cliff outcrops (3 meshes), textured via shared CC0 maps in `assets/textures/` | Project Verge (`tools/blender/props/build_props.py`, `build_cliffs.py`) | CC0 1.0 | Original project work |
 
 ## Sounds

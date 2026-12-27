@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-27: New vehicles for launch, one at a time: the Comet road bike (#814) and the Outrider sidecar are built; next the Husky snow bike and the Javelin hoverbike (DESIGN.md section 8, "New machines").
+- 2026-12-27: New vehicles for launch, one at a time: the Comet road bike (#814), the Outrider sidecar (#815) and the Husky snow bike are built; next the Javelin hoverbike (DESIGN.md section 8, "New machines").
 - 2026-12-27: Ship flight brought up to the newest Kiru Gate (Neon Trench's new name); rules in `docs/systems/ships.md`.
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
 - 2026-12-25: Frostline's beacon sign-out cut from 20 s to 10 s.

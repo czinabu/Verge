@@ -127,6 +127,27 @@ date in the same PR.
     tub and the third wheel's guard, so the driver is as open as on any bike.
   - `tests/bike_outrider_tests.gd`; pictures: `visual_check.tscn -- <dir>
     --outrider-only`.
+- The Husky (`bike_husky`, body "sled") is the snow bike: a ski and a track,
+  25 m/s (boost 33) on snow and ice and 19 (boost 25) anywhere else, 220
+  health. Two stats make it, and any vehicle may have them: `snow_grip` (0.95)
+  is the grip it keeps where the ground is snow, however slick the world says
+  it is (`_surface_grip`), and `dry_speed` (0.76) is the share of its top
+  speed left off the snow (`_dry_share`). A world says where its snow is with
+  `WorldDef.on_snow`: a planet type's "snow" rule, never where it is sheltered
+  (the Engine's floors). Sand is not snow.
+  - Its model (`Verge_Husky.glb`, `tools/blender/vehicles/husky.py`; the
+    scrambler without the file) has no front wheel: the ski, its post and the
+    bars are `ForkFront`. The belt is still, and its lugs are drawn in four
+    places a quarter of their spacing apart (`Belt_0` to `Belt_3`, under
+    "Belt", whose "spacing" meta `Vehicle` reads), one shown at a time as it
+    rolls (`_turn_parts`): one draw, and no bones. A tracked machine to come
+    can do the same.
+  - View only: past `snow_spray_from` with a rider it throws snow up behind it
+    (`_throw_snow`, `Look.snow_spray`, one draw, made the first time). Its
+    trail is one belt-wide line without gaps (`frostline.md`, Tracks).
+  - Parked at three places in Frostline (`frostline.md`), never sold.
+    `tests/bike_husky_tests.gd`; pictures: `visual_check.tscn -- <dir>
+    --husky-only` (Test Range), and with `--snow` in Frostline.
 - A rider bent far forward over pegs set back: `rider_foot_level` turns the
   feet back toward level (0 leaves them square to the shins), and the lift
   that keeps a slung gun off an upright rider's back fades with the lean

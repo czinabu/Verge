@@ -519,6 +519,25 @@ func _ready() -> void:
 			"max_health": 320.0, "small_arms_share": 0.6},
 			"Sidecar motorbike for two. Whoever rides in the tub fires a mounted gun from behind a shield. "
 			+ "It is wide and slower than the other bikes, and the gun does not reach its left side.")
+	# The Husky, a snow bike (DESIGN.md section 8, "New machines"): a ski in
+	# front and a track behind. On snow and ice it keeps its grip (`snow_grip`)
+	# where wheels slide, and it is quicker there than the Scrapper; anywhere
+	# dry it drags (`dry_speed`) and is the slowest bike. Common enough for
+	# Frostline, which gives no rare gear. Its seat, bars and boards are where
+	# its model has them (`tools/blender/vehicles/husky.py`).
+	register("bike_husky", "Husky", Rarity.UNCOMMON, 900, ["vehicle"],
+			{"body": "sled", "max_speed": 25.0, "boost_speed": 33.0, "accel": 13.0, "turn_rate": 2.0,
+			"full_turn_speed": 6.0, "brake_decel": 28.0, "max_slope": 40.0, "snow_grip": 0.95, "dry_speed": 0.76,
+			"lean_amount": 0.3, "rider_lean": 0.25, "rider_hang": 0.3, "steer_view_angle": 0.3, "stand_lean": 0.05,
+			"seat_offset": Vector3(0.0, 0.06, 0.2), "seat_point": Vector3(0.0, 0.9, 0.2),
+			"grip_points": [Vector3(-0.34, 1.14, -0.36), Vector3(0.34, 1.14, -0.36)] as Array[Vector3],
+			"peg_points": [Vector3(-0.27, 0.385, -0.02), Vector3(0.27, 0.385, -0.02)] as Array[Vector3],
+			"cargo_points": [Vector3(0.0, 0.64, 1.02)] as Array[Vector3],
+			"body_size": Vector3(0.7, 0.72, 2.5), "contact_span": Vector2(0.0, 0.92),
+			"body_color": Color(0.7, 0.61, 0.47), "footprint": Vector3(1.3, 1.4, 3.1), "watch_recharge": 14.0,
+			"max_health": 220.0, "small_arms_share": 0.6},
+			"Snow bike with a ski and a track. It holds its line on snow and ice where wheels slide. "
+			+ "On dry ground it drags and is slower than any other bike.")
 	# The rest of the agreed roster (DESIGN.md section 8). `max_health` and
 	# the rest of the damage stats are `Vehicle`'s (its "Damage").
 	# `watch_recharge` is the watch's wait after one is thrown (heavier is

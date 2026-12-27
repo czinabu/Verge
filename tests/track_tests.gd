@@ -97,6 +97,24 @@ static func _laid_down(t: Node) -> void:
 	var wheels := raid.tracks.near(bike.global_position, 8.0).filter(func(m: Array) -> bool:
 		return int(m[3]) == Tracks.Kind.TREAD)
 	t.check(wheels.size() >= 3, "a ground vehicle leaves wheel tracks (%d)" % wheels.size())
+	# A snow machine's belt leaves one line with no gaps, however fast it goes.
+	var sled := raid.spawn_vehicle("bike_husky", bike.global_position + Vector3(6, 0, 0), 0.0)
+	sled.set_physics_process(false)
+	for k in 4:
+		raid._track_belt(sled)
+		sled.global_position.z += 3.3
+		sled.global_position.y = float(raid.map.call("ground_height", sled.global_position.x, sled.global_position.z))
+	var belt := raid.tracks.near(sled.global_position, 20.0).filter(func(m: Array) -> bool:
+		return int(m[3]) == Tracks.Kind.BELT)
+	belt.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var gap := 0.0
+	for k in range(1, belt.size()):
+		gap = maxf(gap, absf((belt[k][1] as Vector3).z - (belt[k - 1][1] as Vector3).z))
+	t.check(belt.size() > 9 and gap < Raid.BELT_STEP * 1.1, "a belt's line is unbroken at 33 m/s (%d marks, %.2f m apart)" % [belt.size(), gap])
+	var copy := Tracks.new()
+	copy.unpack(Tracks.pack(belt, raid.clock), raid.clock)
+	t.check(copy.near(sled.global_position, 20.0).all(func(m: Array) -> bool: return int(m[3]) == Tracks.Kind.BELT),
+			"and reaches a client as one")
 	# A client is sent only the marks near it.
 	var near := raid.tracks.near(me.global_position, SEND_RANGE)
 	t.check(not near.is_empty() and raid.tracks.near(Vector3(x, 0, -200.0), SEND_RANGE).is_empty(),

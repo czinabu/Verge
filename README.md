@@ -472,7 +472,7 @@ you have.
   It grows into the full-size vehicle where it lands (right click puts it
   back). It needs clear ground, or it jumps back to your watch. How long
   the watch waits depends on the vehicle: 12 seconds for the Scrapper bike,
-  14 for the Comet road bike, 20 for the Outrider sidecar,
+  14 for the Comet road bike and the Husky snow bike, 20 for the Outrider sidecar,
   10 for the Raider hoverbike, 30 for the Warden Rover, 60 for the Bulwark
   Mech and the Shrike jet. To pack one back, look at one nobody is riding,
   raise the watch and click. Toys on your watch go home when you sign out.
@@ -484,6 +484,9 @@ you have.
   The Outrider is a sidecar bike for two (22 m/s, boost 27): wide and flat in
   turns, and whoever rides in the sidecar fires a mounted gun from behind a
   shield, ahead and to the right but never past the driver.
+  The Husky is a snow bike with a ski and a track (25 m/s, boost 33 on snow
+  and ice): it holds its line where wheels slide, and is slow on dry ground.
+  Three stand parked in Frostline.
   The Raider is a two-seat hoverbike (26 m/s, boost 35): it drifts through
   turns and holds level over a short gap, and a passenger sits behind you.
   The rover, the mech and the jet are drivable too, still without their
