@@ -797,3 +797,10 @@ The view (each frame, on the main thread):
   snow it throws is one more draw (110 soft cards, gone past 90 m). Ridden, its
   look for snow (`Vehicle._dry_share`) is 4 µs a tick and `_throw_snow` 11 µs a
   frame. Not timed on the reference PC.
+- Dec 2026, the Javelin hoverbike, shown and hidden from the same camera on the
+  Test Range (Forward+ in software at 640x360, so compare only within this
+  entry): 15 draws and 9,800 triangles at 6 m, 8 and 5,400 at 36 m. The Raider
+  in the same run is 22 and 5,400, then 22 and 3,000; the Scrapper 36 and
+  15,700, then 16 and 5,800; the Comet 17 and 6,800, then 5 and 3,200; the
+  Husky 15 and 10,200, then 8 and 4,400. It adds nothing to a tick that the
+  Raider does not. Not timed on the reference PC.

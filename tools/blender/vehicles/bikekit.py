@@ -579,6 +579,36 @@ def _bolts(pb: Plates, at: list, out, size: float = 0.008) -> None:
 		pb.add_strut(p, p + way * 0.007, size, size * 0.8, "steel", segs=6)
 
 
+## Which way each side of `_shell` faces.
+OUTS = [(1, 0, 0.7), (1, 0, -0.3), (0, 0, -1), (-1, 0, -0.3), (-1, 0, 0.7), (0, 0, 1)]
+
+
+def _panel(pb: Plates, pts: list, key: str, out) -> None:
+	"""One flat plate over a dark face that may bend a little under it."""
+	pts = [Vector(p) for p in pts]
+	if len(pts) == 4:
+		a, b, c, d = pts
+		pb.solid([[a, b, c], [a, c, d]] if (a - c).length < (b - d).length else [[a, b, d], [b, c, d]], "gunmetal")
+	else:
+		pb.solid([pts], "gunmetal")
+	if key:
+		pb.clad(_flat(pts), key, out, gap=0.005, lift=0.011)
+
+
+def _shell(pb: Plates, secs: list, keys, under: str = "") -> None:
+	"""A six-sided hull through `secs` (y, half width, top, shoulder, bottom,
+	the share of the width its top keeps, and its bottom), front to back,
+	plated by `keys(section, side)`; "" leaves it dark."""
+	rings = [[Vector((hw * kt, y, t)), Vector((hw, y, e)), Vector((hw * kb, y, b)), Vector((-hw * kb, y, b)), Vector((-hw, y, e)), Vector((-hw * kt, y, t))]
+			for y, hw, t, e, b, kt, kb in secs]
+	for n, (a, b) in enumerate(zip(rings, rings[1:])):
+		for i in range(6):
+			j = (i + 1) % 6
+			key = under if i == 2 else keys(n, {0: "top", 4: "top", 1: "low", 3: "low", 5: "deck"}[i])
+			_panel(pb, [a[i], a[j], b[j], b[i]], key, OUTS[i])
+	pb.solid([rings[0], list(reversed(rings[-1]))], "gunmetal")
+
+
 def report(name: str, objs: list[bpy.types.Object]) -> None:
 	"""Prints the model's evaluated triangles and bounds."""
 	dg = bpy.context.evaluated_depsgraph_get()

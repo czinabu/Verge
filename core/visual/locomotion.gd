@@ -3223,6 +3223,13 @@ func _ride_pose() -> void:
 			var pose := skeleton.get_bone_global_pose(bone)
 			pose.origin += shift
 			skeleton.set_bone_global_pose(bone, pose)
+		# Lying along a hull the hips tip forward with the back, or the back
+		# would arch up off them.
+		var tip: float = _ride_on.get("rider_hip_tip") if "rider_hip_tip" in _ride_on else 0.0
+		if tip > 0.0:
+			var pose := skeleton.get_bone_global_pose(hips)
+			pose.basis = Basis(right, -tip * w) * pose.basis
+			skeleton.set_bone_global_pose(hips, pose)
 	# The lean is the whole back's, from the hips to the neck, whatever slouch
 	# the clip had: the back is turned to lie at `rider_lean` from upright.
 	var lean: float = float(_ride_on.get("rider_lean")) + ride_lurch

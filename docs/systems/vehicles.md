@@ -86,7 +86,7 @@ date in the same PR.
   The Comet wears "racer", its own Blender model (`Verge_Comet.glb`, built by
   `tools/blender/vehicles/comet.py`; "street" without the file). The Blender
   bikes are put together by `VehicleModel._own_bike` and share their
-  materials, part builder and exporter in `tools/blender/vehicles/bikekit.py`:
+  materials, part builder, plated shells and exporter in `tools/blender/vehicles/bikekit.py`:
   the next one is a script there, a file, and a few constants. A material's
   tint never reaches the `.glb`, so a colour is baked into the picture
   (`bikekit.py` `_paint`), and the exporter strips the colour profile Blender
@@ -148,6 +148,23 @@ date in the same PR.
   - Parked at three places in Frostline (`frostline.md`), never sold.
     `tests/bike_husky_tests.gd`; pictures: `visual_check.tscn -- <dir>
     --husky-only` (Test Range), and with `--snow` in Frostline.
+- The Javelin (`bike_javelin`, body "needle") is the solo hoverbike: 28 m/s
+  (boost 38) over any ground, so the fastest machine wherever there is no
+  road. It pays with the least health of any vehicle (130, which a test
+  holds), a turn far wider than the Raider's (`turn_rate` 1.4) and no second
+  seat or crate. Its model (`Verge_Javelin.glb`,
+  `tools/blender/vehicles/javelin.py`; the lancer without the file) has two
+  vanes ahead of the nose, which are its rudders and turn the way the bars do
+  ("Fin0", "Fin1"); the glow under its two pads and in the engine is hung on
+  in code. A hover's cushion is as long as its `body_size` (2.3 m at least).
+  - Its rider lies forward: `rider_hip_tip` (radians) tips the hips over with
+    the back, which would otherwise arch up off them, and `seat_offset` keeps
+    the actor's eyes at the lowered head. A rider's hits are still tested on
+    the upright capsule, so shots at the legs behind it strike the hull or
+    pass.
+  - Found parked at Ashfront's strongpoints, never sold.
+    `tests/bike_javelin_tests.gd`; pictures: `visual_check.tscn -- <dir>
+    --javelin-only` (`--views a,b` for a few, as for the Comet).
 - A rider bent far forward over pegs set back: `rider_foot_level` turns the
   feet back toward level (0 leaves them square to the shins), and the lift
   that keeps a slung gun off an upright rider's back fades with the lean

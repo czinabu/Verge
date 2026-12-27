@@ -40,6 +40,9 @@ extends RefCounted
 ##                         spine and fins at its tips.
 ##              lancer     a needle nose over a slung lift pod, two engine
 ##                         nacelles canted out behind.
+##              needle     our Blender-built solo hoverbike (the Javelin's): a
+##                         long thin hull on two lift pads, one big engine
+##                         behind, two vanes out in front.
 ##   car        a race track's own car (the Circuit class, `worlds/meridian`):
 ##              dart       an open-wheel single-seater: a needle nose on a
 ##                         wide front wing, the driver's head out of a
@@ -96,7 +99,7 @@ const WEAR := {"bike": 0.75}
 ## the one it gets when its item names none, or one this list lacks.
 const BODIES := {
 	"bike": ["scrambler", "street", "fighter", "junker", "enduro", "racer", "sled"],
-	"hoverbike": ["ducted", "pontoon", "manta", "lancer"],
+	"hoverbike": ["ducted", "pontoon", "manta", "lancer", "needle"],
 	"car": ["dart", "tourer"],
 }
 const WEAR_DEFAULT := 0.35
@@ -524,6 +527,45 @@ func _sled() -> Node3D:
 	root.add_child(belt)
 	# The beam hangs on the lamp under the screen.
 	var light := _box(Vector3(0.1, 0.036, 0.01), Vector3(0, 0.858, -0.922), lamp)
+	light.name = "Lamp"
+	root.add_child(light)
+	return root
+
+
+# --- The needle (the Javelin) -------------------------------------------------------
+
+const NEEDLE := "res://assets/vehicles/verge/Verge_Javelin.glb"
+## As built by `tools/blender/vehicles/javelin.py`: the bars turn on their
+## stem, and the two vanes ahead of the nose are its rudders, each on its own
+## post, so they turn the way the bars do.
+const NEEDLE_GRIPS: Array[Vector3] = [Vector3(-0.3, 0.99, -0.34), Vector3(0.3, 0.99, -0.34)]
+const NEEDLE_HEAD := Vector3(0, 0.9, -0.34)
+const NEEDLE_FOOT := Vector3(0, 0.4, -0.46)
+const NEEDLE_FIN := Vector3(0.4, 0.66, -1.43)
+## The undersides of its lift pads and the engine's bore, where the glow hangs.
+const NEEDLE_PADS: Array[Vector3] = [Vector3(0, 0.3, -0.8), Vector3(0, 0.3, 1.0)]
+const NEEDLE_BORE := Vector3(0, 0.85, 1.476)
+
+## The Javelin: a long thin hull on two lift pads, one big engine behind the
+## seat and a pair of vanes out in front. Without its file it is the lancer.
+func _needle() -> Node3D:
+	var root := _own_bike(NEEDLE, NEEDLE_GRIPS, NEEDLE_HEAD, NEEDLE_FOOT, 0.0)
+	if root == null:
+		return _lancer()
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		var vane := root.get_node("Fin_L" if i == 0 else "Fin_R") as Node3D
+		root.remove_child(vane)
+		var post := _pivot(root, "Fin%d" % i, Vector3(NEEDLE_FIN.x * side, NEEDLE_FIN.y, NEEDLE_FIN.z), Vector3.UP, 1.0)
+		_into(post, vane)
+		var pad := _cyl(0.17, 0.17, 0.012, NEEDLE_PADS[i], energy, Vector3.ZERO, 20)
+		pad.name = "Thruster%d" % i
+		root.add_child(pad)
+	var bore := _cyl(0.1, 0.1, 0.01, NEEDLE_BORE, energy, Vector3(PI / 2.0, 0, 0), 20)
+	bore.name = "Exhaust"
+	root.add_child(bore)
+	# The beam hangs on the lamp in the nose.
+	var light := _box(Vector3(0.05, 0.15, 0.01), Vector3(0, 0.722, -1.31), lamp)
 	light.name = "Lamp"
 	root.add_child(light)
 	return root
