@@ -1,7 +1,7 @@
 extends Node
-## How each ship flies in space, in numbers (docs/systems/ships.md), beside
-## what Neon Trench's own formulas give the same hull, and what a tick of it
-## costs.
+## How each ship flies in space, in numbers (docs/systems/ships.md), and what
+## a tick of it costs. That it flies as Kiru Gate does is held by
+## tests/ship_flight_tests.gd.
 ##
 ##   godot --headless --fixed-fps 60 --path . res://tests/ship_bench.tscn
 
@@ -56,33 +56,58 @@ func _profile(id: String) -> void:
 	var cmd := ActorCommand.new()
 	cmd.move.y = 1.0
 	var top := f.top_speed
-	var up := _until(f, cmd, func() -> bool: return f.velocity.length() > top * 0.95)
-	# Neon Trench: the throttle ramps 0.8 a second and thrust follows it at 115.
-	print("  assisted: 95%% of %.0f m/s in %.2f s (Neon Trench %.2f s)" % [top, up,
-			maxf(0.95 / f.throttle_rate, 0.95 * top / f.assist_accel)])
+	print("  throttle: 95%% of %.0f m/s in %.2f s" % [top, _until(f, cmd, func() -> bool: return f.velocity.length() > top * 0.95)])
 	_until(f, cmd, func() -> bool: return f.throttle >= 1.0)
 	cmd.sprint = true
 	var boosted := _until(f, cmd, func() -> bool: return f.velocity.length() > top * f.boost_mult * 0.95)
 	var fastest := f.velocity.length()
 	var ran := _until(f, cmd, func() -> bool: return f.boost_locked)
-	print("  boost: %.0f m/s in %.2f s, the cell lasts %.2f s (Neon Trench 3.33 s)" % [fastest, boosted, boosted + ran])
+	print("  boost: %.0f m/s in %.2f s, the cell lasts %.2f s" % [fastest, boosted, boosted + ran])
 	cmd.sprint = false
-	print("  boost refills in %.2f s (Neon Trench 6.25 s)" % _until(f, cmd, func() -> bool: return f.boost >= 100.0))
+	print("  boost refills in %.2f s" % _until(f, cmd, func() -> bool: return f.boost >= 100.0))
 	cmd.move.y = 0.0
-	print("  hands off: stops in %.2f s" % _until(f, cmd, func() -> bool: return f.velocity.length() < 1.0))
-	for share: float in [0.0, 0.5, 1.0]:
-		var rate := f.turn_rate * (lerpf(f.turn_still, f.turn_best_mult, share / f.turn_best) if share <= f.turn_best \
-				else 1.0 - f.turn_loss)
-		print("  full circle at %3d%% speed: %.2f s (Neon Trench %.2f s)" % [int(share * 100.0),
-				_turn_time(id, share, TAU), TAU / rate + 1.0 / f.turn_ease])
+	print("  hands off: down to %.0f m/s in %.2f s" % [top * f.turn_best,
+			_until(f, cmd, func() -> bool: return f.velocity.length() < top * f.turn_best + 1.0)])
+	cmd.rig_special_pressed = true
+	print("  brake: stopped from there in %.2f s" % _until(f, cmd, func() -> bool: return f.velocity.length() < 1.0))
+	cmd.rig_special_pressed = false
+	for share: float in [0.0, f.turn_best, 1.0]:
+		print("  full circle held at %3d%% speed: %.2f s" % [int(share * 100.0), _turn_time(id, share, TAU)])
+	_about_turn(id, false)
+	_about_turn(id, true)
 	f = _ship(id)
 	f.assisted = false
 	cmd.move.y = 1.0
-	print("  Newtonian: top speed in %.2f s (Neon Trench %.2f s)" % [
-			_until(f, cmd, func() -> bool: return f.velocity.length() >= top - 0.01), top / f.thrust_accel])
+	print("  Newtonian: top speed in %.2f s" % _until(f, cmd, func() -> bool: return f.velocity.length() >= top - 0.01))
 	cmd.move.y = 0.0
 	cmd.rig_special_pressed = true
 	print("  Newtonian: brakes from it in %.2f s" % _until(f, cmd, func() -> bool: return f.velocity == Vector3.ZERO))
+
+
+## Turning right round from top speed with the throttle held, plain or on the
+## drift: how long until the path has come round too, and what it cost.
+func _about_turn(id: String, drift: bool) -> void:
+	var f := _ship(id)
+	f.velocity = Vector3.FORWARD * f.top_speed
+	f.throttle = 1.0
+	var cmd := ActorCommand.new()
+	cmd.move.y = 1.0
+	var slowest := INF
+	var widest := 0.0
+	var turned := 0.0
+	for i in LIMIT:
+		var turning := turned < PI - 0.12
+		cmd.dash = drift and turning
+		cmd.aim_dir = f.aim_for(f.basis, Vector2.RIGHT) if turning else Vector3.ZERO
+		var nose := -f.basis.z
+		f.step(cmd, DT)
+		turned += nose.angle_to(-f.basis.z)
+		slowest = minf(slowest, f.velocity.length())
+		widest = maxf(widest, (-f.basis.z).angle_to(f.velocity))
+		if not turning and (-f.basis.z).angle_to(f.velocity) < 0.03:
+			print("  about turn%s: %.2f s, path up to %.0f degrees off the nose, slowest %.0f m/s" % [" on the drift" if drift else "",
+					(i + 1) * DT, rad_to_deg(widest), slowest])
+			return
 
 
 ## What the flight model costs a tick, on its own.

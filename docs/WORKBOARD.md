@@ -4,10 +4,11 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 **Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: stopped as of 2026-12-17; its work was handed to Claude (see below).
 
-**Last updated:** 2026-12-26. Keep it to about one page; one line per entry, newest first, dated.
+**Last updated:** 2026-12-27. Keep it to about one page; one line per entry, newest first, dated.
 
 ## In progress (Claude)
 
+- 2026-12-27: Ship flight brought up to the newest Kiru Gate (Neon Trench's new name); rules in `docs/systems/ships.md`.
 - 2026-12-26: Pressure and finishing blows: parries and clean hits wear an enemy's guard, and any melee weapon finishes a broken one (ideas 1 and 2 of the Sifu comparison).
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
 - 2026-12-25: Frostline's beacon sign-out cut from 20 s to 10 s.
@@ -23,7 +24,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 ## Waiting on Caleb
 
 - Half an hour on the reference PC to time third-person Ashfront (after #772), the Concourse's new sky, traffic and shops, and portal trips (#808).
-- Playtest the ship flight prototype (#730): does it feel like Neon Trench? (DESIGN.md section 16.)
+- Playtest the ship flight prototype again, now flying like the newest Kiru Gate: does it feel right? (DESIGN.md section 16.)
 - Playtest Frostline's beacon run (#774): its numbers are placeholders.
 - Review ideas needing a yes or no: a player kill gives one real item, the fallen Colossus as loot, army troops that fly, shorter portal trips.
 - Six Concourse and base lore notes invent or contradict canon Caleb has not settled.
