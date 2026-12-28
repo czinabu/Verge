@@ -450,8 +450,27 @@ date in the same PR.
   two-hander not carried across the body (`Look.is_carried`): it keeps its
   ready hold, the hilt in front of the body's middle where the off hand
   can close on it, and the off hand never leaves the hilt. With no handle
-  read off its shape, its off hand's place is a hand's width under the
-  table grip (`Look._melee_model`).
+  read off its shape, its off hand's place is by the pommel
+  (`Look._melee_model`).
+- Where a weapon is held, and what of it lands (Caleb's call: never an axe or
+  a hammer by the bottom of its haft, and the right end of every weapon does
+  the hitting). The hand's place is the fourth field of a `MELEE_MODELS` row,
+  metres up from the foot; `Look.haft_grip` takes it for a haft, while a hilt
+  is held right under its guard (`_fit_hands`).
+  - Axes: 0.26 of 0.95 m, a hand choked up with the haft's foot behind it.
+  - Hammer: 0.42 of 1.27 m, the left hand by the foot of the haft; the two
+    close on each other as the head comes round (`FOOT`, `CLOSED` in
+    `clips/hammer.py`), the way a sledge is swung.
+  - Katana: right hand under the guard, left at the foot of a 28 cm handle, a
+    palm between them (`BELOW` in `clips/katana.py`, the model's "off_grip").
+  - Spears: the rear hand at 0.45 of 1.8 m, the front one sliding along the
+    shaft ahead of it.
+  - Sword and hookblade: under the guard. Knife: reversed, a full fist.
+  A longer haft goes on below the hand, so the head stays as far past the hands
+  as the clip's `tip` and the item's `balance` say; move one and check all.
+  A clip's hit pose has the striking part on the line to the foe, not already
+  swept past it, and a reversed knife's stab names where its point goes
+  (`point` in `clips/knife.py`). `tests/melee_strike_tests.gd` checks both.
 - Fitted grips. A person's weapon hand closes round each melee model's own
   handle, not with the one fist every handle used to get (Caleb saw fingers
   through every handle). `tools/blender/make_grips.py` fits the fingers in

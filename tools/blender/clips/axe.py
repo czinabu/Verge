@@ -46,7 +46,7 @@ def pose(at=None, blade=None, base=None, **changes) -> dict:
 def clip(name: str, frames: int, marks: tuple, poses: list, **more) -> dict:
 	keys = ("windup_start", "lead", "hit", "follow_end", "ready")
 	return blocking.clip("Verge_Axe_" + name, frames, dict(zip(keys, marks)) if isinstance(marks, tuple) else marks, poses,
-			stance=STANCE, tip=0.66, hinged_legs=True, picks_feet_up=True, loose_fist=0.4, **more)
+			stance=STANCE, tip=0.59, hinged_legs=True, picks_feet_up=True, loose_fist=0.4, **more)
 
 
 _AT, _WAY = (0.28, -0.11, -0.25), (0.16, 0.84, -0.52)

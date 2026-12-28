@@ -22,6 +22,9 @@ What the poses are built on:
   thrown on its own.
 - **The hips go first**, then the chest, then the elbow, then the hand, and
   the point last: the blade is still behind the hand halfway to the hit.
+- **The blade is across the foe at the hit.** The keyed hit has the point
+  ahead of the chest, on the line to the foe, never already past it: what
+  meets them is the blade and not the hilt (`tests/melee_strike_tests.gd`).
 - **Nothing stops at the end.** The arm runs on past the hit slower and
   slower, and is on its way home before the swing's last frame ("follow_end"
   is short of the furthest pose), so a cut that nothing follows never hangs.
@@ -84,8 +87,8 @@ def clip(name: str, frames: int, marks: dict, poses: list, **more) -> dict:
 _R_LOAD = pose(arm=((0.80, -0.05, 0.20), (0.05, 0.92, -0.10), (-0.10, 0.75, 0.60)), shoulder=(-0.15, 0.20),
 		**FREE_LEADS, chest=(-0.32, 0.03, 0.04), pelvis=(-0.10, 0.0), hips=(0.03, -0.01, 0.04),
 		foot_R_turn=(0.0, -0.10))
-_R_HIT = pose(arm=((0.18, -0.02, -0.98), (-0.28, 0.02, -0.95), (-0.55, 0.28, -0.78)), shoulder=(0.30, 0.08), **FREE_THROWN,
-		chest=(0.50, -0.10, -0.02), pelvis=(0.25, 0.0), hips=(-0.02, -0.035, -0.09), foot_R_turn=(0.55, 0.35))
+_R_HIT = pose(arm=((0.24, 0.02, -0.97), (-0.06, 0.08, -0.99), (0.06, 0.26, -0.96)), shoulder=(0.30, 0.08), **FREE_THROWN,
+		chest=(0.28, -0.09, -0.02), pelvis=(0.22, 0.0), hips=(-0.02, -0.035, -0.09), foot_R_turn=(0.55, 0.35))
 _R_END = pose(_R_HIT, **FREE_FALLS, arm=((-0.18, -0.62, -0.76), (-0.72, -0.32, -0.60), (-0.78, -0.45, 0.10)), shoulder=(0.34, -0.04),
 		chest=(0.92, -0.17, -0.04), pelvis=(0.32, 0.0), hips=(-0.04, -0.05, -0.11), foot_R_turn=(0.70, 0.42))
 LIGHT_RIGHT = clip("Verge_Sword_Light_R", 28, {"windup_start": 0, "lead": 5, "hit": 8, "follow_end": 13, "ready": 28}, [
@@ -94,8 +97,8 @@ LIGHT_RIGHT = clip("Verge_Sword_Light_R", 28, {"windup_start": 0, "lead": 5, "hi
 	(6.6, pose(_R_LOAD, arm=((0.62, 0.22, -0.62), (0.22, 0.72, -0.62), (-0.05, 0.98, 0.10)), shoulder=(0.10, 0.18),
 			chest=(0.10, -0.03, 0.02), pelvis=(0.12, 0.0), hips=(0.0, -0.02, -0.03), foot_R_turn=(0.3, 0.15)), "in"),
 	(8, _R_HIT, "linear"),
-	(10, pose(_R_HIT, arm=((-0.02, -0.32, -0.94), (-0.58, -0.22, -0.78), (-0.86, -0.22, -0.45)), shoulder=(0.34, 0.02),
-			chest=(0.78, -0.15, -0.04), pelvis=(0.32, 0.0), hips=(-0.035, -0.045, -0.11), foot_R_turn=(0.68, 0.42)), "linear"),
+	(10, pose(_R_HIT, arm=((0.02, -0.28, -0.96), (-0.54, -0.18, -0.82), (-0.82, -0.18, -0.54)), shoulder=(0.34, 0.02),
+			chest=(0.74, -0.15, -0.04), pelvis=(0.32, 0.0), hips=(-0.035, -0.045, -0.11), foot_R_turn=(0.68, 0.42)), "linear"),
 	(14.5, _R_END, "out"),
 	(21, pose(arm=((0.10, -0.80, -0.58), (-0.40, 0.25, -0.88), (-0.62, 0.62, -0.48)), shoulder=(0.20, 0.0),
 			chest=(0.42, -0.08, -0.02), pelvis=(0.12, 0.0), hips=(-0.02, -0.02, -0.05), foot_R_turn=(0.4, 0.22)), "inout"),
@@ -106,8 +109,8 @@ LIGHT_RIGHT = clip("Verge_Sword_Light_R", 28, {"windup_start": 0, "lead": 5, "hi
 # high to the right.
 _L_LOAD = pose(arm=((-0.20, -0.42, -0.88), (-0.76, -0.04, -0.65), (-0.86, -0.08, 0.16)), shoulder=(0.42, 0.0), **FREE_FALLS,
 		chest=(0.88, -0.12, -0.03), pelvis=(0.22, 0.0), hips=(-0.04, -0.045, -0.02), foot_R_turn=(0.55, 0.30))
-_L_HIT = pose(arm=((0.06, 0.06, -0.99), (0.20, 0.26, -0.94), (0.36, 0.50, -0.78)), shoulder=(0.22, 0.08), **FREE_WIDE,
-		chest=(0.06, -0.07, 0.02), pelvis=(-0.12, 0.0), hips=(0.02, -0.03, -0.09), foot_L_turn=(-0.25, 0.10), foot_R_turn=(0.15, 0.12))
+_L_HIT = pose(arm=((-0.04, -0.02, -1.0), (-0.12, 0.12, -0.99), (-0.24, 0.24, -0.94)), shoulder=(0.26, 0.08), **FREE_WIDE,
+		chest=(0.28, -0.07, 0.02), pelvis=(-0.12, 0.0), hips=(0.02, -0.03, -0.09), foot_L_turn=(-0.25, 0.10), foot_R_turn=(0.15, 0.12))
 _L_END = pose(_L_HIT, **FREE_OPEN, arm=((0.74, 0.10, -0.62), (0.56, 0.76, -0.34), (0.40, 0.90, 0.10)), shoulder=(-0.05, 0.22),
 		chest=(-0.40, 0.03, 0.05), pelvis=(-0.26, 0.0), hips=(0.04, -0.01, -0.08), foot_L_turn=(-0.45, 0.18), foot_R_turn=(-0.05, 0.05))
 LIGHT_LEFT = clip("Verge_Sword_Light_L", 30, {"windup_start": 0, "lead": 7, "hit": 10, "follow_end": 15, "ready": 30}, [
@@ -155,8 +158,8 @@ OVERHEAD = clip("Verge_Sword_Overhead", 32, {"windup_start": 0, "lead": 7, "hit"
 _H_LOAD = pose(arm=((0.62, -0.42, 0.66), (-0.06, 0.34, -0.94), (-0.10, 0.04, -0.99)), shoulder=(-0.28, 0.06),
 		**FREE_POINTS, chest=(-0.50, 0.03, 0.03), pelvis=(-0.14, 0.0), hips=(0.03, -0.06, 0.08),
 		foot_R_turn=(-0.05, -0.25))
-_H_HIT = pose(arm=((0.12, -0.04, -0.99), (-0.10, 0.06, -0.99), (-0.04, 0.06, -1.0)), shoulder=(0.38, 0.08), **FREE_FLUNG,
-		chest=(0.62, -0.18, 0.0), pelvis=(0.34, 0.0), hips=(-0.03, -0.09, -0.17), foot_R_turn=(0.65, 0.55))
+_H_HIT = pose(arm=((0.24, -0.02, -0.97), (0.20, 0.12, -0.97), (0.30, 0.10, -0.95)), shoulder=(0.38, 0.08), **FREE_FLUNG,
+		chest=(0.50, -0.18, 0.0), pelvis=(0.34, 0.0), hips=(-0.03, -0.09, -0.17), foot_R_turn=(0.65, 0.55))
 HEAVY = clip("Verge_Sword_Heavy", 38, {"windup_start": 0, "lead": 13, "hit": 17, "follow_end": 23, "ready": 38}, [
 	(0, READY, "inout"),
 	(6, pose(_H_LOAD, arm=((0.62, -0.62, 0.10), (0.0, 0.52, -0.85), (-0.14, 0.45, -0.88)), shoulder=(-0.10, 0.06), chest=(-0.28, 0.01, 0.02),
@@ -165,7 +168,7 @@ HEAVY = clip("Verge_Sword_Heavy", 38, {"windup_start": 0, "lead": 13, "hit": 17,
 	(15.2, pose(_H_LOAD, arm=((0.52, -0.52, -0.45), (-0.12, 0.30, -0.95), (-0.08, 0.05, -1.0)), shoulder=(0.10, 0.06), chest=(0.18, -0.08, 0.02),
 			pelvis=(0.20, 0.0), hips=(0.0, -0.08, -0.07), foot_R_turn=(0.4, 0.3)), "in"),
 	(17, _H_HIT, "linear"),
-	(19.5, pose(_H_HIT, arm=((0.08, -0.06, -0.99), (-0.12, 0.04, -0.99), (-0.05, 0.04, -1.0)), chest=(0.72, -0.21, 0.0), hips=(-0.035, -0.10, -0.19)),
+	(19.5, pose(_H_HIT, arm=((0.22, -0.02, -0.97), (0.22, 0.12, -0.97), (0.36, 0.10, -0.93)), chest=(0.58, -0.21, 0.0), hips=(-0.035, -0.10, -0.19)),
 			"out"),
 	(25, pose(_H_HIT, **FREE_FALLS, arm=((0.18, -0.50, -0.85), (-0.16, 0.16, -0.97), (-0.12, 0.22, -0.97)), shoulder=(0.28, 0.04), chest=(0.50, -0.15, 0.0),
 			pelvis=(0.24, 0.0), hips=(-0.03, -0.07, -0.13), foot_R_turn=(0.5, 0.4)), "inout"),
@@ -185,7 +188,7 @@ OPENER = clip("Verge_Sword_Opener", 36, {"windup_start": 0, "lead": 10, "hit": 1
 	(10, _OP_LOAD, "out"),
 	(12.2, pose(_OP_LOAD, arm=((-0.20, -0.38, -0.90), (-0.48, 0.0, -0.88), (-0.60, -0.04, -0.80)), shoulder=(0.35, 0.02), chest=(0.55, -0.14, -0.01),
 			pelvis=(0.0, 0.0), hips=(-0.01, -0.07, -0.07), foot_L_turn=(-0.1, 0.05), foot_R_turn=(0.35, 0.2)), "in"),
-	(14, pose(_L_HIT, arm=((0.08, 0.08, -0.99), (0.22, 0.30, -0.93), (0.38, 0.54, -0.75)), chest=(0.0, -0.06, 0.03), pelvis=(-0.18, 0.0),
+	(14, pose(_L_HIT, arm=((-0.02, 0.0, -1.0), (-0.12, 0.14, -0.98), (-0.26, 0.26, -0.93)), chest=(0.26, -0.06, 0.03), pelvis=(-0.18, 0.0),
 			hips=(0.03, -0.04, -0.12)), "linear"),
 	(16.5, pose(_L_HIT, arm=((0.50, 0.10, -0.86), (0.70, 0.44, -0.56), (0.80, 0.60, -0.10)), shoulder=(0.02, 0.18), chest=(-0.34, 0.0, 0.05),
 			pelvis=(-0.30, 0.0), hips=(0.045, -0.02, -0.12), foot_L_turn=(-0.50, 0.22), foot_R_turn=(-0.05, 0.05)), "linear"),
@@ -201,7 +204,7 @@ OPENER = clip("Verge_Sword_Opener", 36, {"windup_start": 0, "lead": 10, "hit": 1
 # the front knee behind it.
 _F_LOAD = pose(arm=((0.78, 0.34, 0.42), (-0.05, 0.92, 0.32), (-0.08, 0.30, 0.95)), shoulder=(-0.22, 0.30), **FREE_POINTS,
 		chest=(-0.52, 0.12, 0.05), pelvis=(-0.14, 0.0), hips=(0.04, -0.02, 0.08), foot_R_turn=(-0.05, -0.25))
-_F_HIT = pose(_R_HIT, **FREE_FLUNG, arm=((0.18, 0.0, -0.98), (-0.26, -0.02, -0.96), (-0.50, 0.26, -0.82)), shoulder=(0.35, 0.08), chest=(0.62, -0.18, -0.02),
+_F_HIT = pose(_R_HIT, **FREE_FLUNG, arm=((0.26, 0.04, -0.96), (-0.06, 0.06, -0.99), (0.04, 0.26, -0.96)), shoulder=(0.35, 0.08), chest=(0.32, -0.18, -0.02),
 		pelvis=(0.34, 0.0), hips=(-0.03, -0.08, -0.14), foot_R_turn=(0.70, 0.50))
 FINISH = clip("Verge_Sword_Finish", 44, {"windup_start": 0, "lead": 14, "hit": 18, "follow_end": 25, "ready": 44}, [
 	(0, READY, "inout"),

@@ -1941,8 +1941,9 @@ func _place_weapon() -> void:
 	var model := melee.visual.get_node_or_null("Model")
 	var along: float = model.get_meta("off_grip", off_hand_at) if model != null else off_hand_at
 	if _hilt > 0.0 and _off_weight <= 0.0:
-		# Held ready in both hands: the off fist right under the weapon hand.
-		along = -Look.HAND_WIDTH
+		# Held ready in both hands: the off fist under the weapon hand, by the
+		# foot of a hilt long enough for both.
+		along = along if along < 0.0 else -Look.HAND_WIDTH
 	if _clip_both(melee):
 		along = lerpf(along, clip_slide, smoothstep(0.0, 1.0, clip_weight))
 	var handle := melee.visual.global_transform * Vector3(0.0, along, 0.0)

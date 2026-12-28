@@ -558,13 +558,13 @@ const GUN_GLOW := [
 ## hammer sideways through their swings). `melee_orientation_tests.gd`
 ## checks each face against the model's shape.
 const MELEE_MODELS := [
-	["hammer", "Verge_Hammer.glb", 1.15, 0.3, "telescope", "upright", Vector3(1, 0, 0)],
+	["hammer", "Verge_Hammer.glb", 1.27, 0.42, "telescope", "upright", Vector3(1, 0, 0)],
 	["knife", "Verge_Knife.glb", 0.5, 0.1, "blade", "knife", Vector3(1, 0, 0)],
-	["axe", "Verge_Axe.glb", 0.85, 0.12, "telescope", "upright", Vector3(1, 0, 0)],
-	["spear", "", 2.1, 0.75, "telescope", "upright", Vector3(1, 0, 0)],
+	["axe", "Verge_Axe.glb", 0.95, 0.26, "telescope", "upright", Vector3(1, 0, 0)],
+	["spear", "", 1.8, 0.45, "telescope", "upright", Vector3(1, 0, 0)],
 	["starter", "Verge_Sword.glb", 0.7, 0.085, "blade", "upright", Vector3(1, 0, 0)],
 	["hookblade", "Verge_Sword.glb", 0.9, 0.1, "blade", "upright", Vector3(1, 0, 0)],
-	["blade", "Verge_ArcBlade.glb", 1.2, 0.14, "blade", "katana", Vector3(1, 0, 0)],
+	["blade", "Verge_ArcBlade.glb", 1.28, 0.225, "blade", "katana", Vector3(1, 0, 0)],
 ]
 const DEFAULT_MELEE := ["", "Verge_Sword.glb", 1.15, 0.13, "blade", "upright", Vector3(1, 0, 0)]
 ## Melee weapons built for this game in Blender (`tools/blender/melee.py`),
@@ -6368,18 +6368,16 @@ func _melee_model(weapon: Weapon) -> Node3D:
 	model.transform = Transform3D(turn, Vector3.ZERO) * model.transform
 	holder.position.y = -pick[3]
 	var key := "%s@%.2f" % [pick[1], pick[2]]
-	# A long haft swung with both hands is held up it where the table says, so
-	# there is room for the off hand under the weapon hand (a hammer).
-	_fit_hands(holder, key, is_two_handed(weapon), pick[3] if is_two_handed(weapon) and pick[3] > HAND_WIDTH * 2.0 else -1.0)
+	_fit_hands(holder, key, is_two_handed(weapon), haft_grip(pick))
 	slim_handle(holder, key, path)
 	# The weapon hand closes round this handle with a grip fitted to it
 	# (`grip_clip`, `WeaponArm.use_grip`).
 	holder.set_meta("grip_clip", grip_name(pick[1], pick[2]))
 	if is_two_handed(weapon) and not holder.has_meta("off_grip"):
 		# No handle read off the shape (the katana's runs into its blade with
-		# no guard to mark it): the off hand closes a hand's width under the
-		# table grip, which sits `pick[3]` above the pommel.
-		holder.set_meta("off_grip", -minf(HAND_WIDTH, pick[3] - HAND_WIDTH * 0.3))
+		# no guard to mark it): the off hand closes by the pommel, which sits
+		# `pick[3]` under the weapon hand.
+		holder.set_meta("off_grip", -(pick[3] - HAND_WIDTH * 0.79))
 	var scrap := ItemDB.has_tag(weapon.item_id, "starter")
 	if scrap:
 		_scrap_bits(holder, _handles.get(key, {}), turn)
@@ -6391,6 +6389,13 @@ func _melee_model(weapon: Weapon) -> Node3D:
 			scrap_wear if scrap else (0.7 if weapon.item_id == "" else 0.3), _haft_fold(holder, key, pick),
 			not ItemDB.has_tag(weapon.item_id, "hammer"), map if ResourceLoader.exists(map) else "")
 	return holder
+
+
+## Where a hand closes on a haft: up it where the table says (an axe or a
+## hammer is never held by its foot), or -1 for a hilt, whose hand goes
+## under the guard (`_fit_hands`).
+static func haft_grip(pick: Array) -> float:
+	return pick[3] if pick[3] > HAND_WIDTH * 2.0 else -1.0
 
 
 ## How a melee model folds away (`_tech_melee`'s `fold`). A hafted model

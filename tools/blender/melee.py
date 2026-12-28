@@ -200,24 +200,24 @@ def sword():
 
 
 def arc_blade():
-	"""The Arc Blade (1.2 m, held at the hilt with both hands): a long
+	"""The Arc Blade (1.28 m, held at the hilt with both hands): a long
 	single edge on the outside of a gentle curve, a squared guard and a
-	long wrapped handle."""
+	28 cm wrapped handle, room for two fists with a palm between them."""
 	root = k.begin("Verge_ArcBlade")
-	g = 0.194
+	g = 0.279
 	cap = rod("Cap", 0.019, 0.0, 0.02, "Fitting", sides=8, squash=0.8, taper=0.85)
 	guard = k.side("Guard", [(-0.034, g), (0.04, g), (0.046, g + 0.006), (0.04, g + 0.013), (-0.034, g + 0.013),
 			(-0.04, g + 0.006)], 0.046, "Fitting", bevel=0.002)
 	collar = rod("Collar", 0.0145, g + 0.012, g + 0.03, "Fitting", sides=8, squash=0.7)
 	join("Hilt", [cap, guard, collar])
 	rod("Handle", 0.0175, 0.018, g, "Wrap", sides=8, squash=0.85)
-	for i in range(5):
+	for i in range(8):
 		z = 0.04 + i * 0.03
-		rod("Bind%d" % i, 0.0186, z, z + 0.012, "Wrap", sides=4, squash=0.85)
+		rod("Bind%d" % i, 0.018, z, z + 0.012, "Wrap", sides=4, squash=0.85)
 	# The blade: its middle line bows back (toward -X) as it rises, so the
 	# edge (+X) runs round the outside of the curve; the point sweeps up
 	# from the edge to the back.
-	b0, top = g + 0.024, 1.2
+	b0, top = g + 0.024, 1.28
 	steps = 16
 	spine, edge = [], []
 	for i in range(steps + 1):
@@ -260,42 +260,43 @@ def knife():
 
 
 def axe():
-	"""The Splitter Axe (0.85 m, one hand): a bearded bit on a forged
-	socket with a back spike, on a metal haft wrapped for the hand."""
+	"""The Splitter Axe (0.95 m, one hand): a bearded bit on a forged
+	socket with a back spike, on a metal haft wrapped past
+	where the hand closes (0.26 m up, `Look.MELEE_MODELS`)."""
 	root = k.begin("Verge_Axe")
 	rod("Pommel", 0.0225, 0.0, 0.03, "Fitting", sides=8, squash=0.85, taper=0.8)
-	rod("Grip", 0.0165, 0.025, 0.3, "Wrap", sides=8, squash=0.85)
-	rod("Haft", 0.015, 0.3, 0.84, "Fitting", sides=8, squash=0.85, taper=0.92)
-	rod("Ring", 0.0182, 0.3, 0.312, "Fitting", sides=8, squash=0.85)
-	k.side("Socket", [(-0.03, 0.69), (0.03, 0.69), (0.034, 0.83), (-0.032, 0.83)], 0.034, "Fitting", bevel=0.003)
-	k.side("Spike", [(-0.03, 0.735), (-0.096, 0.766), (-0.03, 0.795)], 0.016, "Fitting", bevel=0.002)
-	ground("Bit", [(0.02, 0.8), (0.07, 0.81), (0.14, 0.85), (0.16, 0.77), (0.15, 0.66), (0.12, 0.625), (0.085, 0.65),
-			(0.045, 0.72), (0.02, 0.72)], [2, 3, 4], 0.011, 0.022, holes=[[(0.06, 0.745), (0.09, 0.76), (0.085, 0.785), (0.058, 0.775)]])
+	rod("Grip", 0.0165, 0.025, 0.4, "Wrap", sides=8, squash=0.85)
+	rod("Haft", 0.015, 0.4, 0.94, "Fitting", sides=8, squash=0.85, taper=0.92)
+	rod("Ring", 0.0182, 0.4, 0.412, "Fitting", sides=8, squash=0.85)
+	k.side("Socket", [(-0.03, 0.79), (0.03, 0.79), (0.034, 0.93), (-0.032, 0.93)], 0.034, "Fitting", bevel=0.003)
+	k.side("Spike", [(-0.03, 0.835), (-0.096, 0.866), (-0.03, 0.895)], 0.016, "Fitting", bevel=0.002)
+	ground("Bit", [(0.02, 0.90), (0.07, 0.91), (0.14, 0.95), (0.16, 0.87), (0.15, 0.76), (0.12, 0.725), (0.085, 0.75),
+			(0.045, 0.82), (0.02, 0.82)], [2, 3, 4], 0.011, 0.022, holes=[[(0.06, 0.845), (0.09, 0.86), (0.085, 0.885), (0.058, 0.875)]])
 	return root
 
 
 def hammer():
-	"""The Breaker Hammer (1.15 m, both hands): a long haft with a wrapped
+	"""The Breaker Hammer (1.27 m, both hands): a long haft with a wrapped
 	grip and langets, and a heavy breaching head with a flat face toward
 	+X and vents down its sides."""
 	root = k.begin("Verge_Hammer")
 	rod("Pommel", 0.027, 0.0, 0.035, "Fitting", sides=8, squash=0.85, taper=0.82)
-	rod("Grip", 0.0195, 0.03, 0.46, "Wrap", sides=8, squash=0.85)
-	rod("Haft", 0.018, 0.46, 0.97, "Fitting", sides=8, squash=0.85)
-	for i, z in enumerate((0.46, 0.62)):
+	rod("Grip", 0.0195, 0.03, 0.58, "Wrap", sides=8, squash=0.85)
+	rod("Haft", 0.018, 0.58, 1.09, "Fitting", sides=8, squash=0.85)
+	for i, z in enumerate((0.58, 0.74)):
 		rod("Band%d" % i, 0.022, z, z + 0.014, "Fitting", sides=8, squash=0.85)
 	for s in (-1.0, 1.0):
-		k.side("Langet" + ("L" if s > 0 else "R"), [(-0.012, 0.84), (0.012, 0.84), (0.016, 0.96), (-0.016, 0.96)],
+		k.side("Langet" + ("L" if s > 0 else "R"), [(-0.012, 0.96), (0.012, 0.96), (0.016, 1.08), (-0.016, 1.08)],
 				0.006, "Fitting", y=s * 0.019, bevel=0.0015)
-	head = k.side("Head", [(-0.1, 0.96), (0.09, 0.96), (0.11, 0.98), (0.11, 1.13), (0.09, 1.15), (-0.1, 1.15),
-			(-0.115, 1.13), (-0.115, 0.98)], 0.1, "Edge", bevel=0.008, segments=2)
-	for z in (1.0, 1.04, 1.08):
+	head = k.side("Head", [(-0.1, 1.08), (0.09, 1.08), (0.11, 1.1), (0.11, 1.25), (0.09, 1.27), (-0.1, 1.27),
+			(-0.115, 1.25), (-0.115, 1.1)], 0.1, "Edge", bevel=0.008, segments=2)
+	for z in (1.12, 1.16, 1.2):
 		k.cut_box(head, (-0.07, -0.06, z), (0.05, -0.045, z + 0.02))
 		k.cut_box(head, (-0.07, 0.045, z), (0.05, 0.06, z + 0.02))
 		# Only the vents' floors, 5 mm down.
 		LIT.setdefault("Head", []).append(((-0.071, -0.0455, z - 0.001), (0.051, 0.0455, z + 0.021)))
-	k.side("Face", [(0.108, 0.975), (0.124, 0.985), (0.124, 1.125), (0.108, 1.135)], 0.092, "Fitting", bevel=0.004)
-	k.side("Back", [(-0.113, 0.99), (-0.13, 1.0), (-0.13, 1.11), (-0.113, 1.12)], 0.07, "Fitting", bevel=0.004)
+	k.side("Face", [(0.108, 1.095), (0.124, 1.105), (0.124, 1.245), (0.108, 1.255)], 0.092, "Fitting", bevel=0.004)
+	k.side("Back", [(-0.113, 1.11), (-0.13, 1.12), (-0.13, 1.23), (-0.113, 1.24)], 0.07, "Fitting", bevel=0.004)
 	return root
 
 

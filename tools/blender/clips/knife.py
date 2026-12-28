@@ -75,9 +75,11 @@ def _handle(chest: tuple, at: tuple, roll: float, lean: float) -> tuple:
 	return tuple(float(v) for v in thumb * math.cos(t) + fore * math.sin(t))
 
 
-def pose(at=None, roll=None, base=None, lean=20.0, **changes) -> dict:
+def pose(at=None, roll=None, base=None, lean=20.0, point=None, **changes) -> dict:
+	"""`point` says outright which way the blade points, as the fighter sees
+	it, for a stab as it goes in: there the point leads, not the forearm."""
 	base = base or READY
-	return blocking.holding(STANCE, base, at, None if at is None else _handle(changes.get("chest", base.get("chest")), at, roll, lean), **changes)
+	return blocking.holding(STANCE, base, at, None if at is None else tuple(-v for v in point) if point else _handle(changes.get("chest", base.get("chest")), at, roll, lean), **changes)
 
 
 def clip(name: str, frames: int, marks: tuple, poses: list, **more) -> dict:
@@ -119,9 +121,10 @@ LIGHT_LEFT = clip("Light_L", 26, (0, 5, 7.5, 12, 26), [
 	(0, READY, "inout"),
 	(2.6, pose((-0.22, -0.02, -0.42), 30, **RIBS, chest=(0.98, -0.08, 0.0), pelvis=(0.36, 0.0), hips=(-0.01, -0.06, 0.02)), "out"),
 	(5, pose((-0.42, -0.05, -0.32), 16, **BELLY, chest=(1.52, -0.12, -0.04), pelvis=(0.62, 0.0), hips=(-0.03, -0.12, 0.04)), "inout"),
-	(6.4, pose((-0.16, 0.03, -0.47), 60, **RIBS, chest=(0.80, -0.08, 0.0), pelvis=(0.10, 0.0), hips=(0.0, -0.10, -0.09), **PASSING), "in"),
-	(7.5, pose((0.15, 0.11, -0.54), 80, **WIDE, chest=(0.06, -0.03, 0.02), pelvis=(-0.28, 0.0), hips=(0.01, -0.06, -0.24), **PASS), "linear"),
-	(9.2, pose((0.41, 0.18, -0.36), 76, **WIDE, chest=(-0.34, 0.02, 0.04), pelvis=(-0.46, 0.0), hips=(0.03, -0.04, -0.28), **PASS), "linear"),
+	(6.4, pose((-0.24, 0.05, -0.42), point=(0.42, -0.40, -0.81), **RIBS, chest=(1.06, -0.08, 0.0), pelvis=(0.10, 0.0), hips=(0.0, -0.10, -0.09), **PASSING), "in"),
+	(7.5, pose((0.02, 0.17, -0.47), point=(0.42, -0.14, -0.90), **WIDE, chest=(0.60, -0.05, 0.02), pelvis=(-0.04, 0.0), hips=(0.01, -0.06, -0.24), **PASS), "linear"),
+	(8.4, pose((0.12, 0.18, -0.48), point=(0.50, -0.14, -0.85), **WIDE, chest=(0.40, -0.04, 0.02), pelvis=(-0.14, 0.0), hips=(0.01, -0.06, -0.26), **PASS), "linear"),
+	(10.2, pose((0.34, 0.18, -0.44), 78, **WIDE, chest=(-0.16, 0.02, 0.04), pelvis=(-0.46, 0.0), hips=(0.03, -0.04, -0.28), **PASS), "linear"),
 	(12.5, pose((0.47, 0.19, -0.26), 56, **WIDE, chest=(-0.62, 0.05, 0.06), pelvis=(-0.54, 0.0), hips=(0.04, -0.03, -0.27), **PASS), "out"),
 	(18.5, pose((0.33, 0.12, -0.34), 36, chest=(-0.30, 0.02, 0.02), pelvis=(-0.22, 0.0), hips=(0.02, -0.03, -0.12)), "inout"),
 	(26, READY, "out"),
@@ -134,7 +137,7 @@ OVERHEAD = clip("Overhead", 28, (0, 6, 8.5, 12.5, 28), [
 	(3, pose((0.34, 0.27, -0.22), 5, **REACH, chest=(-0.20, 0.08, 0.02), pelvis=(-0.10, 0.0), hips=(0.0, 0.04, 0.03)), "out"),
 	(6, pose((0.31, 0.42, -0.10), 0, **REACH, chest=(-0.34, 0.18, 0.04), pelvis=(-0.18, 0.0), hips=(0.0, 0.09, 0.03), **LIFTED), "inout"),
 	(7.4, pose((0.27, 0.32, -0.39), 0, **SLAP, chest=(0.08, 0.0, -0.04), pelvis=(0.04, 0.0), hips=(0.0, 0.01, -0.08), **COMING), "in"),
-	(8.5, pose((0.17, 0.05, -0.54), 0, **SLAP, chest=(0.34, -0.18, -0.08), pelvis=(0.16, 0.0), hips=(0.0, -0.08, -0.21), **STAMP), "linear"),
+	(8.5, pose((0.18, 0.24, -0.40), point=(-0.08, -0.62, -0.78), **SLAP, chest=(0.34, -0.18, -0.08), pelvis=(0.16, 0.0), hips=(0.0, -0.08, -0.21), **STAMP), "linear"),
 	(10.4, pose((0.24, -0.19, -0.46), 18, **HEART, chest=(0.18, -0.34, -0.04), pelvis=(0.10, 0.0), hips=(0.01, -0.17, -0.24), **STAMP), "linear"),
 	(13, pose((0.35, -0.24, -0.35), 34, **HEART, chest=(-0.08, -0.40, 0.02), pelvis=(0.0, 0.0), hips=(0.02, -0.21, -0.24), **STAMP), "out"),
 	(18, pose((0.30, 0.0, -0.38), 24, chest=(0.0, -0.18, 0.0), pelvis=(0.0, 0.0), hips=(0.0, -0.10, -0.13)), "inout"),
@@ -150,7 +153,7 @@ HEAVY = clip("Heavy", 38, (0, 10, 14, 20, 38), [
 	(7, pose((0.42, 0.28, 0.03), 0, **REACH, chest=(-0.90, 0.08, 0.05), pelvis=(-0.42, 0.0), hips=(0.04, -0.10, 0.14), **SAT), "linear"),
 	(10, pose((0.40, 0.34, 0.07), 0, **REACH, chest=(-1.02, 0.10, 0.06), pelvis=(-0.50, 0.0), hips=(0.04, -0.14, 0.17), **SAT), "out"),
 	(12.3, pose((0.35, 0.35, -0.29), 0, **SLAP, chest=(-0.20, 0.0, 0.0), pelvis=(-0.02, 0.0), hips=(0.01, -0.02, -0.11), **PASSING), "in"),
-	(14, pose((0.24, 0.12, -0.53), 0, **RIBS, chest=(0.54, -0.18, -0.16), pelvis=(0.38, 0.0), hips=(-0.05, -0.11, -0.32), **LONG_PASS), "linear"),
+	(14, pose((0.20, 0.24, -0.42), point=(-0.10, -0.62, -0.78), **RIBS, chest=(0.54, -0.18, -0.16), pelvis=(0.38, 0.0), hips=(-0.05, -0.11, -0.32), **LONG_PASS), "linear"),
 	(16, pose((-0.14, -0.05, -0.54), -8, **BELLY, chest=(1.10, -0.26, -0.12), pelvis=(0.66, 0.0), hips=(-0.02, -0.18, -0.36), **LONG_PASS), "linear"),
 	(20.5, pose((-0.44, -0.08, -0.32), -35, **BELLY, chest=(1.66, -0.24, -0.08), pelvis=(0.86, 0.0), hips=(-0.03, -0.21, -0.36), **LONG_PASS), "out"),
 	(26, pose((0.08, 0.02, -0.45), 14, chest=(0.66, -0.12, -0.02), pelvis=(0.34, 0.0), hips=(0.0, -0.10, -0.22), foot_R=(0.0, 0.03, -0.42), foot_L=(0.0, 0.0, 0.28)), "inout"),
@@ -186,9 +189,10 @@ FINISH = clip("Finish", 54, (0, 13, 17, 24, 54), [
 	(6.8, pose((0.02, -0.15, -0.50), 20, **RIBS, chest=(0.50, -0.24, 0.0), pelvis=(0.24, 0.0), hips=(0.02, -0.25, -0.07), **DUCK), "linear"),
 	(9.4, pose((-0.32, -0.14, -0.40), 36, **RIBS, chest=(1.20, -0.22, -0.02), pelvis=(0.54, 0.0), hips=(0.0, -0.26, -0.05), **DUCK), "linear"),
 	(13, pose((-0.42, -0.03, -0.31), 20, **BELLY, chest=(1.60, -0.16, -0.04), pelvis=(0.72, 0.0), hips=(-0.02, -0.24, 0.0), **DUCK), "out"),
-	(15.4, pose((-0.16, 0.08, -0.47), 62, **RIBS, chest=(0.84, -0.06, 0.0), pelvis=(0.08, 0.0), hips=(0.0, -0.12, -0.10), **PASSING), "in"),
-	(17, pose((0.14, 0.13, -0.56), 78, **WIDE, chest=(0.04, -0.06, 0.0), pelvis=(-0.32, 0.0), hips=(0.02, -0.07, -0.27), **LONG_PASS), "linear"),
-	(19, pose((0.44, 0.19, -0.30), 76, **WIDE, chest=(-0.42, 0.0, 0.04), pelvis=(-0.48, 0.0), hips=(0.03, -0.09, -0.32), **LONG_PASS), "linear"),
+	(15.4, pose((-0.24, 0.08, -0.42), point=(0.42, -0.36, -0.83), **RIBS, chest=(1.10, -0.06, 0.0), pelvis=(0.08, 0.0), hips=(0.0, -0.12, -0.10), **PASSING), "in"),
+	(17, pose((-0.10, 0.13, -0.46), point=(0.34, -0.22, -0.91), **WIDE, chest=(0.78, -0.07, 0.0), pelvis=(-0.04, 0.0), hips=(0.02, -0.07, -0.27), **LONG_PASS), "linear"),
+	(17.9, pose((-0.02, 0.14, -0.48), point=(0.44, -0.20, -0.87), **WIDE, chest=(0.60, -0.06, 0.0), pelvis=(-0.14, 0.0), hips=(0.02, -0.07, -0.29), **LONG_PASS), "linear"),
+	(19.6, pose((0.36, 0.19, -0.42), 78, **WIDE, chest=(-0.20, 0.0, 0.04), pelvis=(-0.48, 0.0), hips=(0.03, -0.09, -0.32), **LONG_PASS), "linear"),
 	(24, pose((0.50, 0.24, -0.16), 62, **WIDE, chest=(-0.58, 0.02, 0.05), pelvis=(-0.52, 0.0), hips=(0.04, -0.10, -0.32), **LONG_PASS), "inout"),
 	(29, pose((0.46, -0.10, 0.02), 30, **REACH, chest=(-0.92, -0.03, 0.04), pelvis=(-0.56, 0.0), hips=(0.04, -0.13, -0.20), **LONG_PASS), "in"),
 	(35, pose((0.44, -0.12, 0.03), 28, **REACH, chest=(-0.88, -0.03, 0.04), pelvis=(-0.52, 0.0), hips=(0.04, -0.13, -0.18), **LONG_PASS), "out"),
