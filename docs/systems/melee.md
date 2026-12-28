@@ -255,15 +255,15 @@ date in the same PR.
   screen, so a blow aimed low has to rise into the view as it lands: the
   body blow is keyed that way.
 - Combo feel (Caleb's Sifu-style spec, every melee weapon). A light
-  pressed during a recovery cancels it `light_cancel` (0.06 s) after the
-  strike lands (`MeleeWeapon._cancel_recovery`), so a string runs pose to
-  pose. Fists and one-handed weapons only: a two-hander's recovery is its
+  pressed during a string's first or second recovery cancels it once the
+  weapon's momentum is spent (`carry_through`, "Speed follows weight";
+  `MeleeWeapon._cancel_recovery`), so a string runs pose to pose. Fists and one-handed weapons only: a two-hander's recovery is its
   commitment and always runs out (`_past_impact_hold`, Caleb's call in the
-  combat plan). A dodge started in a recovery past that same impact hold
-  cuts it short too, light or heavy (`MeleeWeapon.on_dodge`, called by
+  combat plan). A dodge started in a recovery past the impact hold
+  (`light_cancel`, 0.06 s, whatever the weight) cuts it short too, light or heavy (`MeleeWeapon.on_dodge`, called by
   `Actor` as the dash starts; the weapon still waits out the dodge and its recovery),
   and the same two-hander rule applies. A dodge never takes back a windup:
-  a swing begun is thrown; the clips blend `blend_time` (0.06 s) between blows and
+  a swing begun is thrown; the clips blend `blend_time` (0.09 s) between blows and
   `settle_time` (0.22 s) back to ready; brief press-and-release holds under
   `MeleeClips.charge_heavy_from` preview the light a tap would bring instead
   of snapping briefly into the heavy clip (never the heavy's own first
@@ -289,14 +289,48 @@ date in the same PR.
   blow, a heavy and a staggering parry add `finisher_thump` (the
   "melee_heavy" voice pitched low and "impact_hard" pitched up as the
   snap). View only.
+- Speed follows weight (Caleb's call: "make sure the speed is reflective of
+  its weight so you cant spam and the enemy ai isnt spammy", with momentum,
+  air friction, wind-up and follow-through). `SwingWeight` works a blow out
+  as a weight on the end of an arm: driven round against the air into the
+  strike, then stopped by the same arm.
+  - An item's `weight` (kg, the number on its card), `balance` (metres past
+    the hands) and `face` (square metres through the air) give `draw`, the
+    least wind-up it could honestly show, and `carry`, how long its momentum
+    runs on. No weapon's `light_windup` may be under its draw nor its
+    `light_recover` under its carry (a test checks every item); give a new
+    weapon its three numbers and set the rest at or over what they say.
+  - However fast the button goes, the next light waits for the carry
+    (`MeleeWeapon.weigh`, `carry_through`). Hits land this far apart: fists
+    0.25 s, knife 0.27, sword 0.38, hook blade 0.40, katana 0.47, reed spear
+    0.48, axe 0.48, lancer spear 0.55, hammer 0.85. The shown follow-through
+    is at least as long.
+  - A string's third blow pays its whole recovery (x1.6), so the next string
+    starts 0.53 s (knife) to 1.23 s (hammer) after it. The guard still comes up
+    in any recovery and a one-hander can still roll out of it.
+  - A swing that meets nobody has nothing to stop it: `miss_carry` (1.5) times
+    the carry.
+  - Air is a small thing beside the weight, as it is in life; a broad head
+    loses a little speed to it and stops a little sooner.
+  - A string begun as a riposte never crushes a guard (`guard_crush`), or an
+    axe's paid a whole life for one parry.
+  - Enemies breathe: the pause is counted from the end of a swing's own
+    recovery (`BotBrain.swing_breath`, `kit_breath`), so a heavier weapon
+    swings less often, and a foe's recovery is no opening until it is over
+    (`_breath_left`; a stagger or a won parry still is). In a crowd one
+    enemy's swing at a person holds the others' back until `crowd_beat` after
+    it lands (`SquadBoard.may_swing`, `swing`, `stop_swing`); rival raiders
+    and bots fighting bots keep no turns.
+  Checks: `tests/swing_weight_tests.gd`.
 - Linked blows (Caleb's pick, "Link the blows": follow-ups come sooner, an
   impact slows the blade and never freezes it, and a strafed combo keeps
   alternating; defenders get less time to answer follow-ups).
   - Against a blade a string's first light shows all of its `light_tell`, its
-    second and third `chain_tell` (half) of it (`next_tell`). A sword's hits
-    come 0.28 s apart (0.38 before), a knife's 0.25, the fists' 0.23, an axe's
-    0.33. Never so little that a gap is under the 0.2 s parry window: a guard
-    raised 0.15 s after one hit has to parry the next. What keeps the whole
+    second and third `chain_tell` (half) of it (`next_tell`), whoever is in
+    front: a follow-up is no quicker against a gun. Never so little that a gap
+    is under the 0.2 s parry window. How far apart they land is the weapon's
+    weight ("Speed follows weight"): a guard raised 0.22 s after a sword's hit
+    has to parry the next. What keeps the whole
     tell: the light after a string's third (the defender's breath), a late cut
     (it is thrown to catch a guard, so it must be seen), and every light of a
     string begun as a riposte, or a parry's answer lands a third cut.

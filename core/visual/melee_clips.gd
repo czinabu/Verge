@@ -168,7 +168,7 @@ var home_rate := 36.0
 ## share), slower than a clip that something else takes over from.
 var relax_rate := 3.0
 ## Snappy between the blows of a combo, relaxed back into the stance.
-var blend_time := 0.06
+var blend_time := 0.09
 var settle_time := 0.22
 ## How much sooner than the rest an off hand is where the new clip has it on
 ## the shaft: carried back with the weapon hand at first, it went out and back
@@ -180,7 +180,7 @@ var again_time := 0.13
 ## none of it to all of it) spreads the way evenly over its time (`_drawn`).
 ## Run through as keyed, a linked blow's short windup threw the hand 50 cm in
 ## one tick (into a sword's overhead) and little in the next.
-var even_pace := Vector2(3.0, 7.0)
+var even_pace := Vector2(1.0, 3.0)
 ## How far into the heavy's windup a charge draws the blade, as a share of
 ## the windup, at a full charge, and the charge threshold before committing
 ## from light-windup preview to the heavy clip (eliminates tap-to-charge snap).

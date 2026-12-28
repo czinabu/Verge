@@ -92,6 +92,17 @@ var kick_chance := 0.25
 var pound_alone_chance := 0.15
 var ability_chance := 0.35
 var heavy_feint_chance := 0.15
+## The breath between a bot's swings, seconds past the end of the last one's
+## recovery (times `melee_tempo`; `kit_breath` after a string for a bot that
+## plays like a person). A heavier weapon's swing is longer, so its bearer
+## swings less often. Only a parry it won or a foe staggered lets it swing
+## sooner: a foe's own recovery no longer does, or two trading blows never
+## stopped (Caleb's call: the enemy is not spammy).
+var swing_breath := Vector2(0.7, 1.4)
+var kit_breath := Vector2(0.6, 1.0)
+## In a crowd, how long after a blow lands on a person before another's swing
+## may start (`SquadBoard.may_swing`).
+var crowd_beat := 0.5
 var string_chance := 0.25
 var string_rest_mult := 1.35
 ## In a string against a guard held up, how often it waits a beat and cuts
@@ -302,6 +313,10 @@ var _error_left := 0.0
 var _strafe_sign := 1.0
 var _strafe_left := 0.0
 var _melee_wait := 0.0
+## Seconds left of its own last swing and the breath after it.
+var _breath_left := 0.0
+## The person who faces its swing now (`SquadBoard.swing`), 0 for nobody.
+var _swing_at := 0
 ## A charge in progress: hold the attack button this much longer, then
 ## let go (a heavy turns by itself past `hold_time`).
 var _hold_left := 0.0
@@ -751,6 +766,10 @@ func at_errand() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if _swing_at != 0 and (actor.is_dead or actor.stagger_left > 0.0):
+		# Its swing was cut off: the next in the crowd need not wait it out.
+		SquadBoard.stop_swing(_swing_at, get_instance_id())
+		_swing_at = 0
 	if actor.is_dead:
 		_release()
 		return
@@ -1154,6 +1173,7 @@ func _lead(dist: float) -> Vector3:
 func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	var dist := _flat_dist(target.global_position)
 	_melee_wait = maxf(0.0, _melee_wait - delta)
+	_breath_left = maxf(0.0, _breath_left - delta)
 	_guard_delay = maxf(0.0, _guard_delay - delta)
 	_dash_wait = maxf(0.0, _dash_wait - delta)
 	if _hold_left > 0.0:
@@ -1223,14 +1243,14 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	# An opening: the foe is recovering from a swing, staggered, or this bot
 	# just parried. Strike now rather than wait out the tempo.
 	var opening := actor.riposte_left > 0.0 or target.stagger_left > 0.0 \
-			or (foe_blade != null and foe_blade.recover_progress() >= 0.0 and foe_blade.recover_progress() < 0.6)
+			or (_breath_left <= 0.0 and foe_blade != null and foe_blade.recover_progress() >= 0.0 and foe_blade.recover_progress() < 0.6)
 	# A foe stepping into its reach is met with a swing, as often as this
 	# bot reads a coming blow: walking in on a waiting blade has a price.
 	# Only a foe doing the stepping is met at once; when this bot is walking
 	# in too the swing comes a reaction later (`stop_hit_delay`), or two
 	# stepping in together would both swing on one tick and only clash.
 	var in_reach := dist <= blade.reach * 0.9
-	if duel and in_reach and not _foe_in_reach and _melee_wait > 0.0 \
+	if duel and in_reach and not _foe_in_reach and _melee_wait > 0.0 and _breath_left <= 0.0 \
 			and not (foe_blade != null and foe_blade.is_winding_up()) and _rng.randf() < guard_skill:
 		var to_me := actor.global_position - target.global_position
 		to_me.y = 0.0
@@ -1247,8 +1267,10 @@ func _attack_melee(cmd: ActorCommand, blade: MeleeWeapon, delta: float) -> void:
 	# so two walking in on each other do not both cross one line on the
 	# same tick; a gunner is struck as soon as it is in reach.
 	var strike_dist := blade.reach * (_strike_at if duel and not opening else 0.9)
-	if dist <= strike_dist and may_swing and _seen_time >= reaction_time and not blade.is_busy():
+	if dist <= strike_dist and may_swing and _seen_time >= reaction_time and not blade.is_busy() \
+			and _my_swing():
 		_start_attack(cmd, blade, opening)
+		_take_swing(blade)
 		return
 	# Between swings against a gun the guard stays up: rounds cost no held
 	# drain, and each one the guard stops is paid for on its own.
@@ -1397,17 +1419,39 @@ func _note_swing(kind: String) -> void:
 		_foe_swings.pop_front()
 
 
+## Whether nobody else's swing is on its way to its target (`crowd_beat`).
+## Bots that play like people, and fights between bots, keep no turns.
+func _my_swing() -> bool:
+	return uses_kit or not ration_attacks or not is_person(target) \
+			or SquadBoard.may_swing(target.get_instance_id(), get_instance_id(), Engine.get_physics_frames())
+
+
+## The swing just started is the one its target faces until it has landed.
+func _take_swing(blade: MeleeWeapon) -> void:
+	if uses_kit or not ration_attacks or not is_person(target):
+		return
+	var lands := blade.light_windup + blade.light_tell
+	if _hold_left > 0.0:
+		lands = _hold_left + blade.heavy_windup
+	_swing_at = target.get_instance_id()
+	SquadBoard.swing(_swing_at, get_instance_id(), Engine.get_physics_frames(), lands + crowd_beat)
+
+
 ## Picks the next swing: a light tap, a held heavy (likelier into a raised
 ## guard or a stagger), or a feint.
 func _start_attack(cmd: ActorCommand, blade: MeleeWeapon, opening: bool) -> void:
-	_melee_wait = _rng.randf_range(1.0, 1.7) * melee_tempo
+	_melee_wait = blade.light_windup + blade.light_recover \
+			+ _rng.randf_range(swing_breath.x, swing_breath.y) * melee_tempo
+	_breath_left = _melee_wait
 	_strike_at = _rng.randf_range(strike_at.x, strike_at.y)
 	if not blade.open_foe().is_empty():
 		cmd.primary_pressed = true
 		return
 	if uses_kit:
 		# A person chains the three-hit combo, then breathes.
-		_melee_wait = _rng.randf_range(0.3, 0.45) if blade.combo_step < 2 else _rng.randf_range(0.8, 1.2)
+		_melee_wait = _rng.randf_range(0.3, 0.45) if blade.combo_step < 2 \
+				else blade.light_windup + blade.light_recover * 1.6 + _rng.randf_range(kit_breath.x, kit_breath.y)
+		_breath_left = _melee_wait
 	# Against a blade the guard comes back up as soon as a swing is read
 	# (its own windup still holds it, and a charge is let go for it);
 	# against a gun a guard straight back up only costs the combo its pace.
@@ -1529,13 +1573,16 @@ func _try_dash_strike(cmd: ActorCommand, blade: MeleeWeapon, dist: float) -> boo
 		return false
 	if _seen_time < reaction_time or not actor.is_on_floor():
 		return false
-	if actor.stamina < blade.heavy_stamina + blade.dash_stamina:
+	if actor.stamina < blade.heavy_stamina + blade.dash_stamina or not _my_swing():
 		return false
 	_dash_wait = dash_every
 	if _rng.randf() >= dash_chance:
 		return false
 	cmd.tertiary_pressed = true
-	_melee_wait = _rng.randf_range(1.0, 1.7) * melee_tempo
+	_melee_wait = blade.heavy_windup + blade.heavy_recover \
+			+ _rng.randf_range(swing_breath.x, swing_breath.y) * melee_tempo
+	_breath_left = _melee_wait
+	_take_swing(blade)
 	_guard_delay = 0.75
 	return true
 

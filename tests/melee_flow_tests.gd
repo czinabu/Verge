@@ -91,7 +91,7 @@ static func run(t: Node) -> void:
 		w.combo_step = 0
 		frame.n = 0
 		swings.n = 0
-		for i in 60:
+		for i in 80:
 			if i % 8 == 0 and swings.n < 3:
 				p.cmd.primary = true
 				p.cmd.primary_pressed = true

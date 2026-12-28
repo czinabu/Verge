@@ -18,7 +18,8 @@ not be broken; change this file in the same PR as the code.
   A rig's top flight speed is never scaled.
 - Weight is data. A new item gets a weight from its tags; give it a
   `weight` stat only when it differs from its kind. `Loadout._apply_stats`
-  skips "weight" (it is not a property of the weapon or rig). Vehicles keep
+  skips "weight" (it is not a property of the weapon or rig; a melee
+  weapon's sets how fast it swings, melee.md "Speed follows weight"). Vehicles keep
   their own `weight` stat in tonnes for thin ice; `weight_of` gives them 0.
   Frames and packs have no `speed_mult`, `heat_mult` or `sprint_mult` any
   more (a test checks none come back): what they cost is their weight.

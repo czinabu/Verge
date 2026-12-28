@@ -146,10 +146,26 @@ var strafe_side := 0.5
 ## judged as raised that long before it (a parry inside `parry_window`), one
 ## raised after is too late. Offline and against bots it lands at once.
 var parry_slack := 0.15
-## A light tapped during a light's recovery cuts the rest of the recovery
-## short this long after the strike (the blow's impact hold), so a combo
-## runs pose to pose instead of settling back to the guard between blows.
+## A dodge cuts a blow's recovery short this long after the strike (its
+## impact hold, `on_dodge`): rolling clear drops the blade's work, so no
+## weight is brought back round first.
 var light_cancel := 0.06
+## A light tapped during a string's first or second light cuts the rest of
+## its recovery short once the weapon's momentum is spent, so a combo runs
+## pose to pose, at the pace its weight allows and no faster however quickly
+## the button goes (Caleb's call: speed follows weight, no spamming). Worked
+## out from `kg`, `balance` and `face` (`SwingWeight`, `weigh`); a blade a
+## world builds for itself keeps a sword's. The string's third blow spends
+## its whole recovery.
+var carry_through := 0.15
+## What it weighs (kg), how far past the hands that weight sits (m) and what
+## it pushes through the air (m2).
+var kg := 2.0
+var balance := 0.3
+var face := 0.01
+## A swing that meets nobody has nothing to stop it: its momentum runs on
+## this many times as long (and the recovery, where that is shorter).
+var miss_carry := 1.5
 ## A landed blow slows the shown swing for this long (`HIT_SLOW`; a heavy
 ## `HEAVY_HITSTOP` times it, a two-hander `TWO_HAND_HITSTOP`). Only the pose
 ## is slowed: the feet
@@ -656,6 +672,9 @@ var _recover_total := 0.0
 var _windup_total := 0.0
 var _swing_lead := 0.0
 var _swing_time := SWING_TIME
+## How long the last strike's momentum runs on (`carry_through`, more after a
+## miss).
+var _carry := 0.0
 ## The swing being shown is a back strike (the reverse stab).
 var _back_shown := false
 ## The kind of the attack being shown ("light" or "heavy"), for its style.
@@ -695,6 +714,13 @@ func build_visual() -> Node3D:
 ## flag gameplay and the view (`Look.is_two_handed`) both read.
 static func is_two_handed_id(id: String) -> bool:
 	return id != "" and ItemDB.has_tag(id, "two_handed")
+
+
+## Works out what its weight does to its pace (`SwingWeight`), once its item's
+## stats are on it.
+func weigh() -> void:
+	kg = CarryLoad.weight_of(item_id) if carried else 0.0
+	carry_through = SwingWeight.of(kg, balance, face, is_two_handed())["carry"]
 
 
 func is_two_handed() -> bool:
@@ -1396,6 +1422,10 @@ func _cancel_recovery() -> bool:
 		return false
 	if _shown_kind != "light" or not _past_impact_hold():
 		return false
+	# The weight has to be stopped before it can come back the other way, and
+	# a string ends: the third blow's recovery is paid in full.
+	if combo_step >= 3 or _recover_total - _cooldown < _carry:
+		return false
 	_cooldown = 0.0
 	return true
 
@@ -1703,12 +1733,16 @@ func _light_attack(held: float) -> void:
 ## The extra windup the next light shows a foe with a blade. A riposte drops
 ## it: the foe is reeling from the parry, so the answer comes as quick as the
 ## weapon can throw it (Sifu's parry and punch as one motion), still with the
-## weapon's own windup. A follow-up shows `chain_tell` of it, unless it is
-## thrown `late` to catch a guard or the string began as a riposte.
+## weapon's own windup. A follow-up shows `chain_tell` of it whoever is in
+## front (the blade is on its way back from the last blow, so it is no
+## quicker against a gun), unless it is thrown `late` to catch a guard or the
+## string began as a riposte.
 func next_tell(late := false) -> float:
-	if actor.riposte_left > 0.0 or not facing_blade():
+	if actor.riposte_left > 0.0:
 		return 0.0
-	return light_tell * (chain_tell if _chains(late) else 1.0)
+	if _chains(late):
+		return light_tell * chain_tell
+	return light_tell if facing_blade() else 0.0
 
 
 ## True when the next light follows another of its string with no pause, and
@@ -2201,7 +2235,9 @@ func _on_slam_landed(_impact_speed: float) -> void:
 
 func _strike(amount: float, kind: String) -> void:
 	swung.emit(kind)
-	_swing_time = SWING_TIME * (TWO_HAND_SWING if is_two_handed() else 1.0)
+	# The follow-through is as long as the weight takes to stop.
+	_carry = carry_through
+	_swing_time = maxf(SWING_TIME * (TWO_HAND_SWING if is_two_handed() else 1.0), _carry)
 	_swing_left = _swing_time
 	_back_shown = _back_strike
 	_recover_total = _cooldown
@@ -2260,9 +2296,10 @@ func _strike(amount: float, kind: String) -> void:
 		info.guard_mult = guard_crush
 		info.armor_pierce = armor_pierce
 		info.ending = finishing if finishing != "" else ending
-		if info.ending in ["opener", "drag"]:
+		if info.ending in ["opener", "drag"] or (_string_answers and kind == "light"):
 			# These open a guard rather than wear it down, so the axe's
-			# crushing never breaks one for full damage on top.
+			# crushing never breaks one for full damage on top. Nor does a
+			# string begun as a riposte: one parry never pays a whole life.
 			info.guard_mult = 1.0
 		info.guard_bite = late_bite if ending == "late" else 0.0
 		if kind == "heavy":
@@ -2291,9 +2328,15 @@ func _strike(amount: float, kind: String) -> void:
 		_missed()
 
 
-## A blow met nobody: in a duel of blades the guard stays down a moment
-## (`miss_open`), so a bait that draws a miss earns something.
+## A blow met nobody: the weapon swings on past (`miss_carry`), and in a duel
+## of blades the guard stays down a moment (`miss_open`), so a bait that draws
+## a miss earns something.
 func _missed() -> void:
+	_carry = carry_through * miss_carry
+	_cooldown = maxf(_cooldown, _carry)
+	_recover_total = _cooldown
+	_swing_time = maxf(_swing_time, _carry)
+	_swing_left = _swing_time
 	if miss_open > 0.0 and squared_up():
 		_miss_left = miss_open
 
@@ -2365,11 +2408,11 @@ func _keep_turn(other: Actor) -> void:
 
 
 ## Seconds until this weapon can start its next blow, just after a strike:
-## the impact hold where a tapped light cuts the recovery short
+## what is left of its momentum where a tapped light cuts the recovery short
 ## (`_cancel_recovery`), else the rest of the recovery.
 func _ready_in() -> float:
-	if _shown_kind == "light" and not is_two_handed():
-		return minf(_cooldown, maxf(light_cancel - (_recover_total - _cooldown), 0.0))
+	if _shown_kind == "light" and not is_two_handed() and combo_step < 3:
+		return minf(_cooldown, maxf(_carry - (_recover_total - _cooldown), 0.0))
 	return _cooldown
 
 

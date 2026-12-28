@@ -3083,8 +3083,12 @@ deflect). Bots fight to that rule, and like people:
 - **Dash-strikes.** A bot sprinting in from out of reach opens with one
   (never in the outer ring; 40% of chances in the middle, 70% in the core,
   at most one try every 3 s, `RING_DASH`).
-- **Openings.** A bot strikes at once into a foe's recovery, a stagger, or
-  its own riposte after a parry, rather than waiting out its tempo.
+- **Openings.** A bot strikes at once into a stagger or with its own riposte
+  after a parry, and into a foe's recovery once it has its breath back,
+  rather than waiting out its tempo.
+- **Breath and turns.** A bot rests after each swing's own recovery, so a
+  heavy weapon swings less often, and enemies round one person swing one at a
+  time, never two on top of each other.
 - **Cut soldiers flinch.** An army gunner cut by a blade has its gun knocked
   about 14 degrees off and holds fire for 0.4 s (`BotBrain.melee_flinch`).
   That is what a cut at arm's length does, and it is what lets a blade win
@@ -3474,6 +3478,7 @@ comparison):
 | Heavy damage | 30 | 65 |
 | Light windup (with its tell; a follow-up has half the tell) | 0.08 + 0.15 s | 0.1 + 0.2 s |
 | Light recover | 0.2 s | 0.28 s |
+| Hits of a string apart (speed follows weight, `SwingWeight`) | 0.25 s | 0.38 s |
 | Reach | 1.9 m | 2.8 m |
 | Arc | 60 degrees | 110 degrees |
 | Light stamina | 6 | 10 |

@@ -149,13 +149,13 @@ static func _still_told(t: Node, p: Actor, foe: Actor, home: Vector3) -> void:
 		Turn._face(p, foe)
 		p.cmd.primary_pressed = i % 5 == 0
 		p.cmd.primary = p.cmd.primary_pressed
-		foe.cmd.secondary = struck >= 0 and i >= struck + 9
+		foe.cmd.secondary = struck >= 0 and i >= struck + 13
 		await t.frames(1)
 		if struck < 0 and foe.health.health < hp:
 			struck = i
 		if parried[0]:
 			break
-	t.check(parried[0], "a guard raised 0.15 s after a sword's hit parries the follow-up")
+	t.check(parried[0], "a guard raised 0.22 s after a sword's hit parries the follow-up")
 	theirs.parried_hit.disconnect(met)
 	Turn._still(p)
 	Turn._still(foe)

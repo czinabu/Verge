@@ -8,7 +8,7 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 ## In progress (Claude)
 
-- 2026-12-27: Melee combos that flow: quicker follow-ups, blades that slow on a hit instead of freezing, and strafed combos that alternate; rules in `docs/systems/melee.md` "Linked blows".
+- 2026-12-27: Melee combos that flow: quicker follow-ups, blades that slow on a hit instead of freezing, and strafed combos that alternate, at a pace set by each weapon's weight, with enemies that breathe and take turns; rules in `docs/systems/melee.md` "Linked blows" and "Speed follows weight".
 - 2026-12-27: The four new launch vehicles: the Comet road bike (#814), the Outrider sidecar (#815) and the Husky snow bike (#816) are in, and the Javelin solo hoverbike is built (DESIGN.md section 8, "New machines"). The rest wait until after launch.
 - 2026-12-27: Ship flight brought up to the newest Kiru Gate (Neon Trench's new name); rules in `docs/systems/ships.md`.
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
