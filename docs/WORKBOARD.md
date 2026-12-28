@@ -4,11 +4,11 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 **Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: stopped as of 2026-12-17; its work was handed to Claude (see below).
 
-**Last updated:** 2026-12-27. Keep it to about one page; one line per entry, newest first, dated.
+**Last updated:** 2026-12-28. Keep it to about one page; one line per entry, newest first, dated.
 
 ## In progress (Claude)
 
-- 2026-12-27: Melee combos that flow: quicker follow-ups, blades that slow on a hit instead of freezing, and strafed combos that alternate, at a pace set by each weapon's weight, with enemies that breathe and take turns; rules in `docs/systems/melee.md` "Linked blows" and "Speed follows weight".
+- 2026-12-28: Every melee weapon held where it really is (hands up the haft of the axe, hammer and spear, spread on the katana) and landing with its right end; rules in `docs/systems/melee.md` "Where a weapon is held".
 - 2026-12-27: The four new launch vehicles: the Comet road bike (#814), the Outrider sidecar (#815) and the Husky snow bike (#816) are in, and the Javelin solo hoverbike is built (DESIGN.md section 8, "New machines"). The rest wait until after launch.
 - 2026-12-27: Ship flight brought up to the newest Kiru Gate (Neon Trench's new name); rules in `docs/systems/ships.md`.
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
@@ -49,6 +49,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 ## Recently delivered
 
+- 2026-12-27: #819 melee combos that flow, at a pace set by each weapon's weight, with enemies that breathe and take turns (Claude).
 - 2026-12-27: #811 knife blows seen from third person, a free hand that swings beside every one-handed weapon, and arms that never bend like they are dislocated in any melee weapon (Claude).
 - 2026-12-26: #810 pressure and finishing blows: parries and clean hits wear an enemy's guard, and any melee weapon finishes a broken one (Claude).
 - 2026-12-27: #814 the Comet, a road-racing motorbike: fastest on roads, found at Ashfront's strongpoints (Claude).

@@ -32,7 +32,7 @@ func _process(_delta: float) -> bool:
 		model.transform = Transform3D(look.strike_turn(pick[6]), Vector3.ZERO) * model.transform
 		holder.position.y = -pick[3]
 		var key := "%s@%.2f" % [pick[1], pick[2]]
-		look._fit_hands(holder, key, false)
+		look._fit_hands(holder, key, false, look.haft_grip(pick))
 		look.slim_handle(holder, key, look.melee_path(pick[1]))
 		# The model as drawn (its handle slimmed), its foot at the origin on
 		# the handle's line, y up the handle: the hand closes `grip` metres
