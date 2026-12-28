@@ -405,6 +405,8 @@ var _haft_speeds := PackedFloat64Array([0.0, 0.0])
 var roll_stays := 0.3
 var roll_leap := 13.0
 var wrist_leap := 16.0
+## The furthest past its range (radians) a wrist may lag while it comes round.
+var wrist_wrung := 0.42
 ## Whether the arms go where a person's would (`_solve_arm`): with a blade or
 ## nothing in the hands. A gun's stay as its hold placed them, clear of the
 ## armor and the gun, and are only set right (`_solve_limb`).
@@ -810,6 +812,12 @@ func keep(skeleton: Skeleton3D) -> void:
 					_give_wrist(skeleton, limb, i, along != Vector3.ZERO)
 				if along != Vector3.ZERO:
 					_hold_fist(skeleton, limb, i)
+					# (Laid again, the forearm may leave the wrist as wrung as it was.)
+					for again in 2:
+						if _excess(limb.end, _read(limb.end, skeleton.get_bone_pose_rotation(limb.end.bone))) <= wrist_wrung:
+							break
+						_unwring(skeleton, limb.end)
+						_hold_fist(skeleton, limb, i)
 				if along != Vector3.ZERO and i == 1 and haft_both:
 					var short := skeleton.get_bone_global_pose(limb.end.bone) * _haft_fists[1] - haft_at
 					targets[0][0] = (targets[0][0] as Transform3D).translated(short)
@@ -1394,7 +1402,7 @@ func _give_wrist(skeleton: Skeleton3D, limb: Limb, index: int, on_haft: bool) ->
 	var given := wrist
 	if swung.x != read.x or swung.y != read.y or turned != read.z:
 		given = (end.rest * _swing_of(end, swung.x, swung.y) * Quaternion(Vector3.UP, turned)).normalized()
-	given = _ease_wrist(_wrists[index], given)
+	given = _ease_wrist(_wrists[index], given, end)
 	if on_haft and index == 1:
 		given = _leaning(skeleton, limb, wrist, given)
 	if absf(given.dot(wrist)) < 0.999999:
@@ -1402,6 +1410,15 @@ func _give_wrist(skeleton: Skeleton3D, limb: Limb, index: int, on_haft: bool) ->
 		# (A weapon in both hands stays where the clip swings it, and the hands
 		# turn on it: carried off by a wrist, a spear's thrust left pointing up.)
 		hand_eased = hand_eased or not on_haft
+
+
+## Turns the hand back to `wrist_wrung` past what its wrist does.
+func _unwring(skeleton: Skeleton3D, end: Joint) -> void:
+	var read := _read(end, skeleton.get_bone_pose_rotation(end.bone))
+	var swung := Vector2(read.x, read.y).limit_length(_reach(end, atan2(read.y, read.x)) + wrist_wrung * 0.5)
+	var turned := clampf(read.z, end.twist.x - wrist_wrung * 0.5, end.twist.y + wrist_wrung * 0.5)
+	skeleton.set_bone_pose_rotation(end.bone,
+			(end.rest * _swing_of(end, swung.x, swung.y) * Quaternion(Vector3.UP, turned)).normalized())
 
 
 ## The weapon hand's wrist turned from `wrist` toward `given`, no further than
@@ -1426,7 +1443,7 @@ func _leaning(skeleton: Skeleton3D, limb: Limb, wrist: Quaternion, given: Quater
 
 ## A wrist whose turn on its forearm leaps comes round over a few frames, as an
 ## elbow does (`_solve_arm`).
-func _ease_wrist(hand: HandTurn, turn: Quaternion) -> Quaternion:
+func _ease_wrist(hand: HandTurn, turn: Quaternion, end: Joint) -> Quaternion:
 	if step < 0.0 or step > 0.1:
 		hand.shown = turn
 		hand.speed = Vector3.ZERO
@@ -1444,6 +1461,13 @@ func _ease_wrist(hand: HandTurn, turn: Quaternion) -> Quaternion:
 	if owed > 0.001:
 		hand.left = hand.left.slerp(Quaternion.IDENTITY, minf(1.0 - exp(-frame / turn_settle), elbow_give * frame / owed))
 	hand.shown = (hand.left * turn).normalized()
+	# (Coming round late never leaves it wrung: what it lags by is given up as
+	# far as that takes, as a blade is lifted right over the head.)
+	var tries := 0
+	while tries < 8 and _excess(end, _read(end, hand.shown)) > wrist_wrung:
+		hand.left = hand.left.slerp(Quaternion.IDENTITY, 0.4)
+		hand.shown = (hand.left * turn).normalized()
+		tries += 1
 	return hand.shown
 
 

@@ -48,7 +48,7 @@ static func _weapon(t: Node, item: String) -> void:
 
 	var beat: int = want[1]
 	_open(p)
-	var string: Array[Dictionary] = await Flow._play(t, p, [0, beat, beat * 2], -1, 0, beat * 3 + 20, Vector2.ZERO, 130)
+	var string: Array[Dictionary] = await Flow._play(t, p, [0, beat, beat * 2], -1, 0, beat * 3 + 40, Vector2.ZERO, 130)
 	var order: Array[String] = []
 	for row in string:
 		var clip := String(row["clip"])

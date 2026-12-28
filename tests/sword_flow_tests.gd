@@ -70,9 +70,9 @@ static func _once(t: Node, p: Actor, clips: Node) -> void:
 		p.global_position = way[2]
 		p.velocity = Vector3.ZERO
 		p.cmd.move = way[1]
-		var rows: Array[Dictionary] = await Flow._play(t, p, [0, 14, 28], -1, 0, 60, way[1], 50)
+		var rows: Array[Dictionary] = await Flow._play(t, p, [0, 20, 40], -1, 0, 80, way[1], 50)
 		p.cmd.move = Vector2.ZERO
-		_check_string(t, way[0], rows, way[1].x != 0.0)
+		_check_string(t, way[0], rows)
 
 	# A foe's slow windup, first on its own, then coming on from a cut.
 	var blade := p.get_active_weapon() as MeleeWeapon
@@ -87,7 +87,8 @@ static func _once(t: Node, p: Actor, clips: Node) -> void:
 			var moved: float = slow[i]["Wrist.R"].distance_to(slow[i - 1]["Wrist.R"])
 			still = still + 1 if moved < 0.001 else 0
 			longest = maxi(longest, still)
-		var went: float = slow[from]["Wrist.R"].distance_to(slow[from + 26]["Wrist.R"])
+		# (The second shows a follow-up's tell on top.)
+		var went: float = slow[from]["Wrist.R"].distance_to(slow[from + (26 if from == 0 else 32)]["Wrist.R"])
 		print("  slow windup from %d: hand went %.2f m, still for %d ticks" % [from, went, longest])
 		t.check(went > 0.12 and longest < 6, "a slow windup is seen all the way (%.2f m, still for %d ticks)" % [went, longest])
 	blade.light_windup = windup
@@ -98,28 +99,35 @@ static func _open(p: Actor) -> void:
 	p.velocity = Vector3.ZERO
 
 
-static func _check_string(t: Node, who: String, rows: Array[Dictionary], same_side := false) -> void:
+static func _check_string(t: Node, who: String, rows: Array[Dictionary]) -> void:
 	var order: Array[String] = []
+	var starts: Array[int] = []
 	var straightest := 0.0
 	var hang := INF
 	for i in range(1, rows.size()):
 		var clip: String = rows[i]["clip"]
 		if clip != "" and clip != "Verge_Sword_Ready" and (order.is_empty() or order[-1] != clip):
 			order.append(clip)
-		# From the hit on: out, but bent, and still travelling as the next is pressed.
-		if i < 45 and clip != "" and i % 14 >= 6 and i % 14 <= 12:
+			starts.append(i)
+	# From the hit on: out, but bent, and still travelling as the next begins.
+	for start in starts.slice(1):
+		for i in range(start - 9, start - 1):
 			straightest = maxf(straightest, Flow._straight(rows[i], "R"))
 			hang = minf(hang, rows[i]["Wrist.R"].distance_to(rows[i - 1]["Wrist.R"]))
-	# (A strafe picks the side of every cut.)
-	t.check(order.size() == (1 if same_side else 3), "%s: three taps are three cuts, one after the other (%s)" % [who, order])
-	t.check(straightest > 0.9 and straightest < (1.0 if same_side else 0.995), "%s: the cuts land on an arm that is out, not locked (%.3f of it)" % [who, straightest])
+	# (A strafe picks the side of the first cut, and the rest alternate from it.)
+	t.check(order.size() == 3, "%s: three taps are three cuts, one after the other (%s)" % [who, order])
+	t.check(straightest > 0.9 and straightest < 0.995, "%s: the cuts land on an arm that is out, not locked (%.3f of it)" % [who, straightest])
 	t.check(hang > 0.004, "%s: and never hang after the hit (%.3f m in a tick at least)" % [who, hang])
 	# As the next cut takes over, the hand is where the last one left it: it
 	# never comes home between them (ten ticks on it is on its way again).
-	if not same_side:
-		var join: float = maxf(Flow._jump(rows, 14, 16), Flow._jump(rows, 28, 30))
-		var home: float = minf(rows[17]["Wrist.R"].distance_to(rows[13]["Wrist.R"]), 1.0)
-		t.check(join < 0.12 and home < 0.2, "%s: each starts where the last one ended (%.3f m in a tick, %.2f m from there as it loads)" % [who, join, home])
+	var join := 0.0
+	for start in starts.slice(1):
+		join = maxf(join, Flow._jump(rows, start, start + 2))
+	# (A forehand after a backhand, a strafe to the right's second cut, is
+	# drawn on back from there as it loads.)
+	var most := 0.4 if order[0] == "Verge_Sword_Light_L" else 0.2
+	var home: float = minf(rows[starts[1] + 3]["Wrist.R"].distance_to(rows[starts[1] - 1]["Wrist.R"]), 1.0)
+	t.check(join < 0.12 and home < most, "%s: each starts where the last one ended (%.3f m in a tick, %.2f m from there as it loads)" % [who, join, home])
 
 
 ## The most the way a knee points off its leg's line turns in a tick, radians.

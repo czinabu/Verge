@@ -3083,8 +3083,12 @@ deflect). Bots fight to that rule, and like people:
 - **Dash-strikes.** A bot sprinting in from out of reach opens with one
   (never in the outer ring; 40% of chances in the middle, 70% in the core,
   at most one try every 3 s, `RING_DASH`).
-- **Openings.** A bot strikes at once into a foe's recovery, a stagger, or
-  its own riposte after a parry, rather than waiting out its tempo.
+- **Openings.** A bot strikes at once into a stagger or with its own riposte
+  after a parry, and into a foe's recovery once it has its breath back,
+  rather than waiting out its tempo.
+- **Breath and turns.** A bot rests after each swing's own recovery, so a
+  heavy weapon swings less often, and enemies round one person swing one at a
+  time, never two on top of each other.
 - **Cut soldiers flinch.** An army gunner cut by a blade has its gun knocked
   about 14 degrees off and holds fire for 0.4 s (`BotBrain.melee_flinch`).
   That is what a cut at arm's length does, and it is what lets a blade win
@@ -3230,7 +3234,8 @@ movement keys are for moving and dodging.
 
 - **Sides are the blade's own.** A light combo runs right, left, then over
   the top on its own, each swing starting where the last ended, so the
-  string flows; a heavy comes over the top. A guard turns to meet whatever
+  string flows; begun while circling, it starts the way you move and goes
+  from side to side. A heavy comes over the top. A guard turns to meet whatever
   comes from the front. A guard never covers the back.
 - **Three ways to meet a swing.** A guard raised in the last 0.2 s before
   a hit is a **parry** (free; the attacker reels open and the defender's
@@ -3247,7 +3252,10 @@ movement keys are for moving and dodging.
   one that met nothing gets no parry or timed block (`guard_rearm`), so
   mashing is not timing; one that met its hit in time is rearmed at once.
 - **Readable swings.** Every light shows about 0.2 s more windup than
-  before (`light_tell`), so it can be seen and timed.
+  before (`light_tell`), so it can be seen and timed. The second and third
+  of a string show half of that (`chain_tell`, Caleb's pick, "Link the
+  blows"): blows run into each other, and the defender answers the rhythm
+  rather than each swing.
 - **Interrupts.** A blow that lands on someone winding up or charging a
   swing cuts it off and holds them a moment (`interrupt_stagger`): the
   quicker blade wins a trade. A blow on a person standing ready never
@@ -3468,8 +3476,9 @@ comparison):
 | --- | --- | --- |
 | Light damage | 10, 12, then 18 for the hook | 28 |
 | Heavy damage | 30 | 65 |
-| Light windup (with its tell) | 0.08 + 0.15 s | 0.1 + 0.2 s |
+| Light windup (with its tell; a follow-up has half the tell) | 0.08 + 0.15 s | 0.1 + 0.2 s |
 | Light recover | 0.2 s | 0.28 s |
+| Hits of a string apart (speed follows weight, `SwingWeight`) | 0.25 s | 0.38 s |
 | Reach | 1.9 m | 2.8 m |
 | Arc | 60 degrees | 110 degrees |
 | Light stamina | 6 | 10 |
@@ -3550,7 +3559,8 @@ hands feel stuck. The rules, each one checked in numbers:
   a riposte, thrown quicker and harder, so parry then punch is one motion.
   Parries feel distinct: a sharp crack, a short hitstop on both, the
   attacker's arm knocked wide.
-- **Hits read as hits.** Every landed punch has its hitstop, a thud, the
+- **Hits read as hits.** Every landed punch has its hitstop (the fist slows,
+  never stops), a thud, the
   struck body snapping with the blow and the view nudged the way the fist
   went; a blocked punch a duller knock with the forearms taking it. You
   always know whether a punch landed, was blocked or was parried without

@@ -233,18 +233,18 @@ func _ready() -> void:
 	# one-handers move faster, two-handers slower but stagger and break armor
 	# (`MeleeWeapon`), and the hands hold it that way (`Look.is_two_handed`).
 	register("blade_arc", "Arc Blade", Rarity.RARE, 800, ["weapon", "melee", "two_handed", "blade"],
-			{"light_damage": 26.0, "heavy_damage": 66.0, "light_recover": 0.26, "parry_window": 0.23,
+			{"light_damage": 26.0, "heavy_damage": 66.0, "balance": 0.35, "light_recover": 0.26, "parry_window": 0.23,
 			"swing_style": "cut", "swing_voice": "swing_katana", "finish": "sweep", "ability": "counter_stance", "ability_windup": 0.8, "ability_recover": 0.2,
 			"ability_cooldown": 10.0, "ability_stamina": 15.0},
 			"Quick to recover and the most forgiving parry of any blade, for lighter cuts.")
 	register("hammer_breaker", "Breaker Hammer", Rarity.UNCOMMON, 500, ["weapon", "melee", "two_handed", "hammer", "vendor"],
-			{"light_damage": 49.0, "heavy_damage": 99.0, "light_windup": 0.26, "light_recover": 0.48,
+			{"light_damage": 49.0, "heavy_damage": 99.0, "balance": 0.75, "face": 0.05, "light_windup": 0.26, "light_recover": 0.48,
 			"heavy_windup": 0.7, "heavy_recover": 0.75, "heavy_track": 0.6, "light_stamina": 18.0, "heavy_stamina": 40.0, "reach": 3.2,
 			"block_stamina_per_damage": 0.36, "bullet_block_fraction": 0.7, "arc_deg": 140.0, "swing_style": "chop", "swing_voice": "swing_hammer", "slam_damage": 95.0, "slam_radius": 6.5, "finish": "down",
 			"ability": "ground_pound", "ability_windup": 0.75},
 			"Slow and brutal, the hardest hits of any weapon and the stoutest guard, wide open when a swing misses. Its wide swings catch a crowd and its dive slam hits a wide area. Its ground pound knocks everyone near off their feet.")
 	register("knife_gutter", "Gutter Knife", Rarity.COMMON, 250, ["weapon", "melee", "one_handed", "knife", "vendor"],
-			{"light_damage": 19.0, "heavy_damage": 40.0, "reach": 2.1, "arc_deg": 90.0,
+			{"light_damage": 19.0, "heavy_damage": 40.0, "balance": 0.08, "face": 0.004, "reach": 2.1, "arc_deg": 90.0,
 			"light_windup": 0.08, "light_recover": 0.15, "heavy_windup": 0.25, "heavy_recover": 0.35,
 			"heavy_lunge": 12.0, "light_stamina": 6.0, "heavy_stamina": 18.0, "parry_window": 0.16,
 			"slam_damage": 35.0, "slam_radius": 3.0, "backstab_mult": 2.2, "backstab_arc_deg": 180.0,
@@ -253,14 +253,14 @@ func _ready() -> void:
 			"ability_cooldown": 12.0, "ability_stamina": 20.0},
 			"Very quick, short and light. Cuts from behind do more than double, so get round their guard.")
 	register("axe_splitter", "Splitter Axe", Rarity.UNCOMMON, 550, ["weapon", "melee", "one_handed", "axe", "vendor"],
-			{"light_damage": 33.0, "heavy_damage": 85.0, "reach": 2.6, "light_windup": 0.16,
+			{"light_damage": 33.0, "heavy_damage": 85.0, "balance": 0.6, "face": 0.03, "reach": 2.6, "light_windup": 0.16,
 			"light_recover": 0.34, "heavy_windup": 0.48, "light_stamina": 13.0, "heavy_stamina": 32.0,
 			"guard_crush": 2.5, "swing_style": "chop", "swing_scale": 0.9, "swing_voice": "swing_axe", "finish": "drag",
 			"ability": "guard_hook", "ability_windup": 0.45, "ability_recover": 0.35, "ability_radius": 3.0,
 			"ability_damage": 8.0, "ability_knock": 8.0, "ability_cooldown": 12.0, "ability_stamina": 18.0},
 			"Chops through guards. Blocking it costs two and a half times the stamina, so a few hits break a guard.")
 	register("spear_lancer", "Lancer Spear", Rarity.RARE, 900, ["weapon", "melee", "two_handed", "spear"],
-			{"light_damage": 29.0, "heavy_damage": 66.0, "reach": 4.1, "arc_deg": 40.0,
+			{"light_damage": 29.0, "heavy_damage": 66.0, "balance": 0.45, "face": 0.015, "reach": 4.1, "arc_deg": 40.0,
 			"vertical_reach": 3.8, "close_range": 1.5, "close_mult": 0.6, "light_windup": 0.14,
 			"light_recover": 0.3, "heavy_windup": 0.42, "heavy_lunge": 6.0, "heavy_stagger": 0.6,
 			"slam_damage": 40.0, "slam_radius": 3.5, "swing_style": "thrust", "swing_voice": "swing_spear", "finish": "spring",
@@ -270,13 +270,13 @@ func _ready() -> void:
 	# The Spore Marsh's melee options (DESIGN.md "Spore Marsh"), crafted from
 	# its blueprints: sidegrades, never a higher Mk.
 	register("blade_hook", "Marsh Hookblade", Rarity.UNCOMMON, 600, ["weapon", "melee", "one_handed", "blade", "hookblade"],
-			{"light_damage": 25.0, "heavy_damage": 56.0, "reach": 2.5, "light_windup": 0.12, "light_recover": 0.2,
+			{"light_damage": 25.0, "heavy_damage": 56.0, "balance": 0.35, "face": 0.015, "reach": 2.5, "light_windup": 0.12, "light_recover": 0.2,
 			"backstab_mult": 1.6, "backstab_arc_deg": 140.0, "swing_style": "slash", "finish": "reel",
 			"ability": "trip", "ability_windup": 0.35, "ability_recover": 0.4, "ability_radius": 2.6,
 			"ability_damage": 8.0, "ability_knockdown": 1.0, "ability_cooldown": 14.0, "ability_stamina": 18.0},
 			"A hooked marsh blade. Quick cuts that bite harder from behind, but a lighter heavy.")
 	register("spear_reed", "Reed Spear", Rarity.UNCOMMON, 650, ["weapon", "melee", "two_handed", "spear"],
-			{"light_damage": 25.0, "heavy_damage": 56.0, "reach": 3.8, "arc_deg": 45.0,
+			{"light_damage": 25.0, "heavy_damage": 56.0, "weight": 2.2, "balance": 0.4, "reach": 3.8, "arc_deg": 45.0,
 			"vertical_reach": 3.4, "close_range": 1.4, "close_mult": 0.7, "light_windup": 0.12,
 			"light_recover": 0.25, "heavy_windup": 0.38, "heavy_lunge": 8.0, "heavy_stagger": 0.4,
 			"slam_damage": 32.0, "slam_radius": 3.0, "move_mult": 1.05, "swing_style": "thrust", "swing_voice": "swing_spear", "finish": "spring",

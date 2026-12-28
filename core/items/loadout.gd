@@ -690,6 +690,7 @@ static func _setup_weapon(weapon: Weapon, id: String, stats: Dictionary) -> void
 	var blade := weapon as MeleeWeapon
 	if blade != null:
 		blade.carried = ItemDB.has_tag(id, "melee")
+		blade.weigh()
 
 
 ## Copies item stats onto matching properties. A stat with no matching

@@ -39,6 +39,9 @@ static func _held(t: Node, held: String) -> void:
 		t.check(rows[3]["shuffles"] and rows[-1]["shuffles"], "%s, a blow thrown going %s: the body shuffles" % [who, way[0]])
 		_judge(t, rows, 14, "%s, going %s" % [who, way[0]], way[1], maxf(_snap(before), 0.3))
 		t.check(Flow._whirl(rows) < 1.5, "%s, going %s: no arm whirls (%.2f rad in a tick at most)" % [who, way[0], Flow._whirl(rows)])
+		# (The string's last blow is paid out before the next run.)
+		p.cmd.move = Vector2.ZERO
+		await t.frames(40)
 	# One way and straight back the other, and to a stop.
 	_place(p, Vector2(1, 0))
 	await _go(t, p, clips, Vector2(1, 0), 30, [0])

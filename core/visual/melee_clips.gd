@@ -168,7 +168,7 @@ var home_rate := 36.0
 ## share), slower than a clip that something else takes over from.
 var relax_rate := 3.0
 ## Snappy between the blows of a combo, relaxed back into the stance.
-var blend_time := 0.06
+var blend_time := 0.09
 var settle_time := 0.22
 ## How much sooner than the rest an off hand is where the new clip has it on
 ## the shaft: carried back with the weapon hand at first, it went out and back
@@ -176,6 +176,11 @@ var settle_time := 0.22
 var slide_haste := 2.0
 ## The same cut thrown again: the blade has its whole arc to go back over.
 var again_time := 0.13
+## A windup that has to take the weapon hand further than this pace (m/s, from
+## none of it to all of it) spreads the way evenly over its time (`_drawn`).
+## Run through as keyed, a linked blow's short windup threw the hand 50 cm in
+## one tick (into a sword's overhead) and little in the next.
+var even_pace := Vector2(1.0, 3.0)
 ## How far into the heavy's windup a charge draws the blade, as a share of
 ## the windup, at a full charge, and the charge threshold before committing
 ## from light-windup preview to the heavy clip (eliminates tap-to-charge snap).
@@ -302,6 +307,12 @@ var _way := {}
 ## clip it was for, and how long the guard or the parry has been held.
 var _windup_from := 0.0
 var _windup_clip := ""
+## How far the weapon hand has gone by each of `DRAWN_STEPS` even steps of the
+## windup shown, m, and which windup that is (`_drawn`).
+const DRAWN_STEPS := 12
+var _drawn_way := PackedFloat32Array()
+var _drawn_of := ""
+var _drawn_from := -1.0
 ## Where the clip now charged or wound up was come into (`_entry`), and which.
 var _entry_at := 0.0
 var _entry_clip := ""
@@ -692,7 +703,7 @@ func wanted(melee: MeleeWeapon, delta := 0.0) -> Array:
 			# shot out and in again before each jab of a strafe.)
 			_windup_from = frame if clip == key and frame <= float(m["lead"]) else _entry(key)
 			_windup_clip = key
-		return [key, lerpf(_windup_from, float(m["lead"]), melee.windup_coil())]
+		return [key, _drawn(key, _windup_from, float(m["lead"]), melee)]
 	_windup_clip = ""
 	if _met_left > 0.0 and _anims.has(_met_clip):
 		return [_met_clip, (_anims[_met_clip].length - _met_left) * _fps]
@@ -806,6 +817,40 @@ func _entry(to: String) -> float:
 			best = off
 			at = f
 	return at
+
+
+## The frame of `to`'s windup shown now, on its way from `from` to `lead`: as
+## it was keyed when there is time for that, else with the hands going the same
+## way every tick (`even_pace`).
+func _drawn(to: String, from: float, lead: float, melee: MeleeWeapon) -> float:
+	var coil := melee.windup_coil()
+	var keyed := lerpf(from, lead, coil)
+	var span := melee.coil_time()
+	if span <= 0.0 or lead - from < 1.0 or coil <= 0.0 or coil >= 1.0:
+		return keyed
+	if _drawn_of != to or _drawn_from != from:
+		_drawn_of = to
+		_drawn_from = from
+		_drawn_way.clear()
+		var gone := 0.0
+		var last := _places_of(to, from)
+		_drawn_way.append(0.0)
+		for i in range(1, DRAWN_STEPS + 1):
+			var there := _places_of(to, lerpf(from, lead, float(i) / DRAWN_STEPS))
+			if not last.is_empty():
+				gone += (there[0] as Vector3).distance_to(last[0])
+			_drawn_way.append(gone)
+			last = there
+	var whole := _drawn_way[DRAWN_STEPS]
+	var hurry := smoothstep(even_pace.x, even_pace.y, whole / span)
+	if hurry <= 0.0:
+		return keyed
+	var want := whole * coil
+	var at := 1
+	while at < DRAWN_STEPS and _drawn_way[at] < want:
+		at += 1
+	var part := inverse_lerp(_drawn_way[at - 1], _drawn_way[at], want) if _drawn_way[at] > _drawn_way[at - 1] else 1.0
+	return lerpf(keyed, lerpf(from, lead, (at - 1 + clampf(part, 0.0, 1.0)) / DRAWN_STEPS), hurry)
 
 
 ## `_entry` of a clip charged, kept for as long as it is.

@@ -20,6 +20,8 @@ static var _looking := {}
 static var _flankers := {}
 ## Cover spots in use: {cell key: [brain id, frame]}.
 static var _cover := {}
+## Whose swing each person is facing: {person id: [brain id, frame it is over]}.
+static var _swings := {}
 
 ## How close two bots may take cover to one another.
 const COVER_CELL := 2.5
@@ -133,3 +135,27 @@ static func _prune(table: Dictionary, now: int) -> void:
 	for key: int in table.keys():
 		if (table[key] as Dictionary).values().all(func(until: int) -> bool: return until <= now):
 			table.erase(key)
+
+
+## True when `me` may start a swing at the person `key`: nobody else's is on
+## its way or only just past. Blades in a crowd come in turn, each one there
+## to be read (Caleb's call: enemies are not spammy).
+static func may_swing(key: int, me: int, now: int) -> bool:
+	var held: Array = _swings.get(key, [])
+	return held.is_empty() or held[0] == me or held[1] <= now
+
+
+## `me` starts a swing at the person `key`, theirs alone for `time` seconds.
+static func swing(key: int, me: int, now: int, time: float) -> void:
+	if _swings.size() > 256:
+		for id: int in _swings.keys():
+			if _swings[id][1] <= now:
+				_swings.erase(id)
+	_swings[key] = [me, now + int(time * _tps())]
+
+
+## `me` never landed the swing it had started: the person `key` is free again.
+static func stop_swing(key: int, me: int) -> void:
+	var held: Array = _swings.get(key, [])
+	if not held.is_empty() and held[0] == me:
+		_swings.erase(key)

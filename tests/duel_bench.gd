@@ -29,6 +29,7 @@ extends Node
 ## medkit, no rig or helmet, aiming at 0.5 (`BotBrain.skill`).
 const REF_KIT: Array[String] = ["rifle_carbine", "pistol_machine", "knife_gutter", "frame_trooper", "medkit"]
 const REF_SKILL := 0.5
+const REF_BREATH := Vector2(0.25, 0.65)
 ## Each enemy type: how it is made, and the share of duels the reference
 ## player should win (a band, low to high).
 const TARGETS := {
@@ -420,7 +421,10 @@ func _report(type: String, distance: float, r: Dictionary, kind := "") -> void:
 func _make_ref(at: Vector3, equip_seed: int) -> Actor:
 	var ref := _raid.spawn_bot("Ref%d" % equip_seed, at, equip_seed, false, "ref", 0, _ref_kit)
 	ref.display_name = "Reference"
-	_brain(ref, equip_seed, Vector2(REF_SKILL, REF_SKILL), true)
+	var brain := _brain(ref, equip_seed, Vector2(REF_SKILL, REF_SKILL), true)
+	# It stands in for a person, so it keeps its own pace between strings
+	# (`REF_BREATH`), not the longer breath an enemy takes.
+	brain.kit_breath = REF_BREATH
 	_seed_guns(ref, equip_seed)
 	return ref
 

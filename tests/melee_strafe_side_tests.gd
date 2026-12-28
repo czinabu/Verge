@@ -1,8 +1,9 @@
 extends RefCounted
-## Movement picks the side of a light (Caleb's call): thrown while strafing
-## left the swing goes to the left (so it starts on the right), strafing right
-## to the right, and standing (or moving straight) the combo keeps its left,
-## right, overhead order. The guard still turns to meet whatever comes (`_guard_toward`).
+## Movement picks the side of a string's first light (Caleb's call): thrown
+## while strafing left the swing goes to the left (so it starts on the right),
+## strafing right to the right, and the rest alternate from it
+## (`melee_linked_tests.gd`). Standing (or moving straight) the combo keeps its
+## left, right, overhead order. The guard still turns to meet whatever comes (`_guard_toward`).
 
 const Arsenal := preload("res://tests/melee_arsenal_tests.gd")
 const Feel := preload("res://tests/melee_feel_tests.gd")
@@ -27,9 +28,10 @@ static func run(t: Node) -> void:
 	t.check(blade.next_stance(0.2) == D.LEFT and blade.next_stance(0.0) == D.LEFT,
 			"a slight lean or none keeps the combo's own first side")
 
-	# Played: each light swings the way moved.
+	# Played: the first light of each string swings the way moved.
 	for move: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(-1, 0), Vector2(1, 0)]:
 		await t.frames(60)
+		blade.combo_step = 0
 		Arsenal._reset(foe)
 		Arsenal._place(p, foe, 1.6)
 		p.cmd.move = move
