@@ -6377,7 +6377,7 @@ func _melee_model(weapon: Weapon) -> Node3D:
 		# No handle read off the shape (the katana's runs into its blade with
 		# no guard to mark it): the off hand closes by the pommel, which sits
 		# `pick[3]` under the weapon hand.
-		holder.set_meta("off_grip", -(pick[3] - HAND_WIDTH * 0.63))
+		holder.set_meta("off_grip", -(pick[3] - HAND_WIDTH * 0.79))
 	var scrap := ItemDB.has_tag(weapon.item_id, "starter")
 	if scrap:
 		_scrap_bits(holder, _handles.get(key, {}), turn)

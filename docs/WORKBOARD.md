@@ -81,7 +81,7 @@ When Claude hands one off, add a line: the task, the tool, the date, and where i
 
 The longer order is in [ROADMAP.md](ROADMAP.md).
 
-1. Melee rework, after every weapon has its own set: the spear's shaft kept out of its owner's body on a thrust; then the bare hands and the one-handed sword (saber) brought up to the katana's body turn, staged for third person, with a sword parry for each side.
+1. Melee rework, after every weapon has its own set: the bare hands and the one-handed sword (saber) brought up to the katana's body turn, staged for third person, with a sword parry for each side.
 2. What is left in the December reviews: loose gear that swings, armor paint by zone, more clothing, faces and hair, enemy and vehicle finish, one shared interface style, plaza signs, world detail kits, small melee clip faults.
 3. Frame budget: Ashfront and the Concourse crowd are over the 11 ms median target at the last PC timings (see `docs/systems/performance.md`).
 4. Online checks that failed once on main, cause not found: `strongpoints` body heat and `online_lag_compensation`.

@@ -19,7 +19,7 @@ STANCE = dict(blocking.RIGHT_LEAD, chest=(0.10, -0.05, 0.0), hips=(0.0, -0.075, 
 		foot_L=(-0.09, 0.0, 0.22), foot_R=(0.09, 0.0, -0.22), foot_L_turn=(0.25, 0.36, 0.0), foot_R_turn=(0.04, 0.0, 0.0))
 # The right hand is just under the guard and the left at the foot of the
 # handle, a palm's width between them: the left drives and the right steers.
-BELOW = -0.165
+BELOW = -0.15
 
 
 def pose(at=None, blade=None, base=None, **changes) -> dict:
