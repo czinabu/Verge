@@ -223,16 +223,18 @@ static func run(t: Node) -> void:
 	blade.item_id = ""
 	blade.item_id = "hammer_breaker"
 	t.check(Look.is_two_handed(blade), "a hammer takes both hands")
-	# No pack has a spear, so Look builds one: long, standing along +Y, held
-	# well up the shaft.
+	# No pack has a spear, so Look builds one: long (as tall as a person),
+	# standing along +Y, its rear hand about a quarter of the way up the
+	# shaft, never at its foot (melee.md, "Where a weapon is held").
 	blade.item_id = "spear_lancer"
 	var spear := Look.weapon_model(blade)
 	t.check(spear != null, "a spear gets a model built in code")
 	if spear:
 		var box := Look.model_bounds(spear)
-		t.check(box.size.y > 1.9 and box.size.y > 10.0 * maxf(box.size.x, box.size.z),
+		t.check(box.size.y > 1.7 and box.size.y > 10.0 * maxf(box.size.x, box.size.z),
 				"the spear model is long and stands along the shaft")
-		t.check(box.position.y < -0.5 and box.end.y > 1.2, "the spear is gripped part way up the shaft")
+		var up := -box.position.y / box.size.y
+		t.check(up > 0.2 and up < 0.4, "the spear is gripped part way up the shaft (%d%%)" % roundi(up * 100.0))
 		spear.free()
 	# Every melee weapon is dressed as tech: alloy edges glowing in the
 	# weapon's rarity color, and polymer grips.
