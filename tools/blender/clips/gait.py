@@ -514,10 +514,10 @@ _RUN = dict(frames=18, pace=6.0, down=0.225, land_ahead=0.385,
 		knee=[(0.305, 46.0), (0.38, 79.0), (0.455, 104.0), (0.535, 117.0), (0.63, 106.0), (0.72, 80.0), (0.82, 48.0), (0.92, 25.0)],
 		ankle=[(0.30, 12.0), (0.48, 4.0), (0.72, -2.0), (0.83, 0.0), (0.92, 5.0)],
 		arm=[(0.24, -53.0), (0.49, -9.0), (0.74, 33.0), (0.99, -9.0)],
-		elbow=[(0.24, 88.0), (0.44, 85.0), (0.74, 107.0), (0.98, 95.0)],
+		elbow=[(0.24, 109.0), (0.47, 98.0), (0.74, 108.0), (0.98, 92.0)],
 		arm_out=[(0.24, 18.0), (0.74, 13.0)],
 		hand_in=[(0.24, 2.0), (0.49, 7.0), (0.74, 20.0), (0.99, 7.0)],
-		lean=10.0, hips_turn=8.0, hips_drop=4.0, chest_turn=11.0, turn_at=0.76, feet_apart=0.075)
+		lean=10.0, hips_turn=8.0, hips_drop=4.0, chest_turn=11.0, turn_at=0.76, feet_apart=0.075, hand_trail=0.016)
 RUN = cycle("Verge_Run", **_RUN)
 # The run with a gun up: the same legs, under the library's gun hold. The
 # library's own run ("Run_Shoot") was keyed at 2.8 m/s, played over twice as
@@ -613,10 +613,10 @@ SPRINT = cycle("Verge_Sprint", frames=14, pace=9.5, down=0.20, land_ahead=0.40,
 		knee=[(0.27, 40.0), (0.34, 72.0), (0.42, 106.0), (0.50, 126.0), (0.61, 120.0), (0.72, 93.0), (0.80, 62.0), (0.90, 30.0), (0.955, 24.0)],
 		ankle=[(0.32, 12.0), (0.50, 2.0), (0.72, -5.0), (0.90, 3.0)],
 		arm=[(0.24, -54.0), (0.49, -5.0), (0.74, 44.0), (0.99, -5.0)],
-		elbow=[(0.24, 86.0), (0.44, 72.0), (0.74, 108.0), (0.98, 88.0)],
+		elbow=[(0.24, 105.0), (0.47, 92.0), (0.74, 110.0), (0.98, 82.0)],
 		arm_out=[(0.24, 16.0), (0.74, 12.0)],
 		hand_in=[(0.24, 2.0), (0.49, 6.0), (0.74, 18.0), (0.99, 6.0)],
-		lean=6.0, hips_turn=8.0, hips_drop=3.0, chest_turn=11.0, turn_at=0.76, feet_apart=0.08, leg=SPRINT_LEG)
+		lean=6.0, hips_turn=8.0, hips_drop=3.0, chest_turn=11.0, turn_at=0.76, feet_apart=0.08, leg=SPRINT_LEG, hand_trail=0.016)
 
 
 # The strafes, at 6 m/s. Nobody shuffles sideways that fast: the hips turn

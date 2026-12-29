@@ -113,7 +113,8 @@ def _unit(v: tuple) -> tuple:
 def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, hips: list, heel: list,
 		thigh: list, knee: list, ankle: list, arm: list, elbow: list, arm_out: list, hand_in: list,
 		lean: float, hips_turn: float, hips_drop: float, chest_turn: float, turn_at: float,
-		feet_apart: float, leg: dict = LEG, marks: dict = None, steps: int = 6, closed: float = 0.48) -> dict:
+		feet_apart: float, leg: dict = LEG, marks: dict = None, steps: int = 6, closed: float = 0.48,
+		hand_trail: float = 0.0) -> dict:
 	"""A walking or running cycle as a `keyer.py` spec.
 
 	`frames` at 30 a second and `pace` (m/s) are what the game plays (going
@@ -132,7 +133,10 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 	each way and drop `hips_drop` on the swinging side, and the chest turns
 	`chest_turn` against them, most at `turn_at`. `leg` is the leg it is posed for, `steps` how many
 	times the leg is solved while its foot is down (more for a foot down
-	longer), and `closed` how far the hands are closed."""
+	longer), and `closed` how far the hands are closed. The hand trails the
+	forearm by `hand_trail` of the cycle: a loose wrist bends back against the
+	way the forearm swings and catches up as it slows, so shoulder, elbow and
+	hand never turn round all at once (0 holds it straight on the forearm)."""
 	rise = _twice(hips)
 	heels = [(t / down, v) for t, v in heel]
 	sweep = pace * down * frames / 30.0
@@ -184,13 +188,19 @@ def cycle(name: str, frames: int, pace: float, down: float, land_ahead: float, h
 			o, e, i = rad(out_at(s)), rad(elbow_at(s)), rad(in_at(s))
 			up = (out * math.sin(o), -math.cos(a) * math.cos(o), -math.sin(a) * math.cos(o))
 			fore = (-out * math.sin(i), -math.cos(a + e) * math.cos(i), -math.sin(a + e) * math.cos(i))
+			# Where the forearm pointed `hand_trail` ago is where the hand does.
+			late = 0.0
+			if hand_trail > 0.0:
+				late = rad(arm_at(s - hand_trail) + elbow_at(s - hand_trail)) - (rad(arm_at(s)) + e)
 			joint = tuple(UPPER_ARM * c for c in up)
 			fist = tuple(joint[c] + FOREARM * fore[c] for c in range(3))
 			# The fist on along the forearm, the thumb up over it.
 			d = -sum(up[c] * fore[c] for c in range(3))
 			p = _unit(tuple(-up[c] - d * fore[c] for c in range(3)))
-			keys[hand].append((f, fist, tuple(0.85 * fore[c] + 0.53 * p[c] for c in range(3)),
-					tuple(0.53 * fore[c] - 0.85 * p[c] for c in range(3)), "linear"))
+			on = tuple(math.cos(late) * fore[c] + math.sin(late) * p[c] for c in range(3))
+			over = tuple(math.cos(late) * p[c] - math.sin(late) * fore[c] for c in range(3))
+			keys[hand].append((f, fist, tuple(0.85 * on[c] + 0.53 * over[c] for c in range(3)),
+					tuple(0.53 * on[c] - 0.85 * over[c] for c in range(3)), "linear"))
 			point = _unit(tuple(joint[c] - 0.5 * (joint[c] + 0.24 * fore[c]) for c in range(3)))
 			keys[pole].append((f, tuple(joint[c] + 0.3 * point[c] for c in range(3)), "linear"))
 	return {
