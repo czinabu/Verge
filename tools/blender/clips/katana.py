@@ -20,6 +20,10 @@ STANCE = dict(blocking.RIGHT_LEAD, chest=(0.10, -0.05, 0.0), hips=(0.0, -0.075, 
 # The right hand is just under the guard and the left at the foot of the
 # handle, a palm's width between them: the left drives and the right steers.
 BELOW = -0.15
+# The hips and then the chest go this many frames before the hands, which stay
+# where the poses have them (`keyer.py`, "ahead"): keyed together, the chest
+# and the blade came round in the same frame.
+AHEAD = {"hips": 1.3, "chest": 0.8}
 
 
 def pose(at=None, blade=None, base=None, **changes) -> dict:
@@ -29,7 +33,7 @@ def pose(at=None, blade=None, base=None, **changes) -> dict:
 def clip(name: str, frames: int, marks: tuple, poses: list, **more) -> dict:
 	keys = ("windup_start", "lead", "hit", "follow_end", "ready")
 	return blocking.clip("Verge_Katana_" + name, frames, dict(zip(keys, marks)) if isinstance(marks, tuple) else marks, poses,
-			stance=STANCE, tip=1.0, picks_feet_up=True, **more)
+			stance=STANCE, tip=1.0, picks_feet_up=True, ahead=AHEAD, **more)
 
 
 # Chudan: the hilt in front of the belly, the point at the foe's throat.

@@ -74,6 +74,16 @@ date in the same PR.
   eye, every frame of a string from the side, the front, the eyes and the
   game's own third-person camera, with `visual_check.tscn -- <dir>
   --melee-flow-only held=fists` (run with `--fixed-fps 60`).
+- Hips, chest, hand (Caleb's pick from the animation tips check). The bare
+  hands' and the katana's blows go from the ground up: the hips (their turn,
+  the feet pivoting and the knees) come round first, then the chest, then the
+  hand. Keyed on the same frames the whole body arrived at once. The poses
+  still say where everything is; `AHEAD` in `clips/fists.py` and
+  `clips/katana.py` says how many frames the hips and the chest run before
+  them (`keyer.py`, "ahead"), eased in over the windup and out by "ready".
+  The hands stay where the poses have them and "lead" and "hit" are not
+  moved, so nothing about when a blow lands or can be parried changes: turn
+  the body earlier, never the hand later. Checks: `tests/blow_order_tests.gd`.
 - The bare hands' feet step (`MeleeClips._step_feet`, any set that says
   "steps"): each ball stands where it is on the ground while the blow
   carries the body over it, then steps back under the stance, one at a
