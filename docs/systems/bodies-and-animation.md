@@ -786,6 +786,20 @@ date in the same PR.
   the ground and slid on the first step off (`tests/foot_plant_tests.gd`).
   The knee folds no sooner after the push off than it does, or the foot
   flicks up in a frame (`tests/jump_land_tests.gd`).
+  The arm's joints keep their own time, on the run and the sprint. Keyed to
+  turn round together, the elbow opened all the way to the back of the swing
+  and the arm went like a stiff paddle. In the captured runners
+  (`cmu_run.json`, 4.2 m/s) it is straightest as the hand passes the hip going
+  back, about a quarter of a stride before the arm is furthest back, and bends
+  again behind the body: 96 degrees, then 110. So the "elbow" keys have their
+  low there, not at the back (an elbow that only follows the shoulder late is
+  wrong for a run), and `cycle`'s `hand_trail` turns the hand to where the
+  forearm pointed that share of a stride ago, so a loose wrist trails by 7 to
+  10 degrees each way. In the game the elbow goes 90 to 95 on the run and 80 to
+  89 on the sprint, which opens it further by choice: there is no capture at
+  that speed. All of this is seen on a free arm only. `tests/arm_timing_tests.gd`
+  holds it, and also that the head stays steady in every gait and that every
+  gait clip joins its own start without a jump.
   That shoulder turn is for free hands. With something in them, or the watch
   raised, `Locomotion.run_chest_held` keeps 0.4 of it: with 7 degrees or more
   a carried shotgun's fore end slid in the off hand and the pistol's wrist

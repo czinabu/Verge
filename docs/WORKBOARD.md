@@ -4,10 +4,11 @@ The one shared status page for everyone building Verge. The AIs cannot see each 
 
 **Who does what.** Claude (builder, owns the repo): gameplay, netcode, animation, Godot integration, tests, PRs, performance, importing and fixing outside assets, and writing the prompts for the other two. ChatGPT (GPT-6.3 Astra): key art only, as a Blender Python script that exports a `.glb`, plus reviews of short gameplay clips (one question per clip). Gemini (4 Neon): concept art, reference images, art briefs, lore, item and dialogue drafts, quick Godot questions, long-document reading. Codex: stopped as of 2026-12-17; its work was handed to Claude (see below).
 
-**Last updated:** 2026-12-28. Keep it to about one page; one line per entry, newest first, dated.
+**Last updated:** 2026-12-29. Keep it to about one page; one line per entry, newest first, dated.
 
 ## In progress (Claude)
 
+- 2026-12-29: Free arms on the jog and sprint: elbow and wrist each on their own time, as in captured runners, with checks for arm timing, a steady head and clean loops. Melee timing is next, in its own piece.
 - 2026-12-27: The four new launch vehicles: the Comet road bike (#814), the Outrider sidecar (#815) and the Husky snow bike (#816) are in, and the Javelin solo hoverbike is built (DESIGN.md section 8, "New machines"). The rest wait until after launch.
 - 2026-12-27: Ship flight brought up to the newest Kiru Gate (Neon Trench's new name); rules in `docs/systems/ships.md`.
 - 2026-12-25: Portal trips without a stutter, and shorter; rules in `docs/systems/smooth-trips.md`.
