@@ -26,6 +26,7 @@ from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import haft  # noqa: E402
+from clips import blocking  # noqa: E402
 import vb  # noqa: E402
 
 ## Trunk bones in order from the ground up, the share of a turn each takes,
@@ -109,6 +110,25 @@ def _segment(keys: list, frame: float):
 			ease = keys[i + 1][2] if len(keys[i + 1]) > 2 else "inout"
 			return i, EASES[ease](t)
 	return len(keys) - 2, 1.0
+
+
+def _ahead(spec: dict, frame: float, most: float) -> float:
+	"""How many frames ahead a part led by `most` ("ahead") is at `frame`."""
+	marks = spec["marks"]
+	if not most or "hit" not in marks:
+		return 0.0
+	into = min(max(frame / max(marks["lead"], 1.0), 0.0), 1.0)
+	home = min(max((marks["ready"] - frame) / (marks["ready"] - marks["follow_end"]), 0.0), 1.0)
+	return most * EASES["inout"](into) * EASES["inout"](home)
+
+
+def _kept_place(turns: list, key: tuple, ahead: float) -> tuple:
+	"""A "haft" key, which rides the chest, for a chest that is `ahead` frames
+	further round by then: the weapon stays where the pose had it."""
+	was, now = (tuple(sample_point(turns, key[0] + by)) for by in (0.0, ahead))
+	level = {"chest": (0.0, 0.0, 0.0)}
+	at, blade = (blocking.turned(was, level, v) for v in key[1:3])
+	return (key[0],) + blocking.placed(now, level, at, blade) + tuple(key[3:])
 
 
 def _catmull(p0: Vector, p1: Vector, p2: Vector, p3: Vector, t: float) -> Vector:
@@ -328,6 +348,14 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		_calibrate_pole(arm, c, "LowerLeg." + s, knee_at)
 
 	keys = spec["keys"]
+	# "ahead" ({"hips": frames, "chest": frames}): how far the hips (their own
+	# turn, the feet pivoting under them and the knees over those) and the
+	# whole trunk's turn run ahead of the keys, so a blow goes hips, chest,
+	# hand. Eased in over the windup and out by the end: the clip still starts
+	# and ends on the stance, and the hand is where its keys have it.
+	hips_ahead, chest_ahead = (spec.get("ahead", {}).get(k, 0.0) for k in ("hips", "chest"))
+	if chest_ahead and "haft" in keys:
+		keys = dict(keys, haft=[_kept_place(keys["turn"], key, _ahead(spec, key[0], chest_ahead)) for key in keys["haft"]])
 	# "absolute_legs": the hips and ankle keys are where they go in the
 	# actor frame (not offsets from the stand) for a body whose hip-to-ankle
 	# leg is `ABSOLUTE_LEG` long, scaled to this body's; "hands_from_shoulder":
@@ -403,7 +431,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		yaw_total = 0.0
 		pitch_total = 0.0
 		for name, share, lead in TRUNK:
-			turn = sample_point(keys["turn"], frame + lead) if "turn" in keys else Vector()
+			turn = sample_point(keys["turn"], frame + lead + _ahead(spec, frame, chest_ahead)) if "turn" in keys else Vector()
 			yaw, pitch, roll = turn.x * share, turn.y * share, turn.z * share
 			yaw_total += yaw
 			pitch_total += pitch
@@ -419,7 +447,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		# the chest, and drop on the side of the swinging leg), and the spine
 		# over it is given the turn back, so the chest keeps the trunk's turn.
 		if "pelvis" in keys:
-			p_yaw, p_roll = sample_point(keys["pelvis"], frame).to_tuple()[:2]
+			p_yaw, p_roll = sample_point(keys["pelvis"], frame + _ahead(spec, frame, hips_ahead)).to_tuple()[:2]
 			_turn_bone(arm, "Hips", p_yaw, 0.0, p_roll)
 			if "untwist" in spec:
 				# ((bone, share), ...): a big turn of the hips (a strafe's)
@@ -544,7 +572,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 				if fk + "_turn" in keys:
 					# (yaw, heel up): the foot pivots on its ball as the hips
 					# turn and the heel lifts as the weight leaves it.
-					yaw, heel = sample_point(keys[fk + "_turn"], frame).to_tuple()[:2]
+					yaw, heel = sample_point(keys[fk + "_turn"], frame + _ahead(spec, frame, hips_ahead)).to_tuple()[:2]
 					r = Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(heel, 4, "X")
 					at = soles[s][1].translation + off if flat else m.translation.copy()
 					m = Matrix.Translation(at) @ r @ Matrix.Translation(-at) @ m
@@ -588,7 +616,7 @@ def build(spec: dict, body: str = "m", weapon: str = "sword", arm=None) -> tuple
 		for _pass in range(KNEE_PASSES):
 			for s in ("R", "L"):
 				if "knee_" + s + "_way" in keys:
-					_turn_knee(arm, knees[s], s, sample_point(keys["knee_" + s + "_way"], frame).x)
+					_turn_knee(arm, knees[s], s, sample_point(keys["knee_" + s + "_way"], frame + _ahead(spec, frame, hips_ahead)).x)
 			bpy.context.view_layer.update()
 		for name in list(trunk_base.keys()) + ["Toe." + s for s in soles]:
 			pb = arm.pose.bones[name]

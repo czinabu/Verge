@@ -78,13 +78,17 @@ COVER_L = {"off": ((-0.11, 1.43, -0.18),) + UPRIGHT_L, "off_shoulder": (0.42, 0.
 COVER_R_HOOK = dict(COVER_R, hand_by_head=(0.45, 1.0))
 COVER_L_HOOK = dict(COVER_L, off_by_head=(0.45, 1.0))
 
+# The hips go this many frames before the chest (`keyer.py`, "ahead"): keyed
+# together with it, the whole body arrived in one frame.
+AHEAD = {"hips": 2.0}
+
 
 def pose(base: dict = READY, **changes) -> dict:
 	return blocking.pose(base, **changes)
 
 
 def clip(name: str, frames: int, marks: dict, poses: list) -> dict:
-	return blocking.clip(name, frames, marks, poses, fist_tight=1.7)
+	return blocking.clip(name, frames, marks, poses, fist_tight=1.7, ahead=AHEAD)
 
 
 # The jab: the lead fist straight out from where it hangs, the lead shoulder
